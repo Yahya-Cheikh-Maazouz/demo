@@ -16,7 +16,17 @@ import { INITIAL_AGENDA_STATE } from "./agenda-state";
 import { GRID_END_HOUR, GRID_START_HOUR } from "./time-grid";
 
 export type LessonFormMode =
-  | { kind: "create"; dayKey: string; minutes: number; instructorId?: string }
+  | {
+      kind: "create";
+      dayKey: string;
+      minutes: number;
+      instructorId?: string;
+      /** Prefill from "Trouver un créneau": the free slot's duration, vehicle ("aucun": code), type and student. */
+      durationHours?: number;
+      vehicleId?: string;
+      type?: LessonType;
+      studentId?: string;
+    }
   | { kind: "edit"; lesson: PlanningLesson };
 
 export type StudentChoice = { id: string; name: string; gearbox: Vehicle["gearbox"] };
@@ -54,17 +64,24 @@ export function LessonFormDialog({ open, onClose, mode, students, instructors, v
   const [state, formAction] = useActionState(saveLessonAction, INITIAL_AGENDA_STATE);
   const editing = mode.kind === "edit" ? mode.lesson : null;
 
-  const [studentId, setStudentId] = useState("");
-  const [type, setType] = useState<LessonType>("conduite");
+  const prefill = mode.kind === "create" ? mode : null;
+  const [studentId, setStudentId] = useState(
+    prefill?.studentId && students.some((s) => s.id === prefill.studentId) ? prefill.studentId : "",
+  );
+  const [type, setType] = useState<LessonType>(prefill?.type ?? "conduite");
   const [instructorId, setInstructorId] = useState(
     editing?.instructor.id ?? (mode.kind === "create" ? mode.instructorId : undefined) ?? instructors[0]?.id ?? "",
   );
-  const [vehicleId, setVehicleId] = useState("auto");
+  const [vehicleId, setVehicleId] = useState(
+    prefill?.vehicleId && (prefill.vehicleId === "aucun" || vehicles.some((v) => v.id === prefill.vehicleId)) ? prefill.vehicleId : "auto",
+  );
   const [date, setDate] = useState(editing ? dayKey(editing.start) : mode.kind === "create" ? mode.dayKey : "");
   const [time, setTime] = useState(
     editing ? toTime(parisMinutes(editing.start)) : mode.kind === "create" ? toTime(mode.minutes) : "08:00",
   );
-  const [duration, setDuration] = useState("2");
+  const [duration, setDuration] = useState(
+    prefill?.durationHours && DURATIONS.some((d) => d.value === String(prefill.durationHours)) ? String(prefill.durationHours) : "2",
+  );
 
   const onSavedRef = useRef(onSaved);
   useEffect(() => {

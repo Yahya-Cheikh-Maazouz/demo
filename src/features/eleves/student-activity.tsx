@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { CalendarCheck, CalendarClock, EyeOff, ReceiptText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { LESSON_STATUS_META, LESSON_TYPE_META } from "@/features/planning/lesson-meta";
+import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
+import { hoursWord, staffLessonStatus } from "@/features/planning/staff/lesson-outcome";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatHours, formatRelativeDay, formatTime, formatTimeRange } from "@/lib/format";
@@ -45,8 +47,9 @@ export function StudentLessons({ upcoming, history }: { upcoming: Lesson[]; hist
   return (
     <ul className="divide-y divide-line">
       {rows.map(({ lesson, upcoming: isUpcoming }) => {
-        const status = LESSON_STATUS_META[lesson.status];
+        const status = staffLessonStatus(lesson);
         const type = LESSON_TYPE_META[lesson.type];
+        const charged = lesson.status === "annule" ? (lesson.chargedHours ?? 0) : 0;
         return (
           <li key={lesson.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
             <span className="w-24 shrink-0 text-sm font-semibold text-ink tabular-nums">{formatDateShort(lesson.start)}</span>
@@ -60,8 +63,18 @@ export function StudentLessons({ upcoming, history }: { upcoming: Lesson[]; hist
             <span className="flex items-center gap-2">
               {isUpcoming && <span className="sr-only">À venir :</span>}
               <Badge tone={status.tone} icon={status.icon}>
-                {lesson.noShow ? "Absent" : status.label}
+                {status.label}
               </Badge>
+              {charged > 0 && (
+                <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                  {formatHours(charged)} {hoursWord(charged, "due", "dues")}
+                </span>
+              )}
+              {lesson.cancellation?.justification?.decision === "en_attente" && (
+                <Link href="/gestion" className="text-xs font-semibold text-brand underline underline-offset-2 hover:text-brand-strong">
+                  Examiner le justificatif
+                </Link>
+              )}
             </span>
           </li>
         );

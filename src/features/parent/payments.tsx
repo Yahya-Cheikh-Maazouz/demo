@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { INVOICE_STATUS_META } from "@/features/paiements/payment-meta";
 import { BalanceSummary } from "@/features/solde/balance-summary";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { formatCurrency, formatDate, formatDateShort, formatHours } from "@/lib/format";
 import type { Balance, Invoice } from "@/lib/types";
 import { MissingChild, missingChildTitle } from "./child-not-found";
@@ -46,7 +47,7 @@ function InvoiceStatusBadge({ status }: { status: Invoice["status"] }) {
 
 /** Balance of hours, payment plan and invoices of the child. Render inside <Suspense>. */
 export async function PaymentsContent({ child }: { child: string | null }) {
-  const data = await getPagePayments(child);
+  const [data, readOnly] = await Promise.all([getPagePayments(child), isReadOnly()]);
   if (!data) return <MissingChild />;
   const { balance, installments, invoices, child: kid } = data;
 
@@ -90,7 +91,7 @@ export async function PaymentsContent({ child }: { child: string | null }) {
             />
           </CardBody>
         ) : (
-          <InstallmentPlan childId={kid.id} firstName={kid.firstName} installments={installments} />
+          <InstallmentPlan childId={kid.id} firstName={kid.firstName} installments={installments} readOnly={readOnly} />
         )}
       </Card>
 

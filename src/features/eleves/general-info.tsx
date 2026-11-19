@@ -4,9 +4,12 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { RevealValue } from "@/components/ui/reveal-value";
+import { TrainingBadge } from "@/features/parcours/training-badge";
+import { TrainingEditButton } from "@/features/parcours/training-form";
+import { GEARBOX_META, TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
 import { NephValue } from "@/features/profil/neph-value";
-import { ageAt, initials, maskEmail, maskPhone } from "@/lib/format";
-import type { StudentProfile } from "@/lib/types";
+import { ageAt, dayKey, formatDate, initials, maskEmail, maskPhone } from "@/lib/format";
+import type { StudentProfile, TrainingTrack } from "@/lib/types";
 import { ArchiveButton } from "./archive-button";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -31,9 +34,20 @@ const NOT_SET = <span className="font-medium text-ink-subtle italic">Non renseig
 
 /**
  * "Informations générales" panel of the staff student file (layout from the school's brief).
- * NEPH, phone, e-mail and address are masked by default.
+ * NEPH, phone, e-mail and address are masked by default. `track`: the training (profile, phase,
+ * code), edited with "Modifier la formation".
  */
-export function GeneralInfo({ profile, now, canManage }: { profile: StudentProfile; now: string; canManage: boolean }) {
+export function GeneralInfo({
+  profile,
+  now,
+  canManage,
+  track,
+}: {
+  profile: StudentProfile;
+  now: string;
+  canManage: boolean;
+  track?: TrainingTrack | null;
+}) {
   const phoneHref = `tel:${profile.phone.replace(/\s/g, "")}`;
   return (
     <Card className="overflow-hidden">
@@ -54,6 +68,7 @@ export function GeneralInfo({ profile, now, canManage }: { profile: StudentProfi
               </Badge>
             )}
             {profile.isMinor && <Badge tone="brand">Mineur</Badge>}
+            <TrainingBadge profile={profile.training} phase={track?.phase ?? "formation_initiale"} />
           </div>
         </div>
       </div>
@@ -68,7 +83,15 @@ export function GeneralInfo({ profile, now, canManage }: { profile: StudentProfi
           <Row label="Type">{profile.studentType}</Row>
           <Row label="Financeur">{profile.financer}</Row>
           <Row label="Bureau">{profile.office}</Row>
-          <Row label="Permis">{profile.licence}</Row>
+          <Row label="Formation">{TRAINING_PROFILE_META[profile.training].full}</Row>
+          <Row label="Boîte de vitesses">
+            {GEARBOX_META[profile.gearbox].label} ({GEARBOX_META[profile.gearbox].short})
+          </Row>
+          {track && (
+            <Row label="Code (ETG)">
+              {track.codeObtainedAt ? `Obtenu le ${formatDate(track.codeObtainedAt)}` : <span className="font-medium text-ink-subtle italic">Non obtenu</span>}
+            </Row>
+          )}
           <Row label="Formation accélérée">{profile.accelerated ? "Oui" : "Non"}</Row>
           <Row label="Adresse">
             <RevealValue
@@ -82,6 +105,20 @@ export function GeneralInfo({ profile, now, canManage }: { profile: StudentProfi
             </span>
           </Row>
           <Row label="Lieu de naissance">{profile.birthPlace ?? <span className="font-medium text-ink-subtle italic">À renseigner</span>}</Row>
+          {canManage && track && !profile.archived && (
+            <div className="pt-3">
+              <TrainingEditButton
+                studentId={profile.id}
+                firstName={profile.firstName}
+                age={ageAt(profile.birthDate, now)}
+                profile={profile.training}
+                gearbox={profile.gearbox}
+                codeObtainedOn={track.codeObtainedAt ? dayKey(track.codeObtainedAt) : null}
+                today={dayKey(now)}
+                affiValidated={track.affi !== null}
+              />
+            </div>
+          )}
         </Section>
 
         <Section title="Contact">

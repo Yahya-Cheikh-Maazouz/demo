@@ -1,9 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
-import { reviewDocument, setStudentArchived } from "@/lib/api/gestion";
-import type { StudentFileActionState } from "./action-state";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { createStudent, reviewDocument, setStudentArchived } from "@/lib/api/gestion";
+import type { NewStudentInput, StudentProfile, TrainingGearbox, TrainingProfile } from "@/lib/types";
+import type { NewStudentActionState, StudentFileActionState } from "./action-state";
 
 const ID = /^[\w:.-]{1,160}$/;
 const MAX_REASON = 300;
@@ -65,4 +66,84 @@ export async function archiveStudentAction(
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
   }
+}
+
+/** Fields of the enrolment form, by their name in the form (dotted like the API's fieldErrors). */
+const NEW_STUDENT_FIELDS = [
+  "firstName",
+  "lastName",
+  "birthDate",
+  "birthPlace",
+  "gender",
+  "neph",
+  "email",
+  "phone",
+  "phoneSecondary",
+  "address.line1",
+  "address.postalCode",
+  "address.city",
+  "training",
+  "gearbox",
+  "packageId",
+  "office",
+  "studentType",
+  "financer",
+  "referentInstructorId",
+  "legalGuardian.name",
+  "legalGuardian.phone",
+  "legalGuardian.email",
+] as const;
+
+/**
+ * Enrols a student (formation B, AAC or CS chosen here, client's PDF 4.A), then opens their file.
+ * The API validates every field; its messages come back by field name.
+ */
+export async function createStudentAction(prev: NewStudentActionState, formData: FormData): Promise<NewStudentActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const values = Object.fromEntries(NEW_STUDENT_FIELDS.map((name) => [name, read(formData, name)])) as Record<
+    (typeof NEW_STUDENT_FIELDS)[number],
+    string
+  >;
+  const accelerated = read(formData, "accelerated") === "1";
+  const restrictedToReferent = read(formData, "restrictedToReferent") === "1";
+  const kept = { ...values, accelerated: accelerated ? "1" : "", restrictedToReferent: restrictedToReferent ? "1" : "" };
+  const guardianGiven = Boolean(values["legalGuardian.name"] || values["legalGuardian.phone"] || values["legalGuardian.email"]);
+
+  const input: NewStudentInput = {
+    firstName: values.firstName,
+    lastName: values.lastName,
+    birthDate: values.birthDate,
+    birthPlace: values.birthPlace || null,
+    gender: values.gender as StudentProfile["gender"],
+    neph: values.neph || null,
+    email: values.email,
+    phone: values.phone,
+    phoneSecondary: values.phoneSecondary || null,
+    address: { line1: values["address.line1"], postalCode: values["address.postalCode"], city: values["address.city"] },
+    office: values.office,
+    training: values.training as TrainingProfile,
+    gearbox: values.gearbox as TrainingGearbox,
+    studentType: values.studentType as StudentProfile["studentType"],
+    financer: values.financer,
+    accelerated,
+    legalGuardian: guardianGiven
+      ? { name: values["legalGuardian.name"], phone: values["legalGuardian.phone"], email: values["legalGuardian.email"] }
+      : null,
+    referentInstructorId: values.referentInstructorId,
+    restrictedToReferent,
+    availabilities: [],
+    packageId: values.packageId,
+  };
+
+  let result: Awaited<ReturnType<typeof createStudent>>;
+  try {
+    result = await createStudent(input);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, values: kept, attempt };
+  }
+  if (!result.ok) {
+    return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, values: kept, attempt };
+  }
+  redirect(`/gestion/eleves/${result.data.studentId}`);
 }

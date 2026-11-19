@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { PURCHASE_HREF } from "@/features/paiements/links";
 import { LESSON_TYPE_META, studentStatusMeta } from "@/features/planning/lesson-meta";
+import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
 import { ReadyButton } from "@/features/planning/ready-button";
 import { BALANCE_STATE_META } from "@/features/solde/balance-meta";
 import {
@@ -27,9 +28,9 @@ import {
   getLivret,
   getMailbox,
   getRequiredDocuments,
-  getStartingEvaluation,
   getStudentProfile,
 } from "@/lib/api/eleve";
+import { getStartingEvaluation } from "@/lib/api/evaluation";
 import { cn } from "@/lib/cn";
 import {
   formatDateLong,
@@ -39,10 +40,23 @@ import {
   formatRelativeDay,
   formatTime,
 } from "@/lib/format";
+import type { StartingEvaluation } from "@/lib/types";
 import { getHomeLessons } from "./data";
 import { LessonDetailsButton } from "./lesson-details-button";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
+
+/** Status of the starting evaluation on its shortcut. */
+function evaluationHint(evaluation: StartingEvaluation): string {
+  switch (evaluation.status) {
+    case "a_realiser":
+      return "À réaliser";
+    case "terminee":
+      return "En attente de validation";
+    case "validee":
+      return evaluation.validation ? `Validée · ${formatHours(evaluation.validation.finalHours)}` : "Validée";
+  }
+}
 
 /** Licence above the greeting ("B · Boîte manuelle"). Render inside <Suspense>. */
 export async function LicenceEyebrow() {
@@ -119,7 +133,16 @@ export async function NextLessonHero() {
 
       <div className="mt-5 flex flex-wrap items-center gap-2">
         {canSayReady ? (
-          <ReadyButton lessonId={lesson.id} ready={Boolean(lesson.studentReadyAt)} />
+          // Read-only school: the status instead of a "Je suis prêt(e)" that would be refused.
+          <ReadOnlyGate
+            fallback={
+              <Badge tone={status.tone} icon={status.icon}>
+                {status.label} par votre moniteur
+              </Badge>
+            }
+          >
+            <ReadyButton lessonId={lesson.id} ready={Boolean(lesson.studentReadyAt)} />
+          </ReadOnlyGate>
         ) : (
           <Badge tone={status.tone} icon={status.icon}>
             {status.label} par votre moniteur
@@ -274,7 +297,7 @@ export async function Shortcuts() {
     {
       href: "/eleve/evaluation",
       label: "Évaluation",
-      hint: evaluation.result ? `${evaluation.result.score} / ${evaluation.result.total}` : "Tester mes acquis",
+      hint: evaluationHint(evaluation),
       icon: ClipboardList,
       tone: "bg-subtle text-ink-muted",
     },

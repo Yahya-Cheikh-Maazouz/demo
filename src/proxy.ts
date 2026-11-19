@@ -103,6 +103,11 @@ export function proxy(request: NextRequest) {
   return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
+// Skips only real public files: those at the root of public/ and the PWA icons and manifest of
+// public/moniteur/. A broader "any path ending in .png" would let app routes such as
+// /admin/auto-ecoles/x.png bypass the host checks and the stripping of the tenant/platform headers.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico|txt|webmanifest)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon\\.ico$|[^/]+\\.(?:svg|png|jpg|jpeg|webp|ico|txt|webmanifest)$|moniteur/[^/]+\\.(?:svg|png|webmanifest)$).*)",
+  ],
 };

@@ -9,7 +9,21 @@ import { requireStudent } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
 import * as store from "@/lib/mock/store";
 import * as studentSpace from "@/lib/mock/student-space";
+import * as parcours from "@/lib/mock/parcours";
+import * as administratif from "@/lib/mock/administratif";
+import * as codeSessions from "@/lib/mock/code-sessions";
+import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument } from "@/lib/types";
 import type {
+  BookingMonth,
+  BookingMonthQuery,
+  LateCancellationJustificationInput,
+  StudentCodeSession,
+  StudentCodeSessions,
+} from "@/lib/types";
+import type {
+  CarnetAccess,
+  StudentParcours,
+  TrainingTrack,
   ActionResult,
   Availability,
   Balance,
@@ -30,8 +44,6 @@ import type {
   PaymentMethod,
   RequiredDocument,
   Slot,
-  StartingEvaluation,
-  EvaluationResult,
   StudentProfile,
 } from "@/lib/types";
 
@@ -134,17 +146,33 @@ export async function getDeletionRequest(): Promise<string | null> {
 // Mutations
 
 /**
- * `late` is true past the free cancellation deadline; `chargedHours` are then deducted.
- * `request` is true when it was a request the instructor had not confirmed yet (always free).
+ * « Annuler la leçon ». `request`: a request the instructor had not confirmed yet (always free).
+ * In time (more than freeCancellationHours before the start): free, the slot is released.
+ * Late, as the school's rule lateCancellationPolicy says:
+ * - "blocage": code "delai_depasse" (the message names the deadline and the agency's phone);
+ * - "justificatif": code "justificatif_requis" without `justification`; with it (file checked by
+ *   the Server Action: PDF/JPG/PNG, 5 Mo), the lesson is cancelled, `chargedHours` stay charged and
+ *   `pendingReview` is true until the gérant accepts (re-credited) or refuses the proof.
+ * Other codes: "introuvable", "deja_annulee", "invalide" (fieldErrors reason, comment, fileName).
  */
 export async function cancelLesson(
   lessonId: string,
-): Promise<ActionResult<{ late: boolean; chargedHours: number; request: boolean }>> {
+  justification?: LateCancellationJustificationInput,
+): Promise<ActionResult<{ late: boolean; chargedHours: number; request: boolean; pendingReview: boolean }>> {
   const { userId, tenant, now } = await context();
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeCancelLesson(userId, lessonId, now);
+  return store.writeCancelLesson(userId, lessonId, now, justification);
+}
+
+/** « Je confirme ce nouvel horaire » on a lesson the agency moved (« Déplacé »). Code "introuvable". */
+export async function acknowledgeReschedule(lessonId: string): Promise<ActionResult<{ lesson: Lesson }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return store.writeAcknowledgeReschedule(userId, lessonId, now);
 }
 
 /** Mock of a Stripe payment: succeeds immediately and returns the generated invoice. */
@@ -219,18 +247,82 @@ export async function getBookingWeek(weekStart: string | null, type: LessonReque
 }
 
 /**
- * The lesson is created as "a_confirmer". Codes: "invalide", "creneau_indisponible", "delai",
- * "hors_periode", "quota_rdv", "quota_heures", "solde_insuffisant" (unless `acceptPendingPayment`).
+ * The booking grid with the student's filters (instructor among those they may book, moment of
+ * the day, duration that must fit), the bookable instructors and, for a week without any free
+ * cell, the next free one. Filters the student may not use fall back to the defaults.
+ */
+export async function searchBookingWeek(
+  weekStart: string | null,
+  type: LessonRequestInput["type"],
+  filters: BookingFilters,
+): Promise<BookingSearch> {
+  const { userId, now } = await context();
+  return store.readBookingSearch(userId, weekStart, type, filters, now);
+}
+
+/**
+ * Section 1 « Réserver une leçon »: one month of free 1-hour driving slots of an instructor the
+ * student may book, the selected day's slots, the credit (after reservations), the weekly quota
+ * and, when the student cannot book at all, why (`blocked`: credit, starting evaluation, code,
+ * suspended training, read-only school). Every query field may be null (defaults: the first
+ * month and day with a free slot, the referent, the student's office). A slot shown is a slot
+ * requestLesson accepts (same rules).
+ */
+export async function getBookingMonth(query: BookingMonthQuery): Promise<BookingMonth> {
+  const { userId, now } = await context();
+  return store.readBookingMonth(userId, query, now);
+}
+
+/**
+ * « Réserver ce créneau ». The API checks everything again at once and reserves the hours: the
+ * lesson is "a_confirmer" (« En attente du moniteur ») when the school's rule
+ * requireInstructorConfirmation is on, else "confirme". `input.office` sets the meeting point.
+ * Codes: "invalide", "moniteur_non_autorise", "evaluation_requise", "code_requis",
+ * "solde_insuffisant" (strict for driving lessons: recharge first), "creneau_indisponible", "delai",
+ * "hors_periode", "quota_rdv", "quota_heures", "formation_suspendue", "lecture_seule".
+ * `options.acceptPendingPayment` is ignored since 18 Nov 2026 (students can no longer book
+ * without credit); kept so the former week grid still compiles.
  */
 export async function requestLesson(
-  input: LessonRequestInput,
+  input: BookingRequestInput,
   options: { acceptPendingPayment?: boolean } = {},
 ): Promise<ActionResult<{ lesson: Lesson }>> {
+  void options;
   const { userId, tenant, now } = await context();
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeRequestLesson(userId, input, now, options);
+  return store.writeRequestLesson(userId, input, now);
+}
+
+// ---------------------------------------------------------------------------
+// Code sessions (cours de code en salle): they do not use the driving-hours credit
+
+/** Sessions of the school not over yet (section 2) and the ones the student attended (history of section 3). */
+export async function getCodeSessions(): Promise<StudentCodeSessions> {
+  const { userId, now } = await context();
+  return codeSessions.readStudentCodeSessions(userId, now);
+}
+
+/** « S'inscrire ». Codes: "introuvable", "passe", "deja_inscrit", "complet", "conflit", "formation_suspendue", "lecture_seule". */
+export async function registerCodeSession(sessionId: string): Promise<ActionResult<{ session: StudentCodeSession }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return codeSessions.writeRegisterCodeSession(userId, sessionId, now);
+}
+
+/**
+ * « Se désinscrire », until `unregisterUntil` (school rule codeUnregisterHours before the start).
+ * Codes: "introuvable", "non_inscrit", "passe", "delai_depasse", "lecture_seule".
+ */
+export async function unregisterCodeSession(sessionId: string): Promise<ActionResult<{ session: StudentCodeSession }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return codeSessions.writeUnregisterCodeSession(userId, sessionId, now);
 }
 
 /** "Je suis prêt(e)" on an upcoming confirmed lesson. */
@@ -265,15 +357,14 @@ export async function sendMessage(input: { to: MessageParty; subject: string; bo
   return studentSpace.writeSendMessage(userId, input, now);
 }
 
+/** Reading is consulting: allowed in a read-only school too (like the RGPD requests), so the unread badges clear. */
 export async function markMessageRead(messageId: string): Promise<ActionResult> {
-  const { userId, tenant, now } = await context();
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
+  const { userId, now } = await context();
   return studentSpace.writeMarkMessageRead(userId, messageId, now);
 }
 
 // ---------------------------------------------------------------------------
-// Availabilities, starting evaluation, skills record
+// Availabilities, skills record
 
 /** Indicative weekly availabilities; the agency plans the lessons with them. */
 export async function updateAvailabilities(availabilities: Availability[]): Promise<ActionResult<{ availabilities: Availability[] }>> {
@@ -284,22 +375,49 @@ export async function updateAvailabilities(availabilities: Availability[]): Prom
   return studentSpace.writeAvailabilities(userId, availabilities, now);
 }
 
-export async function getStartingEvaluation(): Promise<StartingEvaluation> {
-  const { userId, now } = await context();
-  return studentSpace.readStartingEvaluation(userId, now);
-}
-
-/** One attempt. Codes "incomplet" (fieldErrors keyed by question id), "deja_fait". */
-export async function submitStartingEvaluation(answers: Record<string, string>): Promise<ActionResult<{ result: EvaluationResult }>> {
-  const { userId, tenant, now } = await context();
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
-  await settle();
-  return studentSpace.writeSubmitEvaluation(userId, answers, now);
-}
+// The starting evaluation (getStartingEvaluation, submitStartingEvaluation) is in ./evaluation.ts.
 
 /** REMC skills record, filled in by the instructors (read-only for the student). */
 export async function getLivret(): Promise<Livret> {
   const { userId, now } = await context();
   return studentSpace.readLivret(userId, now);
+}
+
+// ---------------------------------------------------------------------------
+// Training profile (B / AAC / CS) and the AAC / CS track
+
+/** Profile, gearbox, phase, code (ETG), minimum hours, AFFI… of the student, whatever the profile. */
+export async function getTrainingTrack(): Promise<TrainingTrack> {
+  const { userId, now } = await context();
+  return parcours.readTrainingTrack(userId, now);
+}
+
+/** "Mon parcours" (AAC / CS): null for a B student, whose page answers "not found". */
+export async function getParcours(): Promise<StudentParcours | null> {
+  const { userId, now } = await context();
+  return parcours.readStudentParcours(userId, now);
+}
+
+/**
+ * The one flag of the log book (carnet de bord) and the km counter: open for AAC / CS once the
+ * instructor has validated the AFFI. Check it before showing or writing anything of the log book.
+ */
+export async function getCarnetAccess(): Promise<CarnetAccess> {
+  const { userId, now } = await context();
+  return parcours.readCarnetAccess(userId, now);
+}
+
+// ---------------------------------------------------------------------------
+// Quotes and invoices made out to the student by the school (Administratif module)
+
+/** Sent quotes (never drafts), invoices and credit notes made out to the student, latest first. */
+export async function getBillingDocuments(): Promise<ClientBillingDocument[]> {
+  const { userId, tenant, now } = await context();
+  return administratif.readStudentBillingDocuments(tenant, userId, now);
+}
+
+/** Null when the document does not exist or is not the student's. */
+export async function getBillingDocument(number: string): Promise<ClientBillingDocument | null> {
+  const { userId, tenant, now } = await context();
+  return administratif.readStudentBillingDocument(tenant, userId, number, now);
 }

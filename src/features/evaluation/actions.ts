@@ -2,13 +2,17 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { submitStartingEvaluation } from "@/lib/api/eleve";
-import { ANSWER_PREFIX, type EvaluationFormState } from "./action-state";
+import { submitStartingEvaluation } from "@/lib/api/evaluation";
+import { ANSWER_PREFIX, type EvaluationSubmitState } from "./action-state";
 
-const NETWORK_ERROR = "Le serveur n'a pas répondu. Vos réponses n'ont pas été envoyées : vérifiez votre connexion puis réessayez.";
+const NETWORK_ERROR =
+  "Le serveur n'a pas répondu. Votre évaluation n'a pas été envoyée : vos réponses sont conservées, vérifiez votre connexion puis réessayez.";
 
-/** Sends the student's answers (one attempt). The API checks that every question is answered. */
-export async function submitEvaluationAction(prev: EvaluationFormState, formData: FormData): Promise<EvaluationFormState> {
+/**
+ * « Terminer mon évaluation »: irreversible, one attempt. The API checks that every question is
+ * answered and locks the evaluation; the page is then refreshed and shows the read-only synthesis.
+ */
+export async function submitEvaluationAction(prev: EvaluationSubmitState, formData: FormData): Promise<EvaluationSubmitState> {
   const attempt = (prev.attempt ?? 0) + 1;
   const answers: Record<string, string> = {};
   for (const [name, value] of formData) {
@@ -24,11 +28,11 @@ export async function submitEvaluationAction(prev: EvaluationFormState, formData
   }
 
   if (!result.ok) {
-    // Already answered (e.g. in another tab): show the recorded result.
-    if (result.code === "deja_fait") refresh();
+    // Already completed (e.g. in another tab): show the locked synthesis.
+    if (result.code === "deja_terminee") refresh();
     return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
   }
 
   refresh();
-  return { status: "success", result: result.data.result, attempt };
+  return { status: "success", attempt };
 }

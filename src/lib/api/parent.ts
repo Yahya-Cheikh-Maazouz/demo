@@ -8,6 +8,7 @@
 // parent of this school. Every function reads the session: render callers inside <Suspense>.
 
 import { connection } from "next/server";
+import * as administratif from "@/lib/mock/administratif";
 import * as parentSpace from "@/lib/mock/parent-space";
 import { requireParent } from "@/lib/session";
 import type {
@@ -26,6 +27,7 @@ import type {
   PaymentMethod,
 } from "@/lib/types";
 import { subscriptionBlock } from "./subscription-status";
+import type { ClientBillingDocument, GuardianChild } from "@/lib/types";
 
 const MUTATION_LATENCY_MS = 250;
 const settle = () => new Promise((resolve) => setTimeout(resolve, MUTATION_LATENCY_MS));
@@ -156,4 +158,37 @@ export async function requestParentAccountDeletion(): Promise<ActionResult<{ req
   const { userId, now } = await context();
   await settle();
   return parentSpace.writeParentDeletionRequest(userId, now);
+}
+
+// ---------------------------------------------------------------------------
+// Quotes and invoices of the child (Administratif module): the parent reads them, the signature
+// of a quote comes with the contracts module.
+
+/** The child linked to this parent (null: not linked, or a malformed id). */
+function linkedChild(userId: string, childId: string | null, now: Date): GuardianChild | null {
+  const key = childKey(childId);
+  const { children } = parentSpace.readParentAccount(userId, now);
+  return (key === null ? children[0] : children.find((c) => c.id === key)) ?? null;
+}
+
+/** Sent quotes, invoices and credit notes made out to the child (or to the parent for the child). */
+export async function getChildBillingDocuments(
+  childId: string | null,
+): Promise<{ now: string; child: GuardianChild; documents: ClientBillingDocument[] } | null> {
+  const { userId, tenant, now } = await context();
+  const child = linkedChild(userId, childId, now);
+  if (!child) return null;
+  return { now: now.toISOString(), child, documents: administratif.readStudentBillingDocuments(tenant, child.id, now) };
+}
+
+/** Null when the child is not linked or the document is not theirs. */
+export async function getChildBillingDocument(
+  childId: string | null,
+  number: string,
+): Promise<{ child: GuardianChild; document: ClientBillingDocument } | null> {
+  const { userId, tenant, now } = await context();
+  const child = linkedChild(userId, childId, now);
+  if (!child) return null;
+  const document = administratif.readStudentBillingDocument(tenant, child.id, number, now);
+  return document ? { child, document } : null;
 }

@@ -1,0 +1,386 @@
+"use client";
+
+import {
+  Ban,
+  CircleCheck,
+  CircleX,
+  Download,
+  Ellipsis,
+  FileCheck2,
+  FileText,
+  HandCoins,
+  ReceiptText,
+  Send,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, inputStyles } from "@/components/ui/field";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
+import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
+import { cn } from "@/lib/cn";
+import type { PaymentMethod } from "@/lib/types";
+import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
+import { documentOperationAction } from "./actions";
+import { staffDocumentHref, type ActionTarget } from "./meta";
+
+type Item =
+  | { kind: "op"; op: string; label: string; icon: LucideIcon; tone?: "danger" }
+  | { kind: "link"; href: string; label: string; icon: LucideIcon }
+  | { kind: "dialog"; dialog: "payer" | "annuler"; label: string; icon: LucideIcon; tone?: "danger" };
+
+/**
+ * The actions offered for a document in its status (the API refuses the others anyway). While the
+ * school's space is read-only, only the links are left.
+ */
+function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item[] {
+  const items: Item[] = [];
+  if (withOpen) items.push({ kind: "link", href: `${staffDocumentHref(doc.number)}?imprimer=1`, label: "Télécharger", icon: Download });
+  if (withOpen) items.push({ kind: "link", href: staffDocumentHref(doc.number), label: "Ouvrir", icon: FileText });
+  if (doc.origin === "paiement") return items;
+  if (readOnly) {
+    const linked = doc.invoiceNumber ?? doc.creditNoteNumber;
+    if (linked) items.push({ kind: "link", href: staffDocumentHref(linked), label: `Voir ${linked.startsWith("AV") ? "l'avoir" : "la facture"} ${linked}`, icon: ReceiptText });
+    return items;
+  }
+
+  const send = (label: string): Item => ({ kind: "op", op: "envoyer", label, icon: Send });
+  if (doc.kind === "devis") {
+    if (doc.status === "brouillon") items.push({ kind: "op", op: "finaliser", label: "Finaliser le devis", icon: FileCheck2 });
+    if ((doc.status === "brouillon" || doc.status === "a_signer" || doc.status === "signe") && doc.hasSpace) {
+      items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
+    }
+    if (doc.status === "a_signer" || doc.status === "brouillon") {
+      items.push({ kind: "op", op: "signer", label: "Marquer comme signé", icon: CircleCheck });
+      items.push({ kind: "op", op: "refuser", label: "Marquer comme refusé", icon: CircleX, tone: "danger" });
+    }
+    if (doc.status === "signe" && !doc.invoiceNumber) items.push({ kind: "op", op: "facturer", label: "Transformer en facture", icon: ReceiptText });
+    if (doc.invoiceNumber) items.push({ kind: "link", href: staffDocumentHref(doc.invoiceNumber), label: `Voir la facture ${doc.invoiceNumber}`, icon: ReceiptText });
+  } else if (doc.kind === "facture") {
+    if (doc.status !== "annulee" && doc.hasSpace) items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
+    if (doc.status === "a_payer") items.push({ kind: "dialog", dialog: "payer", label: "Marquer comme payée…", icon: HandCoins });
+    if (doc.status !== "annulee") items.push({ kind: "dialog", dialog: "annuler", label: "Annuler la facture…", icon: Ban, tone: "danger" });
+    if (doc.creditNoteNumber) items.push({ kind: "link", href: staffDocumentHref(doc.creditNoteNumber), label: `Voir l'avoir ${doc.creditNoteNumber}`, icon: FileText });
+  } else if (doc.invoiceNumber) {
+    items.push({ kind: "link", href: staffDocumentHref(doc.invoiceNumber), label: `Voir la facture ${doc.invoiceNumber}`, icon: ReceiptText });
+  }
+  return items;
+}
+
+function Feedback({ state, className }: { state: OperationState; className?: string }) {
+  if (state.status === "idle" || !state.message || state.code === "champs") return null;
+  return (
+    <Alert tone={state.status === "success" ? "success" : "danger"} role={state.status === "success" ? "status" : "alert"} className={className}>
+      {state.message}
+    </Alert>
+  );
+}
+
+type DocumentActionsProps = {
+  doc: ActionTarget;
+  /**
+   * "menu": the "…" button of a row of the list (Télécharger and Ouvrir included).
+   * "bar": the buttons of the document page.
+   */
+  variant: "menu" | "bar";
+  /** The school's space is read-only (unpaid subscription): links only. */
+  readOnly?: boolean;
+};
+
+/**
+ * Actions on a quote or an invoice: send it to the student, record a signature or a refusal at
+ * the agency, convert a signed quote into an invoice, mark an invoice as paid, cancel it by a
+ * credit note. In the list, the result shows under the row (the component returns the menu and
+ * the message as siblings: the row is a grid, or a flex row with `flex-wrap`).
+ */
+export function DocumentActions({ doc, variant, readOnly = false }: DocumentActionsProps) {
+  const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<"payer" | "annuler" | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const items = itemsFor(doc, variant === "menu", readOnly);
+
+  // Close the menu on a click outside or Escape (focus back on its button).
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  // A finished operation closes the menu (the list is refreshed with the new status) and shows
+  // its result; the dialogs report theirs through onDone.
+  const [feedback, setFeedback] = useState<OperationState>(state);
+  const [handled, setHandled] = useState(state);
+  if (state !== handled) {
+    setHandled(state);
+    setFeedback(state);
+    if (state.status !== "idle") setOpen(false);
+  }
+
+  const run = (item: Item, close: () => void): ReactNode => {
+    const base = cn(
+      "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors",
+      item.kind !== "link" && item.tone === "danger" ? "text-danger hover:bg-danger-soft" : "text-ink hover:bg-subtle",
+    );
+    const Icon = item.icon;
+    if (item.kind === "link") {
+      return (
+        <Link href={item.href} className={base} onClick={close}>
+          <Icon className="size-4 shrink-0 text-ink-subtle" aria-hidden />
+          {item.label}
+        </Link>
+      );
+    }
+    if (item.kind === "dialog") {
+      return (
+        <button
+          type="button"
+          className={base}
+          onClick={() => {
+            close();
+            setDialog(item.dialog);
+          }}
+        >
+          <Icon className="size-4 shrink-0" aria-hidden />
+          {item.label}
+        </button>
+      );
+    }
+    return (
+      <SubmitButton
+        name="op"
+        value={item.op}
+        variant="ghost"
+        className={cn(base, "h-auto justify-start whitespace-normal")}
+        icon={<Icon className="size-4 shrink-0" aria-hidden />}
+      >
+        {item.label}
+      </SubmitButton>
+    );
+  };
+
+  const dialogs = (
+    <>
+      <PayDialog open={dialog === "payer"} onClose={() => setDialog(null)} onDone={setFeedback} doc={doc} />
+      <CancelDialog open={dialog === "annuler"} onClose={() => setDialog(null)} onDone={setFeedback} doc={doc} />
+    </>
+  );
+
+  if (variant === "bar") {
+    const actions = items.filter((i) => i.kind !== "link" || !i.href.includes("imprimer"));
+    if (actions.length === 0) return dialogs;
+    return (
+      <>
+        <form action={formAction} className="flex flex-wrap gap-2">
+          <input type="hidden" name="number" value={doc.number} />
+          {actions.map((item) => {
+            const Icon = item.icon;
+            const key = item.kind === "op" ? item.op : item.kind === "dialog" ? item.dialog : item.href;
+            const variantOf = item.kind !== "link" && item.tone === "danger" ? "danger-ghost" : "secondary";
+            if (item.kind === "op") {
+              return (
+                <SubmitButton key={key} name="op" value={item.op} variant={variantOf} icon={<Icon className="size-4" aria-hidden />}>
+                  {item.label}
+                </SubmitButton>
+              );
+            }
+            if (item.kind === "dialog") {
+              return (
+                <Button key={key} variant={variantOf} onClick={() => setDialog(item.dialog)} icon={<Icon className="size-4" aria-hidden />}>
+                  {item.label}
+                </Button>
+              );
+            }
+            return (
+              <Link key={key} href={item.href} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle">
+                <Icon className="size-4" aria-hidden />
+                {item.label}
+              </Link>
+            );
+          })}
+        </form>
+        <Feedback state={feedback} className="basis-full" />
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="relative">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`Actions sur ${doc.kind === "devis" ? "le devis" : doc.kind === "facture" ? "la facture" : "l'avoir"} ${doc.number}`}
+          onClick={() => setOpen((o) => !o)}
+          className="flex size-11 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink aria-expanded:bg-subtle"
+        >
+          <Ellipsis className="size-5" aria-hidden />
+        </button>
+        <div
+          ref={panelRef}
+          id={panelId}
+          hidden={!open}
+          className="absolute top-full right-0 z-20 mt-1 w-64 rounded-2xl border border-line bg-surface p-1.5 shadow-raised"
+        >
+          <form action={formAction}>
+            <input type="hidden" name="number" value={doc.number} />
+            <ul>
+              {items.map((item) => (
+                <li key={item.kind === "op" ? item.op : item.kind === "dialog" ? item.dialog : item.href}>{run(item, () => setOpen(false))}</li>
+              ))}
+            </ul>
+          </form>
+        </div>
+      </div>
+      <Feedback state={feedback} className="order-last col-span-full basis-full" />
+      {dialogs}
+    </>
+  );
+}
+
+const PAY_METHODS: PaymentMethod[] = ["virement", "cheque", "especes", "carte"];
+
+type DialogProps = { open: boolean; onClose: () => void; onDone: (state: OperationState) => void; doc: ActionTarget };
+
+/** Closes the dialog and hands its result to the actions once the operation succeeded. */
+function useDone(state: OperationState, onClose: () => void, onDone: (state: OperationState) => void) {
+  const callbacks = useRef({ onClose, onDone });
+  useEffect(() => {
+    callbacks.current = { onClose, onDone };
+  });
+  useEffect(() => {
+    if (state.status !== "success") return;
+    callbacks.current.onDone(state);
+    callbacks.current.onClose();
+  }, [state]);
+}
+
+function PayDialog({ open, onClose, onDone, doc }: DialogProps) {
+  const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusAfterError(formRef, state);
+  useDone(state, onClose, onDone);
+  const error = state.status === "error" ? state.fieldErrors?.method : undefined;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Marquer la facture ${doc.number} comme payée`}
+      description="Pour un règlement reçu hors de l'application (virement, chèque…). Les paiements en ligne et ceux de la caisse sont enregistrés automatiquement."
+    >
+      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
+        <input type="hidden" name="number" value={doc.number} />
+        <input type="hidden" name="op" value="payer" />
+        {state.status === "error" && state.code !== "champs" && (
+          <Alert tone="danger" role="alert">
+            {state.message}
+          </Alert>
+        )}
+        <fieldset aria-describedby={error ? "payer-erreur" : undefined}>
+          <legend className="mb-2 text-sm font-semibold text-ink">
+            Moyen de paiement <span className="text-danger" aria-hidden>*</span>
+          </legend>
+          <div className="grid grid-cols-2 gap-2">
+            {PAY_METHODS.map((method, i) => {
+              const meta = PAYMENT_METHOD_META[method];
+              return (
+                <label
+                  key={method}
+                  className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold has-checked:border-brand has-checked:bg-brand-soft"
+                >
+                  <input type="radio" name="method" value={method} defaultChecked={i === 0} className="size-4 accent-brand" />
+                  <meta.icon className="size-4 text-ink-subtle" aria-hidden />
+                  {meta.label}
+                </label>
+              );
+            })}
+          </div>
+          {error && (
+            <p id="payer-erreur" className="mt-1.5 text-sm font-medium text-danger">
+              {error}
+            </p>
+          )}
+        </fieldset>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            Fermer
+          </Button>
+          <SubmitButton pendingLabel="Enregistrement…">Marquer comme payée</SubmitButton>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function CancelDialog({ open, onClose, onDone, doc }: DialogProps) {
+  const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [reason, setReason] = useState("");
+  useFocusAfterError(formRef, state);
+  useDone(state, onClose, onDone);
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Annuler la facture ${doc.number}`}
+      description="Une facture émise ne se supprime pas et ne se modifie pas. Son annulation émet un avoir du même montant, numéroté à la suite des avoirs, qui la référence, et l'ouvre. La facture reste dans la liste, marquée « Annulée »."
+    >
+      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
+        <input type="hidden" name="number" value={doc.number} />
+        <input type="hidden" name="op" value="annuler" />
+        {state.status === "error" && state.code !== "champs" && (
+          <Alert tone="danger" role="alert">
+            {state.message}
+          </Alert>
+        )}
+        <Field label="Motif de l'annulation" required error={state.status === "error" ? state.fieldErrors?.reason : undefined} hint="Imprimé sur l'avoir. Exemple : facture émise en double.">
+          {({ id, describedBy, invalid }) => (
+            <textarea
+              id={id}
+              name="reason"
+              rows={3}
+              required
+              maxLength={300}
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className={cn(inputStyles, "h-auto min-h-24 py-3")}
+            />
+          )}
+        </Field>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            Garder la facture
+          </Button>
+          <SubmitButton variant="danger" pendingLabel="Annulation…">
+            Annuler et émettre l&apos;avoir
+          </SubmitButton>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

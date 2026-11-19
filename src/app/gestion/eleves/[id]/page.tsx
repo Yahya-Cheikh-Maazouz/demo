@@ -11,9 +11,12 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DocumentReview } from "@/features/eleves/document-review";
 import { GeneralInfo } from "@/features/eleves/general-info";
 import { StudentLessons, StudentPayments, StudentStats } from "@/features/eleves/student-activity";
+import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
+import { StudentEvaluationCard, StudentEvaluationCardSkeleton } from "@/features/evaluation/staff/student-evaluation-card";
+import { StaffTraining } from "@/features/parcours/staff-training";
 import { GuardianDecisionsCard, GuardianDecisionsSkeleton } from "@/features/parent/guardian-decisions";
 import { BalanceSummary } from "@/features/solde/balance-summary";
-import { getStaffUser, getStudentFile } from "@/lib/api/gestion";
+import { getAccompagnateurRelationships, getStaffUser, getStudentFile, getStudentTraining } from "@/lib/api/gestion";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
@@ -26,7 +29,12 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
   const user = await getStaffUser();
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
   if (!ID.test(id)) notFound();
-  const file = await getStudentFile(id);
+  const canManage = can(user, "eleves.gerer");
+  const [file, training, relationships] = await Promise.all([
+    getStudentFile(id),
+    getStudentTraining(id),
+    canManage ? getAccompagnateurRelationships() : Promise.resolve([]),
+  ]);
   if (!file) notFound();
 
   const { profile } = file;
@@ -56,6 +64,28 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="min-w-0 space-y-6 xl:col-span-2">
           <StudentStats stats={file.stats} now={file.now} />
+
+          {/* Starting evaluation: status, rubric grid, answers, « Valider et signer », reset, quote. */}
+          <Suspense fallback={<StudentEvaluationCardSkeleton />}>
+            <StudentEvaluationCard studentId={profile.id} />
+          </Suspense>
+
+          {/* Training profile (B / AAC / CS): code, minimum hours, AFFI, accompagnateurs. */}
+          {training && (
+            <StaffTraining
+              studentId={profile.id}
+              firstName={profile.firstName}
+              track={training.track}
+              readiness={training.readiness}
+              canManage={canManage && !profile.archived}
+              relationships={relationships}
+            />
+          )}
+
+          {/* Code sessions in the classroom: official themes followed, missed or not covered yet. */}
+          <Suspense fallback={<TheoryHistoryCardSkeleton />}>
+            <TheoryHistoryCard studentId={profile.id} />
+          </Suspense>
 
           {/* Minor: the legal guardian's authorisations, given in the parent space. */}
           {profile.isMinor && (
@@ -102,7 +132,7 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
         </div>
 
         <aside aria-label="Informations générales" className="min-w-0 xl:sticky xl:top-8 xl:self-start">
-          <GeneralInfo profile={profile} now={file.now} canManage={can(user, "eleves.gerer")} />
+          <GeneralInfo profile={profile} now={file.now} canManage={canManage} track={training?.track} />
         </aside>
       </div>
     </>

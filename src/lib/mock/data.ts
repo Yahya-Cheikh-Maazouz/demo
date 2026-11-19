@@ -142,12 +142,37 @@ export const BOOKING_RULES: BookingRules = {
   maxHoursPerWeek: 4,
   lateCancellationCharged: true,
   restrictedToReferent: false,
+  // Client feedback of 18 Nov 2026 (student planning): defaults of a new school.
+  requireInstructorConfirmation: true,
+  lateCancellationPolicy: "justificatif",
+  requireValidatedEvaluation: false,
+  requireTheoryExam: false,
+  codeUnregisterHours: 24,
 };
 
 export const DEFAULT_RULES: SchoolRules = {
   booking: BOOKING_RULES,
   lowBalanceThresholdHours: 2,
   cashValidationThreshold: 500,
+};
+
+/**
+ * Booking rules of the demo schools that differ from BOOKING_RULES, so both behaviours can be
+ * shown: Dupont asks for a validated starting evaluation and accepts late cancellations with a
+ * proof; Conduite Plus blocks them (« contactez l'agence ») and books 48 h ahead.
+ */
+export const BOOKING_RULES_BY_TENANT: Record<string, Partial<BookingRules>> = {
+  dupont: {
+    requireValidatedEvaluation: true,
+    lateCancellationPolicy: "justificatif",
+    requireInstructorConfirmation: true,
+    freeCancellationHours: 48,
+  },
+  "conduite-plus": {
+    minNoticeHours: 48,
+    requireValidatedEvaluation: false,
+    lateCancellationPolicy: "blocage",
+  },
 };
 
 /** Package every seeded student is enrolled in. */
@@ -208,13 +233,6 @@ export const DEFAULT_PRICING: PricingSettings = {
   hourPacks: HOUR_PACKS,
 };
 
-export const LICENCES = [
-  "B · Boîte manuelle",
-  "B · Boîte automatique",
-  "B · Conduite accompagnée (AAC)",
-  "B · Conduite supervisée",
-];
-
 export const FINANCERS = ["Personnel", "CPF", "France Travail", "Employeur", "Mission locale", "Permis à 1 € par jour"];
 
 // ---------------------------------------------------------------------------
@@ -249,6 +267,9 @@ export const ALL_PERMISSIONS: Permission[] = [
   "regles.gerer",
   "equipe.gerer",
   "abonnement.gerer",
+  "administratif.gerer",
+  "identite.gerer",
+  "evaluations.reinitialiser",
 ];
 
 /** Default rights per role (spec, section 1). The gérant can then adjust them per person. */
@@ -263,6 +284,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "documents.valider",
     "caisse.encaisser",
     "finances.voir",
+    "administratif.gerer",
   ],
   moniteur: ["planning.voir"],
   eleve: [],
@@ -352,6 +374,30 @@ export const USERS: MockUser[] = [
     twoFactorEnabled: false,
     password: "demo1234",
   },
+  // Léa Fontaine (minor, AAC): her login is the id of her student record, like Jules's. The
+  // guardian rules still apply to her (guardian.ts): her parent decides the authorisations.
+  {
+    id: "s-lea",
+    tenantSlug: "dupont",
+    role: "eleve",
+    firstName: "Léa",
+    lastName: "Fontaine",
+    email: "lea.fontaine@exemple.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+  },
+  // Nina Petit (adult, conduite supervisée): AFFI and rendez-vous préalable already done, so her
+  // log book is open (parcours-seed.ts). Same mapping as Léa: the id of her student record.
+  {
+    id: "s-nina",
+    tenantSlug: "dupont",
+    role: "eleve",
+    firstName: "Nina",
+    lastName: "Petit",
+    email: "nina.petit@exemple.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+  },
   // Legal guardian of Léa Fontaine (minor, AAC): see GUARDIANS.
   {
     id: "u-parent-fontaine",
@@ -392,7 +438,7 @@ export type StudentFixture = Pick<
   StudentProfile,
   "id" | "firstName" | "lastName" | "email" | "phone" | "birthDate" | "gender" | "neph" | "address" | "office"
 > &
-  Partial<Pick<StudentProfile, "licence" | "accelerated" | "isMinor" | "legalGuardian" | "restrictedToReferent">> & {
+  Partial<Pick<StudentProfile, "training" | "gearbox" | "accelerated" | "isMinor" | "legalGuardian" | "restrictedToReferent">> & {
     /** 0 or 1: index of the referent in Staff.instructors. */
     referent: 0 | 1;
     enrolledDaysAgo: number;
@@ -440,7 +486,7 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       neph: "230914587210",
       address: { line1: "4 rue de Malte", postalCode: "75011", city: "Paris" },
       office: PARIS_OFFICE,
-      licence: "B · Conduite accompagnée (AAC)",
+      training: "AAC",
       isMinor: true,
       legalGuardian: { name: "Nathalie Fontaine", phone: "06 61 30 42 88", email: "n.fontaine@exemple.fr" },
       referent: 0,
@@ -459,7 +505,7 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       neph: "200118342907",
       address: { line1: "31 boulevard Voltaire", postalCode: "75011", city: "Paris" },
       office: PARIS_OFFICE,
-      licence: "B · Boîte automatique",
+      gearbox: "automatique",
       referent: 1,
       enrolledDaysAgo: 75,
       balanceDelta: -2,
@@ -541,6 +587,8 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       neph: "210855304419",
       address: { line1: "7 cité Popincourt", postalCode: "75011", city: "Paris" },
       office: PARIS_OFFICE,
+      // Conduite supervisée: AFFI and rendez-vous préalable already done (parcours-seed.ts).
+      training: "CS",
       referent: 0,
       enrolledDaysAgo: 120,
       balanceDelta: 3,

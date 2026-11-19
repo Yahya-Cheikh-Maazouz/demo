@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardBody } from "@/components/ui/card";
 import { TONE_SOFT } from "@/components/ui/tone";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatHours } from "@/lib/format";
 import type { Installment } from "@/lib/types";
@@ -20,7 +21,8 @@ import { PaymentSuccess } from "./payment-success";
  * Payment plan as a timeline. Only the next unpaid installment can be paid from here.
  * Kept at the same place in the tree whatever the data, so the confirmation survives refresh().
  */
-export function InstallmentsPanel({ installments }: { installments: Installment[] }) {
+/** `readOnly`: the school's space is read-only, the next installment cannot be paid online (a note replaces the button). */
+export function InstallmentsPanel({ installments, readOnly = false }: { installments: Installment[]; readOnly?: boolean }) {
   const sorted = [...installments].sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const next = sorted.find((i) => i.status !== "payee");
   const paidCount = sorted.filter((i) => i.status === "payee").length;
@@ -95,7 +97,10 @@ export function InstallmentsPanel({ installments }: { installments: Installment[
                     {formatDate(installment.dueAt)}
                   </time>
                 </p>
-                {isNext && (
+                {isNext && readOnly && (
+                  <ReadOnlyNotice className="mt-3">Le paiement en ligne est indisponible pour le moment. Vous pouvez régler à l&apos;agence.</ReadOnlyNotice>
+                )}
+                {isNext && !readOnly && (
                   <Button
                     className="mt-3"
                     fullWidth

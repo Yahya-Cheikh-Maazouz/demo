@@ -1,5 +1,6 @@
-// Mock of the backend for the student's messaging, availabilities, starting evaluation and skills
-// record (livret). Pages go through src/lib/api/eleve.ts, never this file.
+// Mock of the backend for the student's messaging, availabilities and skills record (livret).
+// Pages go through src/lib/api/eleve.ts, never this file. The starting evaluation lives in
+// evaluation.ts (src/lib/api/evaluation.ts).
 
 import { formatDateLong, formatTime } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
@@ -8,13 +9,10 @@ import type {
   Availability,
   Competence,
   CompetenceStatus,
-  EvaluationQuestion,
-  EvaluationResult,
   Livret,
   Mailbox,
   Message,
   MessageParty,
-  StartingEvaluation,
 } from "@/lib/types";
 import {
   computeBalance,
@@ -148,114 +146,6 @@ export function writeAvailabilities(userId: string, availabilities: Availability
   const sorted = [...availabilities].sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.from.localeCompare(b.from));
   s.profile = { ...s.profile, availabilities: sorted };
   return { ok: true, data: { availabilities: sorted } };
-}
-
-// ---------------------------------------------------------------------------
-// Starting evaluation: each auto-école will set its own questionnaire; one default for the demo.
-
-const QUESTIONS: Array<EvaluationQuestion & { correct: string; explanation: string }> = [
-  {
-    id: "q1",
-    label: "Que signifie un panneau octogonal rouge ?",
-    options: [
-      { id: "a", label: "Cédez le passage" },
-      { id: "b", label: "Stop" },
-      { id: "c", label: "Sens interdit" },
-    ],
-    correct: "b",
-    explanation: "Le panneau octogonal rouge impose l'arrêt absolu à la limite de la chaussée.",
-  },
-  {
-    id: "q2",
-    label: "Quelle distance de sécurité est conseillée avec le véhicule qui vous précède ?",
-    options: [
-      { id: "a", label: "Deux secondes d'intervalle" },
-      { id: "b", label: "Dix mètres fixes" },
-      { id: "c", label: "Aucune, si la route est droite" },
-    ],
-    correct: "a",
-    explanation: "Gardez au moins deux secondes d'intervalle, davantage par temps de pluie.",
-  },
-  {
-    id: "q3",
-    label: "Quel est le taux d'alcool maximal autorisé pour un permis probatoire ?",
-    options: [
-      { id: "a", label: "0,5 g/L de sang" },
-      { id: "b", label: "0,2 g/L de sang" },
-      { id: "c", label: "0,8 g/L de sang" },
-    ],
-    correct: "b",
-    explanation: "En période probatoire, la limite est de 0,2 g/L : en pratique, zéro verre.",
-  },
-  {
-    id: "q4",
-    label: "Sur autoroute, par temps sec, un jeune conducteur roule au maximum à :",
-    options: [
-      { id: "a", label: "110 km/h" },
-      { id: "b", label: "130 km/h" },
-      { id: "c", label: "90 km/h" },
-    ],
-    correct: "a",
-    explanation: "Pendant la période probatoire, la vitesse est limitée à 110 km/h sur autoroute.",
-  },
-  {
-    id: "q5",
-    label: "À une intersection sans signalisation, qui a la priorité ?",
-    options: [
-      { id: "a", label: "Le véhicule qui arrive par la droite" },
-      { id: "b", label: "Le véhicule le plus gros" },
-      { id: "c", label: "Le premier arrivé" },
-    ],
-    correct: "a",
-    explanation: "Sans signalisation, la priorité à droite s'applique.",
-  },
-  {
-    id: "q6",
-    label: "Un feu orange fixe signifie :",
-    options: [
-      { id: "a", label: "Accélérer pour passer" },
-      { id: "b", label: "S'arrêter, sauf si c'est dangereux" },
-      { id: "c", label: "Céder le passage aux piétons seulement" },
-    ],
-    correct: "b",
-    explanation: "Le feu orange fixe impose l'arrêt, sauf si l'arrêt brusque serait dangereux.",
-  },
-];
-
-function evaluationTitle(t: TenantState): string {
-  const name = findTenantBySlug(t.slug)?.name;
-  return name ? `Questionnaire · ${name}` : "Questionnaire de votre auto-école";
-}
-
-export function readStartingEvaluation(userId: string, now: Date): StartingEvaluation {
-  const { t, s } = studentContext(userId, now);
-  return {
-    title: evaluationTitle(t),
-    intro: "Quelques questions pour faire un premier point sur vos connaissances. Une seule réponse par question.",
-    questions: QUESTIONS.map(({ id, label, options }) => ({ id, label, options })),
-    result: s.evaluationResult ?? null,
-  };
-}
-
-/** One attempt. Code "incomplet" (fieldErrors keyed by question id), "deja_fait". */
-export function writeSubmitEvaluation(userId: string, answers: Record<string, string>, now: Date): ActionResult<{ result: EvaluationResult }> {
-  const { s } = studentContext(userId, now);
-  if (s.evaluationResult) return { ok: false, code: "deja_fait", error: "Vous avez déjà répondu à ce questionnaire." };
-  const fieldErrors: Record<string, string> = {};
-  for (const q of QUESTIONS) {
-    if (!q.options.some((o) => o.id === answers[q.id])) fieldErrors[q.id] = "Choisissez une réponse.";
-  }
-  if (Object.keys(fieldErrors).length > 0) {
-    return { ok: false, code: "incomplet", error: "Répondez à toutes les questions avant de valider.", fieldErrors };
-  }
-  const result: EvaluationResult = {
-    submittedAt: now.toISOString(),
-    score: QUESTIONS.filter((q) => answers[q.id] === q.correct).length,
-    total: QUESTIONS.length,
-    answers: QUESTIONS.map((q) => ({ questionId: q.id, chosen: answers[q.id], correct: q.correct, explanation: q.explanation })),
-  };
-  s.evaluationResult = result;
-  return { ok: true, data: { result } };
 }
 
 // ---------------------------------------------------------------------------

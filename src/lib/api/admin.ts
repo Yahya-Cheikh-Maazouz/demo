@@ -85,6 +85,12 @@ export async function getPlatformPlans(): Promise<PlatformPlan[]> {
   return platform.readPlans();
 }
 
+/** Subdomains reserved for the platform's own services (the creation form lists them). */
+export async function getReservedSubdomains(): Promise<readonly string[]> {
+  await context();
+  return platform.readReservedSubdomains();
+}
+
 /** Latest entries of the platform journal (every school), newest first. */
 export async function getPlatformJournal(limit = 20): Promise<PlatformAuditEntry[]> {
   await context();
@@ -98,8 +104,9 @@ export const GRACE_DAYS = platform.GRACE_DAYS;
 // Mutations
 
 /**
- * Creates the school and its gérant's account. Codes: "invalide" and "sous_domaine_pris" (with
- * `fieldErrors` keyed by input name). The provisional password is only returned here.
+ * Creates the school and its gérant's account. Codes: "invalide" (a reserved subdomain, a SIRET
+ * already registered…) and "sous_domaine_pris", with `fieldErrors` keyed by input name. The
+ * provisional password is only returned here.
  */
 export async function createSchool(input: NewSchoolInput): Promise<ActionResult<{ school: CreatedSchool }>> {
   const { user, now } = await context();

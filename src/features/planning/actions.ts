@@ -5,6 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { cancelLesson, confirmReady, requestLesson } from "@/lib/api/eleve";
 import { formatHours } from "@/lib/format";
 import type { PlanningActionState } from "./action-state";
+import { parsePlanningQuery, planningParams } from "./booking-query";
 
 // Lesson and slot ids are opaque to the UI: only check they look like ids before calling the API.
 const ID_PATTERN = /^[\w:.-]{1,160}$/;
@@ -51,40 +52,57 @@ export async function cancelLessonAction(
   };
 }
 
-const DURATIONS = new Set([1, 1.5, 2]);
-const WEEK_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** Form fields carrying the page's URL (booking-query.ts), so the student comes back to the same screen. */
+const RETURN_PARAMS = ["mois", "jour", "moniteur", "agence", "vue"] as const;
 
 /**
- * Sends a lesson request to the referent instructor, then goes back to the planning with a
- * confirmation banner. `acceptPendingPayment=1` sends it even if the credit does not cover it.
+ * « Réserver ce créneau » (section 1): a 1-hour driving lesson with the instructor shown (the
+ * referent by default), at the chosen office (meeting point). The API checks everything again at
+ * once and reserves the credit; the lesson is « En attente du moniteur » or « Confirmé » depending
+ * on the school's rule. No « pay later » for students any more: without credit the API refuses
+ * (solde_insuffisant). The real API runs its checks and the insert in one transaction that locks
+ * the instructor's, the vehicles' and the student's rows (SELECT … FOR UPDATE): two students cannot
+ * get the same last slot. On success, back to the planning with the same params and the
+ * confirmation banner (?demande=<lesson id>).
  */
 export async function requestLessonAction(prev: PlanningActionState, formData: FormData): Promise<PlanningActionState> {
   const attempt = (prev.attempt ?? 0) + 1;
-  const type = readText(formData, "type");
   const start = readText(formData, "start");
-  const duration = Number(readText(formData, "duration"));
-  const weekStart = readText(formData, "weekStart");
-  const acceptPendingPayment = readText(formData, "acceptPendingPayment") === "1";
-  if ((type !== "conduite" && type !== "code") || Number.isNaN(Date.parse(start)) || !DURATIONS.has(duration)) {
-    return { status: "error", code: "invalide", message: "Choisissez un créneau et une durée dans l'agenda.", attempt };
+  const instructorId = readText(formData, "instructorId");
+  const office = readText(formData, "office").trim();
+  if (Number.isNaN(Date.parse(start))) {
+    return { status: "error", code: "invalide", message: "Choisissez un créneau dans la liste des horaires disponibles.", attempt };
+  }
+  if ((instructorId !== "" && !ID_PATTERN.test(instructorId)) || office.length > 120) {
+    return { status: "error", code: "invalide", message: "Cette demande n'est pas valide. Rechargez la page puis réessayez.", attempt };
   }
 
   let result: Awaited<ReturnType<typeof requestLesson>>;
   try {
-    result = await requestLesson({ type, start, durationHours: duration }, { acceptPendingPayment });
+    result = await requestLesson({
+      type: "conduite",
+      start,
+      durationHours: 1,
+      ...(instructorId ? { instructorId } : {}),
+      ...(office ? { office } : {}),
+    });
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
   }
 
   if (!result.ok) {
-    // The agenda changed under the student's feet: re-render the grid with fresh data.
-    if (result.code === "creneau_indisponible") refresh();
+    // The agenda (or the clock) moved under the student's feet: re-render the calendar and the slots with fresh data.
+    if (result.code === "creneau_indisponible" || result.code === "delai") refresh();
     return { status: "error", code: result.code, message: result.error, attempt };
   }
 
-  const params = new URLSearchParams({ demande: result.data.lesson.id, type });
-  if (WEEK_PATTERN.test(weekStart)) params.set("semaine", weekStart);
+  // Same calendar, instructor, office and tab as before the booking, plus the confirmation banner.
+  const query = parsePlanningQuery(
+    Object.fromEntries(RETURN_PARAMS.map((name): [string, string | undefined] => [name, readText(formData, name) || undefined])),
+  );
+  const params = planningParams(query);
+  params.set("demande", result.data.lesson.id);
   redirect(`/eleve/planning?${params.toString()}#mes-rendez-vous`);
 }
 

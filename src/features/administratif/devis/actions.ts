@@ -1,0 +1,156 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { applyBillingOperation, createBillingDocument, type BillingOperation } from "@/lib/api/gestion";
+import type { BillingClientKind, PaymentMethod } from "@/lib/types";
+import { readLines } from "../lines-form-data";
+import type { DocumentFormState, OperationState } from "./action-state";
+import { DOCUMENT_NUMBER_PATTERN, staffDocumentHref } from "./meta";
+
+const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
+const REF_ID = /^[\w-]{1,64}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const CLIENT_KINDS: BillingClientKind[] = ["eleve", "prospect", "manuel"];
+const METHODS: PaymentMethod[] = ["especes", "cheque", "carte", "virement", "klarna"];
+
+function read(formData: FormData, name: string): string {
+  const value = formData.get(name);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** New quote (draft or "à signer") or new invoice; opens the document once created. */
+export async function createDocumentAction(prev: DocumentFormState, formData: FormData): Promise<DocumentFormState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const kind = read(formData, "kind");
+  if (kind !== "devis" && kind !== "facture") {
+    return { status: "error", code: "invalide", message: "Type de document inconnu. Rechargez la page.", attempt };
+  }
+  const clientKind = read(formData, "clientKind") as BillingClientKind;
+  const refId = read(formData, "clientRef");
+  const issuedOn = read(formData, "issuedOn");
+  const validity = read(formData, "validityDays");
+  const { lines, fieldErrors } = readLines(formData);
+
+  if (!CLIENT_KINDS.includes(clientKind) || (clientKind !== "manuel" && !REF_ID.test(refId))) {
+    fieldErrors.client = "Choisissez un élève dans la liste, ou saisissez le client à la main.";
+  }
+  if (read(formData, "clientName").length < 2) fieldErrors["client.name"] = "Saisissez le nom du client.";
+  if (read(formData, "clientAddress").length < 5) {
+    fieldErrors["client.address"] = "Saisissez l'adresse postale complète du client (rue, code postal, ville).";
+  }
+  if (!DAY.test(issuedOn)) fieldErrors.issuedOn = "Saisissez la date d'émission.";
+  if (read(formData, "title").length < 2) fieldErrors.title = "Saisissez le titre du document, par exemple le nom de la formule.";
+  if (kind === "devis" && !/^\d{1,3}$/.test(validity)) fieldErrors.validityDays = "Durée de validité en jours, entre 1 et 365.";
+  if (Object.keys(fieldErrors).length > 0) {
+    return { status: "error", code: "champs", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
+  }
+
+  let number: string;
+  try {
+    const result = await createBillingDocument({
+      kind,
+      client: {
+        kind: clientKind,
+        refId: clientKind === "manuel" ? null : refId,
+        name: read(formData, "clientName"),
+        address: read(formData, "clientAddress"),
+        email: read(formData, "clientEmail") || null,
+        phone: read(formData, "clientPhone") || null,
+      },
+      issuedOn,
+      title: read(formData, "title"),
+      lines,
+      validityDays: kind === "devis" ? Number(validity) : null,
+      note: read(formData, "note") || null,
+      draft: kind === "devis" && read(formData, "intent") === "brouillon",
+    });
+    if (!result.ok) {
+      return {
+        status: "error",
+        code: result.code === "invalide" ? "champs" : result.code,
+        message: result.error,
+        fieldErrors: result.fieldErrors,
+        attempt,
+      };
+    }
+    number = result.data.document.number;
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+  redirect(`${staffDocumentHref(number)}?cree=1`);
+}
+
+const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "annuler"] as const;
+type Op = (typeof OPERATIONS)[number];
+
+/**
+ * Send, sign, refuse, convert into an invoice (opens it), mark as paid, cancel by a credit note
+ * (opens the credit note: from the list, the cancelled invoice leaves the default view).
+ */
+export async function documentOperationAction(prev: OperationState, formData: FormData): Promise<OperationState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const number = read(formData, "number");
+  const op = read(formData, "op") as Op;
+  if (!DOCUMENT_NUMBER_PATTERN.test(number) || !OPERATIONS.includes(op)) {
+    return { status: "error", op, code: "invalide", message: "Action impossible sur ce document. Rechargez la page.", attempt };
+  }
+
+  let operation: BillingOperation;
+  if (op === "payer") {
+    const method = read(formData, "method") as PaymentMethod;
+    if (!METHODS.includes(method)) {
+      return { status: "error", op, code: "champs", message: "Choisissez le moyen de paiement.", fieldErrors: { method: "Choisissez le moyen de paiement." }, attempt };
+    }
+    operation = { op, method };
+  } else if (op === "annuler") {
+    const reason = read(formData, "reason").replace(/\s+/g, " ");
+    if (reason.length < 3 || reason.length > 300) {
+      return {
+        status: "error",
+        op,
+        code: "champs",
+        message: "Indiquez le motif de l'annulation.",
+        fieldErrors: { reason: "Indiquez le motif (3 à 300 caractères) : il est imprimé sur l'avoir." },
+        attempt,
+      };
+    }
+    operation = { op, reason };
+  } else {
+    operation = { op };
+  }
+
+  let created: string | null = null;
+  try {
+    const result = await applyBillingOperation(number, operation);
+    if (!result.ok) {
+      const fieldErrors = result.fieldErrors as OperationState["fieldErrors"];
+      return { status: "error", op, code: result.code === "invalide" ? "champs" : result.code, message: result.error, fieldErrors, attempt };
+    }
+    const doc = result.data.document;
+    // A new document was issued (the invoice of a quote, the credit note of a cancelled
+    // invoice): open it, like a created quote or invoice.
+    if (op === "facturer" || op === "annuler") {
+      created = doc.number;
+    } else {
+      refresh();
+      const kind = number.startsWith("D") ? "devis" : "facture";
+      const messages: Record<Exclude<Op, "facturer" | "annuler">, string> = {
+        envoyer:
+          kind === "devis"
+            ? `Devis ${number} envoyé : ${doc.client.name} le retrouve dans son espace, prêt à signer.`
+            : `Facture ${number} envoyée : ${doc.client.name} la retrouve dans son espace.`,
+        finaliser: `Devis ${number} finalisé : il est prêt à être signé.`,
+        signer: `Devis ${number} marqué comme signé. Vous pouvez maintenant le transformer en facture.`,
+        refuser: `Devis ${number} marqué comme refusé.`,
+        payer: `Facture ${number} marquée comme payée.`,
+      };
+      return { status: "success", op, message: messages[op], attempt };
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", op, code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+  redirect(`${staffDocumentHref(created)}?cree=1`);
+}

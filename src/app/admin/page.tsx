@@ -11,7 +11,8 @@ import { PlatformStats } from "@/features/admin/platform-stats";
 import { SchoolList } from "@/features/admin/school-list";
 import { getPlatformJournal, getPlatformOverview } from "@/lib/api/admin";
 
-export const metadata: Metadata = { title: "Auto-écoles · Plateforme" };
+// Same segment as the admin layout, whose title template only applies to the child segments.
+export const metadata: Metadata = { title: { absolute: "Auto-écoles · Plateforme" } };
 
 async function SchoolsContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   const [overview, params] = await Promise.all([getPlatformOverview(), searchParams]);

@@ -15,16 +15,25 @@
 
 import { connection } from "next/server";
 import * as instructorSpace from "@/lib/mock/instructor-space";
+import * as parcours from "@/lib/mock/parcours";
+import * as store from "@/lib/mock/store";
 import { dayKey } from "@/lib/format";
+import { mondayOf } from "@/lib/paris-time";
 import { can } from "@/lib/permissions";
 import { requireInstructor } from "@/lib/session";
 import type {
+  AffiRecord,
+  InstructorTraining,
+  LessonKindChoice,
+  ParcoursLessonKind,
+  RdvPrealableRecord,
   ActionResult,
   InstructorDay,
   InstructorHours,
   InstructorLeave,
   InstructorLesson,
   InstructorLessonDetail,
+  InstructorWeekDay,
   LeaveInput,
   LeaveResult,
   Livret,
@@ -93,6 +102,16 @@ function validDay(date: string | null, now: Date): string {
 export async function getInstructorDay(date: string | null): Promise<InstructorDay> {
   const { tenant, instructorId, now } = await readContext();
   return instructorSpace.readInstructorDay(tenant, instructorId, validDay(date, now), now);
+}
+
+/**
+ * Week strip of "Ma journée": the 7 days (Monday to Sunday) of the week of `date` (a valid day,
+ * otherwise today's week), with the instructor's lessons not cancelled and their leaves.
+ */
+export async function getInstructorWeek(date: string | null): Promise<{ today: string; days: InstructorWeekDay[] }> {
+  const { tenant, instructorId, now } = await readContext();
+  const day = validDay(date, now);
+  return { today: dayKey(now.toISOString()), days: store.readInstructorWeek(tenant, instructorId, mondayOf(day), now) };
 }
 
 /** One of the instructor's lessons; null when it does not exist or belongs to someone else. */
@@ -192,4 +211,55 @@ export async function deleteLeave(leaveId: string): Promise<ActionResult> {
   if (blocked) return blocked;
   await settle();
   return instructorSpace.deleteLeave(tenant, instructorId, leaveId, now);
+}
+
+// ---------------------------------------------------------------------------
+// AAC / CS track of the lesson's student: AFFI and rendez-vous préalable
+
+/** Null for a B student, or a lesson that is not the instructor's. */
+export async function getInstructorTraining(lessonId: string): Promise<InstructorTraining | null> {
+  const { tenant, instructorId, now } = await readContext();
+  return parcours.readInstructorTraining(tenant, instructorId, lessonId, now);
+}
+
+/**
+ * Signs the AFFI (PNG data URL of the instructor's signature, 200 Ko max): the student's log book
+ * opens at once. The prerequisites are checked again here. Codes: "introuvable", "profil", "lecon",
+ * "deja_validee", "prerequis", "signature_invalide", "signature_trop_lourde", "interdit",
+ * "lecture_seule", "suspendu".
+ */
+export async function validateAffi(
+  lessonId: string,
+  signatureDataUrl: string,
+): Promise<ActionResult<{ affi: AffiRecord; studentName: string }>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeValidateAffi(tenant, instructorId, `${user.firstName} ${user.lastName}`, lessonId, signatureDataUrl, now);
+}
+
+/** Codes: "introuvable", "profil", "deja", "affi", "lecon", "duree", "a_venir", "invalide" (fieldErrors accompagnateur). */
+export async function recordRdvPrealable(
+  lessonId: string,
+  accompagnateur: string,
+): Promise<ActionResult<{ rdvPrealable: RdvPrealableRecord; studentName: string }>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeRecordRdvPrealable(tenant, instructorId, `${user.firstName} ${user.lastName}`, lessonId, accompagnateur, now);
+}
+
+/**
+ * Nature of a driving lesson of an AAC / CS student in their "Mes parcours" table (leçon avec
+ * accompagnateur, rendez-vous pédagogique after the AFFI, or plain lesson). Codes: "introuvable",
+ * "profil", "invalide", "lecon", "rdv_prealable", "affi", "interdit", "lecture_seule", "suspendu".
+ */
+export async function setLessonKind(
+  lessonId: string,
+  kind: LessonKindChoice,
+): Promise<ActionResult<{ kind: ParcoursLessonKind; studentName: string; changed: boolean }>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeLessonKind(tenant, instructorId, `${user.firstName} ${user.lastName}`, lessonId, kind, now);
 }

@@ -6,21 +6,27 @@ import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { logout } from "@/features/auth/logout";
-import { getMailbox, getStudentProfile, getUnreadMessagesCount } from "@/lib/api/eleve";
+import { getMailbox, getStudentProfile, getTrainingTrack, getUnreadMessagesCount } from "@/lib/api/eleve";
 import { initials } from "@/lib/format";
 import { getTenant } from "@/lib/tenant";
 import { MobileMenu } from "./mobile-menu";
 import { NotificationBell } from "./notification-bell";
 import { StudentNav, StudentNavFallback, StudentTabBar, StudentTabBarFallback } from "./student-nav";
 
+/** "Mon parcours" shows for an AAC or CS student (client's PDF, 4.B). */
+async function navData() {
+  const [unread, track] = await Promise.all([getUnreadMessagesCount(), getTrainingTrack()]);
+  return { unread, parcours: track.profile !== "B" };
+}
+
 async function SidebarNav() {
-  const unread = await getUnreadMessagesCount();
-  return <StudentNav variant="sidebar" unread={unread} />;
+  const { unread, parcours } = await navData();
+  return <StudentNav variant="sidebar" unread={unread} parcours={parcours} />;
 }
 
 async function TabBar() {
-  const unread = await getUnreadMessagesCount();
-  return <StudentTabBar unread={unread} menu={<MobileMenu unread={unread} />} />;
+  const { unread, parcours } = await navData();
+  return <StudentTabBar unread={unread} menu={<MobileMenu unread={unread} parcours={parcours} />} />;
 }
 
 /** "Besoin d'aide ?" with the agency's phone number, at the bottom of the sidebar. */

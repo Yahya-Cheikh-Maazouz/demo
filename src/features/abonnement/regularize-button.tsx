@@ -11,23 +11,28 @@ import { INITIAL_REGULARIZE_STATE } from "./action-state";
 import { regularizeAction } from "./actions";
 
 /**
- * "Mettre à jour le moyen de paiement" for an unpaid, read-only or suspended school (`needed`).
- * The real flow opens Stripe's secure form; the mock accepts the payment at once. Render it
- * whatever the status, so the confirmation stays on screen once the page shows "Actif".
+ * "Mettre à jour le moyen de paiement" for an unpaid, read-only or suspended-for-unpaid school
+ * (`amount`: what is owed, null when there is nothing the gérant can settle himself). The real flow
+ * opens Stripe's secure form; the mock accepts the payment at once. Render it whatever the status,
+ * so the confirmation stays on screen once the page shows "Actif".
  */
-export function RegularizeButton({ needed, amount, planName }: { needed: boolean; amount: number; planName: string }) {
+export function RegularizeButton({ amount, planName }: { amount: number | null; planName: string }) {
   const [state, formAction] = useActionState(regularizeAction, INITIAL_REGULARIZE_STATE);
   const [since, setSince] = useState<number | null>(null);
   const resolved = since !== null && state.status === "success" && (state.attempt ?? 0) > since;
   const open = since !== null && !resolved;
+  const ownError = state.status === "error" && Boolean(state.message) && (state.attempt ?? 0) > (since ?? 0);
   const messageRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   // The page re-renders without this button once the subscription is active: focus the result.
+  // After a refusal the submit button was disabled while pending: focus the error instead of <body>.
   useEffect(() => {
     if (state.status === "success") messageRef.current?.focus();
+    if (state.status === "error") errorRef.current?.focus();
   }, [state]);
 
-  if (state.status === "success" && state.message && !needed) {
+  if (state.status === "success" && state.message && amount === null) {
     return (
       <div ref={messageRef} tabIndex={-1} className="rounded-2xl outline-none">
         <Alert tone="success" title="Abonnement réactivé">
@@ -37,11 +42,17 @@ export function RegularizeButton({ needed, amount, planName }: { needed: boolean
     );
   }
 
-  if (!needed) return null;
+  if (amount === null) return null;
 
   return (
     <>
-      <Button size="lg" icon={<CreditCard className="size-5" aria-hidden />} aria-haspopup="dialog" onClick={() => setSince(state.attempt ?? 0)}>
+      <Button
+        size="lg"
+        className="h-auto min-h-12 w-full py-2.5 whitespace-normal sm:w-auto"
+        icon={<CreditCard className="size-5 shrink-0" aria-hidden />}
+        aria-haspopup="dialog"
+        onClick={() => setSince(state.attempt ?? 0)}
+      >
         Mettre à jour le moyen de paiement
       </Button>
       <Dialog
@@ -57,10 +68,12 @@ export function RegularizeButton({ needed, amount, planName }: { needed: boolean
               La carte est saisie sur le formulaire sécurisé de notre prestataire de paiement : elle n&apos;est jamais
               enregistrée par l&apos;auto-école. En démonstration, le paiement est accepté immédiatement.
             </p>
-            {state.status === "error" && state.message && (state.attempt ?? 0) > (since ?? 0) && (
-              <Alert tone="danger" role="alert" key={state.attempt}>
-                {state.message}
-              </Alert>
+            {ownError && (
+              <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
+                <Alert tone="danger" role="alert" key={state.attempt}>
+                  {state.message}
+                </Alert>
+              </div>
             )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={() => setSince(null)}>

@@ -35,7 +35,8 @@ type AgendaBoardProps = {
   todayKey: string;
   planning: Planning;
   students: StudentChoice[];
-  permissions: { canManage: boolean; canForce: boolean; canSeeStudents: boolean };
+  /** canReviewProofs ("eleves.gerer"): accept or refuse the proof of a late cancellation from the lesson panel. */
+  permissions: { canManage: boolean; canForce: boolean; canSeeStudents: boolean; canReviewProofs?: boolean };
 };
 
 type Feedback = { tone: "success" | "danger"; message: string; id: number };
@@ -86,6 +87,10 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       (l) => (!instructorId || l.instructorId === instructorId) && Date.parse(l.start) < end && Date.parse(l.end) > start,
     );
   };
+
+  /** Code sessions (cours de code en salle) one instructor teaches on `day`: busy blocks of the grid, like the leaves. */
+  const codeSessionsOn = (day: string, instructorId: string): Planning["codeSessions"] =>
+    planning.codeSessions.filter((s) => s.instructorId === instructorId && dayKey(s.start) === day);
 
   function show(tone: Feedback["tone"], message: string) {
     setFeedback((previous) => ({ tone, message, id: (previous?.id ?? 0) + 1 }));
@@ -148,6 +153,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
             isToday: query.date === todayKey,
             lessons: visibleLessons.filter((l) => l.instructor.id === instructor.id && dayKey(l.start) === query.date),
             leaves: dayLeaves,
+            codeSessions: codeSessionsOn(query.date, instructor.id),
             header: (
               <span className="flex items-center justify-center gap-2">
                 <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="sm" />
@@ -167,6 +173,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
             isToday: day === todayKey,
             lessons: visibleLessons.filter((l) => dayKey(l.start) === day),
             leaves: filterId === ALL_INSTRUCTORS ? [] : dayLeaves,
+            codeSessions: filterId === ALL_INSTRUCTORS ? [] : codeSessionsOn(day, filterId),
             header: (
               <Link href={href({ view: "jour", date: day })} className="block rounded-lg py-0.5 hover:bg-subtle">
                 <span className="block text-[11px] font-semibold text-ink-subtle uppercase">{formatWeekdayShort(noonOf(day))}</span>
@@ -332,6 +339,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         now={now}
         canManage={canManage}
         canSeeStudents={canSeeStudents}
+        canReviewProofs={permissions.canReviewProofs ?? false}
         onEdit={openEdit}
         onDone={(message) => {
           setPanelOpen(false);

@@ -1,12 +1,22 @@
 import { PackageOpen } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { getHourPacks } from "@/lib/api/eleve";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { PurchaseForm } from "./purchase-form";
 
 /** Hour packs sold online by the school. Render inside <Suspense>. */
 export async function Purchase() {
-  const packs = await getHourPacks();
+  const [packs, readOnly] = await Promise.all([getHourPacks(), isReadOnly()]);
+  if (readOnly) {
+    return (
+      <ReadOnlyNotice>
+        L&apos;achat d&apos;heures en ligne est indisponible pour le moment. Vous pouvez régler à l&apos;accueil de votre
+        auto-école.
+      </ReadOnlyNotice>
+    );
+  }
   if (packs.length === 0) {
     return (
       <EmptyState

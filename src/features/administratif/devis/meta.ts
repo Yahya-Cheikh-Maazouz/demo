@@ -1,0 +1,152 @@
+// Labels, statuses and URLs of quotes, invoices and credit notes. Pure: safe on client and server.
+
+import {
+  Ban,
+  CalendarX,
+  CircleCheck,
+  CircleX,
+  Clock,
+  FilePen,
+  PenLine,
+  ReceiptText,
+  type LucideIcon,
+} from "lucide-react";
+import type { Tone } from "@/components/ui/tone";
+import { formatDateLong, formatMonthYear } from "@/lib/format";
+import { addDays } from "@/lib/paris-time";
+import type { BillingDocument, BillingIssuer, BillingKind, BillingListQuery, BillingPeriodUnit, BillingStatus, BillingTypeFilter, SchoolQuality } from "@/lib/types";
+
+export const KIND_LABEL: Record<BillingKind, string> = { devis: "Devis", facture: "Facture", avoir: "Avoir" };
+
+type StatusMeta = { label: string; tone: Tone; icon: LucideIcon };
+
+/** Every status carries a word and an icon, never only a color. */
+export const STATUS_META: Record<BillingStatus, StatusMeta> = {
+  brouillon: { label: "Brouillon", tone: "neutral", icon: PenLine },
+  a_signer: { label: "À signer", tone: "warning", icon: FilePen },
+  signe: { label: "Signé", tone: "success", icon: CircleCheck },
+  refuse: { label: "Refusé", tone: "danger", icon: CircleX },
+  expire: { label: "Expiré", tone: "neutral", icon: CalendarX },
+  a_payer: { label: "À payer", tone: "warning", icon: Clock },
+  payee: { label: "Payée", tone: "success", icon: CircleCheck },
+  annulee: { label: "Annulée", tone: "danger", icon: Ban },
+  emis: { label: "Avoir émis", tone: "info", icon: ReceiptText },
+};
+
+export const QUALITY_LABEL: Record<SchoolQuality, string> = {
+  aucune: "Aucune",
+  locataire_gerant: "Locataire-gérant",
+  gerant_mandataire: "Gérant-mandataire",
+  franchise: "Franchisé",
+};
+
+/** "D202611-00031", "F202611-00140", "AV202611-00004": anything else never reaches the API. */
+export const DOCUMENT_NUMBER_PATTERN = /^(D|F|AV)\d{6}-\d{5}$/;
+
+export const LIST_PATH = "/gestion/administratif/devis-factures";
+
+/** Staff page of a document (printable, with its actions). */
+export function staffDocumentHref(number: string): string {
+  return `${LIST_PATH}/${encodeURIComponent(number)}`;
+}
+
+export const UNIT_LABEL: Record<BillingPeriodUnit, string> = { jour: "Jour", mois: "Mois", annee: "Année" };
+export const TYPE_LABEL: Record<BillingTypeFilter, string> = { tous: "Devis et factures", devis: "Devis", factures: "Factures et avoirs" };
+
+const UNITS: BillingPeriodUnit[] = ["jour", "mois", "annee"];
+const TYPES: BillingTypeFilter[] = ["tous", "devis", "factures"];
+
+type Params = Record<string, string | string[] | undefined>;
+const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
+
+/** The list query read from the URL. The API normalizes it (an invalid date becomes today). */
+export function parseListParams(params: Params): BillingListQuery {
+  const unit = one(params.unite) as BillingPeriodUnit;
+  const type = one(params.type) as BillingTypeFilter;
+  return {
+    unit: UNITS.includes(unit) ? unit : "mois",
+    date: one(params.date).slice(0, 10),
+    q: one(params.q).slice(0, 80),
+    type: TYPES.includes(type) ? type : "tous",
+    showCancelled: one(params.annulees) === "1",
+  };
+}
+
+/** URL search params of a list query (defaults left out). */
+export function listSearch(query: BillingListQuery): string {
+  const params = new URLSearchParams();
+  if (query.unit !== "mois") params.set("unite", query.unit);
+  if (query.date) params.set("date", query.date);
+  if (query.q) params.set("q", query.q);
+  if (query.type !== "tous") params.set("type", query.type);
+  if (query.showCancelled) params.set("annulees", "1");
+  const search = params.toString();
+  return search ? `?${search}` : "";
+}
+
+export function listHref(query: BillingListQuery): string {
+  return `${LIST_PATH}${listSearch(query)}`;
+}
+
+/** "Mercredi 11 novembre 2026", "Novembre 2026", "2026". */
+export function periodLabel(unit: BillingPeriodUnit, date: string): string {
+  const noon = `${date}T12:00:00Z`;
+  if (unit === "jour") return `${formatDateLong(noon)} ${date.slice(0, 4)}`;
+  if (unit === "mois") return formatMonthYear(noon);
+  return date.slice(0, 4);
+}
+
+/** The same kind of period, `delta` periods before (−1) or after (+1). */
+export function shiftPeriod(unit: BillingPeriodUnit, date: string, delta: number): string {
+  if (unit === "jour") return addDays(date, delta);
+  const [year, month] = date.split("-").map(Number);
+  if (unit === "annee") return `${year + delta}-01-01`;
+  const index = year * 12 + (month - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
+}
+
+/** File name of the export of a period: "devis-factures-2026-11.csv". */
+export function exportFileName(unit: BillingPeriodUnit, date: string): string {
+  const period = unit === "jour" ? date : unit === "mois" ? date.slice(0, 7) : date.slice(0, 4);
+  return `devis-factures-${period}.csv`;
+}
+
+/** What the actions need to know about a document. */
+export type ActionTarget = Pick<
+  BillingDocument,
+  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals"
+> & { clientName: string; hasSpace: boolean };
+
+export function actionTarget(doc: BillingDocument): ActionTarget {
+  return {
+    number: doc.number,
+    kind: doc.kind,
+    status: doc.status,
+    origin: doc.origin,
+    sentAt: doc.sentAt,
+    invoiceNumber: doc.invoiceNumber,
+    creditNoteNumber: doc.creditNoteNumber,
+    totals: doc.totals,
+    clientName: doc.client.name,
+    hasSpace: doc.client.kind !== "manuel" && doc.client.refId !== null,
+  };
+}
+
+const capital = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
+/** The legal footer, entirely from the settings (Réglages > Identité), frozen on the document. */
+export function legalFooter(issuer: BillingIssuer): string[] {
+  const company = [
+    issuer.legalName,
+    issuer.legalForm && issuer.shareCapital !== null ? `${issuer.legalForm} au capital de ${capital.format(issuer.shareCapital)} €` : issuer.legalForm,
+    `${issuer.address.line1}, ${issuer.address.postalCode} ${issuer.address.city}`,
+    issuer.quality !== "aucune" ? QUALITY_LABEL[issuer.quality] : null,
+  ];
+  const numbers = [
+    issuer.registration,
+    `SIRET ${issuer.siret.replace(/^(\d{3})(\d{3})(\d{3})(\d{5})$/, "$1 $2 $3 $4")}`,
+    issuer.vatNumber ? `N° TVA ${issuer.vatNumber}` : null,
+    `Agrément préfectoral n° ${issuer.approvalNumber}`,
+  ];
+  return [company, numbers].map((parts) => parts.filter(Boolean).join(" · "));
+}

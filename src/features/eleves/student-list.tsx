@@ -6,17 +6,29 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { inputStyles } from "@/components/ui/field";
+import { TrainingBadge } from "@/features/parcours/training-badge";
 import { BalanceStateBadge } from "@/features/solde/balance-summary";
 import { cn } from "@/lib/cn";
 import { formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
 import type { StudentRow } from "@/lib/types";
 import {
   STUDENT_FILTERS,
+  TRAINING_FILTERS,
   countByFilter,
+  countByTraining,
   filterStudents,
   studentsHref,
   type StudentQuery,
 } from "./student-filters";
+
+const chip = (active: boolean) =>
+  cn(
+    "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
+    active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
+  );
+
+const chipCount = (active: boolean) =>
+  cn("rounded-full px-1.5 text-xs tabular-nums", active ? "bg-on-brand/20 text-on-brand" : "bg-subtle text-ink-subtle");
 
 const SEARCH_INPUT = inputStyles.replace("px-3.5", "pr-3.5 pl-11");
 
@@ -53,12 +65,14 @@ function NextLesson({ iso, now }: { iso: string | null; now: string }) {
 /** Staff student list: search, filters, a table on desktop and cards on a phone. */
 export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: string; query: StudentQuery }) {
   const visible = filterStudents(rows, query);
-  const counts = countByFilter(rows);
+  const counts = countByFilter(rows, query.training);
+  const trainingCounts = countByTraining(rows, query.filter);
 
   return (
     <div className="space-y-4">
       <form action="/gestion/eleves" role="search" className="flex max-w-xl gap-2">
         {query.filter !== "tous" && <input type="hidden" name="filtre" value={query.filter} />}
+        {query.training !== "toutes" && <input type="hidden" name="formation" value={query.training} />}
         <label htmlFor="recherche-eleve" className="sr-only">
           Rechercher un élève
         </label>
@@ -85,21 +99,38 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
             return (
               <li key={key}>
                 <Link
-                  href={studentsHref({ filter: key, q: query.q })}
+                  href={studentsHref({ ...query, filter: key })}
                   aria-current={active ? "true" : undefined}
-                  className={cn(
-                    "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
-                    active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
-                  )}
+                  className={chip(active)}
                 >
                   {label}
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 text-xs tabular-nums",
-                      active ? "bg-on-brand/20 text-on-brand" : "bg-subtle text-ink-subtle",
-                    )}
-                  >
-                    {counts[key]}
+                  <span className={chipCount(active)}>{counts[key]}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      <nav aria-label="Formation" className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <span aria-hidden className="shrink-0 text-xs font-bold tracking-[0.12em] text-ink-subtle uppercase">
+          Formation
+        </span>
+        <ul className="flex w-max gap-2">
+          {TRAINING_FILTERS.map(({ key, label, title }) => {
+            const active = query.training === key;
+            return (
+              <li key={key}>
+                <Link
+                  href={studentsHref({ ...query, training: key })}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`${title} (${trainingCounts[key]})`}
+                  title={title}
+                  className={chip(active)}
+                >
+                  {label}
+                  <span aria-hidden className={chipCount(active)}>
+                    {trainingCounts[key]}
                   </span>
                 </Link>
               </li>
@@ -158,6 +189,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                             </Badge>
                           )}
                           <p className="truncate text-xs text-ink-subtle">{row.email}</p>
+                          <TrainingBadge profile={row.training} phase={row.phase} className="mt-1" />
                         </div>
                       </div>
                     </td>
@@ -208,6 +240,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                       </span>
                     </span>
                     <span className="flex flex-wrap gap-1.5">
+                      <TrainingBadge profile={row.training} phase={row.phase} />
                       <BalanceStateBadge state={row.balance.state} />
                       {row.isMinor && <Badge tone="brand">Mineur</Badge>}
                     </span>

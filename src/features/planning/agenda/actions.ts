@@ -2,11 +2,12 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { createLesson, moveLesson, reviewLessonRequest, setLessonStatus } from "@/lib/api/gestion";
-import { formatDateLong, formatHours, formatTime } from "@/lib/format";
-import { parisDateTime } from "@/lib/paris-time";
-import type { ActionResult, LessonType } from "@/lib/types";
-import type { AgendaActionState } from "./agenda-state";
+import { createLesson, findFreeSlots, getStaffNow, getStaffUser, moveLesson, reviewLessonRequest, setLessonStatus } from "@/lib/api/gestion";
+import { dayKey, formatDateLong, formatHours, formatTime } from "@/lib/format";
+import { addDays, parisDateTime } from "@/lib/paris-time";
+import { can } from "@/lib/permissions";
+import type { ActionResult, DayMoment, Lesson, LessonType } from "@/lib/types";
+import type { AgendaActionState, SlotFinderState } from "./agenda-state";
 
 // Ids are opaque to the UI: only check they look like ids before calling the API.
 const ID = /^[\w:.-]{1,160}$/;
@@ -31,6 +32,12 @@ function failure<T>(result: Extract<ActionResult<T>, { ok: false }>, attempt: nu
 
 /** "le lundi 2 novembre à 18:00" */
 const when = (iso: string) => `le ${formatDateLong(iso).toLowerCase()} à ${formatTime(iso)}`;
+
+/** A moved confirmed lesson shows « Déplacé » to the student until they acknowledge the new time. */
+function movedMessage(lesson: Lesson): string {
+  const unseen = lesson.rescheduled && lesson.rescheduled.acknowledgedAt === null;
+  return `RDV déplacé ${when(lesson.start)}.${unseen ? " L'élève voit « Déplacé » jusqu'à ce qu'il confirme le nouvel horaire." : ""}`;
+}
 
 /**
  * Creates a lesson, or moves it when `lessonId` is set. The "Forcer" submit button sends force=1
@@ -59,7 +66,7 @@ export async function saveLessonAction(prev: AgendaActionState, formData: FormDa
       const result = await moveLesson(lessonId, { start, instructorId }, { force });
       if (!result.ok) return failure(result, attempt);
       refresh();
-      return { status: "success", message: `RDV déplacé ${when(start)}.`, attempt };
+      return { status: "success", message: movedMessage(result.data.lesson), attempt };
     }
 
     const studentId = read(formData, "studentId");
@@ -113,7 +120,7 @@ export async function moveLessonAction(
     const result = await moveLesson(lessonId, { start, instructorId }, { force: force === true });
     if (!result.ok) return failure(result, 1);
     refresh();
-    return { status: "success", message: `RDV déplacé ${when(result.data.lesson.start)}.` };
+    return { status: "success", message: movedMessage(result.data.lesson) };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR };
@@ -159,6 +166,64 @@ export async function lessonStatusAction(prev: AgendaActionState, formData: Form
             ? `RDV annulé (annulation tardive) : ${formatHours(charged)} ${charged > 1 ? "décomptées" : "décomptée"} du solde.`
             : "RDV annulé. Le créneau est libéré.";
     return { status: "success", message, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+const MOMENTS: DayMoment[] = ["matin", "apres-midi", "soir"];
+/** Longest search: 31 days, both included. */
+const MAX_SEARCH_DAYS = 31;
+
+/**
+ * "Trouver un créneau": free slots of the instructors for the criteria of the form (moniteur, du,
+ * au, duree, vehicule, moment, eleve). A read: nothing is booked here, "Réserver" opens the
+ * creation form prefilled.
+ */
+export async function findFreeSlotsAction(prev: SlotFinderState, formData: FormData): Promise<SlotFinderState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const instructor = read(formData, "moniteur");
+  const from = read(formData, "du");
+  const to = read(formData, "au");
+  const duration = Number(read(formData, "duree"));
+  const vehicle = read(formData, "vehicule");
+  const moment = read(formData, "moment");
+  const student = read(formData, "eleve");
+
+  try {
+    const [user, now] = await Promise.all([getStaffUser(), getStaffNow()]);
+    if (!can(user, "planning.voir")) {
+      return { status: "error", code: "interdit", message: "Vous n'avez pas accès au planning.", attempt };
+    }
+    const today = dayKey(now);
+    const fieldErrors: Record<string, string> = {};
+    if (!DAY_KEY.test(from)) fieldErrors.du = "Choisissez le premier jour.";
+    if (!DAY_KEY.test(to)) fieldErrors.au = "Choisissez le dernier jour.";
+    else if (to < today) fieldErrors.au = "Cette période est passée : choisissez des jours à venir.";
+    else if (DAY_KEY.test(from) && to < from) fieldErrors.au = "Le dernier jour doit suivre le premier.";
+    else if (DAY_KEY.test(from) && to > addDays(from < today ? today : from, MAX_SEARCH_DAYS - 1)) {
+      fieldErrors.au = `Cherchez sur ${MAX_SEARCH_DAYS} jours au plus.`;
+    }
+    if (!DURATIONS.includes(duration)) fieldErrors.duree = "Choisissez une durée.";
+    if (instructor !== "tous" && !ID.test(instructor)) fieldErrors.moniteur = "Choisissez un moniteur.";
+    if (vehicle !== "tous" && !ID.test(vehicle)) fieldErrors.vehicule = "Choisissez un véhicule.";
+    if (moment !== "tous" && !MOMENTS.includes(moment as DayMoment)) fieldErrors.moment = "Choisissez un moment de la journée.";
+    if (student !== "" && !ID.test(student)) fieldErrors.eleve = "Choisissez un élève.";
+    if (Object.keys(fieldErrors).length > 0) {
+      return { status: "error", code: "invalide", message: "Vérifiez les critères de la recherche.", fieldErrors, attempt };
+    }
+
+    const result = await findFreeSlots({
+      instructorId: instructor === "tous" ? null : instructor,
+      from,
+      to,
+      durationHours: duration,
+      vehicle,
+      moment: moment === "tous" ? null : (moment as DayMoment),
+      studentId: student || null,
+    });
+    return { status: "success", result, attempt };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };

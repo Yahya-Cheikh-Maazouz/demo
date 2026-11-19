@@ -3,9 +3,10 @@
 import { startTransition, useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Card, CardBody } from "@/components/ui/card";
-import type { Mailbox, Message } from "@/lib/types";
+import type { Mailbox, Message, MessageParty } from "@/lib/types";
 import { INITIAL_SEND_STATE } from "./action-state";
 import { markMessageReadAction, sendMessageAction } from "./actions";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { ComposeForm, type Draft } from "./compose-form";
 import {
   COMPOSE_CARD_CLASS,
@@ -20,18 +21,25 @@ import { MessageDialog } from "./message-dialog";
 import { MessageList, viewHref, type MailboxView } from "./message-list";
 import { replySubject } from "./wording";
 
-const emptyDraft = (recipients: Mailbox["recipients"]): Draft => ({
-  to: recipients[0]?.kind ?? "",
+/** `preferred`: recipient named by the link that opened the page (?destinataire=moniteur|ecole). */
+const emptyDraft = (recipients: Mailbox["recipients"], preferred: MessageParty | null = null): Draft => ({
+  to: (preferred && recipients.find((r) => r.kind === preferred)?.kind) || (recipients[0]?.kind ?? ""),
   subject: "",
   body: "",
 });
 
+function preferredRecipient(value: string | null): MessageParty | null {
+  return value === "moniteur" || value === "ecole" ? value : null;
+}
+
 /**
  * The mailbox (list + opened message) and the new-message form, which share state: "Répondre"
  * prefills the form, and a sent message shows up highlighted in "Envoyés".
- * URL: ?vue=envoyes selects the folder; ?message=<id> (links of the notification bell) opens a message.
+ * URL: ?vue=envoyes selects the folder; ?message=<id> (links of the notification bell) opens a message;
+ * ?destinataire=moniteur|ecole preselects the recipient (« Écrire à votre moniteur » of the planning).
  */
-export function MessagingView({ mailbox }: { mailbox: Mailbox }) {
+/** `readOnly`: the school's space is read-only, a note replaces the form (sending would be refused). */
+export function MessagingView({ mailbox, readOnly = false }: { mailbox: Mailbox; readOnly?: boolean }) {
   const searchParams = useSearchParams();
   const urlView: MailboxView = searchParams.get("vue") === "envoyes" ? "envoyes" : "recus";
   const messageParam = searchParams.get("message");
@@ -88,12 +96,21 @@ export function MessagingView({ mailbox }: { mailbox: Mailbox }) {
 
   // New message.
   const [sendState, sendAction] = useActionState(sendMessageAction, INITIAL_SEND_STATE);
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft(mailbox.recipients));
+  const recipientParam = preferredRecipient(searchParams.get("destinataire"));
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft(mailbox.recipients, recipientParam));
+  // A new ?destinataire= while the page is open (another link to it) selects that recipient.
+  const [seenRecipientParam, setSeenRecipientParam] = useState(recipientParam);
+  if (recipientParam !== seenRecipientParam) {
+    setSeenRecipientParam(recipientParam);
+    if (recipientParam && mailbox.recipients.some((r) => r.kind === recipientParam)) {
+      setDraft((current) => ({ ...current, to: recipientParam }));
+    }
+  }
   const [handledState, setHandledState] = useState(sendState);
   if (sendState !== handledState) {
     setHandledState(sendState);
     if (sendState.status === "success") {
-      setDraft(emptyDraft(mailbox.recipients));
+      setDraft(emptyDraft(mailbox.recipients, recipientParam));
       setView("envoyes");
     }
   }
@@ -133,20 +150,27 @@ export function MessagingView({ mailbox }: { mailbox: Mailbox }) {
       <Card id={COMPOSE_ID} className={COMPOSE_CARD_CLASS}>
         <ComposeHeader />
         <CardBody>
-          <ComposeForm
-            recipients={mailbox.recipients}
-            draft={draft}
-            onEdit={editDraft}
-            state={sendState}
-            action={sendAction}
-            showSuccess={showSuccess}
-            focusRequest={focusRequest}
-          />
+          {readOnly ? (
+            <ReadOnlyNotice>
+              L&apos;envoi de messages est indisponible pour le moment. Vous pouvez lire vos messages ; pour une demande
+              urgente, appelez votre auto-école.
+            </ReadOnlyNotice>
+          ) : (
+            <ComposeForm
+              recipients={mailbox.recipients}
+              draft={draft}
+              onEdit={editDraft}
+              state={sendState}
+              action={sendAction}
+              showSuccess={showSuccess}
+              focusRequest={focusRequest}
+            />
+          )}
         </CardBody>
       </Card>
 
       {openMessage && (
-        <MessageDialog message={openMessage} now={mailbox.now} onClose={closeMessage} onReply={reply} />
+        <MessageDialog message={openMessage} now={mailbox.now} onClose={closeMessage} onReply={readOnly ? undefined : reply} />
       )}
     </div>
   );

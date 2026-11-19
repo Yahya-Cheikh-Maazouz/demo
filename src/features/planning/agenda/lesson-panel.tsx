@@ -11,7 +11,9 @@ import { NephValue } from "@/features/profil/neph-value";
 import { BALANCE_STATE_META } from "@/features/solde/balance-meta";
 import { formatDateLong, formatHours, formatTimeRange, maskPhone } from "@/lib/format";
 import type { PlanningLesson } from "@/lib/types";
-import { LESSON_STATUS_META, LESSON_TYPE_META } from "../lesson-meta";
+import { LESSON_TYPE_META } from "../lesson-meta";
+import { LessonCancellationDetails, LessonRescheduleNote } from "../staff/lesson-history";
+import { staffLessonStatus } from "../staff/lesson-outcome";
 import { lessonStatusAction } from "./actions";
 import { INITIAL_AGENDA_STATE } from "./agenda-state";
 
@@ -23,13 +25,25 @@ type LessonPanelProps = {
   canManage: boolean;
   /** Link to the student's file (needs "eleves.voir"). */
   canSeeStudents: boolean;
+  /** "eleves.gerer": may accept or refuse the proof of a late cancellation. */
+  canReviewProofs?: boolean;
   onEdit: (lessonId: string) => void;
   /** Called with the confirmation message once an action succeeded. */
   onDone: (message: string) => void;
 };
 
 /** Lesson details in a side panel, so the planning stays in view. */
-export function LessonPanel({ lesson, open, onClose, now, canManage, canSeeStudents, onEdit, onDone }: LessonPanelProps) {
+export function LessonPanel({
+  lesson,
+  open,
+  onClose,
+  now,
+  canManage,
+  canSeeStudents,
+  canReviewProofs = false,
+  onEdit,
+  onDone,
+}: LessonPanelProps) {
   const [state, formAction] = useActionState(lessonStatusAction, INITIAL_AGENDA_STATE);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const onDoneRef = useRef(onDone);
@@ -42,7 +56,7 @@ export function LessonPanel({ lesson, open, onClose, now, canManage, canSeeStude
 
   if (!lesson) return null;
 
-  const status = LESSON_STATUS_META[lesson.status];
+  const status = staffLessonStatus(lesson);
   const type = LESSON_TYPE_META[lesson.type];
   const active = lesson.status === "confirme" || lesson.status === "attente_paiement";
   const started = lesson.start <= now;
@@ -115,15 +129,20 @@ export function LessonPanel({ lesson, open, onClose, now, canManage, canSeeStude
           </li>
         </ul>
 
-        {lesson.status === "annule" && (
-          <p className="text-sm text-ink-muted">
-            {lesson.noShow
-              ? `Élève absent : ${formatHours(lesson.chargedHours ?? 0)} décomptées de son solde.`
-              : lesson.chargedHours
-                ? `Annulation tardive : ${formatHours(lesson.chargedHours)} décomptées du solde.`
-                : "RDV annulé sans frais."}
+        <LessonRescheduleNote lesson={lesson} />
+
+        {lesson.objective && (lesson.status === "confirme" || lesson.status === "attente_paiement" || lesson.status === "a_confirmer") && (
+          <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-sm text-ink">
+            <span className="font-semibold">Consigne :</span> {lesson.objective}
           </p>
         )}
+
+        <LessonCancellationDetails
+          lesson={lesson}
+          studentName={`${student.firstName} ${student.lastName}`}
+          canReview={canReviewProofs}
+          onDone={onDone}
+        />
 
         {lesson.studentReadyAt && (lesson.status === "confirme" || lesson.status === "attente_paiement") && (
           <p className="flex items-center gap-2 text-sm font-semibold text-success">

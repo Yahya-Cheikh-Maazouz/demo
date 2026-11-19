@@ -3,8 +3,10 @@ import { CalendarOff, CalendarRange, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getInstructorLeaves, getNow } from "@/lib/api/moniteur";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { dayKey, formatDateLong, formatTime } from "@/lib/format";
 import { addDays } from "@/lib/paris-time";
 import { getTenant } from "@/lib/tenant";
@@ -22,7 +24,15 @@ export function leavePeriod(leave: Pick<InstructorLeave, "start" | "end">): stri
 
 /** The declaration form (defaults to tomorrow). Render inside <Suspense>. */
 export async function LeaveFormSection() {
-  const [now, tenant] = await Promise.all([getNow(), getTenant()]);
+  const [now, tenant, readOnly] = await Promise.all([getNow(), getTenant(), isReadOnly()]);
+  if (readOnly) {
+    return (
+      <ReadOnlyNotice>
+        L&apos;espace de l&apos;auto-école est en lecture seule : aucune indisponibilité ne peut être déclarée en ligne pour le
+        moment. Prévenez l&apos;accueil{tenant?.phone ? ` au ${tenant.phone}` : ""}.
+      </ReadOnlyNotice>
+    );
+  }
   const today = dayKey(now);
   return <LeaveForm today={today} defaultDay={addDays(today, 1)} agencyPhone={tenant?.phone ?? null} />;
 }

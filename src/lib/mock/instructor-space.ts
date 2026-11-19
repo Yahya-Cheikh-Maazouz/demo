@@ -112,6 +112,8 @@ function view(t: TenantState, lesson: Lesson): InstructorLesson {
     freeCancellationUntil: lesson.freeCancellationUntil,
     noShow: lesson.noShow,
     studentReadyAt: lesson.studentReadyAt,
+    // The session's pedagogical instruction; never the cancellation's proof (gérant only).
+    objective: lesson.objective,
     student: {
       id: lesson.studentId,
       firstName: profile?.firstName ?? "Élève",
@@ -156,7 +158,7 @@ function demoDay(now: Date): string {
   return day;
 }
 
-const manualGearbox = (s: StudentRecord) => !s.profile.licence.includes("automatique");
+const manualGearbox = (s: StudentRecord) => s.profile.gearbox === "manuelle";
 
 /** A 1 h driving lesson of the instructor, when the instructor, the student and a manual car are free. */
 function addDemoLesson(
@@ -398,8 +400,8 @@ function startedAndConfirmed(lesson: Lesson, now: Date): Failure | null {
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-/** Null when `dataUrl` is a PNG data URL of at most SIGNATURE_MAX_BYTES, otherwise the error. */
-function checkSignature(dataUrl: string): Failure | null {
+/** Null when `dataUrl` is a PNG data URL of at most SIGNATURE_MAX_BYTES, otherwise the error (also used for the AFFI, parcours.ts). */
+export function checkSignature(dataUrl: string): Failure | null {
   const prefix = "data:image/png;base64,";
   const invalid: Failure = { ok: false, code: "signature_invalide", error: "La signature n'a pas pu être lue. Faites signer l'élève à nouveau." };
   if (!dataUrl.startsWith(prefix)) return invalid;
@@ -496,7 +498,23 @@ export function writeInstructorLivret(
     };
   }
   const progress = LIVRET_CODES.map((_, i) => (changed[i] ? input.progress[i] : stored[i]));
-  return writeLivretUpdate(tenantSlug, lesson.studentId, author, { progress, note }, now);
+  const result = writeLivretUpdate(tenantSlug, lesson.studentId, author, { progress, note }, now);
+  if (result.ok) {
+    // Compte-rendu pédagogique of this lesson (the student reads it in « Mes réservations »): the
+    // competences worked on it so far and the instructor's latest comment.
+    const worked = LIVRET_CODES.filter((_, i) => changed[i]);
+    const kept = (lesson.report?.competences ?? []).filter((c) => !worked.includes(c.code));
+    lesson.report = {
+      competences: [
+        ...kept,
+        ...worked.map((code) => ({ code, label: competences.find((c) => c.code === code)?.label ?? code })),
+      ].sort((a, b) => a.code.localeCompare(b.code)),
+      observations: note ?? lesson.report?.observations ?? "",
+      author,
+      at: now.toISOString(),
+    };
+  }
+  return result;
 }
 
 function conflictOf(t: TenantState, lesson: Lesson): LeaveConflict {

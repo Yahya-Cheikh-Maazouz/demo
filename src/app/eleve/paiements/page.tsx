@@ -14,6 +14,8 @@ import {
 import { Installments, InstallmentsSkeleton } from "@/features/paiements/installments";
 import { PaymentHistory, PaymentHistorySkeleton } from "@/features/paiements/payment-history";
 import { Purchase, PurchaseSkeleton } from "@/features/paiements/purchase";
+import { ClientDocumentsSkeleton } from "@/features/administratif/devis/client-documents";
+import { StudentBillingDocuments, StudentQuoteBanner } from "@/features/administratif/devis/student-documents";
 
 export const metadata: Metadata = {
   title: "Achats et paiements",
@@ -39,6 +41,10 @@ export default function PaymentsPage() {
           </ButtonLink>
         }
       />
+
+      <Suspense fallback={null}>
+        <StudentQuoteBanner />
+      </Suspense>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="flex min-w-0 flex-col lg:col-span-2">
@@ -99,6 +105,9 @@ export default function PaymentsPage() {
           </Suspense>
         </Card>
 
+        <Suspense fallback={<ClientDocumentsSkeleton className="lg:col-span-3" />}>
+          <StudentBillingDocuments className="min-w-0 scroll-mt-20 lg:col-span-3 lg:scroll-mt-10" />
+        </Suspense>
       </div>
     </>
   );

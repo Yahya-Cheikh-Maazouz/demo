@@ -11,8 +11,8 @@ type MessageDialogProps = {
   message: Message;
   now: string;
   onClose: () => void;
-  /** Received messages: prefills the form with the sender and "Re : <subject>". */
-  onReply: (message: Message) => void;
+  /** Received messages: prefills the form with the sender and "Re : <subject>". None: no reply (read-only school). */
+  onReply?: (message: Message) => void;
 };
 
 /** A message opened from the list or from a link (?message=<id>). Mount it only while open. */
@@ -28,7 +28,7 @@ export function MessageDialog({ message, now, onClose, onReply }: MessageDialogP
           <Button variant="secondary" size="lg" onClick={onClose}>
             Fermer
           </Button>
-          {received && (
+          {received && onReply && (
             <Button size="lg" icon={<Reply className="size-5" aria-hidden />} onClick={() => onReply(message)}>
               Répondre
             </Button>

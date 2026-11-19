@@ -101,7 +101,7 @@ export function SchoolList({
                   <span
                     className={cn(
                       "rounded-full px-1.5 text-xs tabular-nums",
-                      active ? "bg-on-brand/20 text-on-brand" : "bg-subtle text-ink-subtle",
+                      active ? "bg-on-brand/20 text-on-brand" : "bg-subtle text-ink-muted",
                     )}
                   >
                     {count}
@@ -142,7 +142,7 @@ export function SchoolList({
           <div className="hidden overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-card md:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Auto-écoles de la plateforme</caption>
-              <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-subtle uppercase">
+              <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-muted uppercase">
                 <tr>
                   <th scope="col" className="px-5 py-3">Auto-école</th>
                   <th scope="col" className="px-4 py-3">Formule</th>

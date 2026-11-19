@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ArrowRightLeft } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -21,10 +21,19 @@ export function SchoolPlanForm({ slug, name, currentPlanId, plans }: { slug: str
   const [since, setSince] = useState<number | null>(null);
   const resolved = since !== null && state.status === "success" && (state.attempt ?? 0) > since;
   const open = since !== null && !resolved;
+  const ownError = state.status === "error" && Boolean(state.message) && (state.attempt ?? 0) > (since ?? 0);
+  // The current plan is pre-selected: changing to it is not a change, so the submit waits for another one.
+  const [selected, setSelected] = useState(currentPlanId);
+  const unchanged = selected === currentPlanId;
+  const unchangedHintId = useId();
   const messageRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
 
+  // Success: the opening button may be gone, focus the result. Error: the submit button was
+  // disabled while pending, focus the message rather than <body>.
   useEffect(() => {
     if (state.status === "success") messageRef.current?.focus();
+    if (state.status === "error") errorRef.current?.focus();
   }, [state]);
 
   return (
@@ -41,7 +50,10 @@ export function SchoolPlanForm({ slug, name, currentPlanId, plans }: { slug: str
         fullWidth
         icon={<ArrowRightLeft className="size-4" aria-hidden />}
         aria-haspopup="dialog"
-        onClick={() => setSince(state.attempt ?? 0)}
+        onClick={() => {
+          setSelected(currentPlanId);
+          setSince(state.attempt ?? 0);
+        }}
       >
         Changer de formule
       </Button>
@@ -53,13 +65,20 @@ export function SchoolPlanForm({ slug, name, currentPlanId, plans }: { slug: str
         description={`La nouvelle formule de ${name} s'applique tout de suite. Une formule plus petite est refusée si l'usage actuel dépasse ses limites.`}
       >
         {open && (
-          <form action={formAction} className="space-y-4">
+          <form key={state.attempt ?? 0} action={formAction} className="space-y-4">
             <input type="hidden" name="slug" value={slug} />
             <fieldset>
               <legend className="sr-only">Formule</legend>
               <div className="space-y-2">
                 {plans.map((plan) => (
-                  <RadioCard key={plan.id} name="planId" value={plan.id} defaultChecked={plan.id === currentPlanId} aria-labelledby={`formule-${plan.id}`}>
+                  <RadioCard
+                    key={plan.id}
+                    name="planId"
+                    value={plan.id}
+                    checked={selected === plan.id}
+                    onChange={() => setSelected(plan.id)}
+                    aria-labelledby={`formule-${plan.id}`}
+                  >
                     <span className="min-w-0 flex-1">
                       <span id={`formule-${plan.id}`} className="flex flex-wrap items-center gap-2 font-bold text-ink">
                         {plan.name} · {formatCurrency(plan.monthlyPrice, { round: true })} / mois
@@ -74,16 +93,25 @@ export function SchoolPlanForm({ slug, name, currentPlanId, plans }: { slug: str
                 ))}
               </div>
             </fieldset>
-            {state.status === "error" && state.message && (state.attempt ?? 0) > (since ?? 0) && (
-              <Alert tone="danger" role="alert" key={state.attempt}>
-                {state.message}
-              </Alert>
+            {ownError && (
+              <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
+                <Alert tone="danger" role="alert" key={state.attempt}>
+                  {state.message}
+                </Alert>
+              </div>
+            )}
+            {unchanged && (
+              <p id={unchangedHintId} className="text-sm text-ink-muted">
+                Choisissez une autre formule que la formule actuelle.
+              </p>
             )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={() => setSince(null)}>
                 Annuler
               </Button>
-              <SubmitButton pendingLabel="Changement…">Changer de formule</SubmitButton>
+              <SubmitButton pendingLabel="Changement…" disabled={unchanged} aria-describedby={unchanged ? unchangedHintId : undefined}>
+                Changer de formule
+              </SubmitButton>
             </div>
           </form>
         )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { Building2, Check, CircleCheck, Copy, ExternalLink, KeyRound, Mail, RotateCcw } from "lucide-react";
+import { Building2, Check, CircleCheck, Copy, ExternalLink, KeyRound, Mail, RotateCcw, ShieldCheck } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,7 +41,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
  * subdomain and trial. On success, shows the school's address and the gérant's provisional
  * password once (the mock sends no e-mail).
  */
-export function CreateSchoolForm({ plans, domain }: { plans: PlatformPlan[]; domain: string }) {
+export function CreateSchoolForm({ plans, domain, reserved }: { plans: PlatformPlan[]; domain: string; reserved: readonly string[] }) {
   const [state, formAction] = useActionState(createSchoolAction, INITIAL_CREATE_SCHOOL_STATE);
   const [dismissed, setDismissed] = useState<number | null>(null);
 
@@ -57,6 +57,8 @@ export function CreateSchoolForm({ plans, domain }: { plans: PlatformPlan[]; dom
       formAction={formAction}
       plans={plans}
       domain={domain}
+      reserved={reserved}
+      focusOnMount={fresh}
     />
   );
 }
@@ -66,15 +68,23 @@ function SchoolForm({
   formAction,
   plans,
   domain,
+  reserved,
+  focusOnMount,
 }: {
   state: CreateSchoolState;
   formAction: (formData: FormData) => void;
   plans: PlatformPlan[];
   domain: string;
+  reserved: readonly string[];
+  /** After « Créer une autre auto-école »: the button is gone, the focus goes to the first field. */
+  focusOnMount: boolean;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   useFocusAfterError(formRef, state, undefined, alertRef);
+  useEffect(() => {
+    if (focusOnMount) formRef.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus();
+  }, [focusOnMount]);
   // The subdomain follows the name until it is edited by hand.
   const [slug, setSlug] = useState(state.values?.slug ?? "");
   const [slugEdited, setSlugEdited] = useState(Boolean(state.values?.slug));
@@ -138,8 +148,8 @@ function SchoolForm({
           error={errors.slug}
           hint={
             <>
-              Lettres minuscules sans accent, chiffres et tirets, de 3 à 30 caractères. «&nbsp;admin&nbsp;», «&nbsp;www&nbsp;»,
-              «&nbsp;api&nbsp;», «&nbsp;app&nbsp;» et «&nbsp;static&nbsp;» sont réservés.
+              Lettres minuscules sans accent, chiffres et tirets, de 3 à 30 caractères. Réservés à la plateforme :{" "}
+              {reserved.join(", ")}.
             </>
           }
         >
@@ -313,8 +323,12 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
       <div className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">
         <Alert tone="warning" title="Affiché une seule fois">
           Notez-le maintenant : il ne sera plus visible. En démonstration, aucun e-mail n&apos;est envoyé : transmettez-le au
-          gérant par un canal sûr. À sa première connexion, il devra le remplacer et activer la double authentification
-          (écrans à venir).
+          gérant par un canal sûr.
+        </Alert>
+        <Alert tone="info" icon={ShieldCheck} title="Double authentification obligatoire">
+          Dès sa première connexion, le gérant valide un code à 6 chiffres après son mot de passe (en démonstration :
+          123456). Pas encore construits : l&apos;association de son application d&apos;authentification et le
+          remplacement obligatoire du mot de passe provisoire à la première connexion.
         </Alert>
         <div className="flex flex-col gap-2 sm:flex-row">
           <ButtonLink href={`/admin/auto-ecoles/${school.slug}`} size="lg">

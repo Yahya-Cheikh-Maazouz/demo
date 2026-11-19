@@ -47,7 +47,7 @@ export function PlatformStats({ overview }: { overview: PlatformOverview }) {
             {SUBSCRIPTION_STATUSES.map((status) => {
               const meta = SUBSCRIPTION_STATUS_META[status];
               return (
-                <li key={status} className="rounded-2xl bg-subtle px-3 py-2.5">
+                <li key={status} className="rounded-2xl border border-line bg-surface px-3 py-2.5">
                   <span className={cn("flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap", TONE_TEXT[meta.tone])}>
                     <meta.icon className="size-3.5 shrink-0" aria-hidden />
                     {meta.label}

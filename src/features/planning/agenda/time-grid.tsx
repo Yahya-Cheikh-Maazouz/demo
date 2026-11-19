@@ -5,8 +5,9 @@ import { TONE_SOLID } from "@/components/ui/tone";
 import { cn } from "@/lib/cn";
 import { dayKey, formatTime, formatTimeRange, initials } from "@/lib/format";
 import { parisMinutes } from "@/lib/paris-time";
-import type { Leave, LessonStatus, PlanningLesson } from "@/lib/types";
-import { LESSON_STATUS_META, LESSON_TYPE_META } from "../lesson-meta";
+import type { Leave, LessonStatus, PlanningCodeSession, PlanningLesson } from "@/lib/types";
+import { LESSON_TYPE_META } from "../lesson-meta";
+import { staffLessonStatus } from "../staff/lesson-outcome";
 
 export const GRID_START_HOUR = 7;
 export const GRID_END_HOUR = 21;
@@ -26,6 +27,8 @@ export type GridColumn = {
   lessons: PlanningLesson[];
   /** Leaves drawn as hatched blocks (only when the column belongs to one instructor). */
   leaves: Leave[];
+  /** Code sessions (cours de code en salle) the column's instructor teaches: busy blocks like the leaves. */
+  codeSessions?: PlanningCodeSession[];
 };
 
 export type GridTarget = { dayKey: string; minutes: number; instructorId?: string };
@@ -196,6 +199,22 @@ export function TimeGrid({ columns, now, showInstructor, canManage, isMovable, o
                   );
                 })}
 
+                {column.codeSessions?.map((session) => {
+                  const top = toPx(parisMinutes(session.start));
+                  const bottom = toPx(parisMinutes(session.end));
+                  return (
+                    <div
+                      key={session.id}
+                      className="pointer-events-none absolute inset-x-0 flex items-start justify-center px-1 pt-2"
+                      style={{ ...HATCH, top, height: Math.max(bottom - top, HOUR_PX / 2) }}
+                    >
+                      <span className="max-w-full truncate rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-ink-muted shadow-card">
+                        Cours de code · {session.theme} · {formatTimeRange(session.start, session.end)}
+                      </span>
+                    </div>
+                  );
+                })}
+
                 {column.isToday && nowMinutes > GRID_START && nowMinutes < GRID_END && (
                   <div aria-hidden className="pointer-events-none absolute inset-x-0 z-20" style={{ top: toPx(nowMinutes) }}>
                     <div className="h-0.5 bg-danger" />
@@ -217,7 +236,7 @@ export function TimeGrid({ columns, now, showInstructor, canManage, isMovable, o
                   const top = toPx(start);
                   const height = Math.max(toPx(start + duration) - top, 24);
                   const { index, count } = layout.get(lesson.id) ?? { index: 0, count: 1 };
-                  const status = LESSON_STATUS_META[lesson.status];
+                  const status = staffLessonStatus(lesson);
                   const type = LESSON_TYPE_META[lesson.type];
                   const movable = canManage && isMovable(lesson);
                   const student = `${lesson.student.firstName} ${lesson.student.lastName}`;

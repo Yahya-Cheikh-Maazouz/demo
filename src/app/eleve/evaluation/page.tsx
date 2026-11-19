@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { NextLessonReminder, NextLessonReminderSkeleton } from "@/features/disponibilites/next-lesson-reminder";
 import { EvaluationSection, EvaluationSectionSkeleton } from "@/features/evaluation/evaluation-section";
 
 export const metadata: Metadata = {
@@ -9,27 +8,22 @@ export const metadata: Metadata = {
 };
 
 /**
- * Starting evaluation: the questionnaire set by the auto-école, answered online before the first
- * lessons (one attempt), then the score and the corrections.
+ * Starting evaluation (article R. 213-3 du Code de la route): the questionnaire of the student's
+ * licence, taken once from this space, then the locked synthesis and, once the school has validated
+ * and signed it, the printable bilan.
  */
 export default function EvaluationPage() {
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-5xl">
       <PageHeader
-        eyebrow="Évaluation de départ"
+        eyebrow="Mon espace"
         title="Évaluation de départ"
-        description="Répondez aux questions pour faire un premier point sur vos connaissances."
+        description="Un questionnaire pour estimer le volume de formation dont vous aurez besoin."
       />
 
-      <div className="flex flex-col gap-6">
-        <Suspense fallback={<NextLessonReminderSkeleton />}>
-          <NextLessonReminder />
-        </Suspense>
-
-        <Suspense fallback={<EvaluationSectionSkeleton />}>
-          <EvaluationSection />
-        </Suspense>
-      </div>
+      <Suspense fallback={<EvaluationSectionSkeleton />}>
+        <EvaluationSection />
+      </Suspense>
     </div>
   );
 }

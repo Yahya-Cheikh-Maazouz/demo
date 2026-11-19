@@ -19,7 +19,7 @@ import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { PlatformSchoolDetail } from "@/lib/types";
 
-export const metadata: Metadata = { title: "Auto-école · Plateforme" };
+export const metadata: Metadata = { title: "Auto-école" };
 
 const SLUG = /^[a-z0-9-]{1,40}$/;
 
@@ -87,7 +87,11 @@ async function SchoolContent({ params }: { params: Promise<{ slug: string }> }) 
                 <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">Statut</h2>
                 <SubscriptionStatusBadge status={school.status} className="px-3 py-1.5 text-sm" />
               </div>
-              <p className="mt-2 text-ink-muted">{meta.meaning}</p>
+              <p className="mt-2 text-ink-muted">
+                {school.suspension === "plateforme"
+                  ? "Suspendue par la plateforme : seul le gérant peut se connecter, et il ne peut pas lever la suspension lui-même. Réactivez-la ici une fois la situation réglée."
+                  : meta.meaning}
+              </p>
             </div>
             {dates.length > 0 && (
               <dl className="grid gap-3 sm:grid-cols-2">
@@ -102,7 +106,14 @@ async function SchoolContent({ params }: { params: Promise<{ slug: string }> }) 
                 ))}
               </dl>
             )}
-            <SchoolStatusActions slug={school.slug} name={school.name} status={school.status} actions={school.actions} graceDays={GRACE_DAYS} />
+            <SchoolStatusActions
+              slug={school.slug}
+              name={school.name}
+              status={school.status}
+              suspension={school.suspension}
+              actions={school.actions}
+              graceDays={GRACE_DAYS}
+            />
           </CardBody>
         </Card>
 

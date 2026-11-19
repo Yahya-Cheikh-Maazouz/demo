@@ -20,7 +20,8 @@ export const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
  * e-mail. The others are optional: gender (Homme/Femme, M./Mme, H/F; "Autre" when empty), address,
  * postal code, city, NEPH, gearbox (manuelle / automatique), package (name of an active package,
  * default package otherwise), hours left (opening balance) and amount due (opening debt).
- * Fields not in the file get defaults: first office and instructor, licence from the gearbox,
+ * Fields not in the file get defaults: first office and instructor, training profile "B" and the
+ * gearbox of the file ("manuelle" when empty),
  * financer "Personnel", type "Particulier", no availabilities.
  */
 export const IMPORT_FIELDS: ImportFieldSpec[] = [];

@@ -10,3 +10,11 @@ export type StudentFileActionState = {
 };
 
 export const INITIAL_STUDENT_FILE_STATE: StudentFileActionState = { status: "idle" };
+
+/** Enrolment form: the values sent come back so the form keeps them after an error. */
+export type NewStudentActionState = StudentFileActionState & {
+  fieldErrors?: Record<string, string>;
+  values?: Record<string, string>;
+};
+
+export const INITIAL_NEW_STUDENT_STATE: NewStudentActionState = { status: "idle" };

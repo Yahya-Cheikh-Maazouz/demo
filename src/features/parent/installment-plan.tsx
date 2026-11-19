@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardBody } from "@/components/ui/card";
 import { TONE_SOFT } from "@/components/ui/tone";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { CheckoutDialog } from "@/features/paiements/checkout-dialog";
 import { PaymentMethodFieldset } from "@/features/paiements/payment-method-fieldset";
 import { INSTALLMENT_STATUS_META, addedHoursWord } from "@/features/paiements/payment-meta";
@@ -25,10 +26,13 @@ export function InstallmentPlan({
   childId,
   firstName,
   installments,
+  readOnly = false,
 }: {
   childId: string;
   firstName: string;
   installments: Installment[];
+  /** The school's space is read-only: a note replaces the payment button. */
+  readOnly?: boolean;
 }) {
   const next = installments.find((i) => i.status !== "payee");
   const paidCount = installments.filter((i) => i.status === "payee").length;
@@ -95,7 +99,10 @@ export function InstallmentPlan({
                     {formatDate(installment.dueAt)}
                   </time>
                 </p>
-                {isNext && (
+                {isNext && readOnly && (
+                  <ReadOnlyNotice className="mt-3">Le paiement en ligne est indisponible pour le moment. Vous pouvez régler à l&apos;agence.</ReadOnlyNotice>
+                )}
+                {isNext && !readOnly && (
                   <Button
                     className="mt-3"
                     fullWidth

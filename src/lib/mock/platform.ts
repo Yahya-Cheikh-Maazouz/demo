@@ -16,8 +16,11 @@ import type {
   PlatformSchool,
   PlatformSchoolDetail,
   SchoolStatusAction,
+  QuotaAlerts,
+  Subscription,
   SubscriptionOverview,
   SubscriptionStatus,
+  SuspensionReason,
   User,
 } from "@/lib/types";
 import { PLATFORM_PLANS, USERS, type MockUser } from "./data";
@@ -28,8 +31,50 @@ export const GRACE_DAYS = 14;
 const DAY_MS = 86_400_000;
 const BILLING_PERIOD_DAYS = 30;
 
-/** Subdomains no auto-école can take. */
-export const RESERVED_SUBDOMAINS = [PLATFORM_SUBDOMAIN, "www", "api", "app", "static"];
+/**
+ * Subdomains no auto-école can take: the platform's own services, today or later (the creation
+ * form shows this list, read from src/lib/api/admin.ts).
+ */
+export const RESERVED_SUBDOMAINS: readonly string[] = [
+  PLATFORM_SUBDOMAIN,
+  "www",
+  "www2",
+  "api",
+  "app",
+  "static",
+  "assets",
+  "cdn",
+  "media",
+  "mail",
+  "smtp",
+  "support",
+  "aide",
+  "help",
+  "status",
+  "docs",
+  "blog",
+  "plateforme",
+  "connexion",
+  "compte",
+  "demo",
+  "staging",
+  "test",
+  "dev",
+];
+
+/**
+ * Reserved, or a name of the objects' prototype ("constructor"…): such a slug must never become a
+ * key of the fixtures, where it would resolve to a built-in function.
+ */
+function isReservedSubdomain(slug: string): boolean {
+  return RESERVED_SUBDOMAINS.includes(slug) || slug in Object.prototype;
+}
+
+/** Contact of the platform's support, shown to a gérant whose school the platform suspended. */
+export const PLATFORM_SUPPORT_EMAIL = "support@plateforme-autoecole.fr";
+
+/** Demo code of the authenticator app (the same as every demo account with 2FA). */
+const DEMO_TOTP_CODE = "123456";
 
 /** Actor of the platform's entries in a school's own journal: the school does not see who at the platform acted. */
 const PLATFORM_ACTOR = "Plateforme";
@@ -113,6 +158,29 @@ function planById(planId: string): PlatformPlan | undefined {
   return PLATFORM_PLANS.find((p) => p.id === planId);
 }
 
+/** Cheapest plan above the current one (null: already the largest). */
+function nextPlanUp(current: PlatformPlan): PlatformPlan | null {
+  return (
+    [...PLATFORM_PLANS]
+      .sort((a, b) => a.monthlyPrice - b.monthlyPrice)
+      .find((p) => p.monthlyPrice > current.monthlyPrice && p.limits.students >= current.limits.students) ?? null
+  );
+}
+
+/**
+ * A suspension that follows an unpaid subscription keeps its unpaid date: the gérant lifts it by
+ * paying. Any other suspension (from essai or actif) was decided by the platform: only it lifts it.
+ */
+function suspensionOf(sub: store.TenantState["subscription"]): SuspensionReason | null {
+  if (sub.status !== "suspendu") return null;
+  return sub.unpaidSince ? "impaye" : "plateforme";
+}
+
+/** Unpaid (impayé, lecture seule) or suspended after an unpaid subscription. */
+function isRegularizable(sub: store.TenantState["subscription"]): boolean {
+  return sub.status === "impaye" || sub.status === "lecture_seule" || suspensionOf(sub) === "impaye";
+}
+
 // ---------------------------------------------------------------------------
 // Reads (usage figures only)
 
@@ -183,6 +251,7 @@ export function readSchoolDetail(slug: string, now: Date): Omit<PlatformSchoolDe
     trialEndsAt: subscription.trialEndsAt ?? null,
     unpaidSince: subscription.unpaidSince ?? null,
     graceEndsAt: subscription.graceEndsAt ?? null,
+    suspension: suspensionOf(subscription),
     quotas: store.readQuotas(slug, now),
     plans: PLATFORM_PLANS,
     actions: TRANSITIONS[subscription.status],
@@ -201,7 +270,12 @@ export function readPlans(): PlatformPlan[] {
 
 /** True when no school uses this subdomain and it is not reserved. */
 export function isSubdomainFree(slug: string): boolean {
-  return !RESERVED_SUBDOMAINS.includes(slug) && !store.findTenantBySlug(slug);
+  return !isReservedSubdomain(slug) && !store.findTenantBySlug(slug);
+}
+
+/** Subdomains reserved for the platform, for the creation form's hint. */
+export function readReservedSubdomains(): readonly string[] {
+  return RESERVED_SUBDOMAINS;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,8 +351,14 @@ export function writeCreateSchool(
   if (!SUBDOMAIN_PATTERN.test(slug)) {
     fieldErrors.slug =
       "De 3 à 30 caractères : lettres minuscules sans accent, chiffres et tirets, sans tiret au début ni à la fin.";
-  } else if (RESERVED_SUBDOMAINS.includes(slug)) {
+  } else if (isReservedSubdomain(slug)) {
     fieldErrors.slug = `«\u00a0${slug}\u00a0» est réservé à la plateforme. Choisissez un autre sous-domaine.`;
+  }
+  // One SIRET, one school: a second creation (double click, retry under another subdomain) would bill twice.
+  const sameSiret = fieldErrors.siret ? undefined : [...schools].find(([, record]) => record.siret === siret);
+  if (sameSiret) {
+    const owner = store.findTenantBySlug(sameSiret[0])?.name ?? sameSiret[0];
+    fieldErrors.siret = `Ce SIRET est déjà celui de l'auto-école ${owner}.`;
   }
   if (!TRIAL_DAYS.includes(input.trialDays)) fieldErrors.trialDays = "Choisissez la durée de l'essai.";
   if (Object.keys(fieldErrors).length > 0 || !plan) {
@@ -300,8 +380,10 @@ export function writeCreateSchool(
     role: "gerant",
     ...nameFromEmail(gerantEmail),
     email: gerantEmail,
-    // TOTP enrolment at the first sign-in is not built in the front yet: the gérant activates it later.
-    twoFactorEnabled: false,
+    // 2FA is mandatory for a gérant from the first sign-in (spec). Enrolling an authenticator app
+    // is not built in the front yet: like every demo account, the mock accepts the demo code.
+    twoFactorEnabled: true,
+    totpCode: DEMO_TOTP_CODE,
     password,
   };
   const trial = input.trialDays > 0;
@@ -328,9 +410,15 @@ export function writeCreateSchool(
     offices: ["Agence principale"],
     createdAt: now.toISOString(),
   });
+  // Seeds the (empty) school at once, so its first page loads like any other. A failure must not
+  // leave a half-created school in the registry (it would break every later read of the list).
+  try {
+    store.tenantState(slug, now);
+  } catch (error) {
+    store.unregisterTenant(slug);
+    throw error;
+  }
   schools.set(slug, { siret, createdAt: now.toISOString() });
-  // Seeds the (empty) school at once, so its first page loads like any other.
-  store.tenantState(slug, now);
 
   logPlatform(
     fullName(actor),
@@ -377,24 +465,29 @@ export function writeSchoolStatus(
       error: `Action impossible : l'abonnement est déjà «\u00a0${STATUS_LABELS[from]}\u00a0». Rechargez la page.`,
     };
   }
+  const reason =
+    action === "reactiver" && suspensionOf(t.subscription) === "plateforme"
+      ? "suspension levée par la plateforme"
+      : ACTION_REASONS[action];
   applyStatus(t, action, now);
   const change = `Statut : ${STATUS_LABELS[from]} → ${STATUS_LABELS[TARGET[action]]}`;
-  logPlatform(fullName(actor), slug, `${change} (${ACTION_REASONS[action]})`, now);
-  store.logAudit(t, PLATFORM_ACTOR, "abonnement", `Abonnement — ${change} (${ACTION_REASONS[action]})`, now);
+  logPlatform(fullName(actor), slug, `${change} (${reason})`, now);
+  store.logAudit(t, PLATFORM_ACTOR, "abonnement", `Abonnement — ${change} (${reason})`, now);
   return { ok: true, data: { status: t.subscription.status } };
 }
 
-/** Code "quota_depasse" when the usage exceeds a limit of the new plan (existing data is never blocked). */
-export function writeSchoolPlan(actor: User, slug: string, planId: string, now: Date): ActionResult<{ plan: PlatformPlan }> {
-  if (!store.findTenantBySlug(slug)) return { ok: false, code: "introuvable", error: "Cette auto-école n'existe pas." };
+/**
+ * Applies a plan change. Code "invalide" (unknown or current plan), "quota_depasse" when the usage
+ * exceeds a limit of the new plan (existing data is never blocked).
+ */
+function applyPlan(t: store.TenantState, planId: string, now: Date): ActionResult<{ from: PlatformPlan; plan: PlatformPlan }> {
   const plan = planById(planId);
   if (!plan) return { ok: false, code: "invalide", error: "Choisissez une formule.", fieldErrors: { planId: "Choisissez une formule." } };
-  const t = store.tenantState(slug, now);
   const current = store.planOf(t);
   if (current.id === plan.id) {
     return { ok: false, code: "invalide", error: "C'est déjà la formule de l'auto-école.", fieldErrors: { planId: "C'est déjà la formule actuelle." } };
   }
-  const over = store.readQuotas(slug, now).filter((q) => q.used > plan.limits[q.key]);
+  const over = store.readQuotas(t.slug, now).filter((q) => q.used > plan.limits[q.key]);
   if (over.length > 0) {
     const list = over.map((q) => `${q.label.toLowerCase()} : ${q.used} pour ${plan.limits[q.key]} maximum`).join(", ");
     return {
@@ -405,10 +498,19 @@ export function writeSchoolPlan(actor: User, slug: string, planId: string, now: 
     };
   }
   t.subscription.planId = plan.id;
-  const change = `Formule : ${current.name} → ${plan.name}`;
+  return { ok: true, data: { from: current, plan } };
+}
+
+/** The platform changes a school's plan. Codes "introuvable", "invalide", "quota_depasse". */
+export function writeSchoolPlan(actor: User, slug: string, planId: string, now: Date): ActionResult<{ plan: PlatformPlan }> {
+  if (!store.findTenantBySlug(slug)) return { ok: false, code: "introuvable", error: "Cette auto-école n'existe pas." };
+  const t = store.tenantState(slug, now);
+  const result = applyPlan(t, planId, now);
+  if (!result.ok) return result;
+  const change = `Formule : ${result.data.from.name} → ${result.data.plan.name}`;
   logPlatform(fullName(actor), slug, change, now);
   store.logAudit(t, PLATFORM_ACTOR, "abonnement", `Abonnement — ${change}`, now);
-  return { ok: true, data: { plan } };
+  return { ok: true, data: { plan: result.data.plan } };
 }
 
 // ---------------------------------------------------------------------------
@@ -417,28 +519,74 @@ export function writeSchoolPlan(actor: User, slug: string, planId: string, now: 
 export function readSubscriptionOverview(slug: string, now: Date): SubscriptionOverview {
   const t = store.tenantState(slug, now);
   const { subscription } = t;
+  const plan = store.planOf(t);
   return {
     now: now.toISOString(),
-    plan: store.planOf(t),
+    plan,
     status: subscription.status,
     renewsAt: subscription.renewsAt,
     trialEndsAt: subscription.trialEndsAt ?? null,
     unpaidSince: subscription.unpaidSince ?? null,
     graceEndsAt: subscription.graceEndsAt ?? null,
     quotas: store.readQuotas(slug, now),
+    suspension: suspensionOf(subscription),
+    amountDue: isRegularizable(subscription) ? plan.monthlyPrice : null,
+    upgradePlan: nextPlanUp(plan),
+    supportEmail: PLATFORM_SUPPORT_EMAIL,
   };
 }
 
-const REGULARIZABLE: SubscriptionStatus[] = ["impaye", "lecture_seule", "suspendu"];
+/** Quotas at 80 % of their limit or more (none: null). */
+export function readQuotaAlerts(slug: string, now: Date): QuotaAlerts | null {
+  const t = store.tenantState(slug, now);
+  const quotas = store.readQuotas(slug, now).filter((q) => q.limit > 0 && q.used >= q.limit * 0.8);
+  if (quotas.length === 0) return null;
+  const plan = store.planOf(t);
+  return { quotas, plan, upgradePlan: nextPlanUp(plan) };
+}
+
+/** Plan, status and quotas, as the school's settings show them. */
+export function readGerantSubscription(slug: string, now: Date): Subscription {
+  const t = store.tenantState(slug, now);
+  return {
+    plan: store.planOf(t),
+    status: t.subscription.status,
+    renewsAt: t.subscription.renewsAt,
+    quotas: store.readQuotas(slug, now),
+    plans: PLATFORM_PLANS,
+  };
+}
+
+/**
+ * The gérant changes the plan (mock of Stripe Billing: at once, prorated on the next payment).
+ * Codes "invalide", "quota_depasse" (a smaller plan below the current usage).
+ */
+export function writeGerantPlan(actor: User, slug: string, planId: string, now: Date): ActionResult<{ subscription: Subscription }> {
+  const t = store.tenantState(slug, now);
+  const result = applyPlan(t, planId, now);
+  if (!result.ok) return result;
+  const change = `Formule : ${result.data.from.name} → ${result.data.plan.name}`;
+  logPlatform(fullName(actor), slug, `${change} (changée par le gérant)`, now);
+  store.logAudit(t, fullName(actor), "abonnement", `Abonnement — ${change}`, now);
+  return { ok: true, data: { subscription: readGerantSubscription(slug, now) } };
+}
 
 /**
  * Mock of Stripe: the new payment method is charged at once and the subscription is active again.
- * Code "rien_a_regulariser" when the subscription is not unpaid.
+ * Codes "rien_a_regulariser" when the subscription is not unpaid; "suspendu_par_plateforme" when
+ * the platform suspended the school for another reason (only the platform lifts it).
  */
 export function writeRegularize(actor: User, slug: string, now: Date): ActionResult<{ status: SubscriptionStatus }> {
   const t = store.tenantState(slug, now);
   const from = t.subscription.status;
-  if (!REGULARIZABLE.includes(from)) {
+  if (suspensionOf(t.subscription) === "plateforme") {
+    return {
+      ok: false,
+      code: "suspendu_par_plateforme",
+      error: `Votre espace a été suspendu par la plateforme : contactez le support (${PLATFORM_SUPPORT_EMAIL}).`,
+    };
+  }
+  if (!isRegularizable(t.subscription)) {
     return { ok: false, code: "rien_a_regulariser", error: "L'abonnement est à jour : il n'y a rien à régulariser." };
   }
   applyStatus(t, "reactiver", now);

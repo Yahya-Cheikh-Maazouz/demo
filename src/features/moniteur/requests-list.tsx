@@ -4,6 +4,8 @@ import { buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { getInstructorRequests } from "@/lib/api/moniteur";
 import { formatDateLong, formatHours, formatRelativeDay, formatTimeRange } from "@/lib/format";
@@ -58,12 +60,22 @@ function RequestCard({ lesson, now }: { lesson: InstructorLesson; now: string })
         // A minor without direct contact nor a guardian on file: "Passez par l'accueil".
         <GuardianContactNote student={lesson.student} className="mt-1" />
       )}
-      <RequestReview
-        className="mt-4"
-        lessonId={lesson.id}
-        studentName={name}
-        summary={`${type.label}, ${date.toLowerCase()}, ${formatTimeRange(lesson.start, lesson.end)}`}
-      />
+      {/* Read-only school: confirming or refusing would be refused. */}
+      <ReadOnlyGate
+        fallback={
+          <ReadOnlyNotice className="mt-4">
+            L&apos;espace de l&apos;auto-école est en lecture seule : la demande ne peut pas être traitée en ligne pour le
+            moment. Voyez avec l&apos;accueil.
+          </ReadOnlyNotice>
+        }
+      >
+        <RequestReview
+          className="mt-4"
+          lessonId={lesson.id}
+          studentName={name}
+          summary={`${type.label}, ${date.toLowerCase()}, ${formatTimeRange(lesson.start, lesson.end)}`}
+        />
+      </ReadOnlyGate>
     </article>
   );
 }

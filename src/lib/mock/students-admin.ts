@@ -10,7 +10,8 @@ import type {
   StudentProfile,
   User,
 } from "@/lib/types";
-import { FINANCERS, LICENCES, PLATFORM_PLANS } from "./data";
+import { FINANCERS, PLATFORM_PLANS } from "./data";
+import { GEARBOXES, MINIMUM_AGE, TRAINING_PROFILES, licenceLabel, welcomeGuardianAsAccompagnateur } from "./parcours-seed";
 import {
   ageAt,
   findDuplicateStudent,
@@ -52,7 +53,7 @@ function upgradePlanOf(t: TenantState) {
 }
 
 /**
- * Offices, instructors, active packages, licences and financers of the school, plus the active
+ * Offices, instructors, active packages, training profiles, gearboxes and financers of the school, plus the active
  * students quota (see readQuotas in store.ts).
  */
 export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFormOptions {
@@ -61,7 +62,8 @@ export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFo
     offices: [...t.settings.offices],
     instructors: [...t.staff.instructors],
     packages: t.settings.pricing.packages.filter((p) => p.active),
-    licences: [...LICENCES],
+    trainingProfiles: [...TRAINING_PROFILES],
+    gearboxes: [...GEARBOXES],
     financers: [...FINANCERS],
     quota: studentsQuota(tenantSlug, now),
     upgradePlan: upgradePlanOf(t),
@@ -88,10 +90,11 @@ function validateStudent(
 
   const birthDate = normalizeDate(text(input.birthDate));
   let minor = false;
+  let age: number | null = null;
   if (!text(input.birthDate).trim()) errors.birthDate = "Indiquez la date de naissance.";
   else if (!birthDate) errors.birthDate = "Date invalide. Saisissez-la au format JJ/MM/AAAA.";
   else {
-    const age = ageAt(birthDate, now);
+    age = ageAt(birthDate, now);
     if (birthDate >= now.toISOString().slice(0, 10)) errors.birthDate = "La date de naissance doit être dans le passé.";
     else if (age < MIN_AGE || age > MAX_AGE) {
       errors.birthDate = `Vérifiez l'année : l'élève aurait ${age} ans (de ${MIN_AGE} à ${MAX_AGE} ans attendus).`;
@@ -131,7 +134,14 @@ function validateStudent(
   if (!city) errors["address.city"] = text(address.city).trim() ? "80 caractères au maximum." : "Indiquez la ville.";
 
   if (!t.settings.offices.includes(input.office)) errors.office = "Choisissez le bureau de l'élève.";
-  if (!LICENCES.includes(input.licence)) errors.licence = "Choisissez le permis préparé.";
+  if (!TRAINING_PROFILES.includes(input.training)) errors.training = "Choisissez le profil de formation : B, AAC ou CS.";
+  else if (age !== null && !errors.birthDate && age < MINIMUM_AGE[input.training]) {
+    errors.training =
+      input.training === "CS"
+        ? `La conduite supervisée est ouverte dès ${MINIMUM_AGE.CS} ans : l'élève en a ${age}. Choisissez la conduite accompagnée (AAC).`
+        : `La conduite accompagnée commence à ${MINIMUM_AGE.AAC} ans : l'élève en a ${age}.`;
+  }
+  if (!GEARBOXES.includes(input.gearbox)) errors.gearbox = "Choisissez la boîte de vitesses : manuelle ou automatique.";
   if (!STUDENT_TYPES.includes(input.studentType)) errors.studentType = "Choisissez le type d'élève.";
   if (!FINANCERS.includes(input.financer)) errors.financer = "Choisissez le financeur.";
 
@@ -194,7 +204,8 @@ function validateStudent(
       phoneSecondary,
       address: { line1: line1!, postalCode: postalCode!, city: city! },
       office: input.office,
-      licence: input.licence,
+      training: input.training,
+      gearbox: input.gearbox,
       studentType: input.studentType,
       financer: input.financer,
       accelerated: input.accelerated === true,
@@ -246,7 +257,8 @@ function inputOf(profile: StudentProfile): StudentInput {
     phoneSecondary: profile.phoneSecondary,
     address: profile.address,
     office: profile.office,
-    licence: profile.licence,
+    training: profile.training,
+    gearbox: profile.gearbox,
     studentType: profile.studentType,
     financer: profile.financer,
     accelerated: profile.accelerated,
@@ -261,7 +273,8 @@ function inputOf(profile: StudentProfile): StudentInput {
 const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput> }> = [
   { label: "identité", fields: ["firstName", "lastName", "birthDate", "birthPlace", "gender", "neph"] },
   { label: "adresse", fields: ["address"] },
-  { label: "inscription", fields: ["office", "licence", "studentType", "financer", "accelerated"] },
+  { label: "inscription", fields: ["office", "studentType", "financer", "accelerated"] },
+  { label: "formation", fields: ["training", "gearbox"] },
   { label: "contact", fields: ["email", "phone", "phoneSecondary"] },
   { label: "représentant légal", fields: ["legalGuardian"] },
   { label: "moniteur référent", fields: ["referentInstructorId", "restrictedToReferent"] },
@@ -276,8 +289,8 @@ const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput> }>
  * - quota: at 100 % of the plan's active students → code "quota_atteint", error proposing the plan above;
  * - fields (code "invalide", one message per field in `fieldErrors`, dotted for nested fields):
  *   names, birth date (past, "YYYY-MM-DD"), e-mail, French phone (10 digits, or +33), optional
- *   12-digit NEPH, 5-digit postal code, known office / licence / financer / instructor / active
- *   package, legal guardian (name, phone, e-mail) required for a minor, availabilities "HH:MM" with from < to;
+ *   12-digit NEPH, 5-digit postal code, known office / financer / instructor / active package,
+ *   training profile (B; AAC from 15; CS from 18) and gearbox (manuelle, automatique), legal guardian (name, phone, e-mail) required for a minor, availabilities "HH:MM" with from < to;
  * - duplicates (code "doublon"): same e-mail or NEPH as another student of the school,
  *   `fieldErrors.email` / `fieldErrors.neph` names that student.
  * Then insertStudent() and an audit entry ("eleves").
@@ -317,6 +330,7 @@ export function writeCreateStudent(
   if (Object.keys(duplicates).length > 0) return duplicate(duplicates);
 
   const record = insertStudent(t, { ...checked.value, packageId: offer.id }, now);
+  welcomeGuardianAsAccompagnateur(record);
   logAudit(t, fullName(actor), "eleves", `Inscription de ${fullName(record.profile)} (${offer.name})`, now);
   return { ok: true, data: { studentId: record.profile.id } };
 }
@@ -364,7 +378,9 @@ export function writeUpdateStudent(
     phoneSecondary: value.phoneSecondary,
     address: value.address,
     office: value.office,
-    licence: value.licence,
+    training: value.training,
+    gearbox: value.gearbox,
+    licence: licenceLabel(value.training, value.gearbox),
     studentType: value.studentType,
     financer: value.financer,
     accelerated: value.accelerated,
@@ -375,6 +391,7 @@ export function writeUpdateStudent(
     availabilities: value.availabilities,
   };
 
+  welcomeGuardianAsAccompagnateur(record);
   if (changed.length > 0) {
     logAudit(t, fullName(actor), "eleves", `Fiche de ${fullName(record.profile)} modifiée : ${changed.join(", ")}`, now);
   }

@@ -4,7 +4,7 @@
 
 import { Ban, CircleCheck, Hourglass, Lock, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/components/ui/tone";
-import type { Quota, SubscriptionStatus } from "@/lib/types";
+import type { Quota, QuotaKey, SubscriptionStatus } from "@/lib/types";
 
 export const SUBSCRIPTION_STATUS_META: Record<
   SubscriptionStatus,
@@ -52,10 +52,22 @@ export const SUBSCRIPTION_STATUS_META: Record<
 
 export const SUBSCRIPTION_STATUSES = Object.keys(SUBSCRIPTION_STATUS_META) as SubscriptionStatus[];
 
-/** Warn at 80 % of a limit; at 100 % the creation is blocked (existing data never is). */
-export type QuotaLevel = "ok" | "warning" | "full";
+/**
+ * Warn at 80 % of a limit. At the limit, adding one more needs the plan above (a calm note: on a
+ * 1-site plan that is the normal state); only usage above the limit is an alarm. Existing data is
+ * never blocked.
+ */
+export type QuotaLevel = "ok" | "warning" | "limit" | "over";
 
 export function quotaLevel(quota: Quota): QuotaLevel {
-  if (quota.used >= quota.limit) return "full";
+  if (quota.used > quota.limit) return "over";
+  if (quota.used === quota.limit) return "limit";
   return quota.used >= quota.limit * 0.8 ? "warning" : "ok";
 }
+
+/** "un élève actif de plus": what the plan above allows once a limit is reached. */
+export const QUOTA_ONE_MORE: Record<QuotaKey, string> = {
+  students: "un élève actif de plus",
+  instructors: "un moniteur de plus",
+  offices: "un site de plus",
+};

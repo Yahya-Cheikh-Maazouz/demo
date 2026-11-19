@@ -3,11 +3,12 @@ import { CardBody } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getInstallments } from "@/lib/api/eleve";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { InstallmentsPanel } from "./installments-panel";
 
 /** Render inside a flex-column <Card> and <Suspense>. */
 export async function Installments() {
-  const installments = await getInstallments();
+  const [installments, readOnly] = await Promise.all([getInstallments(), isReadOnly()]);
   if (installments.length === 0) {
     return (
       <CardBody>
@@ -20,7 +21,7 @@ export async function Installments() {
       </CardBody>
     );
   }
-  return <InstallmentsPanel installments={installments} />;
+  return <InstallmentsPanel installments={installments} readOnly={readOnly} />;
 }
 
 export function InstallmentsSkeleton() {

@@ -8,7 +8,10 @@
 
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import * as administratif from "@/lib/mock/administratif";
+import * as codeSessions from "@/lib/mock/code-sessions";
 import * as imports from "@/lib/mock/imports";
+import * as parcours from "@/lib/mock/parcours";
 import * as parentSpace from "@/lib/mock/parent-space";
 import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
@@ -17,7 +20,33 @@ import * as studentsAdmin from "@/lib/mock/students-admin";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
+import type { FreeSlotQuery, FreeSlotResult } from "@/lib/types";
 import type {
+  CodeSessionAttendance,
+  CodeSessionInput,
+  CodeSessionsAdmin,
+  LateCancellationReview,
+  NoShowNotice,
+  StaffCodeSession,
+  StudentTheoryHistory,
+} from "@/lib/types";
+import type {
+  BillingDocument,
+  BillingDocumentInput,
+  BillingFormOptions,
+  BillingList,
+  BillingListQuery,
+  CatalogueFormula,
+  CatalogueFormulaInput,
+  SchoolCertification,
+  SchoolIdentity,
+  SchoolIdentityInput,
+} from "@/lib/types";
+import type {
+  AccompagnateurInput,
+  AffiReadiness,
+  TrainingInput,
+  TrainingTrack,
   ActionResult,
   AuditEntry,
   CashEntry,
@@ -55,6 +84,7 @@ import type {
 } from "@/lib/types";
 
 export type { LessonInput } from "@/lib/mock/store";
+export type { BillingOperation } from "@/lib/mock/administratif";
 
 const MUTATION_LATENCY_MS = 250;
 const settle = () => new Promise((resolve) => setTimeout(resolve, MUTATION_LATENCY_MS));
@@ -73,6 +103,9 @@ const FORBIDDEN: Record<Permission, string> = {
   "regles.gerer": "Vous n'avez pas le droit de modifier les règles de l'auto-école.",
   "equipe.gerer": "Vous n'avez pas le droit de gérer l'équipe.",
   "abonnement.gerer": "Seul le gérant peut gérer l'abonnement.",
+  "administratif.gerer": "Vous n'avez pas accès aux devis et factures.",
+  "identite.gerer": "Seul le gérant peut modifier l'identité de l'auto-école.",
+  "evaluations.reinitialiser": "Seul le gérant peut réinitialiser une évaluation de départ.",
 };
 
 function forbidden(permission: Permission): { ok: false; code: string; error: string } {
@@ -108,6 +141,16 @@ export async function getStaffNow(): Promise<string> {
 export async function getPlanning(fromIso: string, toIso: string): Promise<Planning> {
   const { tenant, now } = await readContext("planning.voir");
   return store.readPlanning(tenant, now, fromIso, toIso);
+}
+
+/**
+ * "Trouver un créneau": free hourly slots (opening hours, leaves, lessons, vehicles and the
+ * student's own lessons checked like a creation). `studentId` needs "eleves.voir" (ignored without).
+ */
+export async function findFreeSlots(query: FreeSlotQuery): Promise<FreeSlotResult> {
+  const { user, tenant, now } = await readContext("planning.voir");
+  const studentId = query.studentId && can(user, "eleves.voir") ? query.studentId : null;
+  return store.readFreeSlots(tenant, { ...query, studentId }, now);
 }
 
 export async function getStudentRows(): Promise<StudentRow[]> {
@@ -195,6 +238,85 @@ export async function reviewLessonRequest(lessonId: string, decision: "accepte" 
   if (blocked) return blocked;
   await settle();
   return store.writeReviewLessonRequest(tenant, lessonId, decision, now);
+}
+
+// ---------------------------------------------------------------------------
+// Late cancellations with a proof and no-shows (« À traiter »)
+//
+// Rights: deciding re-credits (or not) hours of the student's balance and is logged in the
+// students' audit journal (category "eleves"), so it needs "eleves.gerer" like every other change
+// of a student's file; reading needs "eleves.voir".
+
+/** Late cancellations declared with a proof: waiting for a decision first, then the latest decided. */
+export async function getLateCancellationReviews(): Promise<LateCancellationReview[]> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return store.readLateCancellationReviews(tenant, now);
+}
+
+/**
+ * Accepts the proof (the charged hours are re-credited) or refuses it (they stay due). Logged in
+ * the audit journal. Codes: "interdit", "introuvable", "deja_traitee", "invalide", "lecture_seule".
+ */
+export async function reviewLateCancellation(
+  lessonId: string,
+  decision: "acceptee" | "refusee",
+): Promise<ActionResult<{ review: LateCancellationReview }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return store.writeReviewLateCancellation(tenant, lessonId, decision, store.fullName(user), now);
+}
+
+/** No-shows recorded over the last 7 days (instructor's émargement or agency), latest first. */
+export async function getRecentNoShows(): Promise<NoShowNotice[]> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return store.readRecentNoShows(tenant, now);
+}
+
+// ---------------------------------------------------------------------------
+// Code sessions (cours de code en salle): "planning.voir" to see them, "planning.gerer" to create
+// one and to fill in the attendance sheet
+
+/** /gestion/cours-code: upcoming and past sessions with their attendance sheet, and the form's choices. */
+export async function getCodeSessionsAdmin(): Promise<CodeSessionsAdmin> {
+  const { tenant, now } = await readContext("planning.voir");
+  return codeSessions.readCodeSessionsAdmin(tenant, now);
+}
+
+/**
+ * « Nouvelle séance ». Codes: "invalide" (fieldErrors keyed by CodeSessionInput names), "conflit"
+ * (the instructor has a lesson, a leave or another session then, or the room is taken; one reason
+ * per line), "interdit", "lecture_seule".
+ */
+export async function createCodeSession(input: CodeSessionInput): Promise<ActionResult<{ session: StaffCodeSession }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return codeSessions.writeCreateCodeSession(tenant, input, store.fullName(user), now);
+}
+
+/** Émargement of one registered student, once the session has started. Codes: "introuvable", "pas_commence", "invalide", "interdit". */
+export async function setCodeAttendance(
+  sessionId: string,
+  studentId: string,
+  attendance: CodeSessionAttendance,
+): Promise<ActionResult<{ session: StaffCodeSession }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return codeSessions.writeCodeAttendance(tenant, sessionId, studentId, attendance, now);
+}
+
+/** « Formation théorique » of the student's file: sessions registered to (latest first) and the official themes. Null for an unknown student. */
+export async function getStudentTheoryHistory(studentId: string): Promise<StudentTheoryHistory | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return codeSessions.readStudentTheoryHistory(tenant, studentId, now);
 }
 
 export async function reviewDocument(
@@ -457,6 +579,7 @@ const AUDIT_PERMISSION: Record<AuditEntry["category"], Permission> = {
   abonnement: "abonnement.gerer",
   import: "eleves.gerer",
   eleves: "eleves.gerer",
+  planning: "planning.gerer",
 };
 
 /** Journal of sensitive changes, limited to the categories the person manages. */
@@ -553,4 +676,187 @@ export async function regularizeSubscription(): Promise<ActionResult<{ status: S
   if (!can(user, "abonnement.gerer")) return forbidden("abonnement.gerer");
   await settle();
   return platform.writeRegularize(user, tenant, now);
+}
+
+// ---------------------------------------------------------------------------
+// Training profile (B / AAC / CS): profile, gearbox, code (ETG), accompagnateurs
+
+/** The student's training and, for AAC / CS, where they stand before the AFFI. Null when the student does not exist here. */
+export async function getStudentTraining(
+  studentId: string,
+): Promise<{ now: string; track: TrainingTrack; readiness: AffiReadiness } | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return parcours.readStaffTraining(tenant, studentId, now);
+}
+
+/** Relationships offered for an accompagnateur (pass them to the form). */
+export async function getAccompagnateurRelationships(): Promise<string[]> {
+  await readContext("eleves.gerer");
+  return [...parcours.RELATIONSHIPS];
+}
+
+/** Codes: "introuvable", "invalide" (fieldErrors profile, gearbox, codeObtainedAt). */
+export async function updateStudentTraining(
+  studentId: string,
+  input: TrainingInput,
+): Promise<ActionResult<{ track: TrainingTrack; changed: boolean }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeTraining(tenant, user, studentId, input, now);
+}
+
+/** Codes: "introuvable", "profil", "limite", "invalide" (fieldErrors name, relationship, phone), "doublon". */
+export async function addAccompagnateur(
+  studentId: string,
+  input: AccompagnateurInput,
+): Promise<ActionResult<{ track: TrainingTrack }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeAddAccompagnateur(tenant, user, studentId, input, now);
+}
+
+export async function removeAccompagnateur(studentId: string, accompagnateurId: string): Promise<ActionResult<{ track: TrainingTrack }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeRemoveAccompagnateur(tenant, user, studentId, accompagnateurId, now);
+}
+
+// ---------------------------------------------------------------------------
+// Administratif: the school's legal identity (Réglages), the formula catalogue, quotes and invoices
+
+/** Identity printed on every document. Read and written by the people with "identite.gerer" (gérant). */
+export async function getSchoolIdentity(): Promise<SchoolIdentity> {
+  const { tenant, now } = await readContext("identite.gerer");
+  return settings.readSchoolIdentity(tenant, now);
+}
+
+/** Code "invalide" with `fieldErrors` ("siret", "address.postalCode"…). */
+export async function updateSchoolIdentity(input: SchoolIdentityInput): Promise<ActionResult<{ identity: SchoolIdentity }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "identite.gerer")) return forbidden("identite.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeSchoolIdentity(tenant, user, input, now);
+}
+
+/** PNG, JPG or WebP of 500 Ko at most (code "fichier"); `null` removes the logo. */
+export async function updateSchoolLogo(bytes: Uint8Array | null): Promise<ActionResult<{ identity: SchoolIdentity }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "identite.gerer")) return forbidden("identite.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeSchoolLogo(tenant, user, bytes, now);
+}
+
+/** Codes: "invalide" (label, image of 300 Ko at most), "limite" (8 labels). */
+export async function addSchoolCertification(input: {
+  label: string;
+  image: Uint8Array | null;
+}): Promise<ActionResult<{ certification: SchoolCertification }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "identite.gerer")) return forbidden("identite.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeAddCertification(tenant, user, input, now);
+}
+
+export async function removeSchoolCertification(id: string): Promise<ActionResult> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "identite.gerer")) return forbidden("identite.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeRemoveCertification(tenant, user, id, now);
+}
+
+/** Formulas of the catalogue ("Ajouter une formule"), managed with the tariffs. */
+export async function getFormulaCatalogue(): Promise<{
+  formulas: CatalogueFormula[];
+  packages: Array<{ id: string; name: string; active: boolean }>;
+  defaultVatRate: number;
+}> {
+  const { tenant, now } = await readContext("tarifs.gerer");
+  return {
+    formulas: settings.readFormulaCatalogue(tenant, now),
+    packages: settings.readPackageChoices(tenant, now),
+    defaultVatRate: settings.readSchoolIdentity(tenant, now).defaultVatRate,
+  };
+}
+
+/** Creates the formula without `id`, updates it otherwise. Codes: "invalide", "introuvable", "limite". */
+export async function saveFormula(input: CatalogueFormulaInput): Promise<ActionResult<{ formula: CatalogueFormula }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeFormula(tenant, user, input, now);
+}
+
+export async function deleteFormula(id: string): Promise<ActionResult> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeDeleteFormula(tenant, user, id, now);
+}
+
+/**
+ * Quotes, invoices (those generated by payments included) and credit notes of the period,
+ * filtered like the list (type, search, cancelled ones), latest first. Also used by the export.
+ */
+export async function getBillingList(query: BillingListQuery): Promise<BillingList> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readBillingList(tenant, query, now);
+}
+
+/** Null when the number does not exist in this auto-école. */
+export async function getBillingDocument(number: string): Promise<BillingDocument | null> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readBillingDocument(tenant, number, now);
+}
+
+/** Clients (students; prospects with the contracts module), catalogue and defaults of the form. */
+export async function getBillingFormOptions(): Promise<BillingFormOptions> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readBillingFormOptions(tenant, now);
+}
+
+/** Codes: "invalide" (with `fieldErrors`), "identite_incomplete". */
+export async function createBillingDocument(input: BillingDocumentInput): Promise<ActionResult<{ document: BillingDocument }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeCreateBillingDocument(tenant, user, input, now);
+}
+
+/**
+ * Send, finalize, sign (paper signature at the agency), refuse, convert into an invoice, mark as
+ * paid, cancel by a credit note. Codes: "introuvable", "etat", "sans_espace", "paiement", "invalide".
+ */
+export async function applyBillingOperation(
+  number: string,
+  operation: administratif.BillingOperation,
+): Promise<ActionResult<{ document: BillingDocument }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeBillingOperation(tenant, user, number, operation, now);
 }

@@ -34,6 +34,7 @@ async function PlanningContent({ searchParams }: { searchParams: PageProps<"/ges
         canManage: can(user, "planning.gerer") && canSeeStudents,
         canForce: can(user, "planning.forcer"),
         canSeeStudents,
+        canReviewProofs: can(user, "eleves.gerer"),
       }}
     />
   );

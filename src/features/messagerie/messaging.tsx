@@ -1,13 +1,14 @@
 import { Card, CardBody } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getMailbox } from "@/lib/api/eleve";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { COMPOSE_CARD_CLASS, ComposeHeader, GRID_CLASS, LIST_CARD_CLASS } from "./layout";
 import { MessagingView } from "./messaging-view";
 
 /** Student messaging: received/sent messages and the new-message form. Render inside <Suspense>. */
 export async function Messaging() {
-  const mailbox = await getMailbox();
-  return <MessagingView mailbox={mailbox} />;
+  const [mailbox, readOnly] = await Promise.all([getMailbox(), isReadOnly()]);
+  return <MessagingView mailbox={mailbox} readOnly={readOnly} />;
 }
 
 /** A 14px text line (labels, hints): a 16px bar in a 20px line box. */

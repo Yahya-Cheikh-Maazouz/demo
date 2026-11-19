@@ -7,7 +7,7 @@ import { logout } from "@/features/auth/logout";
 import { StudentNav } from "./student-nav";
 
 /** "Menu" cell of the mobile tab bar: opens every section of the student space in a bottom sheet. */
-export function MobileMenu({ unread }: { unread: number }) {
+export function MobileMenu({ unread, parcours = false }: { unread: number; /** AAC / CS: "Mon parcours" shows. */ parcours?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -26,7 +26,7 @@ export function MobileMenu({ unread }: { unread: number }) {
         {/* Mounted only while open: the closed menu is part of the static shell, where the path is unknown. */}
         {open && (
           <nav aria-label="Toutes les rubriques">
-            <StudentNav variant="sheet" unread={unread} onNavigate={() => setOpen(false)} />
+            <StudentNav variant="sheet" unread={unread} parcours={parcours} onNavigate={() => setOpen(false)} />
           </nav>
         )}
         <form action={logout} className="mt-5 border-t border-line pt-4">

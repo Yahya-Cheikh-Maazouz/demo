@@ -24,12 +24,15 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { RevealValue } from "@/components/ui/reveal-value";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
+import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { NephValue } from "@/features/profil/neph-value";
-import { getInstructorLesson } from "@/lib/api/moniteur";
+import { getInstructorLesson, getInstructorTraining } from "@/lib/api/moniteur";
 import { formatDateLong, formatHours, formatPercent, formatRelativeDay, formatTime, formatTimeRange, dayKey, maskPhone } from "@/lib/format";
 import type { InstructorLesson, InstructorLessonDetail } from "@/lib/types";
 import { AbsentButton } from "./absent-button";
+import { AffiCard } from "./affi-card";
 import { InstructorFeedbackProvider, InstructorFeedbackRegion } from "./feedback";
 import { deName, guillemets } from "./french";
 import { bigButton, callTarget, telHref } from "./lesson-card";
@@ -40,6 +43,9 @@ import { RequestReview } from "./request-review";
 import { SignatureSheet } from "./signature-sheet";
 
 const ID_PATTERN = /^[\w:.-]{1,160}$/;
+
+/** While the school's space is read-only, nothing can be saved: said before anyone fills anything in. */
+const READ_ONLY_TEXT = "L'espace de l'auto-école est en lecture seule : rien ne peut être enregistré pour le moment. Voyez avec l'accueil.";
 
 /** "Leçon de conduite · jeudi 5 novembre, 12:00 – 13:00" */
 function summaryOf(lesson: InstructorLesson): string {
@@ -77,7 +83,9 @@ function ActionsCard({ detail }: { detail: InstructorLessonDetail }) {
           {past ? (
             <Alert tone="warning">L&apos;heure de cette demande est passée sans réponse : voyez avec l&apos;accueil.</Alert>
           ) : (
-            <RequestReview lessonId={lesson.id} studentName={name} summary={summary} />
+            <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
+              <RequestReview lessonId={lesson.id} studentName={name} summary={summary} />
+            </ReadOnlyGate>
           )}
         </CardBody>
       </Card>
@@ -133,10 +141,19 @@ function ActionsCard({ detail }: { detail: InstructorLessonDetail }) {
         }
       />
       {started && (
-        <CardBody className="grid gap-2 sm:grid-cols-2">
-          <SignatureSheet lessonId={lesson.id} studentName={name} summary={summary} />
-          <AbsentButton lessonId={lesson.id} studentName={name} summary={summary} />
-        </CardBody>
+        // Read-only school: no signature that would be refused (and lost) once the student has signed.
+        <ReadOnlyGate
+          fallback={
+            <CardBody>
+              <ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>
+            </CardBody>
+          }
+        >
+          <CardBody className="grid gap-2 sm:grid-cols-2">
+            <SignatureSheet lessonId={lesson.id} studentName={name} summary={summary} />
+            <AbsentButton lessonId={lesson.id} studentName={name} summary={summary} />
+          </CardBody>
+        </ReadOnlyGate>
       )}
       {!started && <div className="pb-5 sm:pb-6" />}
     </Card>
@@ -158,26 +175,38 @@ function LivretCard({ detail }: { detail: InstructorLessonDetail }) {
   if (!livret) return null;
   const editable = lesson.status === "confirme" || lesson.status === "attente_paiement" || lesson.status === "effectue";
   const latest = livret.feedback[0];
+  const levels = (
+    <ul className="grid grid-cols-2 gap-2">
+      {livret.competences.map((c) => (
+        <li key={c.code} className="rounded-2xl border border-line p-3">
+          <p className="text-xs font-bold text-brand">{c.code}</p>
+          <p className="text-sm font-semibold text-ink">{c.label}</p>
+          <p className="mt-1 text-lg font-extrabold text-ink tabular-nums">{formatPercent(c.progress)}</p>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <Card>
       <CardHeader title="Livret de l'élève" description={livretDescription(lesson, editable)} />
       <CardBody className="space-y-5">
         {editable ? (
-          <LivretEditor
-            lessonId={lesson.id}
-            studentFirstName={lesson.student.firstName}
-            competences={livret.competences.map(({ code, label, progress }) => ({ code, label, progress }))}
-          />
+          <ReadOnlyGate
+            fallback={
+              <>
+                <ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>
+                {levels}
+              </>
+            }
+          >
+            <LivretEditor
+              lessonId={lesson.id}
+              studentFirstName={lesson.student.firstName}
+              competences={livret.competences.map(({ code, label, progress }) => ({ code, label, progress }))}
+            />
+          </ReadOnlyGate>
         ) : (
-          <ul className="grid grid-cols-2 gap-2">
-            {livret.competences.map((c) => (
-              <li key={c.code} className="rounded-2xl border border-line p-3">
-                <p className="text-xs font-bold text-brand">{c.code}</p>
-                <p className="text-sm font-semibold text-ink">{c.label}</p>
-                <p className="mt-1 text-lg font-extrabold text-ink tabular-nums">{formatPercent(c.progress)}</p>
-              </li>
-            ))}
-          </ul>
+          levels
         )}
         {latest && (
           <figure className="rounded-2xl bg-subtle p-4">
@@ -196,7 +225,10 @@ function LivretCard({ detail }: { detail: InstructorLessonDetail }) {
 /** Fiche leçon of the instructor (404 when the lesson is not theirs). Render inside <Suspense>. */
 export async function LessonDetail({ id }: { id: Promise<string> }) {
   const lessonId = await id;
-  const detail = ID_PATTERN.test(lessonId) ? await getInstructorLesson(lessonId) : null;
+  // AAC / CS student: the AFFI and the rendez-vous préalable (null for a B student).
+  const [detail, training] = ID_PATTERN.test(lessonId)
+    ? await Promise.all([getInstructorLesson(lessonId), getInstructorTraining(lessonId)])
+    : [null, null];
   if (!detail) notFound();
   const { lesson, now } = detail;
   const type = LESSON_TYPE_META[lesson.type];
@@ -321,6 +353,8 @@ export async function LessonDetail({ id }: { id: Promise<string> }) {
         </Card>
 
         <LivretCard detail={detail} />
+
+        <AffiCard training={training} lessonStatus={lesson.status} />
       </div>
     </InstructorFeedbackProvider>
   );

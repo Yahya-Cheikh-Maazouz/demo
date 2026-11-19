@@ -100,6 +100,8 @@ export type DemoAccount = {
 const DEMO_ACCOUNTS: Record<string, DemoAccount[]> = {
   dupont: [
     { label: "Élève", email: "jules.durand@exemple.fr", password: "demo1234" },
+    { label: "Élève AAC (mineure)", email: "lea.fontaine@exemple.fr", password: "demo1234" },
+    { label: "Élève CS (AFFI validée)", email: "nina.petit@exemple.fr", password: "demo1234" },
     { label: "Gérant", email: "gerant@ecole-dupont.fr", password: "demo1234", totpCode: "123456" },
     { label: "Assistante", email: "assistante@ecole-dupont.fr", password: "demo1234", totpCode: "123456" },
     { label: "Moniteur", email: "sophie.laurent@ecole-dupont.fr", password: "demo1234" },
@@ -122,5 +124,6 @@ export async function getDemoAccounts(): Promise<DemoAccount[]> {
   if (process.env.NODE_ENV === "production") return [];
   if (await isPlatformRequest()) return PLATFORM_DEMO_ACCOUNTS;
   const tenant = await getTenant();
-  return tenant ? (DEMO_ACCOUNTS[tenant.slug] ?? []) : [];
+  // Own property only: a slug such as "constructor" must not resolve to a built-in of Object.prototype.
+  return tenant && Object.hasOwn(DEMO_ACCOUNTS, tenant.slug) ? DEMO_ACCOUNTS[tenant.slug] : [];
 }

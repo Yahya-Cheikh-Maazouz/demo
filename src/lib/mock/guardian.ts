@@ -126,7 +126,7 @@ export function seedGuardians(t: TenantState, now: Date, pay: SeedPayment): void
 
 function formulaProposal(t: TenantState, s: StudentRecord, now: Date): GuardianRecord["validations"] {
   const aac = t.settings.pricing.packages.find((p) => p.id === AAC_PACKAGE_ID && p.active);
-  if (!aac || !s.profile.licence.includes("AAC") || s.package.id === aac.id) return [];
+  if (!aac || s.profile.training !== "AAC" || s.package.id === aac.id) return [];
   const gerant = USERS.find((u) => u.tenantSlug === t.slug && u.role === "gerant");
   const difference = aac.price - s.package.price;
   return [

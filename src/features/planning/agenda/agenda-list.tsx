@@ -6,7 +6,8 @@ import { TONE_SOLID } from "@/components/ui/tone";
 import { cn } from "@/lib/cn";
 import { dayKey, formatRelativeDay, formatTimeRange } from "@/lib/format";
 import type { Instructor, Leave, PlanningLesson } from "@/lib/types";
-import { LESSON_STATUS_META, LESSON_TYPE_META } from "../lesson-meta";
+import { LESSON_TYPE_META } from "../lesson-meta";
+import { staffLessonStatus } from "../staff/lesson-outcome";
 import { noonOf } from "./agenda-range";
 
 type AgendaListProps = {
@@ -48,7 +49,7 @@ export function AgendaList({ days, now, lessons, leaves, instructors, onSelect }
             ) : (
               <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
                 {items.map((lesson) => {
-                  const status = LESSON_STATUS_META[lesson.status];
+                  const status = staffLessonStatus(lesson);
                   const type = LESSON_TYPE_META[lesson.type];
                   return (
                     <li key={lesson.id}>

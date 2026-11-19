@@ -12,13 +12,21 @@ import {
   House,
   MessageSquare,
   ReceiptText,
+  Route,
   UserRound,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; showsUnread?: boolean };
+type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  showsUnread?: boolean;
+  /** "Mon parcours / Mes trajets": AAC and CS students only (client's PDF, 4.B). */
+  accompaniedOnly?: boolean;
+};
 
 /** Grouped like the client's reference prototype: my space, my file, my information. */
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
@@ -29,6 +37,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/eleve/planning", label: "Planning", icon: CalendarDays },
       { href: "/eleve/messagerie", label: "Messagerie", icon: MessageSquare, showsUnread: true },
       { href: "/eleve/suivi", label: "Suivi pédagogique", icon: BookOpenCheck },
+      { href: "/eleve/parcours", label: "Mon parcours", icon: Route, accompaniedOnly: true },
       { href: "/eleve/evaluation", label: "Évaluation de départ", icon: ClipboardList },
     ],
   },
@@ -83,26 +92,41 @@ const unreadLabel = (count: number) => (count > 0 ? ` (${count} ${count > 1 ? "m
 
 type Variant = "sidebar" | "sheet";
 
-/** Grouped navigation: the dark sidebar on desktop, or the content of the mobile "Menu" sheet. */
-export function StudentNav({ variant, unread, onNavigate }: { variant: Variant; unread: number; onNavigate?: () => void }) {
+/**
+ * Grouped navigation: the dark sidebar on desktop, or the content of the mobile "Menu" sheet.
+ * `parcours`: the student is in AAC or CS, "Mon parcours" shows (the API decides, not the role).
+ */
+export function StudentNav({
+  variant,
+  unread,
+  parcours = false,
+  onNavigate,
+}: {
+  variant: Variant;
+  unread: number;
+  parcours?: boolean;
+  onNavigate?: () => void;
+}) {
   const active = activeHrefOf(usePathname());
-  return <NavGroups variant={variant} active={active} unread={unread} onNavigate={onNavigate} />;
+  return <NavGroups variant={variant} active={active} unread={unread} parcours={parcours} onNavigate={onNavigate} />;
 }
 
 /** Same links without the active state, for the static shell while the pathname resolves. */
 export function StudentNavFallback({ variant }: { variant: Variant }) {
-  return <NavGroups variant={variant} active={null} unread={0} />;
+  return <NavGroups variant={variant} active={null} unread={0} parcours={false} />;
 }
 
 function NavGroups({
   variant,
   active,
   unread,
+  parcours,
   onNavigate,
 }: {
   variant: Variant;
   active: string | null;
   unread: number;
+  parcours: boolean;
   onNavigate?: () => void;
 }) {
   const dark = variant === "sidebar";
@@ -119,7 +143,7 @@ function NavGroups({
             {group.label}
           </p>
           <ul className="space-y-0.5">
-            {group.items.map(({ href, label, icon: Icon, showsUnread }) => {
+            {group.items.filter((item) => parcours || !item.accompaniedOnly).map(({ href, label, icon: Icon, showsUnread }) => {
               const current = href === active;
               const count = showsUnread ? unread : 0;
               return (

@@ -5,6 +5,7 @@ import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { HiddenOnPath } from "@/features/abonnement/hidden-on-path";
 import { logout } from "@/features/auth/logout";
 import { getStaffUser } from "@/lib/api/gestion";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
@@ -15,8 +16,8 @@ import { StaffNav, type StaffSection } from "./staff-nav";
 
 const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante" };
 
-/** Any of these opens the Réglages section (each tab then checks its own right). */
-export const SETTINGS_PERMISSIONS: Permission[] = ["tarifs.gerer", "regles.gerer", "equipe.gerer", "abonnement.gerer"];
+/** Any of these opens the Réglages section (each section then checks its own right). */
+export const SETTINGS_PERMISSIONS: Permission[] = ["identite.gerer", "tarifs.gerer", "regles.gerer", "equipe.gerer", "abonnement.gerer"];
 
 /**
  * Sections the person may open, in navigation order. While the school is suspended, only the
@@ -25,10 +26,15 @@ export const SETTINGS_PERMISSIONS: Permission[] = ["tarifs.gerer", "regles.gerer
 export function staffSections(user: User, status?: SubscriptionStatus | null): StaffSection[] {
   const sections: StaffSection[] = [];
   const suspended = status === "suspendu";
+  // The home's « À traiter » tasks (late-cancellation proofs, starting evaluations, no-shows) are about students.
+  if (!suspended && can(user, "eleves.voir")) sections.push("accueil");
   if (!suspended && can(user, "planning.voir")) sections.push("planning");
+  if (!suspended && can(user, "planning.voir")) sections.push("cours-code");
   if (!suspended && can(user, "eleves.voir")) sections.push("eleves");
+  if (!suspended && can(user, "eleves.voir")) sections.push("evaluations");
   if (!suspended && can(user, "caisse.encaisser")) sections.push("caisse");
-  // "Réglages" (SETTINGS_PERMISSIONS) joins once its pages exist.
+  if (!suspended && can(user, "administratif.gerer")) sections.push("administratif");
+  if (!suspended && SETTINGS_PERMISSIONS.some((p) => can(user, p))) sections.push("reglages");
   if (can(user, "abonnement.gerer")) sections.push("abonnement");
   return sections;
 }
@@ -43,19 +49,25 @@ async function TabbarNav() {
   return <StaffNav sections={staffSections(user, status)} variant="tabbar" />;
 }
 
-/** The subscription banner, with a link to settle it for the people who manage the subscription. */
+/**
+ * The subscription banner, with a link to settle it for the people who manage the subscription.
+ * Hidden on the subscription page itself, which already says all of it.
+ */
 async function StaffSubscriptionBanner() {
   const user = await getStaffUser();
   return (
-    <SubscriptionBanner
-      action={
-        can(user, "abonnement.gerer") ? (
-          <ButtonLink href="/gestion/abonnement" variant="secondary" icon={<CreditCard className="size-4" aria-hidden />}>
-            Gérer l&apos;abonnement
-          </ButtonLink>
-        ) : undefined
-      }
-    />
+    <HiddenOnPath path="/gestion/abonnement">
+      <SubscriptionBanner
+        staff
+        action={
+          can(user, "abonnement.gerer") ? (
+            <ButtonLink href="/gestion/abonnement" variant="secondary" icon={<CreditCard className="size-4" aria-hidden />}>
+              Gérer l&apos;abonnement
+            </ButtonLink>
+          ) : undefined
+        }
+      />
+    </HiddenOnPath>
   );
 }
 

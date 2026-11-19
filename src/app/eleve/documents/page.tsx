@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { DossierProgress, DossierProgressSkeleton } from "@/features/documents/dossier-progress";
 import { RequiredDocumentList, RequiredDocumentListSkeleton } from "@/features/documents/required-documents";
 import { SchoolDocuments, SchoolDocumentsSkeleton } from "@/features/documents/school-documents";
+import { EvaluationBilanEntry, EvaluationBilanEntrySkeleton } from "@/features/evaluation/bilan-entry";
 
 export const metadata: Metadata = {
   title: "Mes documents",
@@ -58,9 +59,12 @@ export default function DocumentsPage() {
                 Documents de <span className="whitespace-nowrap">l&apos;auto-école</span>
               </>
             }
-            description="Devis, contrat et attestations."
+            description="Bilan d'évaluation, devis, contrat et attestations."
             icon={<FolderOpen className={icon} aria-hidden />}
           />
+          <Suspense fallback={<EvaluationBilanEntrySkeleton />}>
+            <EvaluationBilanEntry />
+          </Suspense>
           <Suspense fallback={<SchoolDocumentsSkeleton />}>
             <SchoolDocuments />
           </Suspense>

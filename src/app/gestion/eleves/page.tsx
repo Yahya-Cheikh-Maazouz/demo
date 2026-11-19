@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { UserPlus } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { ButtonLink } from "@/components/ui/button";
+import { QuotaNotice } from "@/features/abonnement/quota-notice";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { parseStudentQuery } from "@/features/eleves/student-filters";
@@ -15,6 +18,17 @@ async function StudentsContent({ searchParams }: { searchParams: PageProps<"/ges
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
   const [rows, now, params] = await Promise.all([getStudentRows(), getStaffNow(), searchParams]);
   return <StudentList rows={rows} now={now} query={parseStudentQuery(params)} />;
+}
+
+/** "Nouvel élève", for the people who enrol students. */
+async function NewStudentLink() {
+  const user = await getStaffUser();
+  if (!can(user, "eleves.gerer")) return null;
+  return (
+    <ButtonLink href="/gestion/eleves/nouveau" icon={<UserPlus className="size-4" aria-hidden />}>
+      Nouvel élève
+    </ButtonLink>
+  );
 }
 
 function StudentsSkeleton() {
@@ -32,7 +46,19 @@ function StudentsSkeleton() {
 export default function GestionStudentsPage({ searchParams }: PageProps<"/gestion/eleves">) {
   return (
     <>
-      <PageHeader title="Élèves" description="Dossiers, soldes d'heures et pièces de vos élèves." />
+      <PageHeader
+        title="Élèves"
+        description="Dossiers, soldes d'heures et pièces de vos élèves."
+        actions={
+          <Suspense fallback={<Skeleton className="h-11 w-36 rounded-xl" />}>
+            <NewStudentLink />
+          </Suspense>
+        }
+      />
+      {/* From 80 % of the plan's active students: the gérant is warned where he enrols them. */}
+      <Suspense fallback={null}>
+        <QuotaNotice keys={["students"]} />
+      </Suspense>
       <Suspense fallback={<StudentsSkeleton />}>
         <StudentsContent searchParams={searchParams} />
       </Suspense>

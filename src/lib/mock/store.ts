@@ -8,7 +8,17 @@
 // The staff administration modules (students-admin.ts, imports.ts, settings.ts) build on the
 // exports of the "Shared with the admin mock modules" section; this file never imports them.
 
-import { dayKey, formatHours, formatTimeRange } from "@/lib/format";
+import { dayKey, formatDateLong, formatHours, formatTime, formatTimeRange } from "@/lib/format";
+import type {
+  BookingDayState,
+  BookingMonth,
+  BookingMonthQuery,
+  LateCancellationJustificationInput,
+  LateCancellationReason,
+  LateCancellationReview,
+  LessonReport,
+  NoShowNotice,
+} from "@/lib/types";
 import type {
   ActionResult,
   AuditEntry,
@@ -51,10 +61,18 @@ import type {
   ImportSession,
   User,
   Vehicle,
-  EvaluationResult,
   WeekSlotState,
+  BookingFilters,
+  BookingRequestInput,
+  BookingSearch,
+  DayMoment,
+  FreeSlot,
+  FreeSlotQuery,
+  FreeSlotResult,
+  InstructorWeekDay,
 } from "@/lib/types";
 import {
+  BOOKING_RULES_BY_TENANT,
   DEFAULT_PACKAGE_ID,
   DEFAULT_PRICING,
   DEFAULT_RULES,
@@ -76,6 +94,11 @@ import {
 } from "./data";
 import { addDays, mondayOf, parisDateTime, parisMinutes, parisTime, parisWeekday, parisWeekKey, weekdayOf } from "@/lib/paris-time";
 import { seedGuardians, trainingSuspension } from "./guardian";
+import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, type TrackRecord } from "./parcours-seed";
+// Import cycles: code-sessions.ts and evaluation.ts import this file too. Every module of the cycle
+// only calls the others from inside functions, never at module load, which ES modules allow.
+import { codeSessionConflicts, ensureCodeSessions, planningCodeSessions } from "./code-sessions";
+import { readEvaluationStatus } from "./evaluation";
 
 export { DEFAULT_TENANT_SLUG };
 
@@ -104,6 +127,27 @@ export function registerTenant(entry: CreatedTenant): void {
 }
 
 /** Every auto-école: the demo ones, then those created at runtime. */
+/**
+ * Removes a school whose creation failed half-way (platform.ts): registry, state and gérant.
+ * Never called for a school that people already use.
+ */
+export function unregisterTenant(slug: string): void {
+  const created = createdTenants.get(slug);
+  if (!created) return;
+  createdTenants.delete(slug);
+  tenantStates.delete(slug);
+  const index = USERS.findIndex((u) => u.id === created.gerant.id);
+  if (index >= 0) USERS.splice(index, 1);
+}
+
+/**
+ * Fixture of a school, looked up as an own property only: a slug such as "constructor" must not
+ * resolve to a built-in of Object.prototype.
+ */
+function fixtureOf<T>(fixtures: Record<string, T>, slug: string): T | undefined {
+  return Object.hasOwn(fixtures, slug) ? fixtures[slug] : undefined;
+}
+
 export function listTenants(): Tenant[] {
   return [...TENANTS, ...[...createdTenants.values()].map((c) => c.tenant)];
 }
@@ -245,11 +289,12 @@ export type StudentRecord = {
   deletionRequestedAt?: string;
   /** Set for students created by an import, so the import can be undone in bulk. */
   importId?: string;
-  /** Mailbox and starting evaluation, seeded on first read by student-space.ts. */
+  /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
   messages?: Message[];
-  evaluationResult?: EvaluationResult;
   /** Skills record filled in by the instructors (C1 to C4 in %, comments), seeded on first read. */
   livret?: { progress: [number, number, number, number]; feedback: Array<{ text: string; author: string; at: string }> };
+  /** Code (ETG), accompagnateurs, AFFI, rendez-vous préalable… (parcours-seed.ts, parcours.ts). */
+  track?: TrackRecord;
   /**
    * Parent space: the legal guardian's authorisations and the school's proposals. Seeded with the
    * school's state for the children of a parent account (guardian.ts), then written on decisions.
@@ -357,8 +402,9 @@ function publicInvoice({ id, number, label, amount, issuedAt, status }: Invoice)
   return { id, number, label, amount, issuedAt, status };
 }
 
+/** "F202611-00140": Paris year and month of the issue (like the quotes and credit notes), sequence. */
 function invoiceNumber(dateIso: string, seq: number): string {
-  const [year, month] = dateIso.slice(0, 7).split("-");
+  const [year, month] = dayKey(dateIso).split("-");
   return `F${year}${month}-${String(seq).padStart(5, "0")}`;
 }
 
@@ -381,7 +427,9 @@ function buildProfile(f: StudentFixture, staff: Staff, now: Date): StudentProfil
     phoneSecondary: null,
     address: f.address,
     office: f.office,
-    licence: f.licence ?? "B · Boîte manuelle",
+    training: f.training ?? "B",
+    gearbox: f.gearbox ?? "manuelle",
+    licence: licenceLabel(f.training ?? "B", f.gearbox ?? "manuelle"),
     studentType: "Particulier",
     financer: "Personnel",
     accelerated: f.accelerated ?? false,
@@ -429,7 +477,7 @@ function buildDownloadables(f: StudentFixture, now: Date): DownloadableDocument[
 }
 
 function gearboxOf(profile: StudentProfile): Vehicle["gearbox"] {
-  return profile.licence.includes("automatique") ? "automatique" : "manuelle";
+  return profile.gearbox;
 }
 
 function overlaps(l: { start: string; end: string }, start: number, end: number): boolean {
@@ -484,27 +532,180 @@ function newLesson(
   };
 }
 
-/** The hand-written story of the students who have a login (the student space was designed on it). */
+/** REMC competences of the livret (same labels as student-space.ts), for the lessons' compte-rendu. */
+const REMC_LABELS: Record<LessonReport["competences"][number]["code"], string> = {
+  C1: "Maîtriser le véhicule",
+  C2: "Appréhender la route",
+  C3: "Partager la route",
+  C4: "Pratiquer en autonomie",
+};
+
+/** Seed: the compte-rendu pédagogique of a done lesson, signed by its instructor at its end. */
+function withReport(lesson: Lesson, codes: Array<keyof typeof REMC_LABELS>, observations: string): Lesson {
+  lesson.report = {
+    competences: codes.map((code) => ({ code, label: REMC_LABELS[code] })),
+    observations,
+    author: fullName(lesson.instructor),
+    at: lesson.end,
+  };
+  return lesson;
+}
+
+/** Seed: a cancelled lesson, cancelled by the student `hoursBefore` its start; a late one stays charged. */
+function cancelledBy(lesson: Lesson, by: "eleve" | "ecole", hoursBefore: number): Lesson {
+  const at = new Date(Date.parse(lesson.start) - hoursBefore * HOUR_MS).toISOString();
+  const late = at >= lesson.freeCancellationUntil;
+  lesson.status = "annule";
+  lesson.cancellation = { at, by, late };
+  if (late && COUNTED_TYPES.includes(lesson.type)) lesson.chargedHours = lesson.durationHours;
+  return lesson;
+}
+
+/**
+ * The hand-written story of the students who have a login (the student space was designed on it),
+ * so every state of « Mes réservations » shows (client feedback of 18 Nov 2026):
+ * - history: done lessons with their compte-rendu, a cancellation in time (re-credited), a no-show
+ *   and a late cancellation (both charged);
+ * - upcoming: a confirmed lesson with its pedagogical instruction (late to cancel: within 48 h), a
+ *   lesson the agency moved and the student has not acknowledged yet (« Déplacé », on time to
+ *   cancel), and a request waiting for the instructor two weeks ahead.
+ * With the payments of seedPayments (20 h), the credit after reservations is 4 h (the client's mockup).
+ * Code sessions (cours de code en salle) live in code-sessions.ts.
+ */
 function scriptedLessons(t: TenantState, studentId: string, now: Date): Lesson[] {
   const [referent, other] = t.staff.instructors;
   const manual = t.staff.vehicles.find((v) => v.gearbox === "manuelle") ?? null;
   const at = (day: number, hour: number) => parisTime(now, workday(now, day), hour);
   const base = { studentId, type: "conduite" as const, status: "confirme" as const, instructor: referent, vehicle: manual };
-  const code = { type: "code" as const, vehicle: null, meetingPoint: t.staff.agency };
   const id = (n: string) => `${studentId}-${n}`;
+
+  const moved = newLesson(t, { ...base, id: id("09"), start: at(3, 10), hours: 2 });
+  const previousStart = at(2, 18);
+  moved.objective = "Insertion et sortie sur voie rapide";
+  moved.rescheduled = {
+    previousStart: previousStart.toISOString(),
+    previousEnd: new Date(previousStart.getTime() + 2 * HOUR_MS).toISOString(),
+    at: new Date(Math.min(parisTime(now, -1, 16, 20).getTime(), now.getTime() - HOUR_MS)).toISOString(),
+    acknowledgedAt: null,
+  };
+  const confirmed = newLesson(t, { ...base, id: id("08"), start: at(1, 17), hours: 1 });
+  confirmed.objective = "Travail sur les giratoires";
+
   return [
-    newLesson(t, { ...base, id: id("01"), start: at(-38, 18), hours: 1, status: "effectue" }),
-    newLesson(t, { ...base, id: id("02"), start: at(-31, 18), hours: 2, status: "effectue" }),
-    newLesson(t, { ...base, id: id("03"), start: at(-24, 8), hours: 2, status: "effectue" }),
-    newLesson(t, { ...base, id: id("04"), start: at(-17, 18), hours: 2, status: "annule" }),
-    newLesson(t, { ...base, id: id("05"), start: at(-14, 10), hours: 2, status: "effectue", instructor: other }),
-    newLesson(t, { ...base, ...code, id: id("06"), start: at(-10, 14), hours: 1, status: "effectue" }),
-    newLesson(t, { ...base, id: id("07"), start: at(-7, 18), hours: 2, status: "effectue" }),
-    newLesson(t, { ...base, id: id("08"), start: at(2, 18), hours: 2 }),
-    newLesson(t, { ...base, ...code, id: id("09"), start: at(4, 19), hours: 1 }),
-    // A request the instructor has not confirmed yet.
-    newLesson(t, { ...base, id: id("10"), start: at(6, 8), hours: 2, status: "a_confirmer" }),
+    withReport(
+      newLesson(t, { ...base, id: id("01"), start: at(-38, 18), hours: 1, status: "effectue" }),
+      ["C1"],
+      "Première leçon : installation au poste de conduite, démarrages et arrêts en douceur. Très bonne écoute des consignes.",
+    ),
+    withReport(
+      newLesson(t, { ...base, id: id("02"), start: at(-31, 18), hours: 2, status: "effectue" }),
+      ["C1"],
+      "Passage des vitesses plus fluide. Regardez plus loin devant vous pour anticiper vos freinages.",
+    ),
+    withReport(
+      newLesson(t, { ...base, id: id("03"), start: at(-24, 8), hours: 2, status: "effectue" }),
+      ["C1", "C2"],
+      "Bons démarrages en côte. La signalisation est bien repérée ; attention à l'allure en zone 30.",
+    ),
+    // Cancelled by the student three days ahead: in time, re-credited.
+    cancelledBy(newLesson(t, { ...base, id: id("04"), start: at(-17, 18), hours: 2 }), "eleve", 72),
+    withReport(
+      newLesson(t, { ...base, id: id("05"), start: at(-14, 10), hours: 2, status: "effectue", instructor: other }),
+      ["C2", "C3"],
+      "Intersections : les priorités à droite sont bien appliquées. Vérifiez toujours l'angle mort avant de changer de direction.",
+    ),
+    // The student did not come (no-show): the hour is consumed.
+    { ...newLesson(t, { ...base, id: id("06"), start: at(-10, 14), hours: 1, status: "annule" }), noShow: true, chargedHours: 1 },
+    withReport(
+      newLesson(t, { ...base, id: id("07"), start: at(-7, 18), hours: 2, status: "effectue" }),
+      ["C2", "C3"],
+      "Bonne progression sur l'observation et l'anticipation. Continuez à verbaliser vos contrôles.",
+    ),
+    // Cancelled by the student 20 h before, without a proof: late, the hour stays due.
+    cancelledBy(newLesson(t, { ...base, id: id("11"), start: at(-3, 10), hours: 1 }), "eleve", 20),
+    confirmed,
+    moved,
+    // A request the instructor has not confirmed yet (the instructor sets the instruction when confirming).
+    newLesson(t, { ...base, id: id("10"), start: at(11, 8), hours: 2, status: "a_confirmer" }),
   ];
+}
+
+/** Pedagogical instructions given to the upcoming lessons of the seed (« Consigne : … »). */
+const OBJECTIVES = [
+  "Travail sur les giratoires",
+  "Intersections et priorités en ville",
+  "Insertion et sortie sur voie rapide",
+  "Créneaux et manœuvres de stationnement",
+  "Conduite en circulation dense",
+  "Dépassements et changements de voie",
+  "Anticipation et freinage dégressif",
+  "Parcours type examen en autonomie",
+];
+const MOCK_EXAM_OBJECTIVE = "Examen blanc : parcours complet en conditions d'examen";
+
+/** Seed: an instruction on every upcoming confirmed driving lesson and mock exam that has none. */
+function seedObjectives(t: TenantState, now: Date) {
+  const nowIso = now.toISOString();
+  for (const l of t.lessons) {
+    if (l.objective || l.start <= nowIso || (l.status !== "confirme" && l.status !== "attente_paiement")) continue;
+    if (l.type === "examen_blanc") l.objective = MOCK_EXAM_OBJECTIVE;
+    else if (l.type === "conduite") l.objective = OBJECTIVES[hash(Math.floor(Date.parse(l.start) / 60_000), l.studentId.length) % OBJECTIVES.length];
+  }
+}
+
+/**
+ * Late cancellations declared with a proof the gérant has not reviewed yet (« À traiter »):
+ * Nina Petit cancelled tomorrow's lesson a few hours ago, with a medical certificate.
+ */
+const LATE_CANCELLATION_FIXTURES: Record<string, Array<{ studentId: string; reason: LateCancellationReason; comment: string; fileName: string }>> = {
+  dupont: [
+    {
+      studentId: "s-nina",
+      reason: "medical",
+      comment: "Angine avec fièvre : mon médecin m'a prescrit deux jours de repos.",
+      fileName: "certificat-medical.pdf",
+    },
+  ],
+};
+
+/**
+ * Called after the generated timetable and before the payments (which cover the charged hours).
+ * The lesson goes where the referent, the student and a car are free, so the staff agenda shows
+ * a clean cancelled slot (any slot when none is: a cancelled lesson holds nothing).
+ */
+function seedLateCancellations(t: TenantState, now: Date) {
+  for (const f of fixtureOf(LATE_CANCELLATION_FIXTURES, t.slug) ?? []) {
+    const s = t.students.get(f.studentId);
+    if (!s) continue;
+    const instructor = s.profile.referentInstructor;
+    const gearbox = gearboxOf(s.profile);
+    // Late (within the free cancellation delay) and already declared: the deadline has passed.
+    const noticeMs = t.settings.rules.booking.freeCancellationHours * HOUR_MS;
+    const candidates = [1, 2]
+      .flatMap((day) => [14, 16, 10, 8].map((hour) => parisTime(now, workday(now, day), hour).getTime()))
+      .filter((start) => start - noticeMs <= now.getTime() - HOUR_MS);
+    if (candidates.length === 0) continue;
+    const free = candidates.find((start) => {
+      const end = start + 2 * HOUR_MS;
+      return (
+        !onLeave(t, instructor.id, start, end) &&
+        !t.lessons.some((l) => occupies(l) && overlaps(l, start, end) && (l.instructor.id === instructor.id || l.studentId === s.profile.id)) &&
+        freeVehicle(t, gearbox, start, end) !== null
+      );
+    });
+    const start = free ?? candidates[0];
+    const vehicle = freeVehicle(t, gearbox, start, start + 2 * HOUR_MS) ?? t.staff.vehicles.find((v) => v.gearbox === gearbox) ?? null;
+    const lesson = newLesson(t, { id: `${s.profile.id}-tardive`, studentId: s.profile.id, type: "conduite", status: "annule", start: new Date(start), hours: 2, instructor, vehicle });
+    const at = new Date(Math.max(now.getTime() - 2 * HOUR_MS, Date.parse(lesson.freeCancellationUntil))).toISOString();
+    lesson.chargedHours = lesson.durationHours;
+    lesson.cancellation = {
+      at,
+      by: "eleve",
+      late: true,
+      justification: { reason: f.reason, comment: f.comment, fileName: f.fileName, uploadedAt: at, decision: "en_attente" },
+    };
+    t.lessons.push(lesson);
+  }
 }
 
 const GENERATED_HOURS = { weekday: [8, 10, 14, 16, 18], saturday: [8, 10] };
@@ -538,6 +739,7 @@ function generateLessons(t: TenantState, fixtures: StudentFixture[], now: Date) 
     const end = start.getTime() + 2 * HOUR_MS;
     if (onLeave(t, instructor.id, start.getTime(), end)) continue;
     if (t.lessons.some((l) => occupies(l) && l.instructor.id === instructor.id && overlaps(l, start.getTime(), end))) continue;
+    if (codeSessionConflicts(t, { start: start.getTime(), end, instructorId: instructor.id, studentId: "" }).length > 0) continue;
 
     // Prefer the students whose referent is this instructor.
     const pool = [...fixtures].sort((a, b) => Number(b.referent === instructorIndex) - Number(a.referent === instructorIndex));
@@ -548,6 +750,7 @@ function generateLessons(t: TenantState, fixtures: StudentFixture[], now: Date) 
       const weekKey = `${f.id}:${parisWeekKey(start)}`;
       if ((weekCount.get(weekKey) ?? 0) >= GENERATED_WEEKLY_CAP) continue;
       if (t.lessons.some((l) => l.studentId === f.id && occupies(l) && overlaps(l, start.getTime(), end))) continue;
+      if (codeSessionConflicts(t, { start: start.getTime(), end, instructorId: "", studentId: f.id }).length > 0) continue;
       const vehicle = freeVehicle(t, gearboxOf(record.profile), start.getTime(), end);
       if (!vehicle) continue;
 
@@ -566,6 +769,10 @@ function generateLessons(t: TenantState, fixtures: StudentFixture[], now: Date) 
       if (noShow) {
         lesson.noShow = true;
         lesson.chargedHours = lesson.durationHours;
+      } else if (cancelled) {
+        // Cancelled by the student in time (« Annulée dans les temps »), nothing charged.
+        const at = Math.min(start.getTime() - 72 * HOUR_MS, now.getTime() - HOUR_MS);
+        lesson.cancellation = { at: new Date(at).toISOString(), by: "eleve", late: false };
       }
       t.lessons.push(lesson);
       if (!cancelled) weekCount.set(weekKey, (weekCount.get(weekKey) ?? 0) + 1);
@@ -614,6 +821,9 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
     seedPayment(t, s, d(-40), "Frais de dossier", t.settings.pricing.registrationFee, 0, "carte");
     seedPayment(t, s, d(-40, 11), `${s.package.name} · 1ᵉʳ versement`, 600, 10, "carte");
     seedPayment(t, s, d(-12), `${s.package.name} · 2ᵉ versement`, 300, 5, "klarna");
+    // Hours bought online after the late cancellation: 20 h paid, 4 h of credit after reservations.
+    const pack = t.settings.pricing.hourPacks.find((p) => p.id === "pack-5");
+    seedPayment(t, s, d(-3, 19), pack?.label ?? "Pack 5 heures", pack?.price ?? 300, pack?.hours ?? 5, "carte");
     s.installments = [
       { id: "ech-1", label: "1ᵉʳ versement", amount: 600, hours: 10, dueAt: d(-40).toISOString(), status: "payee" },
       { id: "ech-2", label: "2ᵉ versement", amount: 300, hours: 5, dueAt: d(-12).toISOString(), status: "payee" },
@@ -627,7 +837,7 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
   let toPay = Math.max(0, balance.consumedHours + balance.reservedHours + f.balanceDelta);
   seedPayment(t, s, enrolled, "Frais de dossier", t.settings.pricing.registrationFee, 0, "carte");
   const hourlyRate = t.settings.pricing.hourlyRate;
-  const cash = TODAY_CASH[t.slug]?.find((c) => c.studentId === f.id);
+  const cash = fixtureOf(TODAY_CASH, t.slug)?.find((c) => c.studentId === f.id);
   const chunks: number[] = [];
   while (toPay > 0) {
     chunks.push(Math.min(5, toPay));
@@ -689,7 +899,7 @@ function seedTeam(slug: string, now: Date, created: CreatedTenant | null = null)
       invitedAt: invited ? created.createdAt : null,
     });
   }
-  for (const m of TEAM_FIXTURES[slug] ?? []) {
+  for (const m of fixtureOf(TEAM_FIXTURES, slug) ?? []) {
     const invited = m.status === "invitation";
     team.set(m.id, {
       id: m.id,
@@ -715,18 +925,19 @@ const emptyStaff = (): Staff => ({ instructors: [], vehicles: [], agency: "", me
 function seedTenant(slug: string, now: Date): TenantState {
   // Created from the back-office: an empty school with the default settings and its gérant only.
   const created = createdTenants.get(slug) ?? null;
-  const staff = STAFF[slug] ?? emptyStaff();
-  const fixtures = STUDENTS[slug] ?? [];
+  const staff = fixtureOf(STAFF, slug) ?? emptyStaff();
+  const fixtures = fixtureOf(STUDENTS, slug) ?? [];
   const pricing = structuredClone(DEFAULT_PRICING);
-  const fixture = SUBSCRIPTIONS[slug] ?? SUBSCRIPTIONS[DEFAULT_TENANT_SLUG];
+  const fixture = fixtureOf(SUBSCRIPTIONS, slug) ?? SUBSCRIPTIONS[DEFAULT_TENANT_SLUG];
   const onLeave = staff.instructors[1];
   const t: TenantState = {
     slug,
     staff,
     settings: {
       pricing,
-      rules: structuredClone(DEFAULT_RULES),
-      offices: [...(created?.offices ?? OFFICES[slug] ?? [])],
+      // Each demo school has its own booking rules (data.ts); a school created at runtime gets the defaults.
+      rules: { ...structuredClone(DEFAULT_RULES), booking: { ...DEFAULT_RULES.booking, ...fixtureOf(BOOKING_RULES_BY_TENANT, slug) } },
+      offices: [...(created?.offices ?? fixtureOf(OFFICES, slug) ?? [])],
     },
     team: seedTeam(slug, now, created),
     subscription: created
@@ -770,7 +981,14 @@ function seedTenant(slug: string, now: Date): TenantState {
     });
   }
   for (const f of fixtures.filter((f) => f.scripted)) t.lessons.push(...scriptedLessons(t, f.id, now));
+  // Code status of every student; history, AFFI and today's lesson of the AAC / CS demo students.
+  seedTrainingTracks(t, fixtures, now);
+  // Code sessions at the client's usual times (the generated timetable then avoids their
+  // instructors and registered students).
+  ensureCodeSessions(t, now);
   generateLessons(t, fixtures.filter((f) => !f.scripted), now);
+  // A late cancellation with a proof waiting for the gérant (before the payments, which cover it).
+  seedLateCancellations(t, now);
   for (const f of fixtures) seedPayments(t, f, now);
   // Children followed by a parent account: consents, proposal, payment plan (guardian.ts).
   seedGuardians(t, now, (s, date, label, amount, hours, method) => seedPayment(t, s, date, label, amount, hours, method));
@@ -811,6 +1029,8 @@ function seedTenant(slug: string, now: Date): TenantState {
       l.status = "a_confirmer";
     }
   }
+  // Pedagogical instructions of the upcoming lessons.
+  seedObjectives(t, now);
 
   // A few past changes, so the journal of the settings is not empty (a new school has no history).
   const gerant = USERS.find((u) => u.tenantSlug === slug && u.role === "gerant");
@@ -905,6 +1125,8 @@ function findConflicts(t: TenantState, c: Candidate): string[] {
       messages.add(`${studentName(c.studentId)} a déjà une leçon de ${range}.`);
     }
   }
+  // Code sessions: the instructor teaching one, or the student registered to one, is busy.
+  for (const message of codeSessionConflicts(t, c)) messages.add(message);
   return [...messages];
 }
 
@@ -1030,41 +1252,82 @@ function bookedInWeek(t: TenantState, studentId: string, weekStart: string, igno
   return { lessons: lessons.length, hours: lessons.reduce((sum, l) => sum + l.durationHours, 0) };
 }
 
+/** Moments of the day by start hour (DayMoment): before 12:00, from 12:00 to 17:00, from 17:00. */
+const MOMENT_HOURS: Record<DayMoment, { from: number; to: number }> = {
+  matin: { from: 0, to: 12 },
+  "apres-midi": { from: 12, to: 17 },
+  soir: { from: 17, to: 24 },
+};
+const inMoment = (hour: number, moment: DayMoment | null) =>
+  !moment || (hour >= MOMENT_HOURS[moment].from && hour < MOMENT_HOURS[moment].to);
+const REQUEST_HOURS = Array.from({ length: OPENING.weekday.to - OPENING.weekday.from }, (_, i) => OPENING.weekday.from + i);
+
+/** Instructors a student may request a lesson from: only the referent when booking is limited to them. */
+function bookableInstructors(t: TenantState, s: StudentRecord): { instructors: Instructor[]; restricted: boolean } {
+  const restricted = t.settings.rules.booking.restrictedToReferent || s.profile.restrictedToReferent;
+  const referent = s.profile.referentInstructor;
+  if (restricted) return { instructors: [referent], restricted };
+  return { instructors: t.staff.instructors.some((i) => i.id === referent.id) ? t.staff.instructors : [referent, ...t.staff.instructors], restricted };
+}
+
 /**
- * One week (Monday to Saturday) of the referent's agenda, hour by hour, for a driving or a code
- * lesson. `weekStart` is clamped to the bookable weeks; null means the current week.
+ * State of one cell of a student's booking grid: can a lesson of `hours` start at `hour` on
+ * `date`? The same rules as writeRequestLesson (opening hours, notice, conflicts, a free vehicle).
  */
-export function readBookingWeek(userId: string, weekStart: string | null, type: LessonRequestInput["type"], now: Date): BookingWeek {
+function requestCellState(
+  t: TenantState,
+  userId: string,
+  c: { instructor: Instructor; type: LessonRequestInput["type"]; gearbox: Vehicle["gearbox"]; earliest: number },
+  date: string,
+  hour: number,
+  hours: number,
+): WeekSlotState {
+  const opening = openingOf(date);
+  if (!opening || hour < opening.from || hour + hours > opening.to) return "ferme";
+  const start = parisDateTime(date, hour).getTime();
+  const end = start + hours * HOUR_MS;
+  if (start < c.earliest) return "passe";
+  if (
+    findConflicts(t, { start, end, instructorId: c.instructor.id, vehicleId: null, studentId: userId }).length > 0 ||
+    (c.type === "conduite" && !freeVehicle(t, c.gearbox, start, end))
+  ) {
+    return "pris";
+  }
+  return "libre";
+}
+
+const clampWeek = (week: string, first: string, last: string) => (week < first ? first : week > last ? last : week);
+
+/**
+ * One week (Monday to Saturday) of an instructor's agenda, hour by hour, for a driving or a code
+ * lesson. `weekStart` is clamped to the bookable weeks; null means the current week. Without
+ * filters: the referent's week, every hour, 1 h cells.
+ */
+export function readBookingWeek(
+  userId: string,
+  weekStart: string | null,
+  type: LessonRequestInput["type"],
+  now: Date,
+  filters: BookingFilters = { instructorId: null, moment: null, durationHours: null },
+): BookingWeek {
   const { t, s } = studentContext(userId, now);
   const rules = t.settings.rules.booking;
   const firstWeekStart = parisWeekKey(now);
   const lastWeekStart = addDays(firstWeekStart, 7 * (BOOKABLE_WEEKS - 1));
-  const requested = weekStart ? mondayOf(weekStart) : firstWeekStart;
-  const week = requested < firstWeekStart ? firstWeekStart : requested > lastWeekStart ? lastWeekStart : requested;
+  const week = clampWeek(weekStart ? mondayOf(weekStart) : firstWeekStart, firstWeekStart, lastWeekStart);
 
-  const instructor = s.profile.referentInstructor;
-  const gearbox = gearboxOf(s.profile);
-  const earliest = now.getTime() + rules.minNoticeHours * HOUR_MS;
-  const hours = Array.from({ length: OPENING.weekday.to - OPENING.weekday.from }, (_, i) => OPENING.weekday.from + i);
+  const allowed = bookableInstructors(t, s).instructors;
+  const instructor = allowed.find((i) => i.id === filters.instructorId) ?? s.profile.referentInstructor;
+  const cell = { instructor, type, gearbox: gearboxOf(s.profile), earliest: now.getTime() + rules.minNoticeHours * HOUR_MS };
+  const duration = filters.durationHours && REQUEST_DURATIONS.includes(filters.durationHours) ? filters.durationHours : 1;
+  const hours = REQUEST_HOURS.filter((hour) => inMoment(hour, filters.moment));
 
   const days = Array.from({ length: 6 }, (_, index) => {
     const date = addDays(week, index);
-    const opening = openingOf(date);
-    const slots = hours.map((hour) => {
-      const start = parisDateTime(date, hour);
-      const startMs = start.getTime();
-      const endMs = startMs + HOUR_MS;
-      let state: WeekSlotState = "libre";
-      if (!opening || hour < opening.from || hour + 1 > opening.to) state = "ferme";
-      else if (startMs < earliest) state = "passe";
-      else if (
-        findConflicts(t, { start: startMs, end: endMs, instructorId: instructor.id, vehicleId: null, studentId: userId }).length > 0 ||
-        (type === "conduite" && !freeVehicle(t, gearbox, startMs, endMs))
-      ) {
-        state = "pris";
-      }
-      return { start: start.toISOString(), state };
-    });
+    const slots = hours.map((hour) => ({
+      start: parisDateTime(date, hour).toISOString(),
+      state: requestCellState(t, userId, cell, date, hour, duration),
+    }));
     return { date, slots };
   });
 
@@ -1082,17 +1345,276 @@ export function readBookingWeek(userId: string, weekStart: string | null, type: 
 }
 
 /**
- * Sends a lesson request to the referent instructor: it holds the slot as "a_confirmer" until the
- * instructor (or the agency) confirms it. Codes: "invalide", "creneau_indisponible", "delai",
- * "hors_periode", "quota_rdv", "quota_heures", "solde_insuffisant" (driving lessons only, unless
- * `acceptPendingPayment`: the lesson then waits for a payment once confirmed).
+ * The student's booking grid with its filters (instructor, moment of the day, duration), the
+ * instructors they may book and, when the week has no free cell, the next free one.
  */
-export function writeRequestLesson(
+export function readBookingSearch(
   userId: string,
-  input: LessonRequestInput,
+  weekStart: string | null,
+  type: LessonRequestInput["type"],
+  filters: BookingFilters,
   now: Date,
-  options: { acceptPendingPayment?: boolean } = {},
-): ActionResult<{ lesson: Lesson }> {
+): BookingSearch {
+  const { t, s } = studentContext(userId, now);
+  const { instructors, restricted } = bookableInstructors(t, s);
+  const instructorId = instructors.some((i) => i.id === filters.instructorId) ? filters.instructorId : null;
+  const durationHours = filters.durationHours && REQUEST_DURATIONS.includes(filters.durationHours) ? filters.durationHours : null;
+  const applied: BookingFilters = { instructorId, moment: filters.moment, durationHours };
+  const week = readBookingWeek(userId, weekStart, type, now, applied);
+
+  const hasFree = (w: BookingWeek) => w.days.some((d) => d.slots.some((slot) => slot.state === "libre"));
+  let nextFree: BookingSearch["nextFree"] = null;
+  if (!hasFree(week)) {
+    for (let next = addDays(week.weekStart, 7); next <= week.lastWeekStart && !nextFree; next = addDays(next, 7)) {
+      const later = readBookingWeek(userId, next, type, now, applied);
+      const slot = later.days.flatMap((d) => d.slots).find((cell) => cell.state === "libre");
+      if (slot) nextFree = { start: slot.start, weekStart: next };
+    }
+  }
+
+  return {
+    ...week,
+    filters: { ...applied, instructorId: week.instructor.id },
+    instructors,
+    referentId: s.profile.referentInstructor.id,
+    restrictedToReferent: restricted,
+    nextFree,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Student booking: month calendar of 1-hour driving slots (client feedback of 18 Nov 2026)
+
+/** Same wording as the read-only mutations (subscription-status.ts): it reaches students too. */
+const READ_ONLY_BOOKING =
+  "L'espace en ligne est temporairement en lecture seule : aucune réservation n'est possible pour le moment. Pour toute demande, contactez votre auto-école.";
+const CODE_REQUIRED =
+  "Votre auto-école demande d'avoir obtenu le code de la route (ETG) avant de réserver une leçon de conduite. Inscrivez-vous aux cours de code en salle pour le préparer.";
+
+/**
+ * Starting evaluation required by the school (rule requireValidatedEvaluation) and not validated
+ * yet: what the student is told, or null when they may book.
+ */
+function evaluationBlock(t: TenantState, s: StudentRecord, now: Date): { status: "a_realiser" | "terminee"; message: string } | null {
+  if (!t.settings.rules.booking.requireValidatedEvaluation) return null;
+  const status = readEvaluationStatus(t.slug, s.profile.id, now);
+  if (status === "validee") return null;
+  return {
+    status,
+    message:
+      status === "terminee"
+        ? "Votre évaluation de départ est terminée : l'auto-école doit encore la valider. Vous pourrez réserver vos leçons dès sa validation."
+        : "Votre auto-école demande une évaluation de départ validée avant la première leçon. Passez-la depuis votre espace : elle permet d'estimer le nombre d'heures dont vous aurez besoin.",
+  };
+}
+
+/** Why the student cannot book a driving lesson at all, in the order the student has to solve it; null when they can. */
+function bookingBlock(t: TenantState, s: StudentRecord, balance: Balance, now: Date): BookingMonth["blocked"] {
+  if (t.subscription.status === "lecture_seule" || t.subscription.status === "suspendu") {
+    return { code: "lecture_seule", message: READ_ONLY_BOOKING };
+  }
+  const suspended = trainingSuspension(s);
+  if (suspended) return { code: "formation_suspendue", message: suspended.error };
+  const evaluation = evaluationBlock(t, s, now);
+  if (evaluation) {
+    return { code: evaluation.status === "terminee" ? "evaluation_en_attente" : "evaluation_a_realiser", message: evaluation.message };
+  }
+  if (t.settings.rules.booking.requireTheoryExam && !trackOf(s).codeObtainedAt) return { code: "code_requis", message: CODE_REQUIRED };
+  const after = balance.afterReservationsHours;
+  if (after < 1) {
+    return {
+      code: "credit_epuise",
+      message:
+        after < 0
+          ? `Vos leçons réservées dépassent déjà votre crédit (${formatHours(-after)} à couvrir). Rechargez votre forfait pour réserver une nouvelle leçon.`
+          : after > 0
+            ? `Il vous reste ${formatHours(after)} de crédit : il faut au moins 1 h pour réserver une leçon. Rechargez votre forfait.`
+            : "Votre crédit d'heures est épuisé. Rechargez votre forfait pour réserver une nouvelle leçon.",
+    };
+  }
+  return null;
+}
+
+/** Meeting point of a lesson booked at one of the school's offices: the agency's address for the main one. */
+function officeMeetingPoint(t: TenantState, office: string): string {
+  return t.settings.offices[0] === office && t.staff.agency ? t.staff.agency : `Agence ${office}`;
+}
+
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A real calendar day "YYYY-MM-DD" (addDays normalizes "2026-02-31" to March, so it would differ). */
+function isDayKey(value: string | null): value is string {
+  return value !== null && DAY_KEY.test(value) && addDays(value, 0) === value;
+}
+
+/** Days of the month "YYYY-MM", in order. */
+function daysOfMonth(month: string): string[] {
+  const days: string[] = [];
+  for (let day = `${month}-01`; day.startsWith(month); day = addDays(day, 1)) days.push(day);
+  return days;
+}
+
+type MonthContext = {
+  t: TenantState;
+  userId: string;
+  instructorId: string;
+  gearbox: Vehicle["gearbox"];
+  /** Minimum notice: no slot starts before this instant. */
+  earliest: number;
+  today: string;
+  /** Last day of the bookable window (Sunday of the last bookable week). */
+  lastDay: string;
+  /** The student's weekly quota is reached in the week starting on this Monday. */
+  quotaFull: (weekStart: string) => boolean;
+};
+
+type BookingDay = { state: BookingDayState; slots: Array<{ start: string; end: string }> };
+
+/**
+ * One day of the month calendar: free 1-hour driving slots of the instructor, with exactly the
+ * checks of writeRequestLesson (opening hours, notice, window, weekly quota, instructor's lessons,
+ * leaves and code sessions, the student's own lessons and code sessions, a free vehicle).
+ */
+function bookingDay(c: MonthContext, date: string): BookingDay {
+  if (date < c.today) return { state: "passe", slots: [] };
+  if (date > c.lastDay) return { state: "hors_periode", slots: [] };
+  const opening = openingOf(date);
+  if (!opening) return { state: "ferme", slots: [] };
+  const quotaFull = c.quotaFull(mondayOf(date));
+  const slots: BookingDay["slots"] = [];
+  let open = false;
+  for (let hour = opening.from; hour + 1 <= opening.to; hour++) {
+    const start = parisDateTime(date, hour).getTime();
+    if (start < c.earliest) continue;
+    open = true;
+    if (quotaFull) continue;
+    const end = start + HOUR_MS;
+    if (findConflicts(c.t, { start, end, instructorId: c.instructorId, vehicleId: null, studentId: c.userId }).length > 0) continue;
+    if (!freeVehicle(c.t, c.gearbox, start, end)) continue;
+    slots.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+  }
+  if (!open) return { state: "passe", slots };
+  return { state: slots.length > 0 ? "libre" : "complet", slots };
+}
+
+/**
+ * Section 1 of /eleve/planning: one month of the free 1-hour driving slots of an instructor the
+ * student may book (the referent by default), the selected day's slots, the credit, the weekly
+ * quota and, when the student cannot book at all, why (`blocked`). The window is the one of the
+ * week grid (BOOKABLE_WEEKS weeks from the current one); the month navigation stops at it.
+ */
+export function readBookingMonth(userId: string, query: BookingMonthQuery, now: Date): BookingMonth {
+  const { t, s } = studentContext(userId, now);
+  const rules = t.settings.rules.booking;
+  const today = dayKey(now.toISOString());
+  const firstWeekStart = parisWeekKey(now);
+  const lastWeekStart = addDays(firstWeekStart, 7 * (BOOKABLE_WEEKS - 1));
+  const lastDay = addDays(lastWeekStart, 6);
+  const firstMonth = today.slice(0, 7);
+  const lastMonth = lastDay.slice(0, 7);
+
+  const { instructors, restricted } = bookableInstructors(t, s);
+  const instructor = instructors.find((i) => i.id === query.instructorId) ?? s.profile.referentInstructor;
+  const offices = t.settings.offices;
+  const office = [query.office, s.profile.office].find((o): o is string => o !== null && offices.includes(o)) ?? offices[0] ?? s.profile.office;
+
+  const quotaByWeek = new Map<string, boolean>();
+  const quotaFull = (weekStart: string) => {
+    let full = quotaByWeek.get(weekStart);
+    if (full === undefined) {
+      const booked = bookedInWeek(t, userId, weekStart);
+      full = booked.lessons + 1 > rules.maxLessonsPerWeek || booked.hours + 1 > rules.maxHoursPerWeek;
+      quotaByWeek.set(weekStart, full);
+    }
+    return full;
+  };
+  const context: MonthContext = {
+    t,
+    userId,
+    instructorId: instructor.id,
+    gearbox: gearboxOf(s.profile),
+    earliest: now.getTime() + rules.minNoticeHours * HOUR_MS,
+    today,
+    lastDay,
+    quotaFull,
+  };
+  const evaluated = new Map<string, BookingDay>();
+  const evaluate = (date: string) => {
+    let day = evaluated.get(date);
+    if (!day) {
+      day = bookingDay(context, date);
+      evaluated.set(date, day);
+    }
+    return day;
+  };
+
+  const clampMonth = (m: string) => (m < firstMonth ? firstMonth : m > lastMonth ? lastMonth : m);
+  const requestedDate = isDayKey(query.date) ? query.date : null;
+  let month: string;
+  if (query.month !== null && MONTH_KEY.test(query.month)) month = clampMonth(query.month);
+  else if (requestedDate) month = clampMonth(requestedDate.slice(0, 7));
+  else {
+    let firstFree: string | null = null;
+    for (let date = today; date <= lastDay && !firstFree; date = addDays(date, 1)) {
+      if (evaluate(date).state === "libre") firstFree = date;
+    }
+    month = firstFree ? firstFree.slice(0, 7) : firstMonth;
+  }
+
+  const days = daysOfMonth(month).map((date) => {
+    const { state, slots } = evaluate(date);
+    return { date, state, freeCount: slots.length };
+  });
+  const requested = requestedDate ? days.find((d) => d.date === requestedDate) : undefined;
+  const selectedDate =
+    requested && (requested.state === "libre" || requested.state === "complet")
+      ? requested.date
+      : (days.find((d) => d.state === "libre")?.date ?? null);
+
+  const quotaFullWeeks: string[] = [];
+  for (let week = firstWeekStart; week <= lastWeekStart; week = addDays(week, 7)) if (quotaFull(week)) quotaFullWeeks.push(week);
+  const balance = computeBalance(t, userId, now);
+
+  return {
+    now: now.toISOString(),
+    month,
+    firstMonth,
+    lastMonth,
+    instructor,
+    instructors,
+    referentId: s.profile.referentInstructor.id,
+    restrictedToReferent: restricted,
+    offices,
+    office,
+    days,
+    selectedDate,
+    slots: selectedDate ? evaluate(selectedDate).slots : [],
+    credit: { availableHours: balance.afterReservationsHours, state: balance.state },
+    weekBooked: bookedInWeek(t, userId, mondayOf(selectedDate ?? today)),
+    quotaFullWeeks,
+    rules,
+    blocked: bookingBlock(t, s, balance, now),
+  };
+}
+
+/**
+ * Books a lesson with the referent instructor, or with another instructor of the school when
+ * booking is not limited to the referent ("moniteur_non_autorise" otherwise). It is created as
+ * "a_confirmer" (« En attente du moniteur ») when the school's rule requireInstructorConfirmation
+ * is on, else "confirme"; either way it holds the slot and reserves the hours at once.
+ * `input.office` (one of the school's offices) sets the meeting point.
+ * Codes: "invalide", "moniteur_non_autorise", "evaluation_requise", "code_requis",
+ * "solde_insuffisant" (driving lessons: the credit after reservations must cover the duration;
+ * no « pay later » for students), "creneau_indisponible", "delai", "hors_periode", "quota_rdv",
+ * "quota_heures", "formation_suspendue".
+ *
+ * Double booking: the real API runs every check below and the insert in one transaction that
+ * locks the instructor's, the vehicles' and the student's rows (SELECT … FOR UPDATE), so two
+ * students clicking the last slot at the same instant cannot both get it. The mock is
+ * single-threaded: nothing can interleave between the checks and the push.
+ */
+export function writeRequestLesson(userId: string, input: BookingRequestInput, now: Date): ActionResult<{ lesson: Lesson }> {
   const { t, s } = studentContext(userId, now);
   const suspended = trainingSuspension(s);
   if (suspended) return suspended;
@@ -1100,6 +1622,38 @@ export function writeRequestLesson(
   const start = Date.parse(input.start);
   if (!REQUESTABLE_TYPES.includes(input.type) || !REQUEST_DURATIONS.includes(input.durationHours) || Number.isNaN(start)) {
     return { ok: false, code: "invalide", error: "Cette demande n'est pas valide. Choisissez un créneau dans l'agenda." };
+  }
+  const office = input.office ?? null;
+  if (office !== null && !t.settings.offices.includes(office)) {
+    return { ok: false, code: "invalide", error: "Cette agence n'existe pas. Choisissez une agence de la liste." };
+  }
+  // The referent by default; another instructor only when booking is not limited to the referent.
+  const bookable = bookableInstructors(t, s);
+  const instructor = input.instructorId
+    ? bookable.instructors.find((i) => i.id === input.instructorId)
+    : s.profile.referentInstructor;
+  if (!instructor) {
+    return {
+      ok: false,
+      code: "moniteur_non_autorise",
+      error: bookable.restricted
+        ? "Votre auto-école limite vos demandes à votre moniteur référent. Choisissez un créneau dans son agenda."
+        : "Ce moniteur ne prend pas de demandes en ligne. Choisissez un autre moniteur.",
+    };
+  }
+  // Prerequisites of a driving lesson (school rules), then the credit: no « pay later » for students.
+  if (input.type === "conduite") {
+    const evaluation = evaluationBlock(t, s, now);
+    if (evaluation) return { ok: false, code: "evaluation_requise", error: evaluation.message };
+    if (rules.requireTheoryExam && !trackOf(s).codeObtainedAt) return { ok: false, code: "code_requis", error: CODE_REQUIRED };
+    const balance = computeBalance(t, userId, now);
+    if (balance.afterReservationsHours < input.durationHours) {
+      return {
+        ok: false,
+        code: "solde_insuffisant",
+        error: `Votre crédit ne couvre pas cette leçon de ${formatHours(input.durationHours)} (${formatHours(Math.max(0, balance.afterReservationsHours))} disponible). Rechargez votre forfait pour la réserver.`,
+      };
+    }
   }
   const end = start + input.durationHours * HOUR_MS;
   const date = dayKey(input.start);
@@ -1135,7 +1689,6 @@ export function writeRequestLesson(
     };
   }
 
-  const instructor = s.profile.referentInstructor;
   const vehicle = input.type === "conduite" ? freeVehicle(t, gearboxOf(s.profile), start, end) : null;
   const unavailable = { ok: false as const, code: "creneau_indisponible", error: "Ce créneau n'est plus libre. Choisissez-en un autre." };
   if (input.type === "conduite" && !vehicle) return unavailable;
@@ -1143,28 +1696,31 @@ export function writeRequestLesson(
     return unavailable;
   }
 
-  if (input.type === "conduite" && !options.acceptPendingPayment) {
-    const balance = computeBalance(t, userId, now);
-    if (balance.afterReservationsHours - input.durationHours < 0) {
-      return {
-        ok: false,
-        code: "solde_insuffisant",
-        error: `Votre crédit ne couvre pas cette leçon de ${formatHours(input.durationHours)}. Rechargez votre solde, ou envoyez quand même la demande : la leçon attendra votre paiement.`,
-      };
-    }
-  }
-
   const lesson = newLesson(t, {
     studentId: userId,
     type: input.type,
-    status: "a_confirmer",
+    status: rules.requireInstructorConfirmation ? "a_confirmer" : "confirme",
     start: new Date(start),
     hours: input.durationHours,
     instructor,
     vehicle,
-    meetingPoint: vehicle ? undefined : t.staff.agency,
+    meetingPoint: office !== null ? officeMeetingPoint(t, office) : vehicle ? undefined : t.staff.agency,
   });
   t.lessons.push(lesson);
+  return { ok: true, data: { lesson } };
+}
+
+/**
+ * « Je confirme ce nouvel horaire »: the student acknowledges the new time of a lesson the staff
+ * moved (« Déplacé » until then). Idempotent. Code "introuvable" when there is nothing to acknowledge.
+ */
+export function writeAcknowledgeReschedule(userId: string, lessonId: string, now: Date): ActionResult<{ lesson: Lesson }> {
+  const { t } = studentContext(userId, now);
+  const lesson = t.lessons.find((l) => l.id === lessonId && l.studentId === userId);
+  if (!lesson?.rescheduled || !isActive(lesson) || lesson.end <= now.toISOString()) {
+    return { ok: false, code: "introuvable", error: "Ce rendez-vous n'a pas de nouvel horaire à confirmer." };
+  }
+  lesson.rescheduled = { ...lesson.rescheduled, acknowledgedAt: lesson.rescheduled.acknowledgedAt ?? now.toISOString() };
   return { ok: true, data: { lesson } };
 }
 
@@ -1182,8 +1738,14 @@ export function writeReadyForLesson(userId: string, lessonId: string, now: Date)
 // ---------------------------------------------------------------------------
 // Student mutations
 
+/**
+ * Staff-side cancellation (planning, instructor's no-show): a late one is charged when the school's
+ * rule lateCancellationCharged is on, a no-show always. Records `cancellation` (by "ecole"),
+ * except for a no-show, which keeps `noShow` only.
+ */
 function cancel(t: TenantState, target: Lesson, now: Date, options: { noShow?: boolean } = {}) {
   const late = now.toISOString() > target.freeCancellationUntil;
+  const request = target.status === "a_confirmer";
   const charged =
     COUNTED_TYPES.includes(target.type) &&
     target.status === "confirme" &&
@@ -1192,14 +1754,33 @@ function cancel(t: TenantState, target: Lesson, now: Date, options: { noShow?: b
   target.status = "annule";
   target.chargedHours = chargedHours || undefined;
   target.noShow = options.noShow || undefined;
+  target.cancellation = options.noShow ? undefined : { at: now.toISOString(), by: "ecole", late: late && !request };
   return { late, chargedHours };
 }
 
+const JUSTIFICATION_REASONS: LateCancellationReason[] = ["medical", "convocation", "autre"];
+const JUSTIFICATION_FILE = /\.(pdf|jpe?g|png)$/i;
+const JUSTIFICATION_COMMENT_MAX = 500;
+
+/**
+ * Cancellation by the student (« Annuler la leçon »), Δt = start − now against the lesson's free
+ * cancellation deadline (freeCancellationUntil = start − freeCancellationHours):
+ * - a request still "a_confirmer" is always withdrawn for free (`request`);
+ * - in time: cancelled (`cancellation.late` false), nothing charged, the slot is free again;
+ * - late, for a confirmed driving lesson or mock exam, as the school's rule lateCancellationPolicy says:
+ *   "blocage" → code "delai_depasse" (the message names the deadline and the agency's phone);
+ *   "justificatif" → code "justificatif_requis" without `justification`; with it, cancelled with
+ *   the proof waiting for the gérant (`pendingReview`): the hours stay charged until accepted.
+ *   A late cancellation that costs nothing (code lesson, lesson waiting for payment) goes through.
+ * The instructor is told in every case (the real API sends a push / SMS; the mock does nothing).
+ * Other codes: "introuvable", "deja_annulee", "invalide" (fieldErrors reason, comment, fileName).
+ */
 export function writeCancelLesson(
   userId: string,
   lessonId: string,
   now: Date,
-): ActionResult<{ late: boolean; chargedHours: number; request: boolean }> {
+  justification?: LateCancellationJustificationInput,
+): ActionResult<{ late: boolean; chargedHours: number; request: boolean; pendingReview: boolean }> {
   const { t } = studentContext(userId, now);
   const target = t.lessons.find((l) => l.id === lessonId && l.studentId === userId);
   if (!target || target.start <= now.toISOString()) {
@@ -1208,8 +1789,147 @@ export function writeCancelLesson(
   if (!isActive(target)) {
     return { ok: false, code: "deja_annulee", error: "Cette leçon est déjà annulée." };
   }
-  const request = target.status === "a_confirmer";
-  return { ok: true, data: { ...cancel(t, target, now), request } };
+  const at = now.toISOString();
+  const free = (late: boolean, request: boolean) => {
+    target.status = "annule";
+    target.chargedHours = undefined;
+    target.noShow = undefined;
+    target.cancellation = { at, by: "eleve", late };
+    return { ok: true as const, data: { late, chargedHours: 0, request, pendingReview: false } };
+  };
+  if (target.status === "a_confirmer") return free(false, true);
+
+  const late = now.getTime() >= Date.parse(target.freeCancellationUntil);
+  const chargeable = COUNTED_TYPES.includes(target.type) && target.status === "confirme";
+  if (!late || !chargeable) return free(late, false);
+
+  const noticeHours = Math.round((Date.parse(target.start) - Date.parse(target.freeCancellationUntil)) / HOUR_MS);
+  const deadline = `${formatDateLong(target.freeCancellationUntil).toLowerCase()} à ${formatTime(target.freeCancellationUntil)}`;
+  if (t.settings.rules.booking.lateCancellationPolicy === "blocage") {
+    const phone = findTenantBySlug(t.slug)?.phone;
+    return {
+      ok: false,
+      code: "delai_depasse",
+      error: `Délai d'annulation de ${formatHours(noticeHours)} dépassé (annulation en ligne possible jusqu'au ${deadline}) : contactez l'agence${phone ? ` au ${phone}` : ""}.`,
+    };
+  }
+  if (!justification) {
+    return {
+      ok: false,
+      code: "justificatif_requis",
+      error: `Le délai d'annulation de ${formatHours(noticeHours)} est dépassé (il courait jusqu'au ${deadline}). Pour annuler, déclarez votre absence avec un justificatif (certificat médical, convocation…) : l'heure reste due tant que l'auto-école ne l'a pas accepté.`,
+    };
+  }
+
+  const reason = justification.reason;
+  const comment = typeof justification.comment === "string" ? justification.comment.trim() : "";
+  const fileName = typeof justification.fileName === "string" ? (justification.fileName.split(/[\\/]/).pop() ?? "").trim() : "";
+  const fieldErrors: Record<string, string> = {};
+  if (!JUSTIFICATION_REASONS.includes(reason)) fieldErrors.reason = "Choisissez le motif de votre absence.";
+  if (comment.length > JUSTIFICATION_COMMENT_MAX) fieldErrors.comment = `Le commentaire fait ${JUSTIFICATION_COMMENT_MAX} caractères au plus.`;
+  else if (reason === "autre" && !comment) fieldErrors.comment = "Précisez le motif de votre absence.";
+  if (!fileName || fileName.length > 150 || !JUSTIFICATION_FILE.test(fileName)) {
+    fieldErrors.fileName = "Joignez votre justificatif : un fichier PDF, JPG ou PNG de 5 Mo au plus.";
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
+  }
+
+  target.status = "annule";
+  target.chargedHours = target.durationHours;
+  target.noShow = undefined;
+  target.cancellation = {
+    at,
+    by: "eleve",
+    late: true,
+    justification: { reason, comment, fileName, uploadedAt: at, decision: "en_attente" },
+  };
+  return { ok: true, data: { late: true, chargedHours: target.durationHours, request: false, pendingReview: true } };
+}
+
+// ---------------------------------------------------------------------------
+// Late cancellations with a proof, no-shows: the gérant's tasks
+
+function reviewOf(t: TenantState, lesson: Lesson, justification: NonNullable<NonNullable<Lesson["cancellation"]>["justification"]>): LateCancellationReview {
+  const p = t.students.get(lesson.studentId)?.profile;
+  return {
+    lessonId: lesson.id,
+    student: { id: lesson.studentId, firstName: p?.firstName ?? "Élève", lastName: p?.lastName ?? "" },
+    lesson,
+    justification,
+  };
+}
+
+/** Late cancellations declared with a proof: the ones waiting for a decision first, then the latest. */
+export function readLateCancellationReviews(tenantSlug: string, now: Date): LateCancellationReview[] {
+  const t = tenantState(tenantSlug, now);
+  const reviews: LateCancellationReview[] = [];
+  for (const l of t.lessons) {
+    const justification = l.cancellation?.justification;
+    if (justification) reviews.push(reviewOf(t, l, justification));
+  }
+  const pending = (r: LateCancellationReview) => (r.justification.decision === "en_attente" ? 0 : 1);
+  return reviews.sort((a, b) => pending(a) - pending(b) || b.justification.uploadedAt.localeCompare(a.justification.uploadedAt));
+}
+
+/**
+ * The gérant accepts the proof (the charged hours are re-credited) or refuses it (they stay due).
+ * Logged in the audit journal. Codes: "introuvable", "deja_traitee", "invalide".
+ */
+export function writeReviewLateCancellation(
+  tenantSlug: string,
+  lessonId: string,
+  decision: "acceptee" | "refusee",
+  actorName: string,
+  now: Date,
+): ActionResult<{ review: LateCancellationReview }> {
+  const t = tenantState(tenantSlug, now);
+  const lesson = t.lessons.find((l) => l.id === lessonId);
+  const cancellation = lesson?.cancellation;
+  const justification = cancellation?.justification;
+  if (!lesson || !cancellation || !justification) return { ok: false, code: "introuvable", error: "Ce justificatif est introuvable." };
+  if (justification.decision !== "en_attente") return { ok: false, code: "deja_traitee", error: "Ce justificatif a déjà été traité." };
+  if (decision !== "acceptee" && decision !== "refusee") return { ok: false, code: "invalide", error: "Décision inconnue." };
+
+  const hours = lesson.chargedHours ?? 0;
+  const decided = { ...justification, decision, decidedAt: now.toISOString(), decidedBy: actorName };
+  lesson.cancellation = { ...cancellation, justification: decided };
+  if (decision === "acceptee") lesson.chargedHours = undefined;
+
+  const p = t.students.get(lesson.studentId)?.profile;
+  const when = `${formatDateLong(lesson.start).toLowerCase()} à ${formatTime(lesson.start)}`;
+  const outcome =
+    decision === "acceptee"
+      ? `accepté, ${formatHours(hours)} ${hours > 1 ? "recréditées" : "recréditée"}`
+      : `refusé, ${formatHours(hours)} ${hours > 1 ? "restent dues" : "reste due"}`;
+  logAudit(t, actorName, "eleves", `Justificatif d'annulation tardive de ${p ? fullName(p) : "l'élève"} (leçon du ${when}) : ${outcome}`, now);
+  return { ok: true, data: { review: reviewOf(t, lesson, decided) } };
+}
+
+/** No-shows recorded over the last `days` days (instructor or agency), latest first. */
+export function readRecentNoShows(tenantSlug: string, now: Date, days = 7): NoShowNotice[] {
+  const t = tenantState(tenantSlug, now);
+  const from = now.getTime() - days * 24 * HOUR_MS;
+  return t.lessons
+    .filter((l) => l.noShow && Date.parse(l.start) >= from && Date.parse(l.start) <= now.getTime())
+    .sort((a, b) => b.start.localeCompare(a.start))
+    .map((lesson) => {
+      const p = t.students.get(lesson.studentId)?.profile;
+      return {
+        lessonId: lesson.id,
+        student: { id: lesson.studentId, firstName: p?.firstName ?? "Élève", lastName: p?.lastName ?? "" },
+        lesson,
+      };
+    });
+}
+
+/**
+ * Next number of the school's single invoice sequence, shared by the payment invoices above and
+ * the invoices of the Administratif module (administratif.ts): continuous, without gaps. The
+ * caller dates the invoice no earlier than the last one, so the sequence stays chronological.
+ */
+export function allocateInvoiceNumber(t: TenantState, issuedAt: string): string {
+  return invoiceNumber(issuedAt, t.invoiceSeq++);
 }
 
 export function recordPayment(
@@ -1331,14 +2051,115 @@ export function readPlanning(tenantSlug: string, now: Date, fromIso: string, toI
     vehicles: t.staff.vehicles,
     lessons,
     leaves: t.leaves.filter((l) => overlaps(l, from, to)),
+    codeSessions: planningCodeSessions(t, now, from, to),
   };
+}
+
+const FREE_SLOT_MAX_DAYS = 31;
+const FREE_SLOT_LIMIT = 150;
+const FREE_SLOT_DURATIONS = [1, 1.5, 2];
+
+/** Vehicle for a free slot: null when none is needed, undefined when none is free. */
+function freeSlotVehicle(t: TenantState, filter: string, gearbox: Vehicle["gearbox"] | null, start: number, end: number) {
+  if (filter === "aucun") return null;
+  if (filter === "manuelle" || filter === "automatique") return freeVehicle(t, filter, start, end) ?? undefined;
+  if (filter === "tous") {
+    const gearboxes: Vehicle["gearbox"][] = gearbox ? [gearbox] : ["manuelle", "automatique"];
+    for (const g of gearboxes) {
+      const vehicle = freeVehicle(t, g, start, end);
+      if (vehicle) return vehicle;
+    }
+    return undefined;
+  }
+  // A given vehicle: findConflicts says whether it is busy.
+  return t.staff.vehicles.find((v) => v.id === filter);
+}
+
+/**
+ * Staff "Trouver un créneau": hourly starts within the opening hours where an instructor (and the
+ * vehicle asked for, and the student if given) is free for the whole duration. Uses the same
+ * conflict rules as writeCreateLesson (leaves, lessons, vehicles), so a listed slot can be booked.
+ */
+export function readFreeSlots(tenantSlug: string, query: FreeSlotQuery, now: Date): FreeSlotResult {
+  const t = tenantState(tenantSlug, now);
+  const today = dayKey(now.toISOString());
+  const from = query.from < today ? today : query.from;
+  const lastDay = addDays(from, FREE_SLOT_MAX_DAYS - 1);
+  const to = query.to > lastDay ? lastDay : query.to < from ? from : query.to;
+  const durationHours = FREE_SLOT_DURATIONS.includes(query.durationHours) ? query.durationHours : 2;
+  const student = query.studentId ? t.students.get(query.studentId) : undefined;
+  const chosen = t.staff.instructors.find((i) => i.id === query.instructorId);
+  const instructors = chosen ? [chosen] : t.staff.instructors;
+  const vehicle =
+    ["tous", "aucun", "manuelle", "automatique"].includes(query.vehicle) || t.staff.vehicles.some((v) => v.id === query.vehicle)
+      ? query.vehicle
+      : "tous";
+  const applied: FreeSlotQuery = {
+    instructorId: chosen?.id ?? null,
+    from,
+    to,
+    durationHours,
+    vehicle,
+    moment: query.moment,
+    studentId: student ? student.profile.id : null,
+  };
+
+  const slots: FreeSlot[] = [];
+  let truncated = false;
+  for (let date = from; date <= to && !truncated; date = addDays(date, 1)) {
+    const opening = openingOf(date);
+    if (!opening) continue;
+    for (let hour = opening.from; hour + durationHours <= opening.to && !truncated; hour++) {
+      if (!inMoment(hour, query.moment)) continue;
+      const start = parisDateTime(date, hour).getTime();
+      if (start <= now.getTime()) continue;
+      const end = start + durationHours * HOUR_MS;
+      const slotVehicle = freeSlotVehicle(t, vehicle, student ? gearboxOf(student.profile) : null, start, end);
+      if (slotVehicle === undefined) continue;
+      for (const instructor of instructors) {
+        const candidate = {
+          start,
+          end,
+          instructorId: instructor.id,
+          vehicleId: slotVehicle?.id ?? null,
+          studentId: student?.profile.id ?? "",
+        };
+        if (findConflicts(t, candidate).length > 0) continue;
+        if (slots.length === FREE_SLOT_LIMIT) {
+          truncated = true;
+          break;
+        }
+        slots.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString(), instructor, vehicle: slotVehicle });
+      }
+    }
+  }
+  return { now: now.toISOString(), query: applied, slots, truncated };
+}
+
+/**
+ * The instructor's week strip: for 7 days from `weekStart`, the lessons that are not cancelled
+ * (requests included, as in "Ma journée") and whether a leave covers part of the day.
+ */
+export function readInstructorWeek(tenantSlug: string, instructorId: string, weekStart: string, now: Date): InstructorWeekDay[] {
+  const t = tenantState(tenantSlug, now);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(weekStart, index);
+    const start = parisDateTime(date).getTime();
+    const end = parisDateTime(addDays(date, 1)).getTime();
+    return {
+      date,
+      lessons: t.lessons.filter((l) => l.instructor.id === instructorId && occupies(l) && dayKey(l.start) === date).length,
+      onLeave: t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, start, end)),
+    };
+  });
 }
 
 export function readStudentRows(tenantSlug: string, now: Date): StudentRow[] {
   const t = tenantState(tenantSlug, now);
   const nowIso = now.toISOString();
   return [...t.students.values()]
-    .map(({ profile: p, requiredDocuments: docs }) => {
+    .map((record) => {
+      const { profile: p, requiredDocuments: docs } = record;
       const balance = computeBalance(t, p.id, now);
       const next = t.lessons
         .filter((l) => l.studentId === p.id && isActive(l) && l.start > nowIso)
@@ -1353,6 +2174,8 @@ export function readStudentRows(tenantSlug: string, now: Date): StudentRow[] {
         email: p.email,
         office: p.office,
         isMinor: p.isMinor,
+        training: p.training,
+        phase: phaseOf(record),
         referent: p.referentInstructor,
         balance: {
           state: balance.state,
@@ -1530,7 +2353,19 @@ export function writeMoveLesson(
   if (conflicts.length > 0 && !options.force) return { ok: false, code: "conflit", error: conflicts.join("\n") };
 
   const instructorChanged = lesson.instructor.id !== instructor.id;
-  lesson.start = new Date(start).toISOString();
+  const startIso = new Date(start).toISOString();
+  // A confirmed lesson moved to another time shows « Déplacé » to the student until they
+  // acknowledge it; the time they last knew is kept while they have not (moved back: nothing to say).
+  if (startIso !== lesson.start && (lesson.status === "confirme" || lesson.status === "attente_paiement")) {
+    const unseen = lesson.rescheduled && lesson.rescheduled.acknowledgedAt === null ? lesson.rescheduled : null;
+    const previousStart = unseen?.previousStart ?? lesson.start;
+    const previousEnd = unseen?.previousEnd ?? lesson.end;
+    lesson.rescheduled =
+      previousStart === startIso ? undefined : { previousStart, previousEnd, at: now.toISOString(), acknowledgedAt: null };
+    // « Je suis prêt(e) » was given for the old time.
+    lesson.studentReadyAt = undefined;
+  }
+  lesson.start = startIso;
   lesson.end = new Date(end).toISOString();
   lesson.instructor = instructor;
   lesson.vehicle = vehicle;
@@ -1756,7 +2591,9 @@ export function insertStudent(t: TenantState, input: NewStudentInput, now: Date,
       phoneSecondary: input.phoneSecondary,
       address: input.address,
       office: input.office,
-      licence: input.licence,
+      training: input.training,
+      gearbox: input.gearbox,
+      licence: licenceLabel(input.training, input.gearbox),
       studentType: input.studentType,
       financer: input.financer,
       accelerated: input.accelerated,

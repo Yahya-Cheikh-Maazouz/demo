@@ -5,13 +5,13 @@ import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { CreateSchoolForm } from "@/features/admin/create-school-form";
-import { getPlatformPlans, getSchoolsDomain } from "@/lib/api/admin";
+import { getPlatformPlans, getReservedSubdomains, getSchoolsDomain } from "@/lib/api/admin";
 
-export const metadata: Metadata = { title: "Nouvelle auto-école · Plateforme" };
+export const metadata: Metadata = { title: "Nouvelle auto-école" };
 
 async function FormContent() {
-  const [plans, domain] = await Promise.all([getPlatformPlans(), getSchoolsDomain()]);
-  return <CreateSchoolForm plans={plans} domain={domain} />;
+  const [plans, domain, reserved] = await Promise.all([getPlatformPlans(), getSchoolsDomain(), getReservedSubdomains()]);
+  return <CreateSchoolForm plans={plans} domain={domain} reserved={reserved} />;
 }
 
 function FormSkeleton() {
