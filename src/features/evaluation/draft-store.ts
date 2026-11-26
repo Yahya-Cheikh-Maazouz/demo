@@ -1,4 +1,4 @@
-// Draft of the starting evaluation (answers, current step, memory lists already shown), kept in
+// Draft of the starting evaluation (answers, current step, furthest step reached), kept in
 // sessionStorage so a reload does not lose it: it ends with the tab and is removed as soon as the
 // evaluation is locked. Never localStorage. When the storage is unavailable (private mode, blocked
 // site data), the draft lives in memory for the time of the visit.
@@ -6,17 +6,15 @@
 // Read it with useSyncExternalStore(subscribeDraft, () => readDraft(key), () => null): the server
 // and the hydration render see no draft, then the client renders the stored one.
 
-import type { EvaluationQuestion } from "@/lib/types";
+import type { EvaluationLevel, EvaluationLevelId, EvaluationStep } from "@/lib/types";
 
 export type EvaluationDraft = {
-  /** No draft at all means the student is still on the introduction. */
-  step: "question" | "review";
-  /** Index of the current question (0-based). */
-  index: number;
-  /** Question id → option id. */
-  answers: Record<string, string>;
-  /** Memory questions whose list was already shown: it is never shown again. */
-  seen: string[];
+  /** Index of the step on screen (0-based). No draft at all means the student is still on the introduction. */
+  step: number;
+  /** Furthest step reached: every step up to it can be reopened from the stepper. */
+  reached: number;
+  /** Criterion id → level id. */
+  answers: Record<string, EvaluationLevelId>;
 };
 
 const memory = new Map<string, string | null>();
@@ -73,13 +71,21 @@ export function clearDraft(key: string): boolean {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+const wholeNumber = (value: unknown, fallback: number) => (typeof value === "number" && Number.isInteger(value) ? value : fallback);
+
+/** True when every criterion of the step has an answer. */
+export function isStepComplete(step: EvaluationStep, answers: Record<string, EvaluationLevelId>): boolean {
+  return step.criteria.every((c) => Object.hasOwn(answers, c.id));
+}
+
 /**
- * Parses a stored draft against the current questionnaire: answers to unknown questions or with
- * unknown options are dropped (the school may have changed its questionnaire), the index is kept
- * in range. Null when there is no usable draft.
+ * Parses a stored draft against the current questionnaire: answers to unknown criteria or with
+ * unknown levels are dropped (the school may have changed its grid), the steps are kept in range
+ * and never beyond the first step left incomplete (a step is passed only once complete). Null
+ * when there is no usable draft.
  */
-export function parseDraft(raw: string | null, questions: EvaluationQuestion[]): EvaluationDraft | null {
-  if (raw === null || questions.length === 0) return null;
+export function parseDraft(raw: string | null, steps: EvaluationStep[], levels: EvaluationLevel[]): EvaluationDraft | null {
+  if (raw === null || steps.length === 0) return null;
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -88,17 +94,19 @@ export function parseDraft(raw: string | null, questions: EvaluationQuestion[]):
   }
   if (!isRecord(data)) return null;
 
-  const answers: Record<string, string> = {};
+  const levelIds = new Set<string>(levels.map((l) => l.id));
+  const answers: Record<string, EvaluationLevelId> = {};
   if (isRecord(data.answers)) {
-    for (const question of questions) {
-      const value = Object.hasOwn(data.answers, question.id) ? data.answers[question.id] : undefined;
-      if (typeof value === "string" && question.options.some((o) => o.id === value)) answers[question.id] = value;
+    for (const criterion of steps.flatMap((s) => s.criteria)) {
+      const value = Object.hasOwn(data.answers, criterion.id) ? data.answers[criterion.id] : undefined;
+      if (typeof value === "string" && levelIds.has(value)) answers[criterion.id] = value as EvaluationLevelId;
     }
   }
-  const memoryIds = new Set(questions.filter((q) => q.kind === "memoire").map((q) => q.id));
-  const seen = Array.isArray(data.seen) ? data.seen.filter((id): id is string => typeof id === "string" && memoryIds.has(id)) : [];
-  const index =
-    typeof data.index === "number" && Number.isInteger(data.index) ? Math.min(Math.max(data.index, 0), questions.length - 1) : 0;
-  const step = data.step === "review" ? "review" : "question";
-  return { step, index, answers, seen };
+
+  const last = steps.length - 1;
+  const firstIncomplete = steps.findIndex((s) => !isStepComplete(s, answers));
+  const ceiling = firstIncomplete === -1 ? last : firstIncomplete;
+  const reached = Math.min(Math.max(wholeNumber(data.reached, 0), 0), ceiling);
+  const step = Math.min(Math.max(wholeNumber(data.step, 0), 0), reached);
+  return { step, reached, answers };
 }

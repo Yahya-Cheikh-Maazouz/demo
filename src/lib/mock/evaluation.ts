@@ -1,811 +1,336 @@
 // Mock of the backend for the starting evaluation (« évaluation de départ », article R. 213-3 du
-// Code de la route). Pages go through src/lib/api/evaluation.ts, never this file.
+// Code de la route), v3 after the client's video of 22 Nov 2026. Pages go through
+// src/lib/api/evaluation.ts, never this file.
 //
-// - Questionnaires are templates driven by the licence family (client's PDF of 18 Nov 2026):
-//   permis_b, permis_bea, moto_a1_a2, remorque_poids_lourds. B, AAC and CS students use permis_b
-//   (manual gearbox) or permis_bea (automatic); AAC and CS add the block « Cadre de
-//   l'accompagnement ». Cognitive questions (comprehension, memory, perception) are common to every
-//   template.
-// - One evaluation per student, strictly locked: "a_realiser" → "terminee" (« Terminer mon
-//   évaluation ») → "validee" (checked, completed with the 2 practical rubrics and signed by the
-//   school). Only a reset ("evaluations.reinitialiser") reopens it: the cancelled attempt is kept
-//   and the reset is logged in the audit journal (Qualiopi traceability).
-// - The result (rubric scores, %, recommended hours) is computed once, at submission, and frozen
-//   with the attempt: a later change of the templates or of the student's profile never alters it.
+// - One template per licence family: permis_b (B, AAC and CS in manual gearbox), permis_bea
+//   (automatic), moto_a1_a2 and remorque_poids_lourds (provisional criteria until the client sends
+//   his questions). Every template = 4 dimensions × 7 self-assessment criteria, each answered on a
+//   4-level scale worth 0 to 3 points (84 points in all). AAC and CS students add a 5th step
+//   « Accompagnement »: informative, never counted in the score nor in the hours.
+// - The result is computed once, at submission, and frozen with the attempt: global % → band of
+//   the template → range of hours, package (its upper bound, never the legal minimum) and suggested
+//   plan; attention points from the weakest dimensions.
+// - Lifecycle, strictly locked for the student: "a_realiser" → "terminee" (answers submitted) →
+//   "signee" (the student typed their name and ticked the acknowledgement: contract unlocked, sheet
+//   printable) → "validee" (the school, after the practical part). Only a reset
+//   ("evaluations.reinitialiser") reopens it: the cancelled attempt is kept and the reset is logged
+//   in the audit journal (Qualiopi traceability).
 //
-// State lives per school state (WeakMap keyed by the TenantState, like the instructor demo seeds),
-// seeded on first access. No export of store.ts is used while this module loads, so store.ts may
-// import this file (readEvaluationStatus) without a circular-import problem.
+// State lives per school state (WeakMap keyed by the TenantState), seeded on first access. This
+// module is in the store.ts import cycle (store → evaluation → administratif / school-identity →
+// store): it only calls them from inside functions, never while it loads.
 
 import { formatHours } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
+import { PRACTICAL_CRITERIA, PRACTICAL_MAX, isPracticalScore, practicalTotal, preconisedHours } from "@/lib/pedagogy";
 import type {
   ActionResult,
+  CatalogueFormula,
+  EvaluationAccompanimentStep,
   EvaluationAnswer,
-  EvaluationQuestion,
+  EvaluationCriterion,
+  EvaluationDimension,
+  EvaluationDimensionId,
+  EvaluationDimensionScore,
+  EvaluationLevel,
+  EvaluationLevelId,
+  EvaluationPracticalId,
+  EvaluationQuoteInfo,
+  EvaluationQuoteSuggestion,
   EvaluationResetAttempt,
   EvaluationResult,
-  EvaluationRubric,
-  EvaluationRubricId,
-  EvaluationScoringRule,
+  EvaluationScoringBand,
+  EvaluationSignatureInput,
   EvaluationStatus,
+  EvaluationStep,
+  EvaluationStepId,
+  EvaluationStudentQuote,
+  EvaluationStudentSignature,
   EvaluationTemplate,
   EvaluationTemplateId,
   EvaluationValidation,
   EvaluationValidationInput,
   EvaluationsOverview,
+  EvaluationsOverviewRow,
+  InstructorEvaluation,
   Permission,
-  RubricScore,
+  QuoteStatus,
   StaffEvaluation,
-  StaffEvaluationQuestion,
   StartingEvaluation,
   StudentProfile,
   TrainingGearbox,
   TrainingProfile,
 } from "@/lib/types";
+import { readStudentQuotes } from "./administratif";
 import { USERS } from "./data";
+import { readFormulaCatalogue } from "./school-identity";
 import { fullName, logAudit, nextId, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
 
-/** Points of a correct answer (knowledge and memory questions); self-assessments go from 0 to 2. */
-const KNOWLEDGE_POINTS = 2;
-/** Maximum score of each practical rubric, given by the instructor at validation. */
-const PRACTICAL_MAX: Record<"habiletes" | "emotivite", number> = { habiletes: 10, emotivite: 10 };
-const PRACTICAL_RUBRICS = ["habiletes", "emotivite"] as const;
+/**
+ * The practical criteria, scored by the school at validation (« mise en situation »): since the
+ * client's feedback of 23 Nov 2026 (M13), 5 criteria out of 10 (50 points) replace the 2 rubrics
+ * « habiletés » and « émotivité ». The score gives the preconised hours (preconisedHours).
+ */
+const PRACTICAL: ReadonlyArray<{ id: EvaluationPracticalId; label: string; description: string; max: number }> = PRACTICAL_CRITERIA;
 /** Upper bound of the hours retained at validation. */
 const MAX_FINAL_HOURS = 80;
 const COMMENT_MAX = 1000;
 const REASON_MIN = 5;
 const REASON_MAX = 500;
+const SIGNATURE_NAME_MAX = 120;
 
-/** Printable bilan of the signed-in student (student space). */
-const STUDENT_BILAN_HREF = "/eleve/evaluation/bilan";
-/** Printable bilan of one student (staff). */
-const staffBilanHref = (studentId: string) => `/gestion/evaluations/${encodeURIComponent(studentId)}/bilan`;
+/** Text of the signature's checkbox, stored with the signature. */
+const ACKNOWLEDGEMENT = "Je reconnais avoir pris connaissance de l'estimation et de mon libre choix de forfait.";
+
+/** Printable sheet of the signed-in student (student space). */
+const STUDENT_SHEET_HREF = "/eleve/evaluation/bilan";
+/** Printable sheet of one student (staff). */
+const staffSheetHref = (studentId: string) => `/gestion/evaluations/${encodeURIComponent(studentId)}/bilan`;
+
+/** Quotes of the evaluation that count as « in progress »: « Devis à préparer » disappears with them. */
+const QUOTES_IN_PROGRESS: QuoteStatus[] = ["brouillon", "a_signer", "signe"];
 
 // ---------------------------------------------------------------------------
-// Rubrics (the regulatory grid)
+// Scale, dimensions, criteria
 
-const RUBRICS: Record<EvaluationRubricId, EvaluationRubric> = {
-  experience: {
-    id: "experience",
-    label: "Expérience de la conduite",
-    description: "Pratique déjà acquise : conduite d'un véhicule, deux-roues, vélo, regard de passager.",
-    source: "questionnaire",
-  },
-  vehicule: {
-    id: "vehicule",
-    label: "Connaissance du véhicule",
-    description: "Commandes, organes mécaniques et équipements de sécurité du véhicule de la catégorie.",
-    source: "questionnaire",
-  },
-  apprentissage: {
-    id: "apprentissage",
-    label: "Attitudes face à l'apprentissage",
-    description: "Disponibilité pour les leçons et manière de recevoir les conseils et les corrections.",
-    source: "questionnaire",
-  },
-  securite: {
-    id: "securite",
-    label: "Attitudes face à la sécurité",
-    description: "Perception des risques et respect des règles : alcool, téléphone, équipements, temps de conduite.",
-    source: "questionnaire",
-  },
-  comprehension: {
-    id: "comprehension",
-    label: "Compréhension et mémoire",
-    description: "Comprendre une consigne ou une indication, retenir une information utile à la conduite.",
-    source: "questionnaire",
-  },
-  perception: {
-    id: "perception",
-    label: "Perception et observation",
-    description: "Repérer les indices utiles, les autres usagers et les dangers d'une situation de circulation.",
-    source: "questionnaire",
-  },
-  habiletes: {
-    id: "habiletes",
-    label: "Habiletés",
-    description: "Installation au poste de conduite, maniement du volant ou du guidon, démarrage et arrêt : notés par le moniteur lors de la mise en situation.",
-    source: "pratique",
-  },
-  emotivite: {
-    id: "emotivite",
-    label: "Émotivité",
-    description: "Gestion du stress et des émotions au volant : notée par le moniteur lors de la mise en situation.",
-    source: "pratique",
-  },
-  accompagnement: {
-    id: "accompagnement",
-    label: "Cadre de l'accompagnement",
-    description: "AAC et conduite supervisée : disponibilité de l'accompagnateur, véhicule et environnement de conduite familial.",
-    source: "questionnaire",
-  },
+const LEVELS: EvaluationLevel[] = [
+  { id: "pas_encore", label: "Pas encore", points: 0 },
+  { id: "avec_aide", label: "Avec beaucoup d'aide", points: 1 },
+  { id: "assez_bien", label: "Assez bien", points: 2 },
+  { id: "autonomie", label: "Oui, avec autonomie", points: 3 },
+];
+const MAX_LEVEL_POINTS = Math.max(...LEVELS.map((l) => l.points));
+
+const levelOf = (id: string): EvaluationLevel | undefined => LEVELS.find((l) => l.id === id);
+
+const DIMENSIONS: EvaluationDimension[] = [
+  { id: "experience", label: "Expérience", stepTitle: "Expérience & connaissances" },
+  { id: "observation", label: "Observation", stepTitle: "Perception & observation" },
+  { id: "coordination", label: "Coordination", stepTitle: "Coordination & motricité" },
+  { id: "apprentissage", label: "Apprentissage", stepTitle: "Comportement & apprentissage" },
+];
+
+type Draft = [id: string, label: string];
+
+/** Numbers the criteria in the order of the dimensions (1 to 28). */
+function criteriaOf(groups: Record<EvaluationDimensionId, Draft[]>): EvaluationCriterion[] {
+  let number = 0;
+  return DIMENSIONS.flatMap((d) => groups[d.id].map(([id, label]): EvaluationCriterion => ({ id, number: ++number, label, dimension: d.id })));
+}
+
+/** « Comportement & apprentissage », the same for every licence (criteria 22 to 28 of the client's grid). */
+const LEARNING: Draft[] = [
+  ["stress", "Gardez-vous vos moyens dans une situation nouvelle ou stressante ?"],
+  ["concentration", "Restez-vous concentré(e) pendant une activité de 45 à 60 minutes ?"],
+  ["memorisation", "Mémorisez-vous facilement une démonstration ou une consigne ?"],
+  ["correction", "Acceptez-vous facilement une correction et savez-vous la réutiliser ?"],
+  ["autonomie", "Gagnez-vous rapidement en autonomie après une explication ?"],
+  ["motivation", "Votre motivation à apprendre est-elle régulière ?"],
+  ["rythme", "Pouvez-vous prévoir un rythme de leçons régulier chaque semaine ?"],
+];
+
+/** The client's 28 criteria for permis B (manual gearbox), verbatim. */
+const B_EXPERIENCE: Draft[] = [
+  ["deja-conduit", "Avez-vous déjà conduit un véhicule, même sur terrain privé ?"],
+  ["commandes", "Reconnaissez-vous les principales commandes du véhicule ?"],
+  ["code-route", "Votre connaissance actuelle du Code de la route vous paraît-elle solide ?"],
+  ["panneaux", "Identifiez-vous rapidement les panneaux et marquages courants ?"],
+  ["passager", "Avez-vous déjà observé activement la circulation en tant que passager ?"],
+  ["mobilite", "Utilisez-vous régulièrement un vélo, scooter ou autre moyen de mobilité ?"],
+  ["projet", "Votre projet de permis et vos objectifs sont-ils clairement définis ?"],
+];
+const B_OBSERVATION: Draft[] = [
+  ["lecture-distance", "Lisez-vous facilement une indication ou une plaque à distance ?"],
+  ["regard", "Pensez-vous spontanément à regarder loin, autour et dans les rétroviseurs ?"],
+  ["dangers", "Repérez-vous rapidement les dangers potentiels ?"],
+  ["distances-vitesses", "Évaluez-vous correctement les distances et les vitesses ?"],
+  ["orientation", "Vous repérez-vous facilement dans un environnement nouveau ?"],
+  ["attention-partagee", "Pouvez-vous surveiller plusieurs informations sans perdre le fil ?"],
+  ["consigne-orale", "Comprenez-vous facilement une consigne orale en français ?"],
+];
+const B_COORDINATION: Draft[] = [
+  ["mains-pieds", "Coordonnez-vous facilement les mains et les pieds ?"],
+  ["trajectoire", "Pouvez-vous guider une trajectoire avec précision ?"],
+  ["dosage-pied", "Dosez-vous facilement une pression avec le pied ?"],
+  ["embrayage", "Le principe embrayage / accélérateur vous semble-t-il naturel ?"],
+  ["vitesses", "Le passage des vitesses vous paraît-il accessible ?"],
+  ["reactivite", "Réagissez-vous rapidement sans faire de gestes brusques ?"],
+  ["installation", "Êtes-vous à l'aise pour régler votre position et manipuler les commandes ?"],
+];
+
+/** BEA: the clutch and gear criteria (18, 19) become automatic-gearbox ones. */
+const BEA_COORDINATION: Draft[] = B_COORDINATION.map(([id, label]): Draft => {
+  switch (id) {
+    case "embrayage":
+      return ["pied-droit", "Utiliser le seul pied droit pour l'accélérateur et le frein vous semble-t-il naturel ?"];
+    case "vitesses":
+      return ["freinage-anticipe", "Anticipez-vous facilement pour ralentir et freiner en douceur, sans à-coups ?"];
+    default:
+      return [id, label];
+  }
+});
+
+/** Moto A1 / A2: provisional, until the client sends his questions. */
+const MOTO_EXPERIENCE: Draft[] = [
+  ["moto-deux-roues", "Avez-vous déjà conduit un deux-roues motorisé (scooter, 50 cm³, 125 cm³) ?"],
+  ["moto-commandes", "Reconnaissez-vous les commandes d'une moto (embrayage au guidon, sélecteur au pied, freins) ?"],
+  ["code-route", "Votre connaissance actuelle du Code de la route vous paraît-elle solide ?"],
+  ["moto-velo", "Êtes-vous à l'aise à vélo dans la circulation ?"],
+  ["moto-passager", "Avez-vous déjà roulé en passager sur une moto ou un scooter ?"],
+  ["moto-equipements", "Connaissez-vous les équipements de protection obligatoires et recommandés ?"],
+  ["projet", "Votre projet de permis et vos objectifs sont-ils clairement définis ?"],
+];
+const MOTO_OBSERVATION: Draft[] = [
+  ["moto-regard-loin", "Pensez-vous spontanément à regarder loin, là où vous voulez aller ?"],
+  ["moto-angles-morts", "Contrôlez-vous facilement les rétroviseurs et les angles morts d'un coup d'œil ?"],
+  ["moto-dangers", "Repérez-vous rapidement les dangers propres aux deux-roues (gravillons, plaques, portières) ?"],
+  ["distances-vitesses", "Évaluez-vous correctement les distances et les vitesses ?"],
+  ["moto-visibilite", "Pensez-vous à vous rendre visible des autres usagers ?"],
+  ["attention-partagee", "Pouvez-vous surveiller plusieurs informations sans perdre le fil ?"],
+  ["consigne-orale", "Comprenez-vous facilement une consigne orale en français ?"],
+];
+const MOTO_COORDINATION: Draft[] = [
+  ["moto-equilibre", "Gardez-vous facilement l'équilibre à allure très lente ?"],
+  ["mains-pieds", "Coordonnez-vous facilement les mains et les pieds ?"],
+  ["moto-freinage", "Dosez-vous séparément le frein avant et le frein arrière ?"],
+  ["embrayage", "Le principe embrayage / accélérateur vous semble-t-il naturel ?"],
+  ["moto-selecteur", "Le passage des vitesses au sélecteur, au pied, vous paraît-il accessible ?"],
+  ["moto-contre-braquage", "Le contre-braquage pour engager la moto dans un virage vous paraît-il accessible ?"],
+  ["moto-manoeuvre", "Pouvez-vous déplacer une moto moteur coupé (la pousser, la béquiller) ?"],
+];
+
+/** Trailer (BE) and heavy vehicles (C, D): provisional, until the client sends his questions. */
+const HEAVY_EXPERIENCE: Draft[] = [
+  ["pl-anciennete", "Conduisez-vous régulièrement avec votre permis B depuis plusieurs années ?"],
+  ["pl-remorque", "Avez-vous déjà tracté une remorque ou une caravane ?"],
+  ["pl-gabarit", "Avez-vous déjà conduit un véhicule de grand gabarit (utilitaire, camping-car) ?"],
+  ["code-route", "Votre connaissance actuelle du Code de la route vous paraît-elle solide ?"],
+  ["pl-temps-conduite", "Connaissez-vous les temps de conduite et de repos obligatoires ?"],
+  ["pl-attelage", "Savez-vous vérifier un attelage (verrouillage, câble de sécurité, éclairage) ?"],
+  ["projet", "Votre projet de permis et vos objectifs sont-ils clairement définis ?"],
+];
+const HEAVY_OBSERVATION: Draft[] = [
+  ["regard", "Pensez-vous spontanément à regarder loin, autour et dans les rétroviseurs ?"],
+  ["pl-angles-morts", "Tenez-vous compte des angles morts, très étendus, d'un grand véhicule ?"],
+  ["dangers", "Repérez-vous rapidement les dangers potentiels ?"],
+  ["distances-vitesses", "Évaluez-vous correctement les distances et les vitesses ?"],
+  ["pl-hauteur-largeur", "Anticipez-vous la hauteur et la largeur avant un pont, un tunnel ou une rue étroite ?"],
+  ["attention-partagee", "Pouvez-vous surveiller plusieurs informations sans perdre le fil ?"],
+  ["consigne-orale", "Comprenez-vous facilement une consigne orale en français ?"],
+];
+const HEAVY_COORDINATION: Draft[] = [
+  ["mains-pieds", "Coordonnez-vous facilement les mains et les pieds ?"],
+  ["trajectoire", "Pouvez-vous guider une trajectoire avec précision ?"],
+  ["pl-porte-a-faux", "Tenez-vous compte du porte-à-faux dans les virages serrés ?"],
+  ["pl-chargement", "Savez-vous répartir et arrimer un chargement ?"],
+  ["pl-freinage", "Le freinage d'un véhicule lourd (pneumatique, ralentisseur) vous est-il familier ?"],
+  ["pl-marche-arriere", "La marche arrière avec une remorque ou un véhicule articulé vous paraît-elle accessible ?"],
+  ["installation", "Êtes-vous à l'aise pour régler votre position et manipuler les commandes ?"],
+];
+
+/** Step « Accompagnement » of AAC / CS students (B and BEA), numbered after the 28 criteria. */
+const ACCOMPANIMENT: EvaluationAccompanimentStep = {
+  label: "Accompagnement",
+  stepTitle: "Cadre de l'accompagnement",
+  description:
+    "Conduite accompagnée (AAC) et conduite supervisée (CS) : disponibilité de l'accompagnateur, trajets et véhicule familial. Informatif : ce volet ne compte ni dans le score ni dans les heures.",
+  criteria: (
+    [
+      ["acc-frequence", "Votre accompagnateur pourra-t-il conduire avec vous chaque semaine ?"],
+      ["acc-role", "Votre accompagnateur connaît-il son rôle (rendez-vous préalable, conseils, sécurité) ?"],
+      ["acc-trajets", "Pourrez-vous rouler ensemble sur des trajets variés : ville, route, autoroute, de nuit ?"],
+      ["acc-vehicule", "Le véhicule familial et son assurance sont-ils prêts pour la conduite accompagnée ou supervisée ?"],
+    ] satisfies Draft[]
+  ).map(([id, label], i): EvaluationCriterion => ({ id, number: 29 + i, label, dimension: "accompagnement" })),
 };
-
-const BASE_RUBRICS: EvaluationRubricId[] = [
-  "experience",
-  "vehicule",
-  "apprentissage",
-  "securite",
-  "comprehension",
-  "perception",
-  "habiletes",
-  "emotivite",
-];
-const CAR_RUBRICS: EvaluationRubricId[] = [...BASE_RUBRICS, "accompagnement"];
-
-const rubricsOf = (ids: EvaluationRubricId[]): EvaluationRubric[] => ids.map((id) => RUBRICS[id]);
-
-// ---------------------------------------------------------------------------
-// Question builders
-
-type Option = [id: string, label: string];
-type GradedOption = [id: string, label: string, points: number];
-
-/** One correct answer worth KNOWLEDGE_POINTS; with `memory`, a memory question. */
-function knowledge(
-  id: string,
-  rubricId: EvaluationRubricId,
-  label: string,
-  options: Option[],
-  correctOptionId: string,
-  extra: { help?: string; common?: boolean; memory?: { items: string[]; seconds: number } } = {},
-): StaffEvaluationQuestion {
-  return {
-    id,
-    rubricId,
-    label,
-    ...(extra.help ? { help: extra.help } : {}),
-    kind: extra.memory ? "memoire" : "connaissance",
-    options: options.map(([optionId, optionLabel]) => ({ id: optionId, label: optionLabel })),
-    common: extra.common ?? false,
-    block: null,
-    ...(extra.memory ? { memory: extra.memory } : {}),
-    correctOptionId,
-    points: Object.fromEntries(options.map(([optionId]): [string, number] => [optionId, optionId === correctOptionId ? KNOWLEDGE_POINTS : 0])),
-  };
-}
-
-/** Self-assessment: no wrong answer, each option is worth 0 to 2 points. */
-function selfAssessment(
-  id: string,
-  rubricId: EvaluationRubricId,
-  label: string,
-  options: GradedOption[],
-  extra: { help?: string; block?: "aac_cs" } = {},
-): StaffEvaluationQuestion {
-  return {
-    id,
-    rubricId,
-    label,
-    ...(extra.help ? { help: extra.help } : {}),
-    kind: "experience",
-    options: options.map(([optionId, optionLabel]) => ({ id: optionId, label: optionLabel })),
-    common: false,
-    block: extra.block ?? null,
-    correctOptionId: null,
-    points: Object.fromEntries(options.map(([optionId, , points]): [string, number] => [optionId, points])),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Questions
-
-/** Cognitive and visual questions, common to every template (asked last, after the specific ones). */
-const COMMON_QUESTIONS: StaffEvaluationQuestion[] = [
-  knowledge(
-    "commun-consigne",
-    "comprehension",
-    "Votre moniteur vous dit : « Au prochain carrefour, tournez à droite, puis prenez la deuxième rue à gauche. » Que faites-vous en premier ?",
-    [
-      ["a", "Je prends la première rue à gauche"],
-      ["b", "Je tourne à droite au prochain carrefour"],
-      ["c", "Je prends la deuxième rue à droite"],
-      ["d", "Je continue tout droit"],
-    ],
-    "b",
-    { common: true },
-  ),
-  knowledge(
-    "commun-panonceau",
-    "comprehension",
-    "Sous un panneau d'interdiction de stationner, un panonceau indique « Sauf livraisons 7 h – 10 h ». Que signifie-t-il ?",
-    [
-      ["a", "Le stationnement est autorisé à tous entre 7 h et 10 h"],
-      ["b", "Les livraisons sont interdites entre 7 h et 10 h"],
-      ["c", "Les véhicules qui livrent peuvent s'y arrêter entre 7 h et 10 h"],
-    ],
-    "c",
-    { common: true },
-  ),
-  knowledge(
-    "commun-memoire-panneaux",
-    "comprehension",
-    "Lequel de ces éléments ne figurait pas dans la liste ?",
-    [
-      ["a", "Rond-point"],
-      ["b", "Passage piéton"],
-      ["c", "Cédez le passage"],
-      ["d", "Feu tricolore"],
-    ],
-    "c",
-    {
-      common: true,
-      help: "Mémorisez la liste : elle s'affiche 10 secondes, puis disparaît.",
-      memory: { items: ["Stop", "Rond-point", "Passage piéton", "Feu tricolore", "Limitation à 30 km/h"], seconds: 10 },
-    },
-  ),
-  knowledge(
-    "commun-memoire-itineraire",
-    "comprehension",
-    "À quel endroit fallait-il tourner à gauche ?",
-    [
-      ["a", "Au rond-point"],
-      ["b", "À la sortie du parking"],
-      ["c", "Devant la pharmacie"],
-      ["d", "Au feu"],
-    ],
-    "d",
-    {
-      common: true,
-      help: "Mémorisez l'itinéraire : il s'affiche 15 secondes, puis disparaît.",
-      memory: {
-        items: ["Sortir du parking à droite", "Au feu, tourner à gauche", "Au rond-point, prendre la troisième sortie", "Se garer devant la pharmacie"],
-        seconds: 15,
-      },
-    },
-  ),
-  knowledge(
-    "commun-ballon",
-    "perception",
-    "Dans une rue bordée de voitures garées, un ballon roule sur la chaussée devant vous. Que devez-vous anticiper en priorité ?",
-    [
-      ["a", "Le ballon peut abîmer la voiture"],
-      ["b", "Un enfant peut surgir pour le récupérer"],
-      ["c", "Une voiture va sortir de sa place"],
-      ["d", "Rien de particulier"],
-    ],
-    "b",
-    { common: true },
-  ),
-  knowledge(
-    "commun-bus",
-    "perception",
-    "En ville, un bus arrêté à son arrêt allume son clignotant gauche. Que va-t-il probablement faire ?",
-    [
-      ["a", "Repartir et s'insérer dans la circulation"],
-      ["b", "Rester à l'arrêt"],
-      ["c", "Tourner à droite"],
-      ["d", "Faire demi-tour"],
-    ],
-    "a",
-    { common: true },
-  ),
-  knowledge(
-    "commun-carrefour",
-    "perception",
-    "Le feu est vert et vous allez tourner à droite. Un piéton s'approche du passage piéton de la rue où vous tournez, un cycliste roule à votre droite et une camionnette est garée de l'autre côté du carrefour. Combien d'usagers peuvent croiser votre trajectoire ?",
-    [
-      ["a", "Aucun"],
-      ["b", "Un : le piéton"],
-      ["c", "Deux : le piéton et le cycliste"],
-      ["d", "Trois : le piéton, le cycliste et la camionnette"],
-    ],
-    "c",
-    { common: true },
-  ),
-];
-
-const CAR_EXPERIENCE: StaffEvaluationQuestion[] = [
-  selfAssessment("auto-experience-conduite", "experience", "Avez-vous déjà conduit une voiture ?", [
-    ["a", "Jamais", 0],
-    ["b", "Quelques fois, sur un parking ou un terrain privé", 1],
-    ["c", "Oui, régulièrement (formation commencée ailleurs, permis étranger…)", 2],
-  ]),
-  selfAssessment("auto-experience-deux-roues", "experience", "Circulez-vous à vélo, à trottinette ou en deux-roues motorisé ?", [
-    ["a", "Jamais", 0],
-    ["b", "De temps en temps", 1],
-    ["c", "Régulièrement, y compris en ville", 2],
-  ]),
-  selfAssessment("auto-experience-passager", "experience", "Quand vous êtes passager, observez-vous la route et les décisions du conducteur ?", [
-    ["a", "Rarement", 0],
-    ["b", "Parfois", 1],
-    ["c", "Souvent", 2],
-  ]),
-];
-
-/** Attitudes towards learning: the same for every template. */
-const LEARNING: StaffEvaluationQuestion[] = [
-  selfAssessment("apprentissage-rythme", "apprentissage", "Combien de leçons pourrez-vous suivre par semaine ?", [
-    ["a", "Moins d'une", 0],
-    ["b", "Une", 1],
-    ["c", "Deux ou plus", 2],
-  ]),
-  selfAssessment("apprentissage-conseils", "apprentissage", "Quand on vous corrige, comment réagissez-vous le plus souvent ?", [
-    ["a", "Je me décourage", 0],
-    ["b", "Cela m'agace, mais j'essaie d'en tenir compte", 1],
-    ["c", "J'écoute et je recommence", 2],
-  ]),
-];
-
-const ALCOHOL = knowledge(
-  "securite-alcool",
-  "securite",
-  "Pendant le permis probatoire, quel taux d'alcool ne faut-il pas dépasser ?",
-  [
-    ["a", "0,5 g par litre de sang"],
-    ["b", "0,8 g par litre de sang"],
-    ["c", "0,2 g par litre de sang, c'est-à-dire aucun verre"],
-  ],
-  "c",
-);
-
-const PHONE = selfAssessment("securite-telephone", "securite", "Votre téléphone sonne pendant que vous conduisez. Que faites-vous ?", [
-  ["a", "Je décroche, c'est peut-être important", 0],
-  ["b", "Je réponds en haut-parleur", 1],
-  ["c", "Je laisse sonner et je rappelle une fois arrêté(e) en sécurité", 2],
-]);
-
-const CAR_INSTALLATION = knowledge(
-  "auto-installation",
-  "vehicule",
-  "Pour vous installer au poste de conduite, que réglez-vous en premier ?",
-  [
-    ["a", "Les rétroviseurs"],
-    ["b", "Le siège"],
-    ["c", "La ceinture"],
-    ["d", "La radio"],
-  ],
-  "b",
-);
-
-/** Permis B, manual gearbox: full mechanics, seating position, steering wheel. */
-const B_VEHICLE: StaffEvaluationQuestion[] = [
-  knowledge(
-    "b-embrayage",
-    "vehicule",
-    "À quoi sert la pédale d'embrayage ?",
-    [
-      ["a", "À freiner plus fort"],
-      ["b", "À séparer le moteur des roues, pour changer de vitesse ou s'arrêter sans caler"],
-      ["c", "À accélérer en côte"],
-      ["d", "À serrer le frein à main"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "b-pedales",
-    "vehicule",
-    "Dans une voiture à boîte manuelle, comment sont placées les pédales, de gauche à droite ?",
-    [
-      ["a", "Frein, embrayage, accélérateur"],
-      ["b", "Accélérateur, frein, embrayage"],
-      ["c", "Embrayage, frein, accélérateur"],
-    ],
-    "c",
-  ),
-  knowledge(
-    "b-premiere",
-    "vehicule",
-    "Pour démarrer sur une route plate, quelle vitesse engagez-vous ?",
-    [
-      ["a", "La première"],
-      ["b", "La deuxième"],
-      ["c", "La marche arrière"],
-      ["d", "Le point mort"],
-    ],
-    "a",
-  ),
-  knowledge(
-    "auto-freinage",
-    "vehicule",
-    "Sur une route mouillée, la distance de freinage :",
-    [
-      ["a", "Reste la même"],
-      ["b", "Diminue"],
-      ["c", "Augmente"],
-    ],
-    "c",
-  ),
-  CAR_INSTALLATION,
-  knowledge(
-    "auto-volant",
-    "vehicule",
-    "Comment tenez-vous le volant en ligne droite ?",
-    [
-      ["a", "Une main en haut du volant"],
-      ["b", "Les deux mains en bas du volant"],
-      ["c", "Les deux mains « à 9 h 15 »"],
-      ["d", "Une main sur le levier de vitesses"],
-    ],
-    "c",
-  ),
-];
-
-/** Permis BEA (automatic gearbox): no clutch nor gears, simplified controls. */
-const BEA_VEHICLE: StaffEvaluationQuestion[] = [
-  knowledge(
-    "bea-position-p",
-    "vehicule",
-    "Sur une boîte automatique, que signifie la position « P » du sélecteur ?",
-    [
-      ["a", "Puissance : un mode sportif"],
-      ["b", "Parking : les roues sont bloquées à l'arrêt"],
-      ["c", "Point mort"],
-      ["d", "Pente : pour démarrer en côte"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "bea-pied",
-    "vehicule",
-    "Avec une boîte automatique, comment utilisez-vous les pédales ?",
-    [
-      ["a", "Le pied droit pour l'accélérateur et pour le frein"],
-      ["b", "Le pied gauche pour le frein, le pied droit pour l'accélérateur"],
-      ["c", "Les deux pieds en même temps"],
-    ],
-    "a",
-  ),
-  knowledge(
-    "bea-demarrage",
-    "vehicule",
-    "Pour passer de « P » à « D » avant de partir, que devez-vous faire ?",
-    [
-      ["a", "Accélérer légèrement"],
-      ["b", "Serrer le frein à main"],
-      ["c", "Garder le pied sur le frein"],
-      ["d", "Rien de particulier"],
-    ],
-    "c",
-  ),
-  CAR_INSTALLATION,
-];
-
-/** Permis BEA: more observation and anticipation. */
-const BEA_PERCEPTION: StaffEvaluationQuestion[] = [
-  knowledge(
-    "bea-anticipation",
-    "perception",
-    "Sur une voie rapide, le véhicule qui vous précède allume plusieurs fois ses feux stop. Qu'anticipez-vous ?",
-    [
-      ["a", "Une panne de ses feux"],
-      ["b", "Un ralentissement ou un obstacle plus loin"],
-      ["c", "Il vous invite à le dépasser"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "bea-angle-mort",
-    "perception",
-    "Avant de changer de voie, que contrôlez-vous en plus des rétroviseurs ?",
-    [
-      ["a", "L'angle mort, d'un coup d'œil par-dessus l'épaule"],
-      ["b", "Le compteur de vitesse"],
-      ["c", "L'écran du GPS"],
-    ],
-    "a",
-  ),
-];
-
-/** Moto A1 / A2: balance and centre of gravity, front / rear braking, counter-steering, gear, lines. */
-const MOTO_EXPERIENCE: StaffEvaluationQuestion[] = [
-  selfAssessment("moto-experience-deux-roues", "experience", "Avez-vous déjà conduit un deux-roues motorisé (cyclomoteur, scooter, 125 cm³) ?", [
-    ["a", "Jamais", 0],
-    ["b", "Occasionnellement", 1],
-    ["c", "Régulièrement", 2],
-  ]),
-  selfAssessment(
-    "moto-experience-permis",
-    "experience",
-    "Quel permis ou quelle formation deux-roues avez-vous déjà ?",
-    [
-      ["a", "Aucun", 0],
-      ["b", "Permis AM (BSR) ou permis B seul", 1],
-      ["c", "Permis A1, ou formation de 7 h pour les 125 cm³", 2],
-    ],
-    { help: "Un titulaire du permis A1 suit une formation A2 plus courte (15 h au minimum)." },
-  ),
-  selfAssessment("moto-experience-velo", "experience", "Êtes-vous à l'aise à vélo dans la circulation ?", [
-    ["a", "Pas du tout", 0],
-    ["b", "Un peu", 1],
-    ["c", "Tout à fait", 2],
-  ]),
-];
-
-const MOTO_SAFETY: StaffEvaluationQuestion[] = [
-  knowledge(
-    "moto-equipement",
-    "securite",
-    "Quels équipements sont obligatoires pour conduire une moto ?",
-    [
-      ["a", "Un casque seulement"],
-      ["b", "Un casque homologué et des gants certifiés"],
-      ["c", "Aucun en agglomération"],
-    ],
-    "b",
-  ),
-  ALCOHOL,
-];
-
-const MOTO_VEHICLE: StaffEvaluationQuestion[] = [
-  knowledge(
-    "moto-equilibre",
-    "vehicule",
-    "À allure lente, qu'est-ce qui aide le plus à garder l'équilibre ?",
-    [
-      ["a", "Regarder la roue avant"],
-      ["b", "Freiner fort de l'avant"],
-      ["c", "Regarder loin, là où l'on veut aller"],
-      ["d", "Poser régulièrement un pied au sol"],
-    ],
-    "c",
-  ),
-  knowledge(
-    "moto-centre-gravite",
-    "vehicule",
-    "Avec un passager et des bagages, une moto :",
-    [
-      ["a", "Se conduit exactement de la même façon"],
-      ["b", "Freine moins bien et réagit plus lentement, car son centre de gravité est plus haut"],
-      ["c", "Freine mieux grâce au poids supplémentaire"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "moto-freinage",
-    "vehicule",
-    "Pour freiner efficacement en ligne droite, vous utilisez :",
-    [
-      ["a", "Les deux freins, en dosant surtout le frein avant"],
-      ["b", "Uniquement le frein arrière"],
-      ["c", "Uniquement le frein moteur"],
-    ],
-    "a",
-  ),
-  knowledge(
-    "moto-contre-braquage",
-    "vehicule",
-    "À allure soutenue, pour engager la moto dans un virage à droite, vous poussez légèrement sur la poignée :",
-    [
-      ["a", "Gauche"],
-      ["b", "Droite : c'est le contre-braquage"],
-      ["c", "Aucune : on penche seulement la tête"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "moto-trajectoire",
-    "vehicule",
-    "À l'entrée d'un virage à gauche, où placez-vous la moto ?",
-    [
-      ["a", "Au plus près de la ligne médiane"],
-      ["b", "Au milieu de la voie, sans jamais changer"],
-      ["c", "Plutôt vers la droite de la voie, pour voir loin et rester à distance des véhicules d'en face"],
-    ],
-    "c",
-  ),
-];
-
-/** Trailer (BE) and heavy vehicles (C, D): coupling, overhang, load, air brakes, driving times, reversing. */
-const HEAVY_EXPERIENCE: StaffEvaluationQuestion[] = [
-  selfAssessment("pl-experience-anciennete", "experience", "Depuis combien de temps avez-vous le permis B ?", [
-    ["a", "Moins de 2 ans", 0],
-    ["b", "De 2 à 5 ans", 1],
-    ["c", "Plus de 5 ans", 2],
-  ]),
-  selfAssessment("pl-experience-remorque", "experience", "Avez-vous déjà tracté une remorque ou une caravane ?", [
-    ["a", "Jamais", 0],
-    ["b", "Quelques fois", 1],
-    ["c", "Régulièrement", 2],
-  ]),
-  selfAssessment("pl-experience-gabarit", "experience", "Avez-vous déjà conduit un véhicule de grand gabarit (utilitaire, camping-car) ?", [
-    ["a", "Jamais", 0],
-    ["b", "Occasionnellement", 1],
-    ["c", "Régulièrement", 2],
-  ]),
-];
-
-const HEAVY_SAFETY: StaffEvaluationQuestion[] = [
-  knowledge(
-    "pl-temps-conduite",
-    "securite",
-    "Un conducteur de poids lourd ou d'autocar peut conduire sans interruption au maximum :",
-    [
-      ["a", "2 h, puis une pause de 15 minutes"],
-      ["b", "4 h 30, puis une pause de 45 minutes"],
-      ["c", "6 h, puis une pause d'une heure"],
-      ["d", "Sans limite s'il se sent en forme"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "pl-angles-morts",
-    "securite",
-    "Autour d'un camion ou d'un autocar, les angles morts sont :",
-    [
-      ["a", "Inexistants grâce aux rétroviseurs"],
-      ["b", "Limités à l'avant du véhicule"],
-      ["c", "Très étendus, surtout à droite et à l'arrière"],
-    ],
-    "c",
-  ),
-];
-
-const HEAVY_VEHICLE: StaffEvaluationQuestion[] = [
-  knowledge(
-    "pl-attelage",
-    "vehicule",
-    "Avant de partir avec une remorque, que vérifiez-vous ?",
-    [
-      ["a", "Seulement la pression des pneus du véhicule tracteur"],
-      ["b", "Le verrouillage de l'attelage, le câble de sécurité et l'éclairage de la remorque"],
-      ["c", "Rien, si la remorque est vide"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "pl-porte-a-faux",
-    "vehicule",
-    "Dans un virage serré, le porte-à-faux arrière d'un camion ou d'un autocar :",
-    [
-      ["a", "Suit exactement la trace des roues avant"],
-      ["b", "Coupe l'intérieur du virage"],
-      ["c", "Déborde vers l'extérieur du virage : il faut surveiller ce côté"],
-    ],
-    "c",
-  ),
-  knowledge(
-    "pl-chargement",
-    "vehicule",
-    "Comment répartissez-vous le chargement d'une remorque ?",
-    [
-      ["a", "Les charges lourdes en bas, au-dessus de l'essieu, avec un léger appui sur la flèche"],
-      ["b", "Les charges lourdes tout à l'arrière"],
-      ["c", "Les charges lourdes en hauteur, pour libérer le plancher"],
-    ],
-    "a",
-  ),
-  knowledge(
-    "pl-freinage-pneumatique",
-    "vehicule",
-    "Sur un véhicule à freinage pneumatique, l'alerte « pression d'air insuffisante » s'allume en roulant. Que faites-vous ?",
-    [
-      ["a", "Je continue jusqu'à la prochaine station pour regonfler les pneus"],
-      ["b", "Je m'arrête dès que possible en sécurité : le freinage peut devenir inefficace"],
-      ["c", "Rien : le voyant s'éteindra tout seul"],
-    ],
-    "b",
-  ),
-  knowledge(
-    "pl-marche-arriere",
-    "vehicule",
-    "En marche arrière avec une remorque, pour envoyer la remorque vers la droite, vous tournez le volant :",
-    [
-      ["a", "Vers la droite"],
-      ["b", "Vers la gauche"],
-      ["c", "Pas du tout : on corrige avec les freins"],
-    ],
-    "b",
-  ),
-];
-
-/** « Cadre de l'accompagnement », asked to AAC and CS students after the template's questions. */
-const ACCOMPANIMENT_BLOCK: StaffEvaluationQuestion[] = [
-  selfAssessment(
-    "accompagnement-frequence",
-    "accompagnement",
-    "À quelle fréquence votre accompagnateur pourra-t-il conduire avec vous ?",
-    [
-      ["a", "Rarement, moins d'une fois par mois", 0],
-      ["b", "Quelques fois par mois", 1],
-      ["c", "Chaque semaine", 2],
-    ],
-    { block: "aac_cs" },
-  ),
-  selfAssessment(
-    "accompagnement-permis",
-    "accompagnement",
-    "Depuis combien de temps votre accompagnateur a-t-il le permis B ?",
-    [
-      ["a", "Moins de 5 ans", 0],
-      ["b", "De 5 à 10 ans", 1],
-      ["c", "Plus de 10 ans", 2],
-    ],
-    { block: "aac_cs", help: "L'accompagnateur doit être titulaire du permis B depuis au moins 5 ans, sans interruption." },
-  ),
-  selfAssessment(
-    "accompagnement-trajets",
-    "accompagnement",
-    "Sur quels trajets roulerez-vous le plus souvent ensemble ?",
-    [
-      ["a", "Je ne sais pas encore", 0],
-      ["b", "Surtout des trajets courts en ville", 1],
-      ["c", "Des trajets variés : ville, route, autoroute, de nuit", 2],
-    ],
-    { block: "aac_cs" },
-  ),
-  selfAssessment(
-    "accompagnement-vehicule",
-    "accompagnement",
-    "Le véhicule familial avec lequel vous conduirez :",
-    [
-      ["a", "N'est pas encore choisi", 0],
-      ["b", "Est choisi, mais l'assureur n'est pas encore prévenu", 1],
-      ["c", "Est choisi et l'assureur a donné son accord", 2],
-    ],
-    { block: "aac_cs" },
-  ),
-];
 
 // ---------------------------------------------------------------------------
 // Templates
 
-/** Score bands, from the best one: ≥ 85 %, 70–84, 55–69, 40–54, < 40. */
-function scoringGrid(hours: [number, number, number, number, number]): EvaluationScoringRule[] {
-  const bands: Array<[number, number]> = [
-    [85, 100],
-    [70, 84],
-    [55, 69],
-    [40, 54],
-    [0, 39],
-  ];
-  return bands.map(([minPercent, maxPercent], i) => ({ minPercent, maxPercent, hours: hours[i] }));
+type BandDraft = [minPercent: number, min: number, max: number, rhythm: string, duration: string];
+
+/** Bands from the best one; the package is the upper bound of the range. */
+function bands(rows: BandDraft[]): EvaluationScoringBand[] {
+  return rows.map(([minPercent, min, max, rhythm, duration]) => ({ minPercent, range: { min, max }, packageHours: max, rhythm, duration }));
 }
 
-/** Specific questions first (experience, attitudes, vehicle), then the common cognitive ones. */
 const TEMPLATES: EvaluationTemplate[] = [
   {
     id: "permis_b",
     label: "Permis B · boîte manuelle",
     categories: ["B"],
     description:
-      "Formation B traditionnelle, conduite accompagnée (AAC) et conduite supervisée (CS) en boîte manuelle : mécanique complète (embrayage, boîte de vitesses, freinage, direction), installation au poste de conduite et maniement du volant.",
+      "Formation B traditionnelle, conduite accompagnée (AAC) et conduite supervisée (CS) en boîte manuelle. Le minimum légal de 20 h n'est jamais proposé : le volume estimé va de 25 à 40 h.",
     legalMinimumHours: 20,
-    usualRange: "25 à 35 h",
-    rubrics: rubricsOf(CAR_RUBRICS),
-    questions: [...CAR_EXPERIENCE, ...LEARNING, ALCOHOL, PHONE, ...B_VEHICLE, ...COMMON_QUESTIONS],
-    accompanimentBlock: ACCOMPANIMENT_BLOCK,
-    scoring: scoringGrid([22, 26, 30, 34, 38]),
+    usualRange: "25 à 40 h",
+    provisional: false,
+    dimensions: DIMENSIONS,
+    criteria: criteriaOf({ experience: B_EXPERIENCE, observation: B_OBSERVATION, coordination: B_COORDINATION, apprentissage: LEARNING }),
+    accompaniment: ACCOMPANIMENT,
+    levels: LEVELS,
+    scoring: bands([
+      [75, 25, 30, "2 h par semaine", "environ 3 à 4 mois"],
+      [50, 30, 35, "2 à 3 h par semaine", "3 à 4 mois"],
+      [0, 35, 40, "3 h par semaine", "environ 4 à 5 mois"],
+    ]),
   },
   {
     id: "permis_bea",
     label: "Permis B · boîte automatique",
     categories: ["B"],
     description:
-      "Formation B traditionnelle, AAC et CS en boîte automatique : pas de questions sur l'embrayage ni le passage des vitesses ; l'accent est mis sur l'observation, l'anticipation et les commandes simplifiées.",
+      "Formation B, AAC et CS en boîte automatique (BEA) : l'embrayage et le passage des vitesses laissent la place au seul pied droit et au freinage anticipé. Le minimum légal de 13 h n'est jamais proposé : le volume estimé va de 18 à 25 h.",
     legalMinimumHours: 13,
     usualRange: "18 à 25 h",
-    rubrics: rubricsOf(CAR_RUBRICS),
-    questions: [...CAR_EXPERIENCE, ...LEARNING, ALCOHOL, PHONE, ...BEA_VEHICLE, ...COMMON_QUESTIONS, ...BEA_PERCEPTION],
-    accompanimentBlock: ACCOMPANIMENT_BLOCK,
-    scoring: scoringGrid([15, 18, 21, 24, 27]),
+    provisional: false,
+    dimensions: DIMENSIONS,
+    criteria: criteriaOf({ experience: B_EXPERIENCE, observation: B_OBSERVATION, coordination: BEA_COORDINATION, apprentissage: LEARNING }),
+    accompaniment: ACCOMPANIMENT,
+    levels: LEVELS,
+    scoring: bands([
+      [75, 18, 20, "2 h par semaine", "environ 2 à 3 mois"],
+      [50, 20, 22, "2 à 3 h par semaine", "environ 2 à 3 mois"],
+      [0, 22, 25, "3 h par semaine", "environ 3 à 4 mois"],
+    ]),
   },
   {
     id: "moto_a1_a2",
     label: "Permis moto A1 / A2",
     categories: ["A1", "A2"],
     description:
-      "Questions spécifiques deux-roues : équilibre et centre de gravité, freinage dissocié avant / arrière, contre-braquage, équipements de protection et trajectoires de sécurité. Minimum légal : 8 h sur plateau et 12 h en circulation (15 h pour un titulaire de l'A1).",
+      "Équilibre, freinage dissocié avant / arrière, contre-braquage, équipements de protection et visibilité. Le minimum légal de 20 h n'est jamais proposé : le volume estimé va de 22 à 30 h. Le cas du titulaire de l'A1 (minimum légal 15 h) attend les questions moto de l'auto-école. Critères et fourchettes provisoires.",
     legalMinimumHours: 20,
-    usualRange: "8 h plateau + 12 h circulation au minimum (15 h si titulaire de l'A1)",
-    rubrics: rubricsOf(BASE_RUBRICS),
-    questions: [...MOTO_EXPERIENCE, ...LEARNING, ...MOTO_SAFETY, ...MOTO_VEHICLE, ...COMMON_QUESTIONS],
-    accompanimentBlock: [],
-    scoring: scoringGrid([20, 22, 25, 28, 32]),
+    usualRange: "22 à 30 h",
+    provisional: true,
+    dimensions: DIMENSIONS,
+    criteria: criteriaOf({ experience: MOTO_EXPERIENCE, observation: MOTO_OBSERVATION, coordination: MOTO_COORDINATION, apprentissage: LEARNING }),
+    accompaniment: null,
+    levels: LEVELS,
+    // Provisional: the best band starts above the legal minimum, until the client confirms them.
+    scoring: bands([
+      [75, 22, 24, "2 h par semaine", "environ 2 à 3 mois"],
+      [50, 24, 27, "2 à 3 h par semaine", "environ 3 mois"],
+      [0, 27, 30, "3 h par semaine", "environ 3 à 4 mois"],
+    ]),
   },
   {
     id: "remorque_poids_lourds",
     label: "Remorque (BE) et poids lourds (C, D)",
     categories: ["BE", "C", "D"],
     description:
-      "Attelage, porte-à-faux, répartition des charges, freinage pneumatique, réglementation sociale (temps de conduite et de repos) et marche arrière avec articulation. Pas de minimum légal fixe.",
+      "Attelage, gabarit et porte-à-faux, chargement, freinage pneumatique, temps de conduite et de repos, marche arrière avec articulation. Pas de minimum légal : de 10 à 35 h selon l'expérience. Critères provisoires, en attente des questions définitives de l'auto-école.",
     legalMinimumHours: null,
     usualRange: "10 à 35 h selon l'expérience",
-    rubrics: rubricsOf(BASE_RUBRICS),
-    questions: [...HEAVY_EXPERIENCE, ...LEARNING, ...HEAVY_SAFETY, ...HEAVY_VEHICLE, ...COMMON_QUESTIONS],
-    accompanimentBlock: [],
-    scoring: scoringGrid([10, 15, 20, 28, 35]),
+    provisional: true,
+    dimensions: DIMENSIONS,
+    criteria: criteriaOf({ experience: HEAVY_EXPERIENCE, observation: HEAVY_OBSERVATION, coordination: HEAVY_COORDINATION, apprentissage: LEARNING }),
+    accompaniment: null,
+    levels: LEVELS,
+    scoring: bands([
+      [75, 10, 15, "4 h par semaine", "environ 3 à 4 semaines"],
+      [50, 15, 25, "5 h par semaine", "environ 1 à 2 mois"],
+      [0, 25, 35, "6 h par semaine", "environ 2 mois"],
+    ]),
   },
 ];
 
@@ -825,7 +350,7 @@ function templateIdOf(gearbox: TrainingGearbox): EvaluationTemplateId {
   }
 }
 
-/** AAC and CS add the block « Cadre de l'accompagnement ». */
+/** AAC and CS add the step « Accompagnement ». */
 function needsAccompaniment(training: TrainingProfile): boolean {
   switch (training) {
     case "AAC":
@@ -847,73 +372,125 @@ function templateLabelOf(template: EvaluationTemplate, training: TrainingProfile
   }
 }
 
-/** Questions of a student's path, in the order they are asked. */
-function pathQuestions(template: EvaluationTemplate, withAccompaniment: boolean): StaffEvaluationQuestion[] {
-  return withAccompaniment ? [...template.questions, ...template.accompanimentBlock] : template.questions;
+/** The questionnaire's steps: one per dimension, then « Accompagnement » when the path has it. */
+function stepsOf(template: EvaluationTemplate, withAccompaniment: boolean): EvaluationStep[] {
+  const steps: EvaluationStep[] = template.dimensions.map((d) => ({
+    id: d.id,
+    label: d.label,
+    stepTitle: d.stepTitle,
+    scored: true,
+    criteria: template.criteria.filter((c) => c.dimension === d.id),
+  }));
+  if (withAccompaniment && template.accompaniment) {
+    const a = template.accompaniment;
+    steps.push({ id: "accompagnement", label: a.label, stepTitle: a.stepTitle, scored: false, criteria: a.criteria });
+  }
+  return steps;
 }
 
-function pointsOf(question: StaffEvaluationQuestion, optionId: string): number {
-  return Object.hasOwn(question.points, optionId) ? question.points[optionId] : 0;
+const percentOf = (points: number, max: number) => (max > 0 ? Math.round((points / max) * 100) : 0);
+
+/** About 30 seconds per criterion, rounded up to 5 minutes, 10 minutes at least (28 criteria: 15 min). */
+function minutesFor(criteriaCount: number): number {
+  return Math.max(10, Math.ceil((criteriaCount * 0.5) / 5) * 5);
 }
 
-function maxPointsOf(question: StaffEvaluationQuestion): number {
-  return Math.max(0, ...Object.values(question.points));
+// ---------------------------------------------------------------------------
+// Scoring
+
+/** One chip per weak dimension (« Points d'attention pédagogiques »). */
+const ATTENTION: Record<EvaluationDimensionId, string> = {
+  experience: "Consacrer la première leçon à l'installation et aux commandes.",
+  observation: "Prévoir une progression rassurante et des séances courtes au départ.",
+  coordination: "Multiplier les exercices de maniement à allure lente.",
+  apprentissage: "Adapter les consignes et vérifier leur compréhension.",
+};
+const WEAK_PERCENT = 50;
+/** The client's prototype shows 2 chips at 49 % (3 dimensions under 50 %). Rule to confirm with him. */
+const MAX_ATTENTION_POINTS = 2;
+/** Tie-break between equal scores, so that the prototype's 49 % example holds (Observation, then Apprentissage). */
+const ATTENTION_PRIORITY: Record<EvaluationDimensionId, number> = { observation: 0, apprentissage: 1, coordination: 2, experience: 3 };
+
+/**
+ * The dimensions under 50 %, weakest first, 2 at most; none when every dimension reaches 50 %
+ * (the prototype's 61 % result has no « Points d'attention » card).
+ */
+function attentionPointsOf(dimensions: EvaluationDimensionScore[]): string[] {
+  return dimensions
+    .filter((d) => d.percent < WEAK_PERCENT)
+    .sort((a, b) => a.percent - b.percent || ATTENTION_PRIORITY[a.id] - ATTENTION_PRIORITY[b.id])
+    .slice(0, MAX_ATTENTION_POINTS)
+    .map((d) => ATTENTION[d.id]);
 }
 
-/** The template's band for this score, never below the legal minimum. */
-function recommendedHours(template: EvaluationTemplate, percent: number): number {
-  const rule =
-    template.scoring.find((r) => percent >= r.minPercent && percent <= r.maxPercent) ?? template.scoring[template.scoring.length - 1];
-  return Math.max(rule.hours, template.legalMinimumHours ?? 0);
+function accompanimentSummary(percent: number): string {
+  if (percent >= 75) return "Cadre favorable : l'accompagnateur, les trajets et le véhicule sont prêts pour la conduite accompagnée ou supervisée.";
+  if (percent >= 50) return "Cadre à consolider avec l'accompagnateur lors du rendez-vous préalable.";
+  return "Cadre à construire : prévoir un échange approfondi avec l'accompagnateur avant le rendez-vous préalable.";
 }
 
-/** Rubric scores, % (AAC / CS block excluded) and recommended hours of a complete set of answers. */
+/** The band of a global %: the first one it reaches (bands go from the best one). */
+function bandOf(template: EvaluationTemplate, percent: number): EvaluationScoringBand {
+  return template.scoring.find((b) => percent >= b.minPercent) ?? template.scoring[template.scoring.length - 1];
+}
+
+const pointsOfAnswer = (answers: Record<string, EvaluationLevelId>, criterionId: string): number =>
+  Object.hasOwn(answers, criterionId) ? (levelOf(answers[criterionId])?.points ?? 0) : 0;
+
+/** Score of a complete set of answers: dimensions, /84, band, plan, attention points, AAC / CS step. */
 function computeResult(
   template: EvaluationTemplate,
   withAccompaniment: boolean,
-  answers: Record<string, string>,
+  answers: Record<string, EvaluationLevelId>,
   submittedAt: string,
 ): EvaluationResult {
-  const totals = new Map<EvaluationRubricId, { score: number; max: number }>();
-  let points = 0;
-  let max = 0;
-  for (const question of pathQuestions(template, withAccompaniment)) {
-    const earned = Object.hasOwn(answers, question.id) ? pointsOf(question, answers[question.id]) : 0;
-    const best = maxPointsOf(question);
-    const total = totals.get(question.rubricId) ?? { score: 0, max: 0 };
-    total.score += earned;
-    total.max += best;
-    totals.set(question.rubricId, total);
-    if (question.block === null) {
-      points += earned;
-      max += best;
-    }
-  }
-  const percent = max > 0 ? Math.round((points / max) * 100) : 0;
-  const rubricScores = template.rubrics.flatMap((rubric): RubricScore[] => {
-    const total = totals.get(rubric.id);
-    return total ? [{ rubricId: rubric.id, label: rubric.label, source: rubric.source, score: total.score, max: total.max }] : [];
+  const dimensions = template.dimensions.map((d): EvaluationDimensionScore => {
+    const criteria = template.criteria.filter((c) => c.dimension === d.id);
+    const points = criteria.reduce((sum, c) => sum + pointsOfAnswer(answers, c.id), 0);
+    const maxPoints = criteria.length * MAX_LEVEL_POINTS;
+    return { id: d.id, label: d.label, points, maxPoints, percent: percentOf(points, maxPoints) };
   });
+  const points = dimensions.reduce((sum, d) => sum + d.points, 0);
+  const maxPoints = dimensions.reduce((sum, d) => sum + d.maxPoints, 0);
+  const percent = percentOf(points, maxPoints);
+  const band = bandOf(template, percent);
+  let accompaniment: EvaluationResult["accompaniment"] = null;
+  if (withAccompaniment && template.accompaniment) {
+    const criteria = template.accompaniment.criteria;
+    const accPoints = criteria.reduce((sum, c) => sum + pointsOfAnswer(answers, c.id), 0);
+    const accMax = criteria.length * MAX_LEVEL_POINTS;
+    const accPercent = percentOf(accPoints, accMax);
+    accompaniment = { points: accPoints, maxPoints: accMax, percent: accPercent, summary: accompanimentSummary(accPercent) };
+  }
   return {
     submittedAt,
+    points,
+    maxPoints,
     percent,
-    rubricScores,
-    estimatedHours: recommendedHours(template, percent),
+    dimensions,
+    range: { ...band.range },
+    packageHours: band.packageHours,
+    plan: { rhythm: band.rhythm, duration: band.duration },
+    attentionPoints: attentionPointsOf(dimensions),
+    accompaniment,
     legalMinimumHours: template.legalMinimumHours,
-    usualRange: template.usualRange,
   };
 }
+
+/** "30–35 h". */
+const rangeLabel = (range: { min: number; max: number }) => `${range.min}–${formatHours(range.max)}`;
 
 // ---------------------------------------------------------------------------
 // State
 
-/** A submitted attempt, frozen: template and profile as they were, answers, computed result. */
+/** A submitted attempt, frozen: template and profile as they were, answers, result, then signatures. */
 type Attempt = {
   templateId: EvaluationTemplateId;
   training: TrainingProfile;
   withAccompaniment: boolean;
-  answers: Record<string, string>;
+  answers: Record<string, EvaluationLevelId>;
   result: EvaluationResult;
+  signature: EvaluationStudentSignature | null;
   validation: EvaluationValidation | null;
 };
 
@@ -922,10 +499,12 @@ type CancelledAttempt = Attempt & { resetAt: string; resetBy: string; reason: st
 /** `current`: null while "a_realiser". `cancelled`: attempts cancelled by a reset, latest first. */
 type EvaluationRecord = { current: Attempt | null; cancelled: CancelledAttempt[] };
 
-type EvaluationGlobals = { __aeEvaluations?: WeakMap<TenantState, Map<string, EvaluationRecord>> };
+// A new key for each shape (v4: the 5 practical criteria of 23 Nov 2026): records of the previous
+// version (still in memory after a hot reload) are ignored instead of being read with the wrong shape.
+type EvaluationGlobals = { __aeEvaluationsV4?: WeakMap<TenantState, Map<string, EvaluationRecord>> };
 const g = globalThis as unknown as EvaluationGlobals;
 /** Records by student id, per school state (a reseeded school starts again from the demo seeds). */
-const states = (g.__aeEvaluations ??= new WeakMap<TenantState, Map<string, EvaluationRecord>>());
+const states = (g.__aeEvaluationsV4 ??= new WeakMap<TenantState, Map<string, EvaluationRecord>>());
 
 function recordsOf(t: TenantState, now: Date): Map<string, EvaluationRecord> {
   let records = states.get(t);
@@ -949,48 +528,49 @@ function recordOf(t: TenantState, studentId: string, now: Date): EvaluationRecor
 
 function statusOf(attempt: Attempt | null): EvaluationStatus {
   if (!attempt) return "a_realiser";
-  return attempt.validation ? "validee" : "terminee";
+  if (attempt.validation) return "validee";
+  return attempt.signature ? "signee" : "terminee";
 }
+
+/** The student signed the sheet: contract unlocked, sheet printable, quote can be prepared. */
+const isSigned = (status: EvaluationStatus) => status === "signee" || status === "validee";
 
 /** The template and path of a student: the frozen attempt's, or the profile's while "a_realiser". */
 function pathOf(profile: StudentProfile, attempt: Attempt | null) {
   const training = attempt ? attempt.training : profile.training;
   const template = templateOf(attempt ? attempt.templateId : templateIdOf(profile.gearbox));
-  const withAccompaniment = attempt ? attempt.withAccompaniment : needsAccompaniment(training);
-  return { template, training, withAccompaniment, questions: pathQuestions(template, withAccompaniment) };
+  const withAccompaniment = attempt ? attempt.withAccompaniment : needsAccompaniment(training) && template.accompaniment !== null;
+  const steps = stepsOf(template, withAccompaniment);
+  return { template, training, withAccompaniment, steps, criteria: steps.flatMap((s) => s.criteria) };
 }
 
 // ---------------------------------------------------------------------------
-// Demo seeds (dupont): Jules validated after a reset, Nina waiting for validation, the others
-// (Léa with the AAC block, Inès in conduite-plus…) still to take it.
+// Demo seeds (dupont): Jules validated (after a reset), Nina signed and waiting for the school
+// (« Devis à préparer »), the others (Léa with the step « Accompagnement », Inès in
+// conduite-plus…) still to take it.
 
-/**
- * Answers of a demo attempt: the correct option, except for the `missed` questions (first wrong
- * option); for self-assessments, the option worth `levels[id]` points (1 by default).
- */
-function demoAnswers(questions: StaffEvaluationQuestion[], missed: string[], levels: Record<string, number>): Record<string, string> {
+/** Answers giving, step by step, these points (0 to 3) to the criteria in order (0 when missing). */
+function demoAnswers(steps: EvaluationStep[], points: Partial<Record<EvaluationStepId, number[]>>): Record<string, EvaluationLevelId> {
   return Object.fromEntries(
-    questions.map((q): [string, string] => {
-      if (q.correctOptionId !== null) {
-        const wrong = q.options.find((o) => o.id !== q.correctOptionId);
-        return [q.id, missed.includes(q.id) && wrong ? wrong.id : q.correctOptionId];
-      }
-      const wanted = levels[q.id] ?? 1;
-      const option = q.options.find((o) => pointsOf(q, o.id) === wanted) ?? q.options[0];
-      return [q.id, option.id];
-    }),
+    steps.flatMap((step) =>
+      step.criteria.map((c, i): [string, EvaluationLevelId] => {
+        const wanted = points[step.id]?.[i] ?? 0;
+        return [c.id, (LEVELS.find((l) => l.points === wanted) ?? LEVELS[0]).id];
+      }),
+    ),
   );
 }
 
-function demoAttempt(s: StudentRecord, pickAnswers: (questions: StaffEvaluationQuestion[]) => Record<string, string>, submittedAt: Date): Attempt {
-  const { template, training, withAccompaniment, questions } = pathOf(s.profile, null);
-  const answers = pickAnswers(questions);
+function demoAttempt(s: StudentRecord, points: Partial<Record<EvaluationStepId, number[]>>, submittedAt: Date): Attempt {
+  const { template, training, withAccompaniment, steps } = pathOf(s.profile, null);
+  const answers = demoAnswers(steps, points);
   return {
     templateId: template.id,
     training,
     withAccompaniment,
     answers,
     result: computeResult(template, withAccompaniment, answers, submittedAt.toISOString()),
+    signature: null,
     validation: null,
   };
 }
@@ -1008,153 +588,162 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
   const signatory = gerant ? fullName(gerant) : "La direction";
 
   // Jules (B, manual gearbox): a first attempt answered at random, reset by the gérant, then the
-  // real one: 63 % → 30 h recommended, 28 h retained after the practical part.
+  // real one: 51 / 84 = 61 % → 30–35 h, forfait 35 h; signed by him, validated with 35 h.
   const jules = t.students.get("u-jules");
   if (jules) {
     const first = demoAttempt(
       jules,
-      (questions) =>
-        demoAnswers(
-          questions,
-          questions.map((q) => q.id).filter((id) => !["commun-consigne", "securite-alcool", "b-embrayage", "b-premiere", "commun-ballon"].includes(id)),
-          {},
-        ),
+      {
+        experience: [0, 1, 0, 0, 1, 0, 0],
+        observation: [1, 0, 1, 0, 0, 1, 1],
+        coordination: [0, 0, 1, 0, 0, 1, 0],
+        apprentissage: [1, 0, 0, 1, 0, 1, 0],
+      },
       parisTime(now, -40, 18, 20),
     );
-    const firstReason = "Questionnaire terminé par erreur : l'élève a coché des réponses au hasard en découvrant l'interface.";
+    const firstReason = "Questionnaire rempli par erreur : l'élève a cliqué des réponses au hasard en découvrant l'interface.";
     const resetAt = parisTime(now, -39, 9, 40);
     const current = demoAttempt(
       jules,
-      (questions) =>
-        demoAnswers(
-          questions,
-          ["commun-panonceau", "commun-memoire-itineraire", "commun-carrefour", "b-pedales", "auto-installation", "auto-volant"],
-          {
-            "auto-experience-conduite": 1,
-            "auto-experience-deux-roues": 2,
-            "auto-experience-passager": 1,
-            "apprentissage-rythme": 2,
-            "apprentissage-conseils": 2,
-            "securite-telephone": 1,
-          },
-        ),
+      {
+        experience: [1, 2, 2, 1, 2, 2, 1],
+        observation: [3, 2, 3, 2, 2, 2, 3],
+        coordination: [1, 2, 2, 1, 1, 1, 3],
+        apprentissage: [1, 2, 2, 2, 1, 2, 2],
+      },
       parisTime(now, -38, 19, 5),
     );
+    const signedAt = parisTime(now, -38, 19, 12);
+    current.signature = { name: fullName(jules.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
     const validatedAt = parisTime(now, -37, 11, 30);
-    current.validation = {
-      validatedAt: validatedAt.toISOString(),
-      validatedBy: signatory,
-      finalHours: 28,
-      practicalScores: [
-        { rubricId: "habiletes", label: RUBRICS.habiletes.label, source: "pratique", score: 6, max: PRACTICAL_MAX.habiletes },
-        { rubricId: "emotivite", label: RUBRICS.emotivite.label, source: "pratique", score: 7, max: PRACTICAL_MAX.emotivite },
-      ],
-      comment:
-        "Mise en situation : installation et tenue du volant correctes, démarrages encore hésitants, bonne maîtrise du stress. Volume ramené à 28 h.",
-    };
+    // Practical part (5 criteria / 50, M13): 22 / 50 in a manual car → 35 h preconised, retained.
+    current.validation = validationOf(
+      signatory,
+      validatedAt,
+      35,
+      { experience: 3, habiletes: 5, consignes: 6, perception: 4, emotions: 4 },
+      TEMPLATE_GEARBOX[current.templateId],
+      "Mise en situation : installation et tenue du volant correctes, démarrages encore hésitants, bonne gestion du stress. Forfait de 35 h confirmé.",
+    );
     records.set(jules.profile.id, {
       current,
       cancelled: [{ ...first, resetAt: resetAt.toISOString(), resetBy: signatory, reason: firstReason }],
     });
-    seedAudit(t, signatory, `Évaluation de départ réinitialisée (${fullName(jules.profile)}) — motif : ${firstReason}`, resetAt);
-    seedAudit(t, signatory, validationSummary(jules, current, 28), validatedAt);
+    seedAudit(t, signatory, resetSummary(jules, firstReason), resetAt);
+    seedAudit(t, fullName(jules.profile), signatureSummary(jules, current), signedAt);
+    seedAudit(t, signatory, validationSummary(jules, current, 35), validatedAt);
   }
 
-  // Nina (conduite supervisée, manual gearbox): B template + AAC / CS block, 80 % → 26 h, to validate.
+  // Nina (conduite supervisée, manual gearbox): B grid + step « Accompagnement », 71 / 84 = 85 % →
+  // 25–30 h, forfait 30 h; signed two days ago, waiting for the school, no quote yet.
   const nina = t.students.get("s-nina");
   if (nina) {
     const current = demoAttempt(
       nina,
-      (questions) =>
-        demoAnswers(questions, ["b-pedales", "auto-volant", "commun-carrefour"], {
-          "auto-experience-conduite": 2,
-          "auto-experience-deux-roues": 1,
-          "auto-experience-passager": 2,
-          "apprentissage-rythme": 1,
-          "apprentissage-conseils": 2,
-          "securite-telephone": 2,
-          "accompagnement-frequence": 2,
-          "accompagnement-permis": 2,
-          "accompagnement-trajets": 1,
-          "accompagnement-vehicule": 2,
-        }),
-      parisTime(now, -1, 20, 15),
+      {
+        experience: [3, 3, 2, 2, 3, 3, 3],
+        observation: [3, 2, 3, 2, 3, 2, 3],
+        coordination: [2, 3, 2, 2, 2, 3, 3],
+        apprentissage: [2, 3, 2, 3, 2, 2, 3],
+        accompagnement: [3, 2, 2, 3],
+      },
+      parisTime(now, -2, 20, 15),
     );
+    const signedAt = parisTime(now, -2, 20, 22);
+    current.signature = { name: fullName(nina.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
     records.set(nina.profile.id, { current, cancelled: [] });
+    seedAudit(t, fullName(nina.profile), signatureSummary(nina, current), signedAt);
   }
 }
 
+function practicalScore(id: EvaluationPracticalId, score: number) {
+  const rubric = PRACTICAL.find((p) => p.id === id)!;
+  return { id, label: rubric.label, score, max: rubric.max };
+}
+
+/** A validation with the 5 practical criteria, their total and the preconised hours (null without a rule). */
+function validationOf(
+  validatedBy: string,
+  validatedAt: Date,
+  finalHours: number,
+  scores: Record<EvaluationPracticalId, number>,
+  gearbox: TrainingGearbox | null,
+  comment: string,
+): EvaluationValidation {
+  const points = practicalTotal(scores);
+  return {
+    validatedAt: validatedAt.toISOString(),
+    validatedBy,
+    finalHours,
+    practicalScores: PRACTICAL.map((p) => practicalScore(p.id, scores[p.id])),
+    practicalPoints: points,
+    practicalMax: PRACTICAL_MAX,
+    preconisedHours: gearbox ? preconisedHours(points, gearbox) : null,
+    comment,
+  };
+}
+
+function signatureSummary(s: StudentRecord, attempt: Attempt): string {
+  return `Fiche d'évaluation de départ signée par l'élève (${fullName(s.profile)}) : estimation ${rangeLabel(attempt.result.range)}, forfait ${formatHours(attempt.result.packageHours)} · contrat déverrouillé`;
+}
+
 function validationSummary(s: StudentRecord, attempt: Attempt, finalHours: number): string {
-  return `Évaluation de départ validée et signée (${fullName(s.profile)}) : ${formatHours(finalHours)} retenues, estimation ${formatHours(attempt.result.estimatedHours)}`;
+  const v = attempt.validation;
+  const practical = v
+    ? ` · bilan pratique ${v.practicalPoints} / ${v.practicalMax}${v.preconisedHours === null ? "" : ` (${formatHours(v.preconisedHours)} préconisées)`}`
+    : "";
+  return `Évaluation de départ validée (${fullName(s.profile)}) : ${formatHours(finalHours)} retenues, estimation ${rangeLabel(attempt.result.range)}${practical}`;
+}
+
+function resetSummary(s: StudentRecord, reason: string): string {
+  return `Évaluation de départ réinitialisée (${fullName(s.profile)}) — motif : ${reason}`;
 }
 
 // ---------------------------------------------------------------------------
 // Views
 
-function publicQuestion(question: StaffEvaluationQuestion): EvaluationQuestion {
-  return {
-    id: question.id,
-    rubricId: question.rubricId,
-    label: question.label,
-    ...(question.help ? { help: question.help } : {}),
-    kind: question.kind,
-    options: question.options.map((o) => ({ ...o })),
-    common: question.common,
-    block: question.block,
-    ...(question.memory ? { memory: { items: [...question.memory.items], seconds: question.memory.seconds } } : {}),
-  };
-}
-
-function introOf(withAccompaniment: boolean): string {
-  const intro =
-    "Ce questionnaire aide votre auto-école à estimer le nombre d'heures de formation dont vous aurez besoin. Répondez seul(e), sans chercher les réponses : seul votre niveau d'aujourd'hui compte. Certaines questions vous demandent de mémoriser une courte liste, affichée quelques secondes. Une fois terminée, l'évaluation est verrouillée : vous ne pourrez plus la modifier.";
-  return withAccompaniment ? `${intro} Un dernier volet porte sur le cadre de votre conduite accompagnée ou supervisée.` : intro;
-}
-
-/** About 45 seconds per question, 10 minutes at least. */
-function minutesFor(questionCount: number): number {
-  return Math.max(10, Math.round(questionCount * 0.75));
-}
-
-function studentView(s: StudentRecord, attempt: Attempt | null): StartingEvaluation {
-  const { template, training, withAccompaniment, questions } = pathOf(s.profile, attempt);
+/**
+ * The view of an evaluation, shared by the student space and the staff (who add their own fields
+ * and their own `quote`). Student-facing callers pass it through `forStudent`.
+ */
+function studentView(tenantSlug: string, s: StudentRecord, attempt: Attempt | null, sheetHref: string, now: Date): StartingEvaluation {
+  const { template, training, withAccompaniment, steps } = pathOf(s.profile, attempt);
   const status = statusOf(attempt);
+  const signed = isSigned(status);
+  const accompanimentCount = withAccompaniment ? (template.accompaniment?.criteria.length ?? 0) : 0;
   return {
     status,
     templateId: template.id,
     templateLabel: templateLabelOf(template, training),
     withAccompaniment,
-    intro: introOf(withAccompaniment),
-    questionCount: questions.length,
-    estimatedMinutes: minutesFor(questions.length),
-    questions: status === "a_realiser" ? questions.map(publicQuestion) : [],
+    steps: status === "a_realiser" ? structuredClone(steps) : [],
+    levels: structuredClone(LEVELS),
+    criteriaCount: template.criteria.length,
+    accompanimentCount,
+    dimensionsCount: template.dimensions.length,
+    // The scored criteria only, like the client's prototype (« 10 à 15 min » for his AAC student):
+    // the intro names the few accompaniment questions apart.
+    estimatedMinutes: minutesFor(template.criteria.length),
     result: attempt ? structuredClone(attempt.result) : null,
+    acknowledgementText: ACKNOWLEDGEMENT,
+    studentSignature: attempt?.signature ? { ...attempt.signature } : null,
     validation: attempt?.validation ? structuredClone(attempt.validation) : null,
-    bilanHref: status === "validee" ? STUDENT_BILAN_HREF : null,
+    contract: { unlocked: signed },
+    sheetHref: signed ? sheetHref : null,
+    quote: attempt && signed ? studentQuoteOf(tenantSlug, s.profile.id, attempt, now) : null,
   };
 }
 
-function answersOf(questions: StaffEvaluationQuestion[], answers: Record<string, string>): EvaluationAnswer[] {
-  return questions.flatMap((q): EvaluationAnswer[] => {
-    const chosen = Object.hasOwn(answers, q.id) ? q.options.find((o) => o.id === answers[q.id]) : undefined;
-    if (!chosen) return [];
-    const correct = q.correctOptionId === null ? undefined : q.options.find((o) => o.id === q.correctOptionId);
-    return [
-      {
-        questionId: q.id,
-        rubricId: q.rubricId,
-        label: q.label,
-        kind: q.kind,
-        block: q.block,
-        chosenOptionId: chosen.id,
-        chosenLabel: chosen.label,
-        correctOptionId: q.correctOptionId,
-        correctLabel: correct?.label ?? null,
-        isCorrect: q.correctOptionId === null ? null : chosen.id === q.correctOptionId,
-        points: pointsOf(q, chosen.id),
-        maxPoints: maxPointsOf(q),
-      },
-    ];
+/** The student never sees the legal minimum (« jamais 20 h »): the API leaves it out of their view. */
+function forStudent(view: StartingEvaluation): StartingEvaluation {
+  return view.result ? { ...view, result: { ...view.result, legalMinimumHours: null } } : view;
+}
+
+function answersOf(criteria: EvaluationCriterion[], answers: Record<string, EvaluationLevelId>): EvaluationAnswer[] {
+  return criteria.flatMap((c): EvaluationAnswer[] => {
+    const level = Object.hasOwn(answers, c.id) ? levelOf(answers[c.id]) : undefined;
+    if (!level) return [];
+    return [{ criterionId: c.id, number: c.number, label: c.label, dimension: c.dimension, level: level.id, levelLabel: level.label, points: level.points }];
   });
 }
 
@@ -1162,7 +751,9 @@ function cancelledView(attempt: CancelledAttempt): EvaluationResetAttempt {
   return {
     submittedAt: attempt.result.submittedAt,
     percent: attempt.result.percent,
-    estimatedHours: attempt.result.estimatedHours,
+    range: { ...attempt.result.range },
+    packageHours: attempt.result.packageHours,
+    signedAt: attempt.signature?.signedAt ?? null,
     validatedAt: attempt.validation?.validatedAt ?? null,
     finalHours: attempt.validation?.finalHours ?? null,
     resetAt: attempt.resetAt,
@@ -1171,7 +762,30 @@ function cancelledView(attempt: CancelledAttempt): EvaluationResetAttempt {
   };
 }
 
-const STATUS_ORDER: Record<EvaluationStatus, number> = { terminee: 0, a_realiser: 1, validee: 2 };
+/** The quotes prepared from this attempt (« Préparer le devis »), latest first: never the student's other quotes. */
+function attemptQuotes(tenantSlug: string, studentId: string, attempt: Attempt | null, now: Date) {
+  if (!attempt) return [];
+  return readStudentQuotes(tenantSlug, studentId, now).filter((q) => q.evaluationAttempt === attempt.result.submittedAt);
+}
+
+/** The evaluation's quote in progress (else its latest one) and whether one must be prepared. */
+function quoteStateOf(tenantSlug: string, studentId: string, attempt: Attempt | null, now: Date) {
+  const quotes = attemptQuotes(tenantSlug, studentId, attempt, now);
+  const inProgress = quotes.find((q) => QUOTES_IN_PROGRESS.includes(q.status)) ?? null;
+  const latest = inProgress ?? quotes[0] ?? null;
+  const quote: EvaluationQuoteInfo | null = latest ? { number: latest.number, status: latest.status, title: latest.title, issuedAt: latest.issuedAt } : null;
+  return { quote, hasQuote: inProgress !== null, quoteToPrepare: isSigned(statusOf(attempt)) && inProgress === null };
+}
+
+/** The evaluation's quote once sent to the student: the one in progress, else the latest one. */
+function studentQuoteOf(tenantSlug: string, studentId: string, attempt: Attempt, now: Date): EvaluationStudentQuote | null {
+  const sent = attemptQuotes(tenantSlug, studentId, attempt, now).filter((q) => q.sentAt !== null);
+  const quote = sent.find((q) => QUOTES_IN_PROGRESS.includes(q.status)) ?? sent[0] ?? null;
+  return quote ? { number: quote.number, status: quote.status, issuedAt: quote.issuedAt, signedAt: quote.signedAt } : null;
+}
+
+/** To validate first (signed), then waiting for the student's signature, to take, validated. */
+const STATUS_ORDER: Record<EvaluationStatus, number> = { signee: 0, terminee: 1, a_realiser: 2, validee: 3 };
 
 // ---------------------------------------------------------------------------
 // Reads
@@ -1182,16 +796,133 @@ export function readEvaluationStatus(tenantSlug: string, studentId: string, now:
   return statusOf(recordsOf(t, now).get(studentId)?.current ?? null);
 }
 
-/** The signed-in student's evaluation: the questionnaire while "a_realiser" (never the answers' key). */
+/** The signed-in student's evaluation: the questionnaire while "a_realiser", then the locked result. */
 export function readStartingEvaluation(userId: string, now: Date): StartingEvaluation {
   const { t, s } = studentContext(userId, now);
-  return studentView(s, recordsOf(t, now).get(s.profile.id)?.current ?? null);
+  return forStudent(studentView(t.slug, s, recordsOf(t, now).get(s.profile.id)?.current ?? null, STUDENT_SHEET_HREF, now));
 }
 
 /**
- * One student's evaluation for the staff: path with the keys, answers detail, cancelled attempts.
- * `canValidate` / `canReset` combine the caller's `permissions` with the status. Null when the
- * student does not exist in this school.
+ * The attempt a quote prepared now from the student's evaluation is linked to (its submission
+ * time), or null when the student has not signed the sheet ("a_realiser", "terminee").
+ */
+export function readQuotableEvaluationAttempt(tenantSlug: string, studentId: string, now: Date): string | null {
+  const t = tenantState(tenantSlug, now);
+  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  return attempt && isSigned(statusOf(attempt)) ? attempt.result.submittedAt : null;
+}
+
+/** The student of one of the instructor's lessons, or null when the lesson is not theirs. */
+export function readInstructorLessonStudentId(tenantSlug: string, instructorId: string, lessonId: string, now: Date): string | null {
+  const t = tenantState(tenantSlug, now);
+  const lesson = t.lessons.find((l) => l.id === lessonId && l.instructor.id === instructorId);
+  return lesson && t.students.has(lesson.studentId) ? lesson.studentId : null;
+}
+
+/**
+ * The evaluation of a lesson's student for the instructor (PWA moniteur): status, estimate,
+ * dimensions and attention points, the school's validation. Null when the lesson is not the
+ * instructor's. No balance, no quote, no answers in detail. `validationForm` (with the legal
+ * minimum, a bound of the retained hours) only when the instructor may validate: "eleves.gerer"
+ * granted by the gérant, and the student signed.
+ */
+export function readInstructorEvaluation(
+  tenantSlug: string,
+  instructorId: string,
+  lessonId: string,
+  permissions: Permission[],
+  now: Date,
+): InstructorEvaluation | null {
+  const t = tenantState(tenantSlug, now);
+  const studentId = readInstructorLessonStudentId(tenantSlug, instructorId, lessonId, now);
+  const s = studentId ? t.students.get(studentId) : undefined;
+  if (!s) return null;
+  return instructorEvaluationView(t, s, permissions, now);
+}
+
+/**
+ * The same view for a student of the instructor's Bureau (« Mes élèves »). The caller checks that
+ * the student is one of the instructor's active students. Null for an unknown student.
+ */
+export function readInstructorStudentEvaluation(
+  tenantSlug: string,
+  studentId: string,
+  permissions: Permission[],
+  now: Date,
+): InstructorEvaluation | null {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  return s ? instructorEvaluationView(t, s, permissions, now) : null;
+}
+
+function instructorEvaluationView(t: TenantState, s: StudentRecord, permissions: Permission[], now: Date): InstructorEvaluation {
+  const attempt = recordsOf(t, now).get(s.profile.id)?.current ?? null;
+  const { template, training } = pathOf(s.profile, attempt);
+  const result = attempt?.result ?? null;
+  const validation = attempt?.validation ?? null;
+  const status = statusOf(attempt);
+  const canValidate = permissions.includes("eleves.gerer") && status === "signee";
+  return {
+    student: { firstName: s.profile.firstName, lastName: s.profile.lastName },
+    status,
+    templateLabel: templateLabelOf(template, training),
+    result: result
+      ? {
+          submittedAt: result.submittedAt,
+          points: result.points,
+          maxPoints: result.maxPoints,
+          percent: result.percent,
+          dimensions: structuredClone(result.dimensions),
+          range: { ...result.range },
+          packageHours: result.packageHours,
+          attentionPoints: [...result.attentionPoints],
+        }
+      : null,
+    signedAt: attempt?.signature?.signedAt ?? null,
+    validation: validation
+      ? {
+          validatedAt: validation.validatedAt,
+          validatedBy: validation.validatedBy,
+          finalHours: validation.finalHours,
+          practicalScores: structuredClone(validation.practicalScores),
+          practicalPoints: validation.practicalPoints,
+          practicalMax: validation.practicalMax,
+          preconisedHours: validation.preconisedHours,
+        }
+      : null,
+    validationForm:
+      canValidate && result
+        ? {
+            practical: PRACTICAL.map((p) => ({ ...p })),
+            preconisationGearbox: TEMPLATE_GEARBOX[template.id],
+            finalHoursBounds: { min: template.legalMinimumHours ?? 1, max: MAX_FINAL_HOURS },
+            legalMinimumHours: template.legalMinimumHours,
+            range: { ...result.range },
+          }
+        : null,
+  };
+}
+
+/**
+ * « Heures évaluées » (M3): the hours retained at the school's validation, else the package of the
+ * result (estimate), else null while the student has not submitted the questionnaire.
+ */
+export function readEvaluatedHours(
+  tenantSlug: string,
+  studentId: string,
+  now: Date,
+): { hours: number; source: "validation" | "estimation" } | null {
+  const t = tenantState(tenantSlug, now);
+  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  if (!attempt) return null;
+  if (attempt.validation) return { hours: attempt.validation.finalHours, source: "validation" };
+  return { hours: attempt.result.packageHours, source: "estimation" };
+}
+
+/**
+ * One student's evaluation for the staff: path, answers detail, cancelled attempts, quote. The
+ * flags combine the caller's `permissions` with the status. Null when the student does not exist
+ * in this school.
  */
 export function readStaffEvaluation(tenantSlug: string, studentId: string, permissions: Permission[], now: Date): StaffEvaluation | null {
   const t = tenantState(tenantSlug, now);
@@ -1199,29 +930,26 @@ export function readStaffEvaluation(tenantSlug: string, studentId: string, permi
   if (!s) return null;
   const record = recordsOf(t, now).get(studentId);
   const attempt = record?.current ?? null;
-  const view = studentView(s, attempt);
-  const { template, questions } = pathOf(s.profile, attempt);
+  const view = studentView(tenantSlug, s, attempt, staffSheetHref(studentId), now);
+  const { template, steps, criteria } = pathOf(s.profile, attempt);
+  const canQuote = permissions.includes("administratif.gerer");
+  const quotes = quoteStateOf(tenantSlug, studentId, attempt, now);
   return {
-    status: view.status,
-    templateId: view.templateId,
-    templateLabel: view.templateLabel,
-    withAccompaniment: view.withAccompaniment,
-    intro: view.intro,
-    questionCount: view.questionCount,
-    estimatedMinutes: view.estimatedMinutes,
-    result: view.result,
-    validation: view.validation,
-    bilanHref: view.status === "validee" ? staffBilanHref(studentId) : null,
+    ...view,
     now: now.toISOString(),
     student: { id: s.profile.id, firstName: s.profile.firstName, lastName: s.profile.lastName, licence: s.profile.licence },
     template: structuredClone(template),
-    questions: structuredClone(questions),
-    answers: attempt ? answersOf(questions, attempt.answers) : [],
+    steps: structuredClone(steps),
+    answers: attempt ? answersOf(criteria, attempt.answers) : [],
     previousAttempts: (record?.cancelled ?? []).map(cancelledView),
-    practicalMax: { ...PRACTICAL_MAX },
+    practical: PRACTICAL.map((p) => ({ ...p })),
+    preconisationGearbox: TEMPLATE_GEARBOX[template.id],
     finalHoursBounds: { min: template.legalMinimumHours ?? 1, max: MAX_FINAL_HOURS },
-    canValidate: permissions.includes("eleves.gerer") && view.status === "terminee",
+    canValidate: permissions.includes("eleves.gerer") && view.status === "signee",
     canReset: permissions.includes("evaluations.reinitialiser") && view.status !== "a_realiser",
+    canPrepareQuote: canQuote && isSigned(view.status),
+    quote: canQuote ? quotes.quote : null,
+    quoteToPrepare: quotes.quoteToPrepare,
   };
 }
 
@@ -1229,11 +957,13 @@ export function readStaffEvaluation(tenantSlug: string, studentId: string, permi
 export function readEvaluationsOverview(tenantSlug: string, now: Date): EvaluationsOverview {
   const t = tenantState(tenantSlug, now);
   const records = recordsOf(t, now);
-  const rows: EvaluationsOverview["rows"] = [...t.students.values()]
+  const rows = [...t.students.values()]
     .filter((s) => !s.profile.archived)
-    .map((s) => {
+    .map((s): EvaluationsOverviewRow => {
       const attempt = records.get(s.profile.id)?.current ?? null;
       const { template, training, withAccompaniment } = pathOf(s.profile, attempt);
+      const status = statusOf(attempt);
+      const { hasQuote, quoteToPrepare } = quoteStateOf(tenantSlug, s.profile.id, attempt, now);
       return {
         studentId: s.profile.id,
         firstName: s.profile.firstName,
@@ -1241,38 +971,165 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
         templateId: template.id,
         templateLabel: templateLabelOf(template, training),
         withAccompaniment,
-        status: statusOf(attempt),
+        status,
         submittedAt: attempt?.result.submittedAt ?? null,
-        estimatedHours: attempt?.result.estimatedHours ?? null,
+        signedAt: attempt?.signature?.signedAt ?? null,
+        percent: attempt?.result.percent ?? null,
+        range: attempt ? { ...attempt.result.range } : null,
+        packageHours: attempt?.result.packageHours ?? null,
         validatedAt: attempt?.validation?.validatedAt ?? null,
         finalHours: attempt?.validation?.finalHours ?? null,
+        sheetHref: isSigned(status) ? staffSheetHref(s.profile.id) : null,
+        hasQuote,
+        quoteToPrepare,
       };
     });
   rows.sort((a, b) => {
     if (a.status !== b.status) return STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
-    if (a.status === "terminee") return (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "");
-    if (a.status === "validee") return (b.validatedAt ?? "").localeCompare(a.validatedAt ?? "");
-    return a.lastName.localeCompare(b.lastName, "fr") || a.firstName.localeCompare(b.firstName, "fr");
+    switch (a.status) {
+      case "signee":
+        return (a.signedAt ?? "").localeCompare(b.signedAt ?? "");
+      case "terminee":
+        return (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "");
+      case "validee":
+        return (b.validatedAt ?? "").localeCompare(a.validatedAt ?? "");
+      case "a_realiser":
+        return a.lastName.localeCompare(b.lastName, "fr") || a.firstName.localeCompare(b.firstName, "fr");
+    }
   });
   return { now: now.toISOString(), rows, templates: readEvaluationTemplates() };
 }
 
-/** The template library (read-only), with the keys. */
-export function readEvaluationTemplates(): EvaluationTemplate[] {
+/** The template library (read-only), sent with the overview. */
+function readEvaluationTemplates(): EvaluationTemplate[] {
   return structuredClone(TEMPLATES);
+}
+
+// ---------------------------------------------------------------------------
+// Quote suggestion (« Préparer le devis »)
+
+type FormulaFamily = "B" | "moto" | "lourd";
+
+const TEMPLATE_FAMILY: Record<EvaluationTemplateId, FormulaFamily> = {
+  permis_b: "B",
+  permis_bea: "B",
+  moto_a1_a2: "moto",
+  remorque_poids_lourds: "lourd",
+};
+
+const TEMPLATE_GEARBOX: Record<EvaluationTemplateId, TrainingGearbox | null> = {
+  permis_b: "manuelle",
+  permis_bea: "automatique",
+  moto_a1_a2: null,
+  remorque_poids_lourds: null,
+};
+
+const normalizeText = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+
+/**
+ * What a catalogue formula is for, read from its name and its driving-lesson lines: licence
+ * family, training (B, AAC, CS), gearbox, driving hours (null: no driving lesson).
+ */
+function formulaTraits(formula: CatalogueFormula) {
+  const name = normalizeText(formula.name);
+  const lessons = formula.lines.filter((l) => normalizeText(l.label).startsWith("lecon de conduite"));
+  const text = `${name} ${lessons.map((l) => normalizeText(l.label)).join(" ")}`;
+  const named = /(\d+(?:[.,]\d+)?)\s*(?:h|heures?)\b/.exec(name);
+  const hours = named ? Number(named[1].replace(",", ".")) : lessons.length > 0 ? lessons.reduce((sum, l) => sum + l.quantity, 0) : null;
+  const gearbox: TrainingGearbox | null = /automatique|\bbea\b/.test(text) ? "automatique" : /manuelle|\bbm\b/.test(text) ? "manuelle" : null;
+  const family: FormulaFamily = /\bmoto\b|\ba[12]\b/.test(text) ? "moto" : /remorque|poids lourds?|\bbe\b|permis (?:c|d)\b/.test(text) ? "lourd" : "B";
+  const training: TrainingProfile = /\baac\b|accompagn/.test(name) ? "AAC" : /\bcs\b|supervis/.test(name) ? "CS" : "B";
+  return { family, training, gearbox, hours };
+}
+
+/** Legal minimum of the licence a formula is for (B manual 20 h, BEA 13 h, moto 20 h); null when unknown or none. */
+function formulaLegalMinimum(traits: ReturnType<typeof formulaTraits>): number | null {
+  const template = TEMPLATES.find((t) => TEMPLATE_FAMILY[t.id] === traits.family && TEMPLATE_GEARBOX[t.id] === traits.gearbox);
+  return template?.legalMinimumHours ?? null;
+}
+
+/** 0: same training; 1: the other accompanied one (AAC ↔ CS: both have the rendez-vous préalable); 2: otherwise. */
+function trainingDistance(a: TrainingProfile, b: TrainingProfile): number {
+  if (a === b) return 0;
+  return needsAccompaniment(a) && needsAccompaniment(b) ? 1 : 2;
+}
+
+/**
+ * The catalogue formula for the student's package: the one matching the licence, the training
+ * (B, AAC, CS), the gearbox and the hours (the hours retained at validation, else the package of
+ * the result); else the closest one (same criteria in that order, a CS student falling back on
+ * the AAC formulas, then the nearest hours, the larger one on a tie). Null until the student
+ * signed, or without any formula with driving lessons.
+ */
+export function readEvaluationQuoteSuggestion(tenantSlug: string, studentId: string, now: Date): EvaluationQuoteSuggestion | null {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return null;
+  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  if (!attempt || !isSigned(statusOf(attempt))) return null;
+  const target = {
+    family: TEMPLATE_FAMILY[attempt.templateId],
+    training: attempt.training,
+    gearbox: TEMPLATE_GEARBOX[attempt.templateId],
+    hours: attempt.validation?.finalHours ?? attempt.result.packageHours,
+  };
+  const candidates = readFormulaCatalogue(tenantSlug, now).flatMap((formula) => {
+    const traits = formulaTraits(formula);
+    if (traits.hours === null || traits.hours <= 0) return [];
+    const hours = traits.hours;
+    const legalMinimum = formulaLegalMinimum(traits);
+    const key = [
+      traits.family === target.family ? 0 : 1,
+      trainingDistance(traits.training, target.training),
+      traits.gearbox === target.gearbox ? 0 : 1,
+      Math.abs(hours - target.hours),
+      hours < target.hours ? 1 : 0,
+    ];
+    return [{ formula, hours, key, atLegalMinimum: legalMinimum !== null && hours <= legalMinimum }];
+  });
+  if (candidates.length === 0) return null;
+  // Formulas that fit: same licence and gearbox, the closest training (a CS student falls back on
+  // the AAC formulas only without any CS one), from the low end of the estimate up, never the minimum.
+  const fitting = candidates.filter((c) => c.key[0] === 0 && c.key[2] === 0 && !c.atLegalMinimum);
+  const closestTraining = Math.min(...fitting.map((c) => c.key[1]));
+  const lowest = Math.min(attempt.result.range.min, target.hours);
+  const matching = fitting.filter((c) => c.key[1] === closestTraining && c.key[1] < 2 && c.hours >= lowest);
+  const compare = (a: number[], b: number[]) => {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+    return 0;
+  };
+  // The first best one in the catalogue's order.
+  const best = candidates.reduce((winner, c) => (compare(c.key, winner.key) < 0 ? c : winner));
+  const guardian = s.profile.isMinor && s.profile.legalGuardian !== null;
+  return {
+    formulaId: best.formula.id,
+    formulaName: best.formula.name,
+    packageHours: target.hours,
+    formulaHours: best.hours,
+    exact: best.key.every((k) => k === 0),
+    title: guardian ? `${best.formula.name} — ${fullName(s.profile)}` : best.formula.name,
+    matchingFormulaIds: matching.map((c) => c.formula.id),
+    legalMinimumFormulaIds: candidates.filter((c) => c.atLegalMinimum).map((c) => c.formula.id),
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Mutations
 
-function questionList(numbers: number[]): string {
-  if (numbers.length === 1) return `la question ${numbers[0]}`;
-  return `les questions ${numbers.slice(0, -1).join(", ")} et ${numbers[numbers.length - 1]}`;
+function numbersList(numbers: number[]): string {
+  if (numbers.length === 1) return String(numbers[0]);
+  return `${numbers.slice(0, -1).join(", ")} et ${numbers[numbers.length - 1]}`;
 }
 
 /**
- * « Terminer mon évaluation »: irreversible. Codes "deja_terminee" (already completed or validated)
- * and "incomplet" (fieldErrors keyed by question id; `error` names the question numbers).
+ * « Calculer mon estimation », after a confirmation dialog: irreversible. Every criterion of the
+ * path must have one of the 4 levels (`answers`: criterion id → level id). Codes "deja_terminee"
+ * (already submitted) and "incomplet" (fieldErrors keyed by the missing criterion ids; `error`
+ * says how many and which numbers).
  */
 export function writeSubmitEvaluation(
   userId: string,
@@ -1288,24 +1145,26 @@ export function writeSubmitEvaluation(
       error: "Votre évaluation est déjà terminée : elle ne peut plus être modifiée. En cas de problème, contactez votre auto-école.",
     };
   }
-  const { template, training, withAccompaniment, questions } = pathOf(s.profile, null);
-  const kept: Record<string, string> = {};
+  const { template, training, withAccompaniment, criteria } = pathOf(s.profile, null);
+  const kept: Record<string, EvaluationLevelId> = {};
   const fieldErrors: Record<string, string> = {};
   const missing: number[] = [];
-  questions.forEach((q, index) => {
-    const value = Object.hasOwn(answers, q.id) ? answers[q.id] : undefined;
-    if (typeof value === "string" && q.options.some((o) => o.id === value)) {
-      kept[q.id] = value;
+  for (const c of criteria) {
+    const value = answers !== null && typeof answers === "object" && Object.hasOwn(answers, c.id) ? answers[c.id] : undefined;
+    const level = typeof value === "string" ? levelOf(value) : undefined;
+    if (level) {
+      kept[c.id] = level.id;
     } else {
-      fieldErrors[q.id] = "Choisissez une réponse.";
-      missing.push(index + 1);
+      fieldErrors[c.id] = "Choisissez une réponse.";
+      missing.push(c.number);
     }
-  });
+  }
   if (missing.length > 0) {
+    const count = missing.length > 1 ? `${missing.length} questions` : "1 question";
     return {
       ok: false,
       code: "incomplet",
-      error: `Répondez à toutes les questions avant de terminer : il manque ${questionList(missing)}.`,
+      error: `Répondez encore à ${count} (${missing.length > 1 ? "questions" : "question"} ${numbersList(missing)}).`,
       fieldErrors,
     };
   }
@@ -1315,16 +1174,80 @@ export function writeSubmitEvaluation(
     withAccompaniment,
     answers: kept,
     result: computeResult(template, withAccompaniment, kept, now.toISOString()),
+    signature: null,
     validation: null,
   };
-  return { ok: true, data: { evaluation: studentView(s, record.current) } };
+  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, record.current, STUDENT_SHEET_HREF, now)) } };
 }
 
 /**
- * « Valider et signer » (rights checked by the API layer). Only from "terminee". Codes
- * "introuvable", "etat", "invalide" (fieldErrors "practical.habiletes", "practical.emotivite",
- * "finalHours", "comment"). Whole hours from the legal minimum (1 h without one) to 80 h; a comment
- * is required when the retained hours differ from the estimate. Logged in the audit journal.
+ * Case, accents, apostrophes (typewriter or typographic: iOS turns ' into ’), ligatures, hyphens
+ * and extra spaces do not matter: "lea  FONTAINE" matches "Léa Fontaine", "D’Almeida" matches
+ * "D'Almeida" and "Coeur" matches "Cœur". Contract for the backend: apply the same rule.
+ */
+function normalizeName(value: string): string {
+  return normalizeText(value)
+    .replace(/['’‘ʼ`´]/g, "")
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .replace(/ß/g, "ss")
+    .replace(/[-‐‑–]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * « Signer et valider » (student): only from "terminee". The typed name must be the student's
+ * first and last name (either order; case, accents, hyphens and extra spaces ignored) and the
+ * acknowledgement must be ticked. Timestamped, logged in the audit journal; the contract is then
+ * unlocked and the sheet printable. Codes "etat" (not submitted yet), "deja_signee" (signed or
+ * validated), "invalide" (fieldErrors "fullName", "acknowledged").
+ */
+export function writeSignEvaluation(
+  userId: string,
+  input: EvaluationSignatureInput,
+  now: Date,
+): ActionResult<{ evaluation: StartingEvaluation }> {
+  const { t, s } = studentContext(userId, now);
+  const attempt = recordsOf(t, now).get(s.profile.id)?.current ?? null;
+  if (!attempt) {
+    return { ok: false, code: "etat", error: "Terminez d'abord votre évaluation : la fiche se signe une fois vos réponses enregistrées." };
+  }
+  if (attempt.signature) {
+    return { ok: false, code: "deja_signee", error: "Votre fiche d'évaluation est déjà signée : elle ne peut plus être modifiée." };
+  }
+  const fieldErrors: Record<string, string> = {};
+  const typed = typeof input?.fullName === "string" ? input.fullName : "";
+  const name = fullName(s.profile);
+  if (!typed.trim()) {
+    fieldErrors.fullName = "Tapez votre prénom et votre nom pour signer.";
+  } else if (typed.length > SIGNATURE_NAME_MAX) {
+    fieldErrors.fullName = `${SIGNATURE_NAME_MAX} caractères au maximum.`;
+  } else {
+    const accepted = [`${s.profile.firstName} ${s.profile.lastName}`, `${s.profile.lastName} ${s.profile.firstName}`].map(normalizeName);
+    if (!accepted.includes(normalizeName(typed))) {
+      fieldErrors.fullName = `Le nom tapé ne correspond pas à celui de votre dossier (${name}). Tapez votre prénom puis votre nom.`;
+    }
+  }
+  if (input?.acknowledged !== true) {
+    fieldErrors.acknowledged = "Cochez la case pour confirmer que vous avez pris connaissance de l'estimation et de votre libre choix de forfait.";
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
+  }
+  attempt.signature = { name, signedAt: now.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
+  logAudit(t, name, "eleves", signatureSummary(s, attempt), now);
+  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, attempt, STUDENT_SHEET_HREF, now)) } };
+}
+
+/**
+ * « Valider la fiche » (school, Bureau or tablet, after the practical part; rights checked by the
+ * API layer). Only from "signee". The 5 practical criteria are whole numbers from 0 to 10; their
+ * total gives the preconised hours (preconisedHours, src/lib/pedagogy.ts). Codes "introuvable",
+ * "etat", "invalide" (fieldErrors "practical.<id>" for each of experience, habiletes, consignes,
+ * perception, emotions; "finalHours", "comment"). Whole hours from the legal minimum (1 h without
+ * one) to 80 h; a comment is required when the retained hours differ from the preconised ones (for
+ * a licence without the rule: when they are outside the estimated range). Logged in the audit journal.
  */
 export function writeValidateEvaluation(
   tenantSlug: string,
@@ -1337,60 +1260,64 @@ export function writeValidateEvaluation(
   const s = t.students.get(studentId);
   if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
   const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
-  if (!attempt) {
-    return { ok: false, code: "etat", error: `${s.profile.firstName} n'a pas encore terminé son évaluation de départ : il n'y a rien à valider.` };
+  switch (statusOf(attempt)) {
+    case "a_realiser":
+      return { ok: false, code: "etat", error: `${s.profile.firstName} n'a pas encore passé son évaluation de départ : il n'y a rien à valider.` };
+    case "terminee":
+      return {
+        ok: false,
+        code: "etat",
+        error: `${s.profile.firstName} n'a pas encore signé sa fiche d'évaluation : l'auto-école la valide après la signature de l'élève.`,
+      };
+    case "validee":
+      return { ok: false, code: "etat", error: "Cette évaluation est déjà validée." };
+    case "signee":
+      break;
   }
-  if (attempt.validation) return { ok: false, code: "etat", error: "Cette évaluation est déjà validée et signée." };
+  if (!attempt) return { ok: false, code: "etat", error: "Cette évaluation n'est pas à valider." };
 
-  const template = templateOf(attempt.templateId);
-  const minHours = template.legalMinimumHours ?? 1;
+  const minHours = attempt.result.legalMinimumHours ?? 1;
+  const { range } = attempt.result;
   const fieldErrors: Record<string, string> = {};
-  for (const id of PRACTICAL_RUBRICS) {
-    const value: unknown = input.practical?.[id];
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > PRACTICAL_MAX[id]) {
-      fieldErrors[`practical.${id}`] = `Indiquez une note entière de 0 à ${PRACTICAL_MAX[id]}.`;
-    }
+  const scores = {} as Record<EvaluationPracticalId, number>;
+  for (const p of PRACTICAL) {
+    const value: unknown = input?.practical?.[p.id];
+    if (isPracticalScore(value, p.max)) scores[p.id] = value;
+    else fieldErrors[`practical.${p.id}`] = `Indiquez une note entière de 0 à ${p.max}.`;
   }
-  const finalHours: unknown = input.finalHours;
+  const scoresValid = Object.keys(scores).length === PRACTICAL.length;
+  const gearbox = TEMPLATE_GEARBOX[attempt.templateId];
+  const preconised = scoresValid && gearbox ? preconisedHours(practicalTotal(scores), gearbox) : null;
+  const finalHours: unknown = input?.finalHours;
   const hoursValid = typeof finalHours === "number" && Number.isInteger(finalHours) && finalHours >= minHours && finalHours <= MAX_FINAL_HOURS;
   if (!hoursValid) {
     fieldErrors.finalHours =
-      template.legalMinimumHours === null
+      attempt.result.legalMinimumHours === null
         ? `Indiquez un nombre d'heures entier, de 1 à ${MAX_FINAL_HOURS} h.`
         : `Indiquez un nombre d'heures entier, de ${minHours} h (minimum légal) à ${MAX_FINAL_HOURS} h.`;
   }
-  const comment = typeof input.comment === "string" ? input.comment.trim() : "";
+  const comment = typeof input?.comment === "string" ? input.comment.trim() : "";
   if (comment.length > COMMENT_MAX) {
     fieldErrors.comment = "1 000 caractères au maximum.";
-  } else if (!comment && hoursValid && input.finalHours !== attempt.result.estimatedHours) {
-    fieldErrors.comment = "Expliquez pourquoi le volume retenu diffère de l'estimation.";
+  } else if (!comment && hoursValid && preconised !== null && finalHours !== preconised) {
+    fieldErrors.comment = `Expliquez pourquoi vous retenez un autre volume que les ${formatHours(preconised)} préconisées.`;
+  } else if (!comment && hoursValid && gearbox === null && (finalHours < range.min || finalHours > range.max)) {
+    fieldErrors.comment = `Expliquez pourquoi le volume retenu sort de la fourchette estimée (${rangeLabel(range)}).`;
   }
-  if (Object.keys(fieldErrors).length > 0) {
+  if (Object.keys(fieldErrors).length > 0 || !hoursValid || !scoresValid) {
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
   }
 
-  const validation: EvaluationValidation = {
-    validatedAt: now.toISOString(),
-    validatedBy: actorName,
-    finalHours: input.finalHours,
-    practicalScores: PRACTICAL_RUBRICS.map((id) => ({
-      rubricId: id,
-      label: RUBRICS[id].label,
-      source: RUBRICS[id].source,
-      score: input.practical[id],
-      max: PRACTICAL_MAX[id],
-    })),
-    comment,
-  };
+  const validation = validationOf(actorName, now, finalHours, scores, gearbox, comment);
   attempt.validation = validation;
-  logAudit(t, actorName, "eleves", validationSummary(s, attempt, validation.finalHours), now);
+  logAudit(t, actorName, "eleves", validationSummary(s, attempt, finalHours), now);
   return { ok: true, data: { validation: structuredClone(validation) } };
 }
 
 /**
- * « Réinitialiser l'évaluation » (rights checked by the API layer): from "terminee" or "validee",
- * the student takes it again. The attempt is kept as cancelled and the reset is logged with its
- * reason. Codes "introuvable", "etat", "invalide" (fieldErrors "reason": 5 to 500 characters).
+ * « Réinitialiser l'évaluation » (rights checked by the API layer): from "terminee", "signee" or
+ * "validee", the student takes it again. The attempt is kept as cancelled and the reset is logged
+ * with its reason. Codes "introuvable", "etat", "invalide" (fieldErrors "reason": 5 to 500 characters).
  */
 export function writeResetEvaluation(tenantSlug: string, studentId: string, reason: string, actorName: string, now: Date): ActionResult {
   const t = tenantState(tenantSlug, now);
@@ -1414,6 +1341,6 @@ export function writeResetEvaluation(tenantSlug: string, studentId: string, reas
   }
   record.cancelled.unshift({ ...attempt, resetAt: now.toISOString(), resetBy: actorName, reason: text });
   record.current = null;
-  logAudit(t, actorName, "eleves", `Évaluation de départ réinitialisée (${fullName(s.profile)}) — motif : ${text}`, now);
+  logAudit(t, actorName, "eleves", resetSummary(s, text), now);
   return { ok: true };
 }

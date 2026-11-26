@@ -8,6 +8,9 @@ import {
   EvaluationsToValidateCard,
   EvaluationsToValidateCardSkeleton,
 } from "@/features/evaluation/staff/evaluations-to-validate";
+import { SyncConflictsCard, SyncConflictsCardSkeleton } from "@/features/moniteur/staff/conflicts-card";
+import { FieldCancellationsCard, FieldCancellationsCardSkeleton } from "@/features/moniteur/staff/field-cancellations-card";
+import { InstructorRequestsCard, InstructorRequestsCardSkeleton } from "@/features/moniteur/staff/requests-card";
 import {
   LateCancellationsCard,
   LateCancellationsCardSkeleton,
@@ -47,6 +50,19 @@ async function HomeOrFirstSection() {
       <Suspense fallback={<LateCancellationsCardSkeleton />}>
         <LateCancellationsCard />
       </Suspense>
+      {/* Cancellations and absences reported from the tablets: the slot to free or reschedule. */}
+      <Suspense fallback={<FieldCancellationsCardSkeleton />}>
+        <FieldCancellationsCard />
+      </Suspense>
+      {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <Suspense fallback={<InstructorRequestsCardSkeleton />}>
+          <InstructorRequestsCard />
+        </Suspense>
+        <Suspense fallback={<SyncConflictsCardSkeleton />}>
+          <SyncConflictsCard />
+        </Suspense>
+      </div>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
           <EvaluationsToValidateCard />
@@ -63,6 +79,11 @@ function HomeSkeleton() {
   return (
     <div className="space-y-6">
       <LateCancellationsCardSkeleton />
+      <FieldCancellationsCardSkeleton />
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <InstructorRequestsCardSkeleton />
+        <SyncConflictsCardSkeleton />
+      </div>
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <EvaluationsToValidateCardSkeleton />
         <RecentNoShowsCardSkeleton />
@@ -77,7 +98,7 @@ export default function GestionPage() {
       <PageHeader
         eyebrow="Accueil"
         title="À traiter"
-        description="Les demandes des élèves qui attendent une décision de l'agence."
+        description="Les demandes des élèves et des moniteurs qui attendent une décision de l'agence."
       />
       <Suspense fallback={<HomeSkeleton />}>
         <HomeOrFirstSection />

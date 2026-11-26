@@ -24,6 +24,7 @@ import type {
   AuditEntry,
   Balance,
   BalanceState,
+  BookingBlockCode,
   BookingRules,
   BookingWeek,
   CashEntry,
@@ -95,7 +96,8 @@ import {
 import { addDays, mondayOf, parisDateTime, parisMinutes, parisTime, parisWeekday, parisWeekKey, weekdayOf } from "@/lib/paris-time";
 import { seedGuardians, trainingSuspension } from "./guardian";
 import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, type TrackRecord } from "./parcours-seed";
-// Import cycles: code-sessions.ts and evaluation.ts import this file too. Every module of the cycle
+// Import cycles: code-sessions.ts and evaluation.ts import this file too (and evaluation.ts imports
+// administratif.ts and school-identity.ts, which import it as well). Every module of the cycle
 // only calls the others from inside functions, never at module load, which ES modules allow.
 import { codeSessionConflicts, ensureCodeSessions, planningCodeSessions } from "./code-sessions";
 import { readEvaluationStatus } from "./evaluation";
@@ -291,8 +293,18 @@ export type StudentRecord = {
   importId?: string;
   /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
   messages?: Message[];
-  /** Skills record filled in by the instructors (C1 to C4 in %, comments), seeded on first read. */
-  livret?: { progress: [number, number, number, number]; feedback: Array<{ text: string; author: string; at: string }> };
+  /**
+   * Skills record filled in by the instructors, seeded on first read (student-space.ts). Since
+   * 24 Nov 2026 the REMC sub-competency grid (`skills`, remc.ts) is the source of truth: `progress`
+   * (C1 to C4 in %) is derived from it and kept in sync. `observations`: the instructors' field
+   * observations (tablet or Bureau), newest first.
+   */
+  livret?: {
+    progress: [number, number, number, number];
+    feedback: Array<{ text: string; author: string; at: string }>;
+    skills?: import("./remc").RemcSkillsRecord;
+    observations?: import("@/lib/types").FieldObservation[];
+  };
   /** Code (ETG), accompagnateurs, AFFI, rendez-vous préalable… (parcours-seed.ts, parcours.ts). */
   track?: TrackRecord;
   /**
@@ -713,6 +725,45 @@ const GENERATED_HOURS = { weekday: [8, 10, 14, 16, 18], saturday: [8, 10] };
 const GENERATED_WEEKLY_CAP = 2;
 
 /**
+ * A student the instructors no longer see, so the « active students only » rule of the instructor
+ * space (M2, client feedback of 23 Nov 2026) shows in the demo: a former student of Sophie's (her
+ * referent), archived once her licence was obtained. The gérant finds her under « Archivés »; Sophie
+ * never does. Added after the generated timetable, without lessons nor payments: the rest of the
+ * demo (timetable, invoice numbers, quotas) stays the same.
+ */
+const ARCHIVED_STUDENTS: Record<string, StudentFixture[]> = {
+  dupont: [
+    {
+      id: "s-clara",
+      firstName: "Clara",
+      lastName: "Dubois",
+      email: "clara.dubois@exemple.fr",
+      phone: "06 52 18 77 30",
+      birthDate: "2004-06-14T00:00:00.000Z",
+      gender: "Femme",
+      neph: "210458963012",
+      address: { line1: "9 rue Oberkampf", postalCode: "75011", city: "Paris" },
+      office: "Paris République",
+      referent: 0,
+      enrolledDaysAgo: 210,
+      balanceDelta: 0,
+      documents: { "doc-identite": "valide", "doc-domicile": "valide", "doc-ephoto": "valide", "doc-assr": "valide", "doc-jdc": "valide" },
+    },
+  ],
+};
+
+function seedArchivedStudent(t: TenantState, f: StudentFixture, offer: { id: string; name: string; hours: number; price: number }, now: Date) {
+  t.students.set(f.id, {
+    profile: { ...buildProfile(f, t.staff, now), archived: true },
+    package: { ...offer },
+    payments: [],
+    installments: [],
+    requiredDocuments: buildDocuments(f, now),
+    downloadables: buildDownloadables(f, now),
+  });
+}
+
+/**
  * Fills the shared timetable with lessons of the other students, without any conflict.
  * Slots are visited in a shuffled (but stable) order so lessons spread over the whole week,
  * and each student has at most GENERATED_WEEKLY_CAP lessons a week.
@@ -910,8 +961,9 @@ function seedTeam(slug: string, now: Date, created: CreatedTenant | null = null)
       status: m.status,
       twoFactorEnabled: m.twoFactorEnabled,
       office: null,
-      granted: [],
-      revoked: [],
+      // Instructors who sign in (USERS) keep the rights the gérant granted them.
+      granted: [...(USERS.find((u) => u.id === m.id)?.grantedPermissions ?? [])],
+      revoked: [...(USERS.find((u) => u.id === m.id)?.revokedPermissions ?? [])],
       lastActiveAt: invited ? null : parisTime(now, -m.daysAgo, 9).toISOString(),
       invitedAt: invited ? parisTime(now, -m.daysAgo, 15).toISOString() : null,
     });
@@ -987,6 +1039,8 @@ function seedTenant(slug: string, now: Date): TenantState {
   // instructors and registered students).
   ensureCodeSessions(t, now);
   generateLessons(t, fixtures.filter((f) => !f.scripted), now);
+  // A student the instructors no longer see (M2): after the timetable, so it stays the same.
+  if (!created) for (const f of fixtureOf(ARCHIVED_STUDENTS, slug) ?? []) seedArchivedStudent(t, f, offer, now);
   // A late cancellation with a proof waiting for the gérant (before the payments, which cover it).
   seedLateCancellations(t, now);
   for (const f of fixtures) seedPayments(t, f, now);
@@ -1393,19 +1447,37 @@ const CODE_REQUIRED =
 
 /**
  * Starting evaluation required by the school (rule requireValidatedEvaluation) and not validated
- * yet: what the student is told, or null when they may book.
+ * yet: the block code and what the student is told, or null when they may book.
  */
-function evaluationBlock(t: TenantState, s: StudentRecord, now: Date): { status: "a_realiser" | "terminee"; message: string } | null {
+function evaluationBlock(
+  t: TenantState,
+  s: StudentRecord,
+  now: Date,
+): { code: Extract<BookingBlockCode, "evaluation_a_realiser" | "evaluation_a_signer" | "evaluation_en_attente">; message: string } | null {
   if (!t.settings.rules.booking.requireValidatedEvaluation) return null;
   const status = readEvaluationStatus(t.slug, s.profile.id, now);
-  if (status === "validee") return null;
-  return {
-    status,
-    message:
-      status === "terminee"
-        ? "Votre évaluation de départ est terminée : l'auto-école doit encore la valider. Vous pourrez réserver vos leçons dès sa validation."
-        : "Votre auto-école demande une évaluation de départ validée avant la première leçon. Passez-la depuis votre espace : elle permet d'estimer le nombre d'heures dont vous aurez besoin.",
-  };
+  switch (status) {
+    case "validee":
+      return null;
+    case "a_realiser":
+      return {
+        code: "evaluation_a_realiser",
+        message:
+          "Votre auto-école demande une évaluation de départ validée avant la première leçon. Passez-la depuis votre espace : elle permet d'estimer le nombre d'heures dont vous aurez besoin.",
+      };
+    case "terminee":
+      return {
+        code: "evaluation_a_signer",
+        message:
+          "Votre évaluation de départ est terminée : il reste à signer votre fiche d'évaluation. L'auto-école la validera ensuite, et vous pourrez réserver vos leçons dès sa validation.",
+      };
+    case "signee":
+      return {
+        code: "evaluation_en_attente",
+        message:
+          "Votre fiche d'évaluation est signée : l'auto-école doit encore la valider après une mise en situation pratique. Vous pourrez réserver vos leçons dès sa validation.",
+      };
+  }
 }
 
 /** Why the student cannot book a driving lesson at all, in the order the student has to solve it; null when they can. */
@@ -1416,9 +1488,7 @@ function bookingBlock(t: TenantState, s: StudentRecord, balance: Balance, now: D
   const suspended = trainingSuspension(s);
   if (suspended) return { code: "formation_suspendue", message: suspended.error };
   const evaluation = evaluationBlock(t, s, now);
-  if (evaluation) {
-    return { code: evaluation.status === "terminee" ? "evaluation_en_attente" : "evaluation_a_realiser", message: evaluation.message };
-  }
+  if (evaluation) return evaluation;
   if (t.settings.rules.booking.requireTheoryExam && !trackOf(s).codeObtainedAt) return { code: "code_requis", message: CODE_REQUIRED };
   const after = balance.afterReservationsHours;
   if (after < 1) {

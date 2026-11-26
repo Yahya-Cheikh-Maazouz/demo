@@ -58,7 +58,85 @@ const COMMON_LINES = {
   evaluation: { label: "Évaluation de départ", quantity: 1, unitPriceHt: 3333, vatRate: 2000 },
 } satisfies Record<string, BillingLineInput>;
 
-/** TTC totals match the packages of the school (1 200 €, 890 €, 1 290 €): see data.ts. */
+/** Driving lessons and the AAC appointments, at the prices of the 20 h formulas. */
+const LESSON_LINES = {
+  manuelle: (hours: number): BillingLineInput => ({ label: "Leçon de conduite B manuelle", quantity: hours, unitPriceHt: 4500, vatRate: 2000 }),
+  automatique: (hours: number): BillingLineInput => ({ label: "Leçon de conduite B automatique", quantity: hours, unitPriceHt: 5000, vatRate: 2000 }),
+  rdvPedagogique: { label: "Rendez-vous pédagogique", quantity: 2, unitPriceHt: 2500, vatRate: 2000 },
+  rdvPrealable: { label: "Rendez-vous préalable", quantity: 1, unitPriceHt: 2500, vatRate: 2000 },
+} satisfies Record<string, BillingLineInput | ((hours: number) => BillingLineInput)>;
+
+/**
+ * Formulas by volume, one per package the starting evaluation can preselect (B manual 25–40 h,
+ * B automatic 18–25 h, AAC and CS 30–40 h in manual, 20–25 h in automatic): « Préparer le devis »
+ * picks the one matching the licence, the training, the gearbox and the hours. Price: the fixed
+ * lines + hours × the lesson price. AAC adds the 2 rendez-vous pédagogiques and the rendez-vous
+ * préalable; CS only the rendez-vous préalable.
+ */
+function volumeFormulas(kind: "b" | "auto" | "aac" | "aac-auto" | "cs" | "cs-auto", hoursList: number[]): IdentityState["formulas"] {
+  return hoursList.map((hours) => {
+    switch (kind) {
+      case "b":
+        return {
+          id: `f-b${hours}`,
+          name: `Formule B manuelle ${hours} h`,
+          packageId: null,
+          lines: [COMMON_LINES.code, COMMON_LINES.dossier, COMMON_LINES.evaluation, LESSON_LINES.manuelle(hours)],
+        };
+      case "auto":
+        return {
+          id: `f-auto${hours}`,
+          name: `Formule B automatique ${hours} h`,
+          packageId: null,
+          lines: [COMMON_LINES.code, COMMON_LINES.dossier, COMMON_LINES.evaluation, LESSON_LINES.automatique(hours)],
+        };
+      case "aac":
+        return {
+          id: `f-aac${hours}`,
+          name: `Formule B AAC manuelle ${hours} h`,
+          packageId: null,
+          lines: [
+            COMMON_LINES.code,
+            COMMON_LINES.dossier,
+            COMMON_LINES.evaluation,
+            LESSON_LINES.manuelle(hours),
+            LESSON_LINES.rdvPedagogique,
+            LESSON_LINES.rdvPrealable,
+          ],
+        };
+      case "aac-auto":
+        return {
+          id: `f-aac-auto${hours}`,
+          name: `Formule B AAC automatique ${hours} h`,
+          packageId: null,
+          lines: [
+            COMMON_LINES.code,
+            COMMON_LINES.dossier,
+            COMMON_LINES.evaluation,
+            LESSON_LINES.automatique(hours),
+            LESSON_LINES.rdvPedagogique,
+            LESSON_LINES.rdvPrealable,
+          ],
+        };
+      case "cs":
+        return {
+          id: `f-cs${hours}`,
+          name: `Formule B CS manuelle ${hours} h`,
+          packageId: null,
+          lines: [COMMON_LINES.code, COMMON_LINES.dossier, COMMON_LINES.evaluation, LESSON_LINES.manuelle(hours), LESSON_LINES.rdvPrealable],
+        };
+      case "cs-auto":
+        return {
+          id: `f-cs-auto${hours}`,
+          name: `Formule B CS automatique ${hours} h`,
+          packageId: null,
+          lines: [COMMON_LINES.code, COMMON_LINES.dossier, COMMON_LINES.evaluation, LESSON_LINES.automatique(hours), LESSON_LINES.rdvPrealable],
+        };
+    }
+  });
+}
+
+/** TTC totals of the 20 h / 13 h formulas match the packages of the school (1 200 €, 890 €, 1 290 €): see data.ts. */
 function seedFormulas(): IdentityState["formulas"] {
   return [
     {
@@ -69,22 +147,22 @@ function seedFormulas(): IdentityState["formulas"] {
         COMMON_LINES.code,
         COMMON_LINES.dossier,
         COMMON_LINES.evaluation,
-        { label: "Leçon de conduite B manuelle", quantity: 20, unitPriceHt: 4500, vatRate: 2000 },
-        { label: "Rendez-vous pédagogique", quantity: 2, unitPriceHt: 2500, vatRate: 2000 },
-        { label: "Rendez-vous préalable", quantity: 1, unitPriceHt: 2500, vatRate: 2000 },
+        LESSON_LINES.manuelle(20),
+        LESSON_LINES.rdvPedagogique,
+        LESSON_LINES.rdvPrealable,
       ],
     },
+    ...volumeFormulas("aac", [30, 35, 40]),
+    ...volumeFormulas("aac-auto", [20, 22, 25]),
+    ...volumeFormulas("cs", [30, 35, 40]),
+    ...volumeFormulas("cs-auto", [20, 22, 25]),
     {
       id: "f-b20",
       name: "Formule B manuelle 20 h",
       packageId: "pkg-b20",
-      lines: [
-        COMMON_LINES.code,
-        COMMON_LINES.dossier,
-        COMMON_LINES.evaluation,
-        { label: "Leçon de conduite B manuelle", quantity: 20, unitPriceHt: 4500, vatRate: 2000 },
-      ],
+      lines: [COMMON_LINES.code, COMMON_LINES.dossier, COMMON_LINES.evaluation, LESSON_LINES.manuelle(20)],
     },
+    ...volumeFormulas("b", [25, 30, 35, 40]),
     {
       id: "f-auto13",
       name: "Formule B automatique 13 h",
@@ -93,10 +171,11 @@ function seedFormulas(): IdentityState["formulas"] {
         COMMON_LINES.code,
         COMMON_LINES.dossier,
         COMMON_LINES.evaluation,
-        { label: "Leçon de conduite B automatique", quantity: 12, unitPriceHt: 5000, vatRate: 2000 },
+        LESSON_LINES.automatique(12),
         { label: "Examen blanc", quantity: 1, unitPriceHt: 4167, vatRate: 2000 },
       ],
     },
+    ...volumeFormulas("auto", [18, 20, 22, 25]),
     {
       id: "f-heure",
       name: "Heure de conduite supplémentaire",
@@ -245,8 +324,14 @@ export function readPackageChoices(tenantSlug: string, now: Date): Array<{ id: s
 // ---------------------------------------------------------------------------
 // Validation shared with the documents (administratif.ts)
 
-/** SIRET: 14 digits whose Luhn sum is a multiple of 10 (same check as the platform's). */
-export const isValidSiret = platform.isValidSiret;
+/**
+ * SIRET: 14 digits whose Luhn sum is a multiple of 10 (same check as the platform's). A function,
+ * not `= platform.isValidSiret`: this module is in the store.ts import cycle (store → evaluation →
+ * school-identity → platform → store), so it must not read an import while it loads.
+ */
+export function isValidSiret(siret: string): boolean {
+  return platform.isValidSiret(siret);
+}
 
 /** French VAT number: "FR" + 2-character key + SIREN (the key is checked when numeric). */
 function normalizeVatNumber(raw: string, siret: string): { value: string | null; error?: string } {

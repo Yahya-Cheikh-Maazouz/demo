@@ -1,23 +1,25 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DayView, DayViewSkeleton, parseDayParam } from "@/features/moniteur/day-view";
 import { PlanningAccess } from "@/features/moniteur/planning-access";
+import { parseDayParam } from "@/features/moniteur/terrain/model";
+import { TerrainDaySkeleton } from "@/features/moniteur/terrain/terrain-day";
+import { TerrainDayRoute } from "@/features/moniteur/terrain/terrain-day-route";
 
 export const metadata: Metadata = {
   // A layout's title template only applies to its child segments, not to its own page.
   title: { absolute: "Ma journée · Espace moniteur" },
 };
 
-async function Day({ searchParams }: { searchParams: PageProps<"/moniteur">["searchParams"] }) {
-  return <DayView date={parseDayParam(await searchParams)} />;
-}
-
-/** "Ma journée" (?date=YYYY-MM-DD): the instructor's lessons of the day, in big cards. */
+/**
+ * « Vue Terrain · Ma journée » (?date=YYYY-MM-DD), the PWA's start page on the tablet or the phone:
+ * ‹ Hier · Aujourd'hui (N h de conduite) · Demain ›, « + RDV », the lessons in big cards and the free
+ * gaps. Works from the tablet's local copy when offline (client feedback of 23 Nov 2026, M10).
+ */
 export default function InstructorDayPage({ searchParams }: PageProps<"/moniteur">) {
   return (
-    <Suspense fallback={<DayViewSkeleton />}>
+    <Suspense fallback={<TerrainDaySkeleton />}>
       <PlanningAccess>
-        <Day searchParams={searchParams} />
+        <TerrainDayRoute date={searchParams.then(parseDayParam)} />
       </PlanningAccess>
     </Suspense>
   );

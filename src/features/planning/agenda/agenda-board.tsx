@@ -4,12 +4,11 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CalendarPlus, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
-import { Avatar } from "@/components/ui/avatar";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { TONE_SOLID } from "@/components/ui/tone";
 import { cn } from "@/lib/cn";
-import { dayKey, formatDateLong, formatTime, formatWeekdayShort, initials } from "@/lib/format";
+import { dayKey, formatDateLong, formatTime, formatWeekdayShort } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type { Leave, Planning, PlanningLesson } from "@/lib/types";
 import { LESSON_STATUS_META } from "../lesson-meta";
@@ -27,8 +26,9 @@ import {
 } from "./agenda-range";
 import { LessonFormDialog, type LessonFormMode, type StudentChoice } from "./lesson-form";
 import { LessonPanel } from "./lesson-panel";
+import { DayCells, type CellColumn } from "./day-cells";
 import { MonthGrid } from "./month-grid";
-import { TimeGrid, type GridColumn, type GridTarget } from "./time-grid";
+import type { GridTarget } from "./time-grid";
 
 type AgendaBoardProps = {
   query: AgendaQuery;
@@ -50,7 +50,7 @@ const chip = (active: boolean) =>
 const isMovable = (now: string) => (lesson: PlanningLesson) =>
   (lesson.status === "confirme" || lesson.status === "attente_paiement") && lesson.start > now;
 
-/** Staff planning: day, week and month views, lesson panel, creation and drag-and-drop moves. */
+/** Staff planning: day, week and month views (all drawn like the month), lesson panel, creation and drag-and-drop moves. */
 export function AgendaBoard({ query, todayKey, planning, students, permissions }: AgendaBoardProps) {
   const { now, instructors, vehicles, lessons, leaves } = planning;
   const { canManage, canForce, canSeeStudents } = permissions;
@@ -142,53 +142,37 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     move(lessonId, start, instructorId, false);
   }
 
-  const columns: GridColumn[] =
+  /** « Lun. » for a day key. */
+  const weekdayLabel = (day: string) => {
+    const short = formatWeekdayShort(noonOf(day));
+    return short.charAt(0).toUpperCase() + short.slice(1);
+  };
+
+  const columns: CellColumn[] =
     query.view === "jour"
-      ? visibleInstructors.map((instructor) => {
-          const dayLeaves = leavesOn(query.date, instructor.id);
-          return {
-            key: instructor.id,
-            dayKey: query.date,
-            instructorId: instructor.id,
-            isToday: query.date === todayKey,
-            lessons: visibleLessons.filter((l) => l.instructor.id === instructor.id && dayKey(l.start) === query.date),
-            leaves: dayLeaves,
-            codeSessions: codeSessionsOn(query.date, instructor.id),
-            header: (
-              <span className="flex items-center justify-center gap-2">
-                <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="sm" />
-                <span className="truncate text-sm font-bold text-ink">
-                  {instructor.firstName} {instructor.lastName}
-                </span>
-              </span>
-            ),
-          };
-        })
-      : days.map((day) => {
-          const dayLeaves = leavesOn(day);
-          return {
-            key: day,
-            dayKey: day,
-            instructorId: filterId === ALL_INSTRUCTORS ? undefined : filterId,
-            isToday: day === todayKey,
-            lessons: visibleLessons.filter((l) => dayKey(l.start) === day),
-            leaves: filterId === ALL_INSTRUCTORS ? [] : dayLeaves,
-            codeSessions: filterId === ALL_INSTRUCTORS ? [] : codeSessionsOn(day, filterId),
-            header: (
-              <Link href={href({ view: "jour", date: day })} className="block rounded-lg py-0.5 hover:bg-subtle">
-                <span className="block text-[11px] font-semibold text-ink-subtle uppercase">{formatWeekdayShort(noonOf(day))}</span>
-                <span className={cn("text-lg font-bold tabular-nums", day === todayKey ? "text-brand" : "text-ink")}>
-                  {Number(day.slice(8))}
-                </span>
-                {filterId === ALL_INSTRUCTORS && dayLeaves.length > 0 && (
-                  <span className="block truncate text-[11px] font-medium text-ink-subtle">
-                    {dayLeaves.map((l) => instructorName(l.instructorId).split(" ")[0]).join(", ")} : congés
-                  </span>
-                )}
-              </Link>
-            ),
-          };
-        });
+      ? visibleInstructors.map((instructor) => ({
+          key: instructor.id,
+          dayKey: query.date,
+          instructorId: instructor.id,
+          label: `${instructor.firstName} ${instructor.lastName}`,
+          isToday: query.date === todayKey,
+          lessons: visibleLessons.filter((l) => l.instructor.id === instructor.id && dayKey(l.start) === query.date),
+          codeSessions: codeSessionsOn(query.date, instructor.id),
+          notes: leavesOn(query.date, instructor.id).map((l) => l.reason),
+        }))
+      : days.map((day) => ({
+          key: day,
+          dayKey: day,
+          instructorId: filterId === ALL_INSTRUCTORS ? undefined : filterId,
+          label: weekdayLabel(day),
+          dayHref: href({ view: "jour", date: day }),
+          isToday: day === todayKey,
+          lessons: visibleLessons.filter((l) => dayKey(l.start) === day),
+          codeSessions: filterId === ALL_INSTRUCTORS ? [] : codeSessionsOn(day, filterId),
+          notes: leavesOn(day).map((l) =>
+            filterId === ALL_INSTRUCTORS ? `${instructorName(l.instructorId).split(" ")[0]} : congés` : "Congés moniteur",
+          ),
+        }));
 
   const conflictLesson = moveConflict ? lessons.find((l) => l.id === moveConflict.lessonId) : null;
 
@@ -283,7 +267,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
 
       {canManage && query.view !== "mois" && (
         <p className="mb-3 hidden text-sm text-ink-subtle md:block">
-          Cliquez sur un créneau libre pour créer un RDV, ou faites glisser un RDV pour le déplacer.
+          Cliquez sur un RDV pour ouvrir sa fiche, sur + pour en créer un, ou faites glisser un RDV vers une autre case
+          pour le déplacer à la même heure.
         </p>
       )}
 
@@ -300,9 +285,9 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         ) : (
           <>
             <div className="hidden md:block">
-              <TimeGrid
+              <DayCells
                 columns={columns}
-                now={now}
+                variant={query.view === "jour" ? "jour" : "semaine"}
                 showInstructor={query.view === "semaine" && filterId === ALL_INSTRUCTORS}
                 canManage={canManage}
                 isMovable={isMovable(now)}

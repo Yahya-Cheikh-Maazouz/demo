@@ -1,75 +1,114 @@
-import { ChevronDown, CircleCheck, CircleX, MessageSquareText } from "lucide-react";
-import { RUBRIC_LABEL } from "@/features/evaluation/meta";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import type { EvaluationAnswer } from "@/lib/types";
-import { KIND_LABEL, pointsLabel } from "./meta";
+import { formatPercent } from "@/lib/format";
+import type { EvaluationAnswer, EvaluationLevel, EvaluationResult, EvaluationStep } from "@/lib/types";
+import { criterionNumber } from "../meta";
+import { criteriaLabel, pointsLabel } from "./meta";
 
-/** How each answer is marked: always an icon and a word, never only a color. */
-function verdictOf(answer: EvaluationAnswer) {
-  if (answer.isCorrect === null) return { icon: MessageSquareText, label: "Auto-évaluation", className: "text-ink-muted" };
-  return answer.isCorrect
-    ? { icon: CircleCheck, label: "Bonne réponse", className: "text-success" }
-    : { icon: CircleX, label: "Réponse fausse", className: "text-danger" };
-}
+type AnswersDetailProps = {
+  /** The student's path (4 steps, then « Accompagnement » for AAC / CS). */
+  steps: EvaluationStep[];
+  answers: EvaluationAnswer[];
+  /** The 4-level scale (for the « x / 3 » of each answer). */
+  levels: EvaluationLevel[];
+  result: EvaluationResult;
+  /** Prefix of the headings' ids (unique in the page). */
+  idPrefix: string;
+};
 
 /**
- * « Voir les réponses »: every question of the student's path with the answer chosen, the correct
- * one and the points (staff only: the student never sees the key). A native disclosure, closed by
- * default, so the card stays short.
+ * « Voir les réponses »: every criterion of the student's path with the level chosen, grouped by
+ * step, with the step's score. A native disclosure, closed by default, so the card stays short.
+ * Pure: safe on client and server.
  */
-export function AnswersDetail({ answers }: { answers: EvaluationAnswer[] }) {
-  const graded = answers.filter((a) => a.isCorrect !== null);
-  const correct = graded.filter((a) => a.isCorrect === true).length;
+export function AnswersDetail({ steps, answers, levels, result, idPrefix }: AnswersDetailProps) {
+  const byCriterion = new Map(answers.map((answer) => [answer.criterionId, answer]));
+  const maxLevel = Math.max(0, ...levels.map((level) => level.points));
+  const scored = steps.filter((step) => step.scored).reduce((sum, step) => sum + step.criteria.length, 0);
+  const extra = answers.length - scored;
+
   return (
     <details className="group rounded-2xl border border-line">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-2 font-semibold text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
         <span>
           Voir les réponses <span className="font-normal text-ink-muted">({answers.length})</span>
           <span className="block text-sm font-normal text-ink-muted">
-            {correct} bonne{correct > 1 ? "s" : ""} réponse{correct > 1 ? "s" : ""} sur {graded.length} question
-            {graded.length > 1 ? "s" : ""} à réponse unique, {answers.length - graded.length} auto-évaluation
-            {answers.length - graded.length > 1 ? "s" : ""}
+            {criteriaLabel(Math.max(0, scored))} en {steps.filter((s) => s.scored).length} étapes
+            {extra > 0 && `, plus ${criteriaLabel(extra)} sur le cadre de l'accompagnement (hors score)`}
           </span>
         </span>
         <ChevronDown className="size-5 shrink-0 text-ink-subtle transition-transform group-open:rotate-180" aria-hidden />
       </summary>
-      <ol className="divide-y divide-line border-t border-line">
-        {answers.map((answer, index) => {
-          const verdict = verdictOf(answer);
+      <div className="divide-y divide-line border-t border-line">
+        {steps.map((step, index) => {
+          const headingId = `${idPrefix}-etape-${step.id}`;
+          const score = step.scored ? result.dimensions.find((d) => d.id === step.id) : null;
+          const accompaniment = !step.scored ? result.accompaniment : null;
           return (
-            <li key={answer.questionId} className="px-4 py-3">
-              <p className="text-xs font-semibold text-ink-subtle">
-                Question {index + 1} · {RUBRIC_LABEL[answer.rubricId]} · {KIND_LABEL[answer.kind]}
-                {answer.block === "aac_cs" && " · Volet AAC / CS"}
-              </p>
-              <p className="mt-0.5 font-semibold text-ink">{answer.label}</p>
-              <dl className="mt-2 space-y-1 text-sm">
-                <div className="flex flex-wrap items-start gap-x-2">
-                  <dt className="text-ink-muted">Réponse de l&apos;élève :</dt>
-                  <dd className={cn("flex min-w-0 items-start gap-1.5 font-semibold", verdict.className)}>
-                    <verdict.icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    <span className="text-ink">
-                      {answer.chosenLabel} <span className={cn("font-normal", verdict.className)}>({verdict.label})</span>
-                    </span>
-                  </dd>
-                </div>
-                {answer.isCorrect === false && answer.correctLabel && (
-                  <div className="flex flex-wrap gap-x-2">
-                    <dt className="text-ink-muted">Réponse attendue :</dt>
-                    <dd className="font-semibold text-ink">{answer.correctLabel}</dd>
-                  </div>
+            <section key={step.id} aria-labelledby={headingId} className="px-4 py-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h4 id={headingId} className="text-sm font-bold text-ink">
+                  <span className="text-ink-subtle">Étape {index + 1} · </span>
+                  {step.stepTitle}
+                </h4>
+                {score && (
+                  <p className="text-sm text-ink-muted tabular-nums">
+                    {score.points} / {score.maxPoints}
+                    <span className="sr-only"> points</span> · <span className="font-bold text-ink">{formatPercent(score.percent)}</span>
+                  </p>
                 )}
-                <div className="flex flex-wrap gap-x-2">
-                  <dt className="text-ink-muted">Points :</dt>
-                  <dd className="font-semibold text-ink tabular-nums">
-                    {answer.points} / {pointsLabel(answer.maxPoints)}
-                  </dd>
-                </div>
-              </dl>
-            </li>
+                {accompaniment && (
+                  <p className="text-sm text-ink-muted tabular-nums">
+                    {accompaniment.points} / {accompaniment.maxPoints}
+                    <span className="sr-only"> points</span> · <span className="font-bold text-ink">{formatPercent(accompaniment.percent)}</span>{" "}
+                    · hors score
+                  </p>
+                )}
+              </div>
+              <ol className="mt-2 space-y-2.5">
+                {step.criteria.map((criterion) => {
+                  const answer = byCriterion.get(criterion.id);
+                  return (
+                    <li key={criterion.id} className="flex gap-3 text-sm">
+                      <span className="w-6 shrink-0 pt-0.5 text-xs font-bold text-ink-subtle tabular-nums" aria-hidden>
+                        {criterionNumber(criterion.number)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-ink">
+                          <span className="sr-only">Critère {criterion.number} : </span>
+                          {criterion.label}
+                        </p>
+                        {answer ? (
+                          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <LevelMeter points={answer.points} max={maxLevel} />
+                            <span className="font-semibold text-ink">{answer.levelLabel}</span>
+                            <span className="text-ink-muted tabular-nums">
+                              ({pointsLabel(answer.points)} sur {maxLevel})
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-ink-muted">Sans réponse</p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
           );
         })}
-      </ol>
+      </div>
     </details>
+  );
+}
+
+/** 3 small segments, as many filled as the points: it only illustrates the written level. */
+function LevelMeter({ points, max }: { points: number; max: number }) {
+  return (
+    <span aria-hidden className="inline-flex gap-0.5">
+      {Array.from({ length: max }, (_, i) => (
+        <span key={i} className={cn("h-2 w-3 rounded-full", i < points ? "bg-brand" : "bg-line")} />
+      ))}
+    </span>
   );
 }

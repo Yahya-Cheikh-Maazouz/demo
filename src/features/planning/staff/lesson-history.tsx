@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { CalendarSync, CircleCheck, Paperclip, UserX } from "lucide-react";
+import { CalendarSync, CircleCheck, Paperclip, TabletSmartphone, UserX } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatDateLong, formatHours, formatTime, formatTimeRange } from "@/lib/format";
+import { fieldCancelLabel } from "@/lib/pedagogy";
 import type { CancellationJustification, Lesson } from "@/lib/types";
 import { LateCancellationDecision } from "./late-cancellation-decision";
 import { hoursBetween, hoursWord, JUSTIFICATION_DECISION_META, LATE_CANCELLATION_REASON_LABELS } from "./lesson-outcome";
@@ -104,6 +105,24 @@ function JustificationDetails({
   );
 }
 
+/** « Signalée sur la tablette par Sophie Laurent : Incident véhicule / météo », with the instructor's comment. */
+function FieldReport({ lesson }: { lesson: Lesson }) {
+  const field = lesson.cancellation?.field;
+  if (!field) return null;
+  return (
+    <div className="rounded-xl bg-subtle/60 px-3.5 py-3 text-sm">
+      <p className="flex items-start gap-2 text-ink">
+        <TabletSmartphone className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
+        <span>
+          Signalée sur la tablette par {field.reportedBy} le <time dateTime={field.reportedAt}>{at(field.reportedAt)}</time> :{" "}
+          <span className="font-semibold">{fieldCancelLabel(field.reason, lesson)}</span>
+        </span>
+      </p>
+      {field.comment && <p className="mt-1.5 pl-6 text-ink-muted">« {field.comment} »</p>}
+    </div>
+  );
+}
+
 /**
  * How a cancelled lesson was cancelled, for the staff: a no-show, a refused request, or who
  * cancelled, when, in time or late, what the balance counts, and the student's proof with its
@@ -126,9 +145,12 @@ export function LessonCancellationDetails({
 
   if (lesson.noShow) {
     return (
-      <Alert tone="danger" icon={UserX} title="Absence non justifiée">
-        L&apos;élève ne s&apos;est pas présenté : {formatHours(charged)} {hoursWord(charged, "décomptée", "décomptées")} de son solde.
-      </Alert>
+      <div className="space-y-3">
+        <Alert tone="danger" icon={UserX} title="Absence non justifiée">
+          L&apos;élève ne s&apos;est pas présenté : {formatHours(charged)} {hoursWord(charged, "décomptée", "décomptées")} de son solde.
+        </Alert>
+        <FieldReport lesson={lesson} />
+      </div>
     );
   }
   const cancellation = lesson.cancellation;
@@ -160,6 +182,7 @@ export function LessonCancellationDetails({
           {charged > 0 ? `${formatHours(charged)} ${hoursWord(charged, "décomptée", "décomptées")}` : "Aucune heure décomptée"}
         </Item>
       </dl>
+      <FieldReport lesson={lesson} />
       {cancellation.justification && (
         <JustificationDetails
           lessonId={lesson.id}

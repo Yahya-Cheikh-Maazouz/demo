@@ -209,7 +209,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
         />
         <RuleToggle
           label="Réservation possible seulement après l'évaluation de départ validée"
-          hint="Tant que l'évaluation n'est pas validée et signée par l'agence, l'élève est invité à la passer ou à attendre la validation."
+          hint="Tant que l'évaluation n'est pas validée par l'agence, l'élève est invité à la passer, à signer sa fiche ou à attendre la validation."
           {...toggle("requireValidatedEvaluation")}
         />
         <RuleToggle

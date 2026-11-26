@@ -1,15 +1,15 @@
-import { ChevronDown, CircleCheck } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { RUBRIC_LABEL } from "@/features/evaluation/meta";
 import { formatHours } from "@/lib/format";
-import type { EvaluationTemplate, StaffEvaluationQuestion } from "@/lib/types";
-import { ACCOMPANIMENT_LABEL, KIND_LABEL, pointsLabel, questionsLabel, SOURCE_LABEL } from "./meta";
+import type { EvaluationCriterion, EvaluationTemplate } from "@/lib/types";
+import { criterionNumber, rangeLabel } from "../meta";
+import { ACCOMPANIMENT_LABEL, bandPercentLabel, criteriaLabel, pointsLabel } from "./meta";
 
 /**
- * « Modèles par catégorie de permis », read-only: per template the categories, legal minimum,
- * usual range, rubrics, question counts, scoring grid (score → hours) and, folded, the questions
- * with their key. Pure: safe on client and server.
+ * « Modèles par catégorie de permis », read-only (v3): per template the categories, legal minimum,
+ * usual range, the 4 dimensions with their 7 criteria, the 4-level scale, the AAC / CS step and the
+ * scoring bands (global % → range → package → plan). Pure: safe on client and server.
  */
 export function TemplateLibrary({ templates }: { templates: EvaluationTemplate[] }) {
   return (
@@ -22,9 +22,8 @@ export function TemplateLibrary({ templates }: { templates: EvaluationTemplate[]
 }
 
 function TemplateCard({ template }: { template: EvaluationTemplate }) {
-  const common = template.questions.filter((q) => q.common).length;
-  const specific = template.questions.length - common;
   const headingId = `modele-${template.id}`;
+  const maxPoints = template.criteria.length * Math.max(0, ...template.levels.map((l) => l.points));
   return (
     <Card className="min-w-0">
       <article aria-labelledby={headingId} className="space-y-5 p-5 sm:p-6">
@@ -39,33 +38,40 @@ function TemplateCard({ template }: { template: EvaluationTemplate }) {
                 {category}
               </Badge>
             ))}
-            {template.accompanimentBlock.length > 0 && <Badge tone="info">+ {ACCOMPANIMENT_LABEL}</Badge>}
+            {template.accompaniment && <Badge tone="info">+ {ACCOMPANIMENT_LABEL}</Badge>}
+            {template.provisional && (
+              <Badge tone="warning" icon={TriangleAlert}>
+                Critères provisoires
+              </Badge>
+            )}
           </p>
           <p className="mt-2 text-sm text-ink-muted">{template.description}</p>
         </header>
 
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <Fact label="Minimum légal" value={template.legalMinimumHours === null ? "Aucun" : formatHours(template.legalMinimumHours)} />
-          <Fact label="Volume habituel" value={template.usualRange} />
-          <Fact label="Questions" value={`${common} communes · ${specific} spécifiques`} />
           <Fact
-            label="Volet AAC / CS"
-            value={template.accompanimentBlock.length > 0 ? questionsLabel(template.accompanimentBlock.length) : "Sans objet"}
+            label="Minimum légal"
+            value={template.legalMinimumHours === null ? "Aucun" : formatHours(template.legalMinimumHours)}
+            detail={template.legalMinimumHours === null ? undefined : "Jamais proposé"}
+          />
+          <Fact label="Volume habituel" value={template.usualRange} />
+          <Fact label="Questionnaire" value={criteriaLabel(template.criteria.length)} detail={`${template.dimensions.length} dimensions · ${maxPoints} points`} />
+          <Fact
+            label={ACCOMPANIMENT_LABEL}
+            value={template.accompaniment ? criteriaLabel(template.accompaniment.criteria.length) : "Sans objet"}
+            detail={template.accompaniment ? "Hors score" : undefined}
           />
         </dl>
 
-        <section aria-labelledby={`${headingId}-rubriques`}>
-          <h4 id={`${headingId}-rubriques`} className="mb-2 text-sm font-bold text-ink">
-            Rubriques de la grille ({template.rubrics.length})
+        <section aria-labelledby={`${headingId}-echelle`}>
+          <h4 id={`${headingId}-echelle`} className="mb-2 text-sm font-bold text-ink">
+            Échelle de réponse (identique pour chaque critère)
           </h4>
-          <ul className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
-            {template.rubrics.map((rubric) => (
-              <li key={rubric.id} className="min-w-0">
-                <span className="font-semibold text-ink">{rubric.label}</span>
-                <span className="block text-xs text-ink-subtle">
-                  {SOURCE_LABEL[rubric.source]}
-                  {rubric.id === "accompagnement" && " · AAC / CS uniquement"}
-                </span>
+          <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+            {template.levels.map((level) => (
+              <li key={level.id} className="rounded-xl border border-line px-3 py-2">
+                <span className="block font-semibold text-ink">{level.label}</span>
+                <span className="text-xs text-ink-muted tabular-nums">{pointsLabel(level.points)}</span>
               </li>
             ))}
           </ul>
@@ -73,98 +79,107 @@ function TemplateCard({ template }: { template: EvaluationTemplate }) {
 
         <section aria-labelledby={`${headingId}-bareme`}>
           <h4 id={`${headingId}-bareme`} className="mb-2 text-sm font-bold text-ink">
-            Barème : score au questionnaire → heures recommandées
+            Barème : profil global → volume et plan
           </h4>
           <table className="w-full text-sm">
             <caption className="sr-only">Barème du modèle {template.label}</caption>
             <thead>
               <tr className="border-b border-line text-left text-xs text-ink-muted">
-                <th scope="col" className="py-1.5 font-semibold">
-                  Score
+                <th scope="col" className="py-1.5 pr-2 font-semibold">
+                  Profil global
                 </th>
-                <th scope="col" className="py-1.5 text-right font-semibold">
-                  Heures recommandées
+                <th scope="col" className="py-1.5 pr-2 font-semibold">
+                  Volume
+                </th>
+                <th scope="col" className="py-1.5 font-semibold">
+                  Plan suggéré
                 </th>
               </tr>
             </thead>
             <tbody>
-              {template.scoring.map((rule) => (
-                <tr key={rule.minPercent} className="border-b border-line last:border-0">
-                  <td className="py-1.5 text-ink tabular-nums">
-                    {rule.minPercent === 0 ? `Moins de ${rule.maxPercent + 1} %` : rule.maxPercent >= 100 ? `${rule.minPercent} % et plus` : `${rule.minPercent} à ${rule.maxPercent} %`}
+              {template.scoring.map((band, index) => (
+                <tr key={band.minPercent} className="border-b border-line align-top last:border-0">
+                  <th scope="row" className="py-2 pr-2 text-left font-semibold text-ink tabular-nums">
+                    {bandPercentLabel(template.scoring, index)}
+                  </th>
+                  <td className="py-2 pr-2 tabular-nums">
+                    <span className="block font-bold text-ink">{rangeLabel(band.range)}</span>
+                    <span className="block text-xs text-ink-muted">Forfait {formatHours(band.packageHours)}</span>
                   </td>
-                  <td className="py-1.5 text-right font-bold text-ink tabular-nums">{formatHours(rule.hours)}</td>
+                  <td className="py-2 text-ink-muted">
+                    <span className="block text-ink">{band.rhythm}</span>
+                    <span className="block text-xs">{band.duration}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
           <p className="mt-2 text-xs text-ink-subtle">
-            {template.legalMinimumHours === null
-              ? "Pas de minimum légal pour ces catégories. Le volume retenu peut être ajusté à la validation."
-              : `Jamais en dessous du minimum légal (${formatHours(template.legalMinimumHours)}). Le volume retenu peut être ajusté à la validation.`}
+            Profil global = points obtenus sur {maxPoints}. Le forfait pré-sélectionné est le haut de la fourchette ; le volume retenu
+            peut être ajusté à la validation, avec un commentaire hors de la fourchette.
           </p>
         </section>
 
-        <details className="group rounded-2xl border border-line">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
-            Voir les {questionsLabel(template.questions.length + template.accompanimentBlock.length)}
-            <ChevronDown className="size-5 shrink-0 text-ink-subtle transition-transform group-open:rotate-180" aria-hidden />
-          </summary>
-          <ol className="divide-y divide-line border-t border-line">
-            {[...template.questions, ...template.accompanimentBlock].map((question, index) => (
-              <QuestionItem key={question.id} question={question} number={index + 1} />
-            ))}
-          </ol>
-        </details>
+        <section aria-labelledby={`${headingId}-criteres`} className="space-y-2">
+          <h4 id={`${headingId}-criteres`} className="text-sm font-bold text-ink">
+            Les {criteriaLabel(template.criteria.length + (template.accompaniment?.criteria.length ?? 0))}
+          </h4>
+          {template.dimensions.map((dimension, index) => (
+            <CriteriaGroup
+              key={dimension.id}
+              title={`${index + 1}. ${dimension.stepTitle}`}
+              criteria={template.criteria.filter((c) => c.dimension === dimension.id)}
+            />
+          ))}
+          {template.accompaniment && (
+            <CriteriaGroup
+              title={`${template.dimensions.length + 1}. ${template.accompaniment.stepTitle} (AAC / CS)`}
+              note={template.accompaniment.description}
+              criteria={template.accompaniment.criteria}
+            />
+          )}
+        </section>
       </article>
     </Card>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-2xl bg-subtle p-3">
+    <div className="min-w-0 rounded-2xl bg-subtle p-3">
       <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
       <dd className="mt-0.5 font-bold text-ink">{value}</dd>
+      {detail && <dd className="text-xs text-ink-muted">{detail}</dd>}
     </div>
   );
 }
 
-function QuestionItem({ question, number }: { question: StaffEvaluationQuestion; number: number }) {
+/** One step of the questionnaire, folded: its criteria with their number. */
+function CriteriaGroup({ title, note, criteria }: { title: string; note?: string; criteria: EvaluationCriterion[] }) {
   return (
-    <li className="px-4 py-3 text-sm">
-      <p className="text-xs font-semibold text-ink-subtle">
-        Question {number} · {RUBRIC_LABEL[question.rubricId]} · {KIND_LABEL[question.kind]}
-        {question.common && " · Commune à tous les modèles"}
-        {question.block === "aac_cs" && ` · ${ACCOMPANIMENT_LABEL}`}
-      </p>
-      <p className="mt-0.5 font-semibold text-ink">{question.label}</p>
-      {question.memory && (
-        <p className="mt-1 text-ink-muted">
-          À mémoriser ({question.memory.seconds} s) : {question.memory.items.join(", ")}
-        </p>
-      )}
-      <ul className="mt-1.5 space-y-1">
-        {question.options.map((option) => {
-          const correct = question.correctOptionId === option.id;
-          return (
-            <li key={option.id} className="flex items-start gap-1.5">
-              {correct ? (
-                <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              ) : (
-                <span className="mt-2 ml-1.5 size-1 shrink-0 rounded-full bg-ink-subtle" aria-hidden />
-              )}
-              <span className={correct ? "font-semibold text-ink" : "text-ink-muted"}>
-                {option.label}
-                {correct && <span className="font-normal text-success"> (bonne réponse)</span>}
-                {question.correctOptionId === null && (
-                  <span className="text-ink-subtle"> · {pointsLabel(question.points[option.id] ?? 0)}</span>
-                )}
+    <details className="group rounded-2xl border border-line">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-2 text-sm font-semibold text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
+        <span>
+          {title} <span className="font-normal text-ink-muted">({criteria.length})</span>
+        </span>
+        <ChevronDown className="size-5 shrink-0 text-ink-subtle transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t border-line px-4 py-3">
+        {note && <p className="mb-2 text-xs text-ink-subtle">{note}</p>}
+        <ol className="space-y-2 text-sm">
+          {criteria.map((criterion) => (
+            <li key={criterion.id} className="flex gap-3">
+              <span className="w-6 shrink-0 pt-0.5 text-xs font-bold text-ink-subtle tabular-nums" aria-hidden>
+                {criterionNumber(criterion.number)}
+              </span>
+              <span className="min-w-0 text-ink">
+                <span className="sr-only">Critère {criterion.number} : </span>
+                {criterion.label}
               </span>
             </li>
-          );
-        })}
-      </ul>
-    </li>
+          ))}
+        </ol>
+      </div>
+    </details>
   );
 }

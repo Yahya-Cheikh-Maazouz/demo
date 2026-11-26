@@ -6,48 +6,58 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getStartingEvaluation } from "@/lib/api/evaluation";
 import { formatDate, formatHours } from "@/lib/format";
 import type { StartingEvaluation } from "@/lib/types";
-import { EVALUATION_STATUS_META } from "./meta";
+import { EVALUATION_STATUS_META, PENDING_SCHOOL_STEP, rangeLabel } from "./meta";
 
 const linkClass =
   "mt-1 -ml-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft";
 
-/** Badge, sentence and link of the entry, by status (the bilan itself exists once validated). */
-function entryOf(evaluation: StartingEvaluation): { badge: string; detail: string; href: string; link: string; download: boolean } {
+type Entry = { detail: string; href: string; link: string; download: boolean };
+
+/** Sentence and link of the entry, by status (the sheet itself exists once the student signed it). */
+function entryOf(evaluation: StartingEvaluation): Entry {
+  const { result, studentSignature, validation } = evaluation;
+  const sheet = evaluation.sheetHref ? `${evaluation.sheetHref}?imprimer=1` : null;
   switch (evaluation.status) {
     case "a_realiser":
       return {
-        badge: "À réaliser",
-        detail: "Passez l'évaluation depuis votre espace : votre bilan apparaîtra ici une fois validé par votre auto-école.",
+        detail: "Passez l'évaluation depuis votre espace : votre fiche apparaîtra ici une fois signée.",
         href: "/eleve/evaluation",
-        link: "Passer l'évaluation",
+        link: "Passer mon évaluation",
         download: false,
       };
     case "terminee":
       return {
-        badge: "En attente de validation",
-        detail: evaluation.result
-          ? `Évaluation terminée le ${formatDate(evaluation.result.submittedAt)}. Le bilan sera disponible après validation par votre auto-école.`
-          : "Le bilan sera disponible après validation par votre auto-école.",
+        detail: result
+          ? `Estimation du ${formatDate(result.submittedAt)} : ${rangeLabel(result.range)}. Signez votre fiche pour déverrouiller votre contrat.`
+          : "Signez votre fiche pour déverrouiller votre contrat.",
         href: "/eleve/evaluation",
-        link: "Voir ma synthèse",
+        link: "Signer ma fiche",
         download: false,
+      };
+    case "signee":
+      return {
+        detail: studentSignature
+          ? `Signée le ${formatDate(studentSignature.signedAt)} · contrat déverrouillé. ${PENDING_SCHOOL_STEP}`
+          : `Contrat déverrouillé. ${PENDING_SCHOOL_STEP}`,
+        href: sheet ?? "/eleve/evaluation",
+        link: sheet ? "Générer la fiche PDF" : "Voir mon évaluation",
+        download: sheet !== null,
       };
     case "validee":
       return {
-        badge: "Signé",
-        detail: evaluation.validation
-          ? `Signé le ${formatDate(evaluation.validation.validatedAt)} par ${evaluation.validation.validatedBy} · ${formatHours(evaluation.validation.finalHours)} de formation retenues.`
-          : "Validé et signé par votre auto-école.",
-        href: evaluation.bilanHref ?? "/eleve/evaluation",
-        link: evaluation.bilanHref ? "Télécharger" : "Voir mon évaluation",
-        download: evaluation.bilanHref !== null,
+        detail: validation
+          ? `Validée le ${formatDate(validation.validatedAt)} par ${validation.validatedBy} · ${formatHours(validation.finalHours)} de formation retenues.`
+          : "Signée et validée par votre auto-école.",
+        href: sheet ?? "/eleve/evaluation",
+        link: sheet ? "Générer la fiche PDF" : "Voir mon évaluation",
+        download: sheet !== null,
       };
   }
 }
 
 /**
- * « Bilan d'évaluation de départ » at the top of the school's documents: its status, its date and,
- * once validated and signed, the link to the printable bilan. Render inside a <Card> and <Suspense>.
+ * « Fiche d'évaluation de départ » at the top of the school's documents: its status, its date and,
+ * once the student signed it, the link to the printable sheet. Render inside a <Card> and <Suspense>.
  */
 export async function EvaluationBilanEntry() {
   const evaluation = await getStartingEvaluation();
@@ -62,17 +72,17 @@ export async function EvaluationBilanEntry() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 font-semibold text-ink">Bilan d&apos;évaluation de départ</h3>
+            <h3 className="min-w-0 font-semibold text-ink">Fiche d&apos;évaluation de départ</h3>
             <Badge tone={status.tone} icon={status.icon}>
               <span className="sr-only">Statut : </span>
-              {entry.badge}
+              {status.label}
             </Badge>
           </div>
           <p className="mt-0.5 text-sm text-ink-muted">{entry.detail}</p>
           <Link href={entry.href} className={linkClass}>
             {entry.download ? <Download className="size-4" aria-hidden /> : null}
             {entry.link}
-            <span className="sr-only"> : bilan d&apos;évaluation de départ</span>
+            <span className="sr-only"> : fiche d&apos;évaluation de départ</span>
             {entry.download ? null : <ArrowRight className="size-4" aria-hidden />}
           </Link>
         </div>
@@ -84,7 +94,7 @@ export async function EvaluationBilanEntry() {
 export function EvaluationBilanEntrySkeleton() {
   return (
     <CardBody className="border-b border-line">
-      <LoadingLabel>Chargement du bilan d&apos;évaluation…</LoadingLabel>
+      <LoadingLabel>Chargement de la fiche d&apos;évaluation…</LoadingLabel>
       <div className="flex gap-3">
         <Skeleton className="size-10 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">

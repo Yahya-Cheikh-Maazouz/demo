@@ -11,8 +11,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
-import { formatCurrency, formatDateShort } from "@/lib/format";
-import type { BillingClientChoice, BillingFormOptions } from "@/lib/types";
+import { formatCurrency, formatDateShort, formatHours } from "@/lib/format";
+import type { BillingClientChoice, BillingFormOptions, CatalogueFormula } from "@/lib/types";
 import { ClientPicker } from "../client-picker";
 import { draftFromLine, LinesEditor, previewTotals, type LineDraft } from "../lines-editor";
 import { TotalsSummary } from "../totals";
@@ -24,25 +24,70 @@ type DocumentFormProps = {
   options: BillingFormOptions;
   /** Student opened from elsewhere (?eleve=…). */
   preselectedClientId?: string;
-  /** Quote opened from a validated starting evaluation (?heures=28&boite=manuelle): one driving-lessons line. */
+  /** Quote prepared from the student's signed starting evaluation (« Préparer le devis », ?depuis=evaluation). */
   evaluationPrefill?: EvaluationPrefill;
   /** Link to the identity settings when it is incomplete (the gérant only). */
   canEditIdentity: boolean;
 };
 
-type EvaluationPrefill = { hours: number; gearbox: "manuelle" | "automatique" | null };
+/**
+ * « Préparer le devis » from the student's signed starting evaluation: the catalogue formula
+ * matching the package (getEvaluationQuoteSuggestion) is preselected, the staff may switch to
+ * another one. Built on the server (features/evaluation/staff/quote-prefill.ts).
+ */
+export type EvaluationPrefill = {
+  /** Licence categories of the evaluation's template ("B", "A1 / A2"…): « Formation au permis B ». */
+  licence: string;
+  /** "15/10/2026": the day the student took the evaluation. */
+  evaluatedOn: string;
+  /** " — Léa Fontaine" for a minor (like the catalogue's quotes), else "". */
+  titleSuffix: string;
+  /** Hours the evaluation retained: the school's validation, else the package of the signed sheet. */
+  hours: number;
+  /** Text of the info alert: who signed and when, the range, the package and the formula. */
+  summary: string;
+  /** The formula preselected; null when the catalogue has none with driving lessons. */
+  formula: { id: string; hours: number; exact: boolean } | null;
+  /** Catalogue formulas that fit the evaluation (licence, training, gearbox, hours from the estimate up): listed first. */
+  matchingFormulaIds: string[];
+  /** Catalogue formulas at the legal minimum of their licence: marked « minimum légal » in the list. */
+  legalMinimumFormulaIds: string[];
+  /** Without a formula: one driving-lessons line of `hours` at the catalogue's price for this gearbox. */
+  gearbox: "manuelle" | "automatique" | null;
+};
+
+/** Key prefix of the lines that come from the evaluation: switching formula replaces them. */
+const EVALUATION_KEY = "evaluation";
+
+/** « Formation au permis B — forfait 35 h (évaluation de départ du 15/10/2026) ». */
+function evaluationTitle(prefill: EvaluationPrefill, hours: number | null): string {
+  const volume = hours !== null ? ` — forfait ${formatHours(hours)}` : "";
+  return `Formation au permis ${prefill.licence}${volume} (évaluation de départ du ${prefill.evaluatedOn})${prefill.titleSuffix}`;
+}
+
+/** Driving hours of a formula: "… 35 h" in its name, else its driving-lessons lines; null without any. */
+function drivingHours(formula: CatalogueFormula): number | null {
+  const named = /(\d+(?:[.,]\d+)?)\s*h(?:eures?)?\b/i.exec(formula.name);
+  if (named) return Number(named[1].replace(",", "."));
+  const lessons = formula.lines.filter((l) => /le[cç]on de conduite/i.test(l.label));
+  return lessons.length > 0 ? lessons.reduce((sum, l) => sum + l.quantity, 0) : null;
+}
+
+/** The lines of a formula, keyed as coming from the evaluation. */
+function evaluationFormulaLines(formula: CatalogueFormula): LineDraft[] {
+  return formula.lines.map((line, i) => draftFromLine(line, `${EVALUATION_KEY}-${formula.id}-${i}`));
+}
 
 /**
- * The driving-lessons line of a quote made from the starting evaluation: the catalogue's lesson
- * line for the gearbox (its price and VAT), with the retained hours. Without any lesson line in the
- * catalogue, the price is left for the staff to type.
+ * Without any formula with driving lessons: the catalogue's lesson line for the gearbox (its price
+ * and VAT), with the retained hours. Without any lesson line at all, the price is left to type.
  */
 function evaluationLine(options: BillingFormOptions, prefill: EvaluationPrefill): LineDraft {
   const gearbox = prefill.gearbox;
   const lessons = [...options.formulas, ...options.pricingFormulas].flatMap((f) => f.lines).filter((l) => /le[cç]on de conduite/i.test(l.label));
   const source = (gearbox ? lessons.find((l) => l.label.toLowerCase().includes(gearbox)) : undefined) ?? lessons[0];
-  if (!source) return { key: "evaluation", label: "Leçon de conduite", quantity: String(prefill.hours), unit: "", vat: String(options.defaultVatRate) };
-  return draftFromLine({ label: source.label, quantity: prefill.hours, unitPriceHt: source.unitPriceHt, vatRate: source.vatRate }, "evaluation");
+  if (!source) return { key: EVALUATION_KEY, label: "Leçon de conduite", quantity: String(prefill.hours), unit: "", vat: String(options.defaultVatRate) };
+  return draftFromLine({ label: source.label, quantity: prefill.hours, unitPriceHt: source.unitPriceHt, vatRate: source.vatRate }, EVALUATION_KEY);
 }
 
 /**
@@ -53,6 +98,15 @@ function evaluationLine(options: BillingFormOptions, prefill: EvaluationPrefill)
 export function DocumentForm({ kind, options, preselectedClientId, evaluationPrefill, canEditIdentity }: DocumentFormProps) {
   const isQuote = kind === "devis";
   const [state, formAction] = useActionState(createDocumentAction, INITIAL_DOCUMENT_FORM_STATE);
+  // « Préparer le devis »: the formulas that fit the evaluation first, the others after (the
+  // legal minimums marked as such); the gérant keeps the free choice.
+  const matchingIds = new Set(evaluationPrefill?.matchingFormulaIds ?? []);
+  const legalMinimumIds = new Set(evaluationPrefill?.legalMinimumFormulaIds ?? []);
+  const evaluationGroups = [
+    { label: "Correspondant à l'évaluation", formulas: options.formulas.filter((f) => matchingIds.has(f.id)) },
+    { label: matchingIds.size > 0 ? "Autres formules" : "Formules détaillées", formulas: options.formulas.filter((f) => !matchingIds.has(f.id)) },
+    { label: "Forfaits et packs d'heures (tarifs)", formulas: options.pricingFormulas },
+  ];
   const formRef = useRef<HTMLFormElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
@@ -65,8 +119,19 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
   const [email, setEmail] = useState(initialClient?.email ?? "");
   const [phone, setPhone] = useState(initialClient?.phone ?? "");
   const [issuedOn, setIssuedOn] = useState(options.today);
-  const [title, setTitle] = useState(evaluationPrefill ? `Formation au permis : ${evaluationPrefill.hours} h de conduite` : "");
-  const [lines, setLines] = useState<LineDraft[]>(() => (evaluationPrefill ? [evaluationLine(options, evaluationPrefill)] : []));
+  const catalogue = [...options.formulas, ...options.pricingFormulas];
+  // « Préparer le devis »: the suggested formula's lines, or one driving-lessons line without it.
+  const suggestedId = evaluationPrefill?.formula?.id ?? null;
+  const suggestedFormula = suggestedId ? (catalogue.find((f) => f.id === suggestedId) ?? null) : null;
+  const initialTitle = evaluationPrefill
+    ? evaluationTitle(evaluationPrefill, suggestedFormula && evaluationPrefill.formula ? evaluationPrefill.formula.hours : evaluationPrefill.hours)
+    : "";
+  const [evaluationFormulaId, setEvaluationFormulaId] = useState(suggestedFormula?.id ?? "");
+  const [evaluationAutoTitle, setEvaluationAutoTitle] = useState(initialTitle);
+  const [title, setTitle] = useState(initialTitle);
+  const [lines, setLines] = useState<LineDraft[]>(() =>
+    evaluationPrefill ? (suggestedFormula ? evaluationFormulaLines(suggestedFormula) : [evaluationLine(options, evaluationPrefill)]) : [],
+  );
   const [validity, setValidity] = useState(String(options.defaultQuoteValidityDays));
   const [showNote, setShowNote] = useState(false);
   const [note, setNote] = useState("");
@@ -88,6 +153,19 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
       setEmail(choice.email ?? "");
       setPhone(choice.phone ?? "");
     }
+  }
+
+  /** Another formula for the evaluation's quote: it replaces the lines of the previous one (the other lines stay). */
+  function switchEvaluationFormula(id: string) {
+    const formula = catalogue.find((f) => f.id === id);
+    if (!formula || !evaluationPrefill) return;
+    const added = evaluationFormulaLines(formula);
+    setEvaluationFormulaId(formula.id);
+    setLines((current) => [...added, ...current.filter((line) => !line.key.startsWith(EVALUATION_KEY))]);
+    const nextTitle = evaluationTitle(evaluationPrefill, drivingHours(formula));
+    // A title typed by hand is kept.
+    if (!title.trim() || title === evaluationAutoTitle) setTitle(nextTitle);
+    setEvaluationAutoTitle(nextTitle);
   }
 
   function addFormula() {
@@ -118,6 +196,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="clientKind" value={client ? client.kind : "manuel"} />
       <input type="hidden" name="clientRef" value={client ? client.id : ""} />
+      {isQuote && evaluationPrefill && <input type="hidden" name="source" value="evaluation" />}
 
       <div className="min-w-0 space-y-6">
         {blocked && (
@@ -215,10 +294,45 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
           <CardHeader title="Détails" description="Ajoutez une formule du catalogue, puis ajustez ou complétez les lignes." />
           <CardBody className="space-y-5">
             {evaluationPrefill && (
-              <Alert tone="info" title="Prérempli d'après l'évaluation de départ">
-                {evaluationPrefill.hours} h de conduite retenues au bilan signé, au tarif horaire du catalogue. Ajoutez les autres
-                prestations (frais de dossier, code…) et vérifiez les prix avant d&apos;enregistrer.
-              </Alert>
+              <>
+                <Alert tone="info" title="Préparé d'après l'évaluation de départ signée par l'élève">
+                  {evaluationPrefill.summary} Vérifiez les lignes et les prix avant d&apos;enregistrer, puis envoyez le devis à l&apos;élève
+                  pour signature : une fois signé, vous pourrez le convertir en facture.
+                </Alert>
+                {catalogue.length > 0 && (
+                  <div className="rounded-2xl border border-line p-4">
+                    <Field
+                      label="Formule du devis"
+                      hint="Une seule formule parmi celles du catalogue. En changer remplace ses lignes ; les lignes ajoutées à la main sont gardées."
+                    >
+                      {({ id, describedBy }) => (
+                        <select
+                          id={id}
+                          aria-describedby={describedBy}
+                          value={evaluationFormulaId}
+                          onChange={(e) => switchEvaluationFormula(e.target.value)}
+                          className={inputStyles}
+                        >
+                          {evaluationFormulaId === "" && (
+                            <option value="">{`Leçons de conduite seules (${formatHours(evaluationPrefill.hours)})`}</option>
+                          )}
+                          {evaluationGroups
+                            .filter((group) => group.formulas.length > 0)
+                            .map((group) => (
+                              <optgroup key={group.label} label={group.label}>
+                                {group.formulas.map((f) => (
+                                  <option key={f.id} value={f.id}>
+                                    {`${f.name}${f.id === suggestedId ? " (suggérée par l'évaluation)" : ""}${legalMinimumIds.has(f.id) ? " (minimum légal)" : ""} · ${formatCurrency(toEuros(f.totals.totalTtc))} TTC`}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                        </select>
+                      )}
+                    </Field>
+                  </div>
+                )}
+              </>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField

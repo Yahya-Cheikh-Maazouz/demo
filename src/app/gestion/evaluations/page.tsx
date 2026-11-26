@@ -6,8 +6,10 @@ import { EvaluationsOverviewContent, EvaluationsOverviewSkeleton } from "@/featu
 export const metadata: Metadata = { title: "Évaluations de départ" };
 
 /**
- * Starting evaluations of the school: to validate, to take, validated, and the read-only library
- * of questionnaire templates per licence category. Validation and reset happen in the student file.
+ * Starting evaluations of the school (v3): à réaliser, terminées (the student's signature
+ * expected), signées (to validate after the practical part), validées, and the read-only library of
+ * templates per licence category. Validation, reset and « Préparer le devis » happen in the
+ * student file (the quote also from here).
  */
 export default function EvaluationsPage() {
   return (
@@ -15,7 +17,7 @@ export default function EvaluationsPage() {
       <PageHeader
         eyebrow="Formation"
         title="Évaluations de départ"
-        description="Le questionnaire que chaque élève passe avant sa formation : vous le validez et le signez, puis il sert de base au devis et au contrat."
+        description="Le questionnaire que chaque élève passe puis signe avant sa formation : sa signature déverrouille le contrat et permet de préparer le devis, vous validez la fiche après le bilan pratique."
       />
       <Suspense fallback={<EvaluationsOverviewSkeleton />}>
         <EvaluationsOverviewContent />

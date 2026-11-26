@@ -6,7 +6,8 @@
  *   page also asks for a copy of every screen it shows ("cache-page"), since the router moves
  *   between screens with RSC requests. Those RSC requests are never cached: offline they fail and
  *   the router falls back to a document navigation, served from the saved copies.
- * - Never cached: other spaces, server actions and every non-GET request, documents, API calls.
+ * - Never cached: other spaces, the Bureau view (/moniteur/bureau: student files and private notes on
+ *   an office PC, online only), server actions and every non-GET request, documents, API calls.
  * - Pages are kept only when they carry the session marker (data-moniteur-session="<instructor
  *   id>"), rendered by the shell once the instructor's session has been checked. A page without it
  *   means the session is gone (a redirect to /connexion, also when it is streamed inside a 200
@@ -16,7 +17,8 @@
  *   the copy is saved in the background.
  */
 
-const VERSION = "v2";
+// v3: the Bureau pages copied by v2 are dropped with its cache.
+const VERSION = "v3";
 const PAGES = `moniteur-pages-${VERSION}`;
 const STATIC = `moniteur-static-${VERSION}`;
 const MAX_PAGES = 40;
@@ -42,8 +44,18 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** The Bureau view (PC, online only: student files, private notes): never copied, nor served from a copy. */
+function isBureauPage(url) {
+  return url.pathname === "/moniteur/bureau" || url.pathname.startsWith("/moniteur/bureau/");
+}
+
 function isInstructorPage(url) {
-  return url.origin === self.location.origin && (url.pathname === "/moniteur" || url.pathname.startsWith("/moniteur/")) && !url.pathname.endsWith(".js");
+  return (
+    url.origin === self.location.origin &&
+    (url.pathname === "/moniteur" || url.pathname.startsWith("/moniteur/")) &&
+    !url.pathname.endsWith(".js") &&
+    !isBureauPage(url)
+  );
 }
 
 function isStaticAsset(url) {

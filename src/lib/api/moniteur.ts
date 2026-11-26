@@ -14,7 +14,9 @@
 // `student.guardianContact` holds the guardian's name and phone.
 
 import { connection } from "next/server";
+import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as instructorSpace from "@/lib/mock/instructor-space";
+import * as instructorSync from "@/lib/mock/instructor-sync";
 import * as parcours from "@/lib/mock/parcours";
 import * as store from "@/lib/mock/store";
 import { dayKey } from "@/lib/format";
@@ -38,6 +40,32 @@ import type {
   LeaveResult,
   Livret,
   User,
+} from "@/lib/types";
+import type {
+  AssignedStudent,
+  AssignedStudentDetail,
+  FieldLesson,
+  FieldObservation,
+  FieldOperation,
+  FieldSnapshot,
+  FieldSyncClientState,
+  FieldSyncResult,
+  InstructorBookingInput,
+  InstructorOffice,
+  InstructorOfficeWeek,
+  InstructorSecretariat,
+  LessonPreparationDetail,
+  LessonPreparationInput,
+  MockExam,
+  MockExamInput,
+  NextLessonSlots,
+  ObservationInput,
+  OfficeWeekFilter,
+  Permission,
+  SecretariatRequest,
+  SecretariatRequestInput,
+  StudentMockExams,
+  TabletSyncStatus,
 } from "@/lib/types";
 import { subscriptionBlock } from "./subscription-status";
 
@@ -68,6 +96,13 @@ async function context() {
 async function readContext() {
   const ctx = await context();
   if (!ctx.allowed) throw new Error(FORBIDDEN.error);
+  return ctx;
+}
+
+/** Bureau reads and the tablet snapshot: same check, plus the mock's demo lessons (no-op for a real API). */
+async function officeReadContext() {
+  const ctx = await readContext();
+  instructorSpace.ensureInstructorDemoFixtures(ctx.tenant, ctx.instructorId, ctx.now);
   return ctx;
 }
 
@@ -262,4 +297,176 @@ export async function setLessonKind(
   if (blocked) return blocked;
   await settle();
   return parcours.writeLessonKind(tenant, instructorId, `${user.firstName} ${user.lastName}`, lessonId, kind, now);
+}
+
+// ---------------------------------------------------------------------------
+// « Bureau » (PC view of the same account, client feedback of 23 Nov 2026, M2–M8). Same rights as
+// the rest of the space ("planning.voir"); student reads and writes only for the instructor's
+// ACTIVE students (referent, or a lesson with them from 30 days ago to 30 days ahead): another
+// student answers null (reads) or "introuvable" (writes). Never a balance amount.
+
+/** Header of the Bureau: identity, tracks taught, vehicle, tablet sync status, the 4 KPIs and the alerts (M4). */
+export async function getInstructorOffice(): Promise<InstructorOffice> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readInstructorOffice(tenant, instructorId, now);
+}
+
+/**
+ * « Mon planning & préparation »: Monday to Saturday of the week of `weekStart` (any day of the
+ * week, "YYYY-MM-DD"; null or invalid: this week), filtered (« Toutes / À préparer / Clôturées »).
+ */
+export async function getInstructorOfficeWeek(weekStart: string | null, filter: OfficeWeekFilter = "toutes"): Promise<InstructorOfficeWeek> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readOfficeWeek(tenant, instructorId, weekStart, filter, now);
+}
+
+/** Side panel of a lesson (student, REMC, last schema, preparation); null when it is not the instructor's. */
+export async function getLessonPreparation(lessonId: string): Promise<LessonPreparationDetail | null> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readLessonPreparation(tenant, instructorId, lessonId, now);
+}
+
+/**
+ * « Enregistrer » / « Enregistrer et envoyer vers ma tablette » (`sendToTablet`): the session goal
+ * (≤ 300 characters; it is also the student's consigne) and the private notes (≤ 2 000). Codes
+ * "introuvable", "cloturee", "invalide" (fieldErrors objective, notes), "interdit", "lecture_seule",
+ * "suspendu".
+ */
+export async function saveLessonPreparation(
+  lessonId: string,
+  input: LessonPreparationInput,
+): Promise<ActionResult<{ preparation: LessonPreparationDetail }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeLessonPreparation(tenant, instructorId, lessonId, input, now);
+}
+
+/** « Mes élèves affectés »: the active students, filtered by `query` (name or filière, accents ignored). */
+export async function getAssignedStudents(query = ""): Promise<{ now: string; students: AssignedStudent[] }> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return { now: now.toISOString(), students: instructorOffice.readAssignedStudents(tenant, instructorId, query, now) };
+}
+
+/** One active student: REMC grid, schemas, observations, mock exams, alerts; null otherwise. */
+export async function getAssignedStudent(studentId: string): Promise<AssignedStudentDetail | null> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readAssignedStudent(tenant, instructorId, studentId, now);
+}
+
+/**
+ * An observation written from the Bureau (source "bureau"; the tablet uses OBSERVATION_SAVE).
+ * Codes "introuvable", "invalide" (fieldErrors lessonId, tags, text), "interdit", "lecture_seule", "suspendu".
+ */
+export async function saveOfficeObservation(input: ObservationInput): Promise<ActionResult<{ observation: FieldObservation }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeOfficeObservation(tenant, instructorId, input, now);
+}
+
+/** « Examens blancs archivés » of an active student (newest first); null otherwise. */
+export async function getStudentMockExams(studentId: string): Promise<StudentMockExams | null> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readStudentMockExams(tenant, instructorId, studentId, now);
+}
+
+/**
+ * « Publier le bilan d'examen blanc dans le dossier élève » (source "bureau"): 5 scores (half
+ * points, MOCK_EXAM_GRID), the eliminating error, the report (visible in the student space).
+ * Codes "introuvable", "invalide" (fieldErrors "scores.<id>", eliminatingError, report, lessonId),
+ * "interdit", "lecture_seule", "suspendu".
+ */
+export async function publishMockExam(input: MockExamInput): Promise<ActionResult<{ mockExam: MockExam }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeOfficeMockExam(tenant, instructorId, input, now);
+}
+
+/** « Disponibilités & secrétariat »: my requests (pending first) and the students the form may propose a slot for. */
+export async function getInstructorSecretariat(): Promise<InstructorSecretariat> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorOffice.readInstructorSecretariat(tenant, instructorId, now);
+}
+
+/**
+ * « Envoyer au secrétariat »: a slot proposed for an active student (1 to 3 h, not on Sunday) or an
+ * unavailability; the secretariat validates (lesson or leave created) or refuses it. Codes
+ * "invalide" (fieldErrors kind, studentId, date, startTime, endTime, object, details), "doublon",
+ * "chevauchement", "interdit", "lecture_seule", "suspendu".
+ */
+export async function sendSecretariatRequest(input: SecretariatRequestInput): Promise<ActionResult<{ request: SecretariatRequest }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeSecretariatRequest(tenant, instructorId, input, now);
+}
+
+// ---------------------------------------------------------------------------
+// « Terrain » (tablet, offline-first, M10–M12). The tablet keeps the snapshot and its queue in
+// IndexedDB; every action becomes a FieldOperation replayed through syncInstructorOperations (one
+// path, online or not). Contract for the backend: idempotence by operationId per school, per-op
+// results, conflicts recorded for the back-office instead of overwriting (see instructor-sync.ts).
+
+/**
+ * « Synchronisation matinale »: the instructor's lessons from J-1 to J+7 with what the lesson sheet
+ * needs of their students, a version stamp and `now`. The read counts as the tablet's sync (time
+ * and reported queue shown in the Bureau's header).
+ */
+export async function getInstructorSnapshot(client: FieldSyncClientState = {}): Promise<FieldSnapshot> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return instructorSync.readFieldSnapshot(tenant, instructorId, now, { record: true, client });
+}
+
+/**
+ * Replays a batch of the tablet's queue (at most 100 operations, in order). Each result: "applied",
+ * "duplicate" (operationId already processed: the first answer), "conflict" (CONFLICT_REVIEW or
+ * SCHEDULE_UPDATED_BY_OFFICE, with `conflictId`) or "rejected"; plus the consolidated lessons and
+ * students the batch touched, the window's version and the sync status. `client.pendingCount`: what
+ * stays queued after this batch. Codes of the whole batch: "invalide", "trop_volumineux",
+ * "interdit", "lecture_seule", "suspendu" (nothing applied: keep the queue).
+ */
+export async function syncInstructorOperations(
+  operations: FieldOperation[],
+  client: FieldSyncClientState = {},
+): Promise<ActionResult<FieldSyncResult>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  // EVALUATION_PRACTICAL_VALIDATE needs "eleves.gerer" (granted per instructor by the gérant).
+  const permissions: Permission[] = can(user, "eleves.gerer") ? ["eleves.gerer"] : [];
+  return instructorSync.writeFieldOperations(tenant, instructorId, operations, client, now, permissions);
+}
+
+/** What the server knows of the instructor's tablet (last sync, reported queue, open conflicts). */
+export async function getTabletSyncStatus(): Promise<TabletSyncStatus> {
+  const { tenant, instructorId, now } = await readContext();
+  return instructorOffice.syncStatusOf(instructorOffice.officeContext(tenant, now).state, instructorId);
+}
+
+/**
+ * « Planifier la prochaine leçon » / « + RDV » (online only): the instructor's free slots for one of
+ * their active students, today and the next 14 days (staff slot finder's rules). `durationHours`:
+ * 1, 1.5 or 2 (else 1). Null when not an active student.
+ */
+export async function getNextLessonSlots(studentId: string, durationHours = 1): Promise<NextLessonSlots | null> {
+  const { tenant, instructorId, now } = await readContext();
+  return instructorSync.readNextLessonSlots(tenant, instructorId, studentId, durationHours, now);
+}
+
+/**
+ * Books a driving lesson with the instructor for an active student (one tap on a slot). Confirmed,
+ * or waiting for a payment (red light). `meetingPoint` (« Lieu de rendez-vous », optional, 120
+ * characters): the usual one when empty. Codes "introuvable", "invalide" (fieldErrors start,
+ * durationHours, meetingPoint), "ferme", "conflit" (one reason per line), "date_passee", "interdit",
+ * "lecture_seule", "suspendu".
+ */
+export async function bookLessonForStudent(
+  input: InstructorBookingInput,
+): Promise<ActionResult<{ lesson: FieldLesson; pendingPayment: boolean }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorSync.writeInstructorBooking(tenant, instructorId, input, now);
 }

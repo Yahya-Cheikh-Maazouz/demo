@@ -13,6 +13,11 @@ import { LogoutButton } from "./logout-button";
 import { MoreMenu } from "./more-menu";
 import { OfflineBanner } from "./offline-banner";
 import { ServiceWorkerRegistrar } from "./service-worker";
+import { ScheduleConflictNotice } from "./sync/schedule-conflict-notice";
+import { SyncBadge } from "./sync/sync-badge";
+import { SyncMount } from "./sync/sync-mount";
+import { TerrainVehicle } from "./sync/terrain-vehicle";
+import { ViewPreference } from "./view-switch";
 
 async function SidebarNav() {
   const pending = await getPendingRequestsCount();
@@ -34,11 +39,14 @@ async function Identity() {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span hidden data-moniteur-session={user.id} />
-      <span className="min-w-0 text-right">
+      {/* Phones and tablets: the avatar only, the sync badge needs the room (its full words from `sm`). */}
+      <span className="hidden min-w-0 text-right lg:block">
         <span className="block truncate text-sm font-bold text-ink">
           {user.firstName} {user.lastName}
         </span>
         <span className="block truncate text-xs text-ink-subtle">{formatDateLong(now)}</span>
+        {/* Terrain: the day's vehicle under the name (M9), from the tablet's copy. */}
+        <TerrainVehicle className="block truncate text-xs text-ink-subtle tabular-nums" />
       </span>
       <Avatar initials={initials(user.firstName, user.lastName)} size="md" solid />
     </div>
@@ -48,7 +56,7 @@ async function Identity() {
 function IdentitySkeleton() {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="space-y-1.5">
+      <span className="hidden space-y-1.5 lg:block">
         <Skeleton className="ml-auto h-3.5 w-24" />
         <Skeleton className="h-3 w-28" />
       </span>
@@ -103,11 +111,14 @@ async function AgencyLine() {
 /**
  * Layout of the instructor PWA, phone first (used in the car): top bar with the school, the
  * instructor and the date, a bottom tab bar with big targets and a "Plus" sheet; a dark grouped
- * sidebar from `lg`. Content stays in one comfortable column. Registers the service worker.
+ * sidebar from `xl` (from `lg` in the Bureau view, a PC): a landscape tablet (1024–1279 px) keeps
+ * the whole width for the Terrain screens, with the bottom bar like the client's tablet. Content
+ * stays in one comfortable column. Registers the service worker.
  */
 export function InstructorShell({ children }: { children: ReactNode }) {
+  // `group/shell` + `has-[[data-bureau]]`: the Bureau view (marker in its static frame) keeps the sidebar from `lg`.
   return (
-    <div className="min-h-dvh">
+    <div className="group/shell min-h-dvh">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-raised"
@@ -115,7 +126,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-68 flex-col bg-sidebar lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-68 flex-col bg-sidebar xl:flex lg:group-has-[[data-bureau]]/shell:flex">
         <div className="flex h-20 shrink-0 items-center px-5">
           <Suspense fallback={<TenantBrandSkeleton />}>
             <TenantBrand subtitle="Espace moniteur" href="/moniteur" tone="dark" />
@@ -136,38 +147,51 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <div className="lg:pl-68">
+      <div className="xl:pl-68 lg:group-has-[[data-bureau]]/shell:pl-68">
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 lg:h-20 lg:max-w-none lg:px-10">
-            <div className="min-w-0 lg:hidden">
+          {/* From `md` the header spans the tablet: the sync badge, « Dernière synchro » and « File d'attente (N) » need the room. */}
+          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 md:max-w-none lg:h-20 lg:px-10">
+            <div className="min-w-0 xl:hidden lg:group-has-[[data-bureau]]/shell:hidden">
               <Suspense fallback={<TenantBrandSkeleton />}>
                 <TenantBrand href="/moniteur" />
               </Suspense>
             </div>
-            <p className="eyebrow hidden lg:block">Espace moniteur</p>
-            <Suspense fallback={<IdentitySkeleton />}>
-              <Identity />
-            </Suspense>
+            <p className="eyebrow hidden xl:block lg:group-has-[[data-bureau]]/shell:block">Espace moniteur</p>
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              {/* Network / sync state and « File d'attente (N) » (M9); hidden in the Bureau view. */}
+              <SyncBadge />
+              <Suspense fallback={<IdentitySkeleton />}>
+                <Identity />
+              </Suspense>
+            </div>
           </div>
           <OfflineBanner />
         </header>
 
+        {/* One narrow column by default; the Terrain day and lesson sheet (data-terrain-wide) use the width of a tablet
+            (768–1180 px), the Bureau view (data-bureau) the width of a PC. */}
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:pt-6 lg:pb-14"
+          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none has-[[data-terrain-wide]]:max-w-5xl has-[[data-bureau]]:max-w-[96rem] sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />
           </Suspense>
           <InstallInvite />
+          {/* « Vue Bureau / Vue Terrain » (M1): the remembered view on entry, the suggestion on a PC. */}
+          <Suspense fallback={null}>
+            <ViewPreference />
+          </Suspense>
+          {/* A lesson the office changed while the tablet was offline: confirm or remove the entries. */}
+          <ScheduleConflictNotice />
           {children}
         </main>
       </div>
 
       <nav
         aria-label="Navigation principale"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md xl:hidden lg:group-has-[[data-bureau]]/shell:hidden"
       >
         <Suspense fallback={<InstructorTabBarFallback menu={<MoreMenu pending={0} agencyPhone={null} />} />}>
           <TabBar />
@@ -176,6 +200,10 @@ export function InstructorShell({ children }: { children: ReactNode }) {
 
       <Suspense fallback={null}>
         <ServiceWorkerRegistrar />
+      </Suspense>
+      {/* Offline-first engine of the Terrain view (local copy, sync queue): src/lib/offline. */}
+      <Suspense fallback={null}>
+        <SyncMount />
       </Suspense>
     </div>
   );

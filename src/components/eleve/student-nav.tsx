@@ -38,13 +38,14 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { href: "/eleve/messagerie", label: "Messagerie", icon: MessageSquare, showsUnread: true },
       { href: "/eleve/suivi", label: "Suivi pédagogique", icon: BookOpenCheck },
       { href: "/eleve/parcours", label: "Mon parcours", icon: Route, accompaniedOnly: true },
-      { href: "/eleve/evaluation", label: "Évaluation de départ", icon: ClipboardList },
     ],
   },
   {
     label: "Mon dossier",
     items: [
       { href: "/eleve/documents", label: "Documents", icon: FileText },
+      // After « Documents », as in the client's prototype: the evaluation sheet is part of the file.
+      { href: "/eleve/evaluation", label: "Évaluation de départ", icon: ClipboardList },
       { href: "/eleve/paiements", label: "Achats et paiements", icon: WalletCards },
       { href: "/eleve/paiements/factures", label: "Factures et reçus", icon: ReceiptText },
     ],

@@ -59,7 +59,7 @@ export default function DocumentsPage() {
                 Documents de <span className="whitespace-nowrap">l&apos;auto-école</span>
               </>
             }
-            description="Bilan d'évaluation, devis, contrat et attestations."
+            description="Fiche d'évaluation, devis, contrat et attestations."
             icon={<FolderOpen className={icon} aria-hidden />}
           />
           <Suspense fallback={<EvaluationBilanEntrySkeleton />}>

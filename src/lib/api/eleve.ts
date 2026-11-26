@@ -12,7 +12,8 @@ import * as studentSpace from "@/lib/mock/student-space";
 import * as parcours from "@/lib/mock/parcours";
 import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
-import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument } from "@/lib/types";
+import * as instructorOffice from "@/lib/mock/instructor-office";
+import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument, StudentFieldFollowUp } from "@/lib/types";
 import type {
   BookingMonth,
   BookingMonthQuery,
@@ -381,6 +382,15 @@ export async function updateAvailabilities(availabilities: Availability[]): Prom
 export async function getLivret(): Promise<Livret> {
   const { userId, now } = await context();
   return studentSpace.readLivret(userId, now);
+}
+
+/**
+ * « Suivi pédagogique » (M14): the schemas drawn during the student's lessons, the instructors'
+ * observations marked visible to them, and the mock-exam reports. Newest first; read-only.
+ */
+export async function getFieldFollowUp(): Promise<StudentFieldFollowUp> {
+  const { userId, tenant, now } = await context();
+  return instructorOffice.readStudentFieldFollowUp(tenant, userId, now);
 }
 
 // ---------------------------------------------------------------------------

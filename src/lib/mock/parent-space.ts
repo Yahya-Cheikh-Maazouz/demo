@@ -37,6 +37,7 @@ import {
   type StudentRecord,
   type TenantState,
 } from "./store";
+import { readStudentFieldFollowUp } from "./instructor-office";
 import { readLivretFor } from "./student-space";
 
 const NOT_FOUND = { ok: false as const, code: "introuvable", error: "Cet élève n'est pas rattaché à votre compte." };
@@ -209,7 +210,9 @@ export function readChildProgress(parentId: string, childId: string | null, now:
   const found = findChild(parentId, childId, now);
   if (!found) return null;
   const livret = readLivretFor(found.t.slug, found.s.profile.id, now)!;
-  return { now: now.toISOString(), child: childView(found.s, now), livret };
+  // The child's « Suivi pédagogique » (the same as in their own space: never a private note).
+  const field = readStudentFieldFollowUp(found.t.slug, found.s.profile.id, now);
+  return { now: now.toISOString(), child: childView(found.s, now), livret, field };
 }
 
 export function readChildPayments(parentId: string, childId: string | null, now: Date): ChildPayments | null {

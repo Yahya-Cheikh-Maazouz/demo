@@ -1,37 +1,30 @@
-// Labels and links of the staff side of the starting evaluation (« évaluation de départ »):
-// student file card, « À traiter » block, /gestion/evaluations. Pure: safe on client and server.
+// Labels and links of the staff side of the starting evaluation (« évaluation de départ », v3):
+// student file card, gestion home « À traiter », /gestion/evaluations, quote prefill. The wording
+// shared with the student (contract, ranges, criterion numbers) is in ../meta.ts.
+// Pure: safe on client and server.
 
-import { BadgeCheck, ClipboardList, Hourglass, type LucideIcon } from "lucide-react";
+import { BadgeCheck, ClipboardList, FileSignature, Hourglass, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/components/ui/tone";
-import type { EvaluationQuestion, EvaluationRubric, EvaluationStatus, EvaluationTemplateId } from "@/lib/types";
+import { formatPercent } from "@/lib/format";
+import type { EvaluationScoringBand, EvaluationStatus, EvaluationTemplateId } from "@/lib/types";
 
 type StatusMeta = { label: string; tone: Tone; icon: LucideIcon };
 
 /**
- * The staff's reading of each status: "terminee" is the one the school must act on. Every status
- * carries a word and an icon, never only a color.
+ * The staff's reading of each status: "signee" is the one the school must act on (validate after
+ * the practical part). Every status carries a word and an icon, never only a color.
  */
 export const STAFF_STATUS_META: Record<EvaluationStatus, StatusMeta> = {
   a_realiser: { label: "À réaliser", tone: "neutral", icon: ClipboardList },
-  terminee: { label: "Terminée · à valider", tone: "warning", icon: Hourglass },
-  validee: { label: "Validée et signée", tone: "success", icon: BadgeCheck },
+  terminee: { label: "Terminée · signature de l'élève attendue", tone: "info", icon: Hourglass },
+  signee: { label: "Signée par l'élève · à valider", tone: "warning", icon: FileSignature },
+  validee: { label: "Validée", tone: "success", icon: BadgeCheck },
 };
 
-export const SOURCE_LABEL: Record<EvaluationRubric["source"], string> = {
-  questionnaire: "Questionnaire de l'élève",
-  pratique: "Mise en situation, notée à la validation",
-};
-
-export const KIND_LABEL: Record<EvaluationQuestion["kind"], string> = {
-  connaissance: "Connaissance",
-  experience: "Auto-évaluation",
-  memoire: "Mémoire",
-};
-
-/** Short name of the complementary block « Cadre de l'accompagnement » (AAC and CS students). */
+/** Short name of the step « Cadre de l'accompagnement » (AAC and CS students). */
 export const ACCOMPANIMENT_LABEL = "Volet AAC / CS";
 
-/** Short name of each template, for narrow places (badges, phone cards). */
+/** Short name of each template, for narrow places (badges, phone rows). */
 export const TEMPLATE_SHORT: Record<EvaluationTemplateId, string> = {
   permis_b: "B manuelle",
   permis_bea: "B automatique",
@@ -44,23 +37,31 @@ export const EVALUATION_ANCHOR = "evaluation-depart";
 
 export const studentEvaluationHref = (studentId: string) => `/gestion/eleves/${encodeURIComponent(studentId)}#${EVALUATION_ANCHOR}`;
 
-/**
- * The quote form, with the student preselected and a driving-lessons line of `hours` hours (the
- * catalogue's lesson price; automatic gearbox for the BEA template).
- */
-export const quoteHref = (studentId: string, hours: number, templateId: EvaluationTemplateId) =>
-  `/gestion/administratif/devis-factures/nouveau?type=devis&eleve=${encodeURIComponent(studentId)}&heures=${hours}${
-    templateId === "permis_bea" ? "&boite=automatique" : templateId === "permis_b" ? "&boite=manuelle" : ""
-  }`;
+/** Query value of the quote form opened by « Préparer le devis ». */
+export const QUOTE_FROM_EVALUATION = "evaluation";
 
-/** Printable bilan of a validated evaluation, staff side. */
-export const staffBilanHref = (studentId: string) => `/gestion/evaluations/${encodeURIComponent(studentId)}/bilan`;
+/**
+ * « Préparer le devis »: the quote form with the student preselected. The page then asks the API
+ * for the catalogue formula matching the signed sheet (getEvaluationQuoteSuggestion): nothing
+ * about the formula travels in the URL.
+ */
+export const quoteHref = (studentId: string) =>
+  `/gestion/administratif/devis-factures/nouveau?type=devis&eleve=${encodeURIComponent(studentId)}&depuis=${QUOTE_FROM_EVALUATION}`;
 
 /** "0 point", "1 point", "2 points". */
 export const pointsLabel = (points: number) => `${points} ${points > 1 ? "points" : "point"}`;
 
-/** "1 question", "20 questions". */
-export const questionsLabel = (count: number) => `${count} ${count > 1 ? "questions" : "question"}`;
+/** "1 critère", "28 critères". */
+export const criteriaLabel = (count: number) => `${count} ${count > 1 ? "critères" : "critère"}`;
 
-/** Bar width of a score: a display ratio only, the scores themselves come from the API. */
-export const scoreRatio = (score: number, max: number) => (max > 0 ? Math.min(100, Math.max(0, Math.round((score / max) * 100))) : 0);
+/**
+ * The % of a scoring band, from the best one: "75 % et plus", "50 à 74 %", "Moins de 50 %".
+ * `bands` go from the best band to the lowest (as the API sends them).
+ */
+export function bandPercentLabel(bands: EvaluationScoringBand[], index: number): string {
+  const band = bands[index];
+  if (index === 0) return `${formatPercent(band.minPercent)} et plus`;
+  const upper = bands[index - 1].minPercent - 1;
+  if (band.minPercent <= 0) return `Moins de ${formatPercent(upper + 1)}`;
+  return `${band.minPercent} à ${formatPercent(upper)}`;
+}

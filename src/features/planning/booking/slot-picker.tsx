@@ -36,9 +36,10 @@ function errorAction(code: string | undefined): ReactNode {
         </ButtonLink>
       );
     case "evaluation_requise":
+      // Neutral: the student may have to take it, sign the sheet or wait for the school (the API's message says which).
       return (
         <ButtonLink href="/eleve/evaluation" variant="secondary" icon={<ClipboardCheck className="size-4" aria-hidden />}>
-          Passer mon évaluation
+          Voir mon évaluation
         </ButtonLink>
       );
     case "code_requis":

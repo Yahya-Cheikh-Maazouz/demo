@@ -40,13 +40,19 @@ import type {
   SchoolIdentity,
   User,
 } from "@/lib/types";
+import { readQuotableEvaluationAttempt } from "./evaluation";
 import { readFormulaCatalogue, readSchoolIdentity, validateLines } from "./school-identity";
 import { allocateInvoiceNumber, fullName, tenantState, type StudentRecord, type TenantState } from "./store";
 import { cleanText, normalizeEmail, normalizePhone } from "./validators";
 
 type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emis";
 
-type DocRecord = Omit<BillingDocument, "status" | "origin"> & { stored: StoredStatus };
+/**
+ * `evaluationAttempt`: a quote prepared from the student's starting evaluation (« Préparer le
+ * devis ») keeps the attempt it was made from (its submission time): only such quotes count for
+ * the evaluation's « Devis à préparer », and a reset of the evaluation leaves them behind.
+ */
+type DocRecord = Omit<BillingDocument, "status" | "origin"> & { stored: StoredStatus; evaluationAttempt?: string | null };
 
 type BillingState = { docs: DocRecord[]; quoteSeq: number; creditSeq: number; seq: number };
 
@@ -85,8 +91,9 @@ function statusOf(doc: DocRecord, now: Date): BillingStatus {
 }
 
 function publicDoc(doc: DocRecord, now: Date): BillingDocument {
-  const { stored, ...rest } = doc;
+  const { stored, evaluationAttempt, ...rest } = doc;
   void stored;
+  void evaluationAttempt;
   return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now) };
 }
 
@@ -166,11 +173,17 @@ type SeedQuote = {
   invoiced?: boolean;
   /** Made out to the student's legal guardian. */
   toGuardian?: boolean;
+  /** Prepared from the student's signed starting evaluation (« Préparer le devis »). */
+  fromEvaluation?: boolean;
 };
 
 const SEED_QUOTES: Record<string, SeedQuote[]> = {
   dupont: [
     { studentId: "s-sarah", formulaId: "f-auto13", daysAgo: 52, status: "a_signer", sentDaysAgo: 52 },
+    // Jules's evaluation (validated 37 days ago, 35 h retained): the quote prepared from it, signed;
+    // the gérant can still convert it into an invoice. His later « heure supplémentaire » is not
+    // part of the evaluation's cycle.
+    { studentId: "u-jules", formulaId: "f-b35", daysAgo: 36, status: "signe", sentDaysAgo: 36, signedDaysAgo: 35, fromEvaluation: true },
     { studentId: "s-mehdi", formulaId: "f-heure", daysAgo: 33, status: "refuse", sentDaysAgo: 33 },
     { studentId: "s-tom", formulaId: "f-heure", daysAgo: 16, status: "signe", sentDaysAgo: 16, signedDaysAgo: 14, invoiced: true },
     { studentId: "s-lea", formulaId: "f-aac", daysAgo: 6, status: "a_signer", sentDaysAgo: 6, toGuardian: true },
@@ -256,6 +269,7 @@ function seed(slug: string, now: Date): BillingState {
       payment: null,
       issuer: issuerOf(identity),
       createdBy: author,
+      evaluationAttempt: q.fromEvaluation && s ? readQuotableEvaluationAttempt(slug, s.profile.id, now) : null,
     };
     b.docs.push(quote);
     if (q.invoiced) {
@@ -368,7 +382,7 @@ export function readBillingClients(tenantSlug: string, now: Date): BillingClient
     .map((s) => {
       const client = studentClient(s);
       const guardian = s.profile.isMinor && s.profile.legalGuardian ? ` · mineur, représentant légal : ${s.profile.legalGuardian.name}` : "";
-      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, detail: `Élève · ${s.package.name}${guardian}` };
+      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, detail: `Élève · forfait actuel : ${s.package.name}${guardian}` };
     });
 }
 
@@ -507,6 +521,41 @@ export function readStudentBillingDocuments(tenantSlug: string, studentId: strin
     .sort((a, c) => c.issuedAt.localeCompare(a.issuedAt) || c.number.localeCompare(a.number));
 }
 
+/**
+ * Every quote made out to a student, drafts included (the starting evaluation's « Devis à
+ * préparer » and « Prochaine étape »), latest first. `evaluationAttempt`: the evaluation attempt
+ * the quote was prepared from (null for any other quote); `sentAt` null: never sent to the student.
+ */
+export function readStudentQuotes(
+  tenantSlug: string,
+  studentId: string,
+  now: Date,
+): Array<{
+  number: string;
+  status: QuoteStatus;
+  title: string;
+  issuedAt: string;
+  sentAt: string | null;
+  signedAt: string | null;
+  evaluationAttempt: string | null;
+}> {
+  return stateOf(tenantSlug, now)
+    .docs.filter((d) => d.kind === "devis" && d.client.kind === "eleve" && d.client.refId === studentId)
+    .map((d) => {
+      const status = statusOf(d, now);
+      return {
+        number: d.number,
+        status: status as QuoteStatus,
+        title: d.title,
+        issuedAt: d.issuedAt,
+        sentAt: d.stored === "brouillon" ? null : d.sentAt,
+        signedAt: d.signature?.signedAt ?? null,
+        evaluationAttempt: d.evaluationAttempt ?? null,
+      };
+    })
+    .sort((a, c) => c.issuedAt.localeCompare(a.issuedAt) || c.number.localeCompare(a.number));
+}
+
 export function readStudentBillingDocument(tenantSlug: string, studentId: string, number: string, now: Date): ClientBillingDocument | null {
   if (!DOCUMENT_NUMBER_PATTERN.test(number)) return null;
   const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number);
@@ -620,6 +669,8 @@ export function writeCreateBillingDocument(
       payment: null,
       issuer: issuerOf(identity),
       createdBy: author,
+      // « Préparer le devis »: linked to the student's signed evaluation attempt (none: not linked).
+      evaluationAttempt: input.fromEvaluation === true && student ? readQuotableEvaluationAttempt(tenantSlug, student.profile.id, now) : null,
     };
     b.docs.push(doc);
   } else {

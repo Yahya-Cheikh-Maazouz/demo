@@ -13,6 +13,7 @@ import { GeneralInfo } from "@/features/eleves/general-info";
 import { StudentLessons, StudentPayments, StudentStats } from "@/features/eleves/student-activity";
 import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
 import { StudentEvaluationCard, StudentEvaluationCardSkeleton } from "@/features/evaluation/staff/student-evaluation-card";
+import { FieldRecordCard, FieldRecordCardSkeleton } from "@/features/moniteur/staff/field-record-card";
 import { StaffTraining } from "@/features/parcours/staff-training";
 import { GuardianDecisionsCard, GuardianDecisionsSkeleton } from "@/features/parent/guardian-decisions";
 import { BalanceSummary } from "@/features/solde/balance-summary";
@@ -81,6 +82,11 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
               relationships={relationships}
             />
           )}
+
+          {/* « Suivi terrain » (M14): REMC sub-grid, schemas, observations, mock exams, signed closings. */}
+          <Suspense fallback={<FieldRecordCardSkeleton />}>
+            <FieldRecordCard studentId={profile.id} />
+          </Suspense>
 
           {/* Code sessions in the classroom: official themes followed, missed or not covered yet. */}
           <Suspense fallback={<TheoryHistoryCardSkeleton />}>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenCheck, ClipboardList, FileText, Info, PenLine, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgeCheck, FilePlus2, FileText, Info, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,65 +9,79 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getEvaluationsOverview } from "@/lib/api/evaluation";
 import { getStaffUser } from "@/lib/api/gestion";
-import { formatDate, formatHours } from "@/lib/format";
+import { formatDate, formatHours, formatPercent } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import type { EvaluationStatus, EvaluationsOverview } from "@/lib/types";
-import { ACCOMPANIMENT_LABEL, STAFF_STATUS_META, staffBilanHref, studentEvaluationHref, TEMPLATE_SHORT } from "./meta";
+import type { EvaluationStatus, EvaluationsOverviewRow } from "@/lib/types";
+import { rangeLabel } from "../meta";
+import { ACCOMPANIMENT_LABEL, quoteHref, STAFF_STATUS_META, studentEvaluationHref, TEMPLATE_SHORT } from "./meta";
 import { TemplateLibrary } from "./template-library";
 
-type Row = EvaluationsOverview["rows"][number];
+type Row = EvaluationsOverviewRow;
 
 const SECTIONS: Record<EvaluationStatus, { id: string; title: string; description: string; empty: string; icon: LucideIcon }> = {
-  terminee: {
-    id: "a-valider",
-    title: "À valider",
-    description: "Questionnaire terminé par l'élève : notez la mise en situation, puis validez et signez le bilan.",
-    empty: "Aucune évaluation n'attend de validation.",
-    icon: PenLine,
-  },
   a_realiser: {
     id: "a-realiser",
     title: "À réaliser",
-    description: "L'élève passe le questionnaire depuis son espace élève.",
+    description:
+      "L'élève passe le questionnaire depuis son espace élève : 28 critères, environ 15 min (plus 4 sur le cadre de l'accompagnement en AAC et en CS).",
     empty: "Tous les élèves ont passé leur évaluation.",
-    icon: ClipboardList,
+    icon: STAFF_STATUS_META.a_realiser.icon,
+  },
+  terminee: {
+    id: "terminees",
+    title: "Terminées · signature attendue",
+    description: "Réponses verrouillées : l'élève doit encore relire son estimation et signer sa fiche. Le contrat reste verrouillé.",
+    empty: "Aucune fiche n'attend la signature d'un élève.",
+    icon: STAFF_STATUS_META.terminee.icon,
+  },
+  signee: {
+    id: "a-valider",
+    title: "Signées · à valider",
+    description: "Fiche signée par l'élève, contrat déverrouillé : faites le bilan pratique puis validez la fiche dans le dossier.",
+    empty: "Aucune fiche n'attend de validation.",
+    icon: STAFF_STATUS_META.signee.icon,
   },
   validee: {
     id: "validees",
     title: "Validées",
-    description: "Bilans signés : la base du devis et du contrat de formation.",
+    description: "Fiches validées après le bilan pratique : la base du devis et du contrat de formation.",
     empty: "Aucune évaluation validée pour l'instant.",
-    icon: BookOpenCheck,
+    icon: STAFF_STATUS_META.validee.icon,
   },
 };
 
-const ORDER: EvaluationStatus[] = ["terminee", "a_realiser", "validee"];
+/** The lifecycle's order: à réaliser → terminée → signée → validée. */
+const ORDER: EvaluationStatus[] = ["a_realiser", "terminee", "signee", "validee"];
 const LIBRARY_ID = "modeles";
 
 /**
- * /gestion/evaluations: every active student's starting evaluation, grouped À valider / À réaliser
- * / Validées, then the template library (read-only). Needs "eleves.voir". Render inside <Suspense>.
+ * /gestion/evaluations: every active student's starting evaluation, grouped À réaliser / Terminées
+ * (signature attendue) / Signées (à valider) / Validées, then the template library (read-only).
+ * Needs "eleves.voir"; the quote hints need "administratif.gerer". Render inside <Suspense>.
  */
 export async function EvaluationsOverviewContent() {
   const user = await getStaffUser();
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux évaluations de départ" />;
   const overview = await getEvaluationsOverview();
-  const groups: Record<EvaluationStatus, Row[]> = { terminee: [], a_realiser: [], validee: [] };
+  const canQuote = can(user, "administratif.gerer");
+  // « Valider » only for those who may validate (the API checks it again); the others open the file.
+  const canValidate = can(user, "eleves.gerer");
+  const groups: Record<EvaluationStatus, Row[]> = { a_realiser: [], terminee: [], signee: [], validee: [] };
   for (const row of overview.rows) groups[row.status].push(row);
 
   return (
     <div className="space-y-8">
       <nav aria-label="Sections de la page" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {ORDER.map((status) => {
-          const meta = STAFF_STATUS_META[status];
+          const section = SECTIONS[status];
           return (
             <a
               key={status}
-              href={`#${SECTIONS[status].id}`}
+              href={`#${section.id}`}
               className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle"
             >
-              <meta.icon className="size-4 text-ink-subtle" aria-hidden />
-              {SECTIONS[status].title}
+              <section.icon className="size-4 text-ink-subtle" aria-hidden />
+              {section.title}
               <span className="rounded-full bg-subtle px-2 py-0.5 text-xs tabular-nums">{groups[status].length}</span>
             </a>
           );
@@ -83,7 +97,7 @@ export async function EvaluationsOverviewContent() {
       </nav>
 
       {ORDER.map((status) => (
-        <StatusSection key={status} status={status} rows={groups[status]} />
+        <StatusSection key={status} status={status} rows={groups[status]} canQuote={canQuote} canValidate={canValidate} />
       ))}
 
       <section id={LIBRARY_ID} aria-labelledby={`${LIBRARY_ID}-titre`} className="scroll-mt-24 space-y-4">
@@ -94,9 +108,11 @@ export async function EvaluationsOverviewContent() {
           </h2>
         </div>
         <Alert tone="info" icon={Info} title="Le questionnaire est choisi automatiquement">
-          D&apos;après la catégorie de permis et la boîte de vitesses indiquées à l&apos;inscription de l&apos;élève. Les élèves en
-          conduite accompagnée (AAC) ou supervisée (CS) répondent en plus au volet « Cadre de l&apos;accompagnement ». Les
-          questions de compréhension, de mémoire et de perception sont communes à tous les modèles. Lecture seule.
+          D&apos;après la catégorie de permis et la boîte de vitesses indiquées à l&apos;inscription de l&apos;élève : 28 critères
+          d&apos;auto-évaluation en 4 dimensions, chacun noté de 0 à 3 points. Les élèves en conduite accompagnée (AAC) ou supervisée
+          (CS) répondent en plus à l&apos;étape « Cadre de l&apos;accompagnement », qui ne compte ni dans le score ni dans les heures. Le
+          minimum légal n&apos;est jamais proposé tel quel. Les critères moto et remorque / poids lourds sont provisoires, en attente
+          des questions définitives. Lecture seule.
         </Alert>
         <TemplateLibrary templates={overview.templates} />
       </section>
@@ -104,9 +120,10 @@ export async function EvaluationsOverviewContent() {
   );
 }
 
-function StatusSection({ status, rows }: { status: EvaluationStatus; rows: Row[] }) {
+type RowRights = { canQuote: boolean; canValidate: boolean };
+
+function StatusSection({ status, rows, canQuote, canValidate }: { status: EvaluationStatus; rows: Row[] } & RowRights) {
   const section = SECTIONS[status];
-  const meta = STAFF_STATUS_META[status];
   return (
     <section id={section.id} aria-labelledby={`${section.id}-titre`} className="scroll-mt-24">
       <Card className="overflow-hidden">
@@ -120,11 +137,11 @@ function StatusSection({ status, rows }: { status: EvaluationStatus; rows: Row[]
           icon={<section.icon className="size-5" aria-hidden />}
         />
         {rows.length === 0 ? (
-          <EmptyState icon={meta.icon} title={section.empty} />
+          <EmptyState icon={section.icon} title={section.empty} />
         ) : (
           <ul className="mt-4 divide-y divide-line border-t border-line">
             {rows.map((row) => (
-              <StudentRow key={row.studentId} row={row} />
+              <StudentRow key={row.studentId} row={row} canQuote={canQuote} canValidate={canValidate} />
             ))}
           </ul>
         )}
@@ -133,7 +150,7 @@ function StatusSection({ status, rows }: { status: EvaluationStatus; rows: Row[]
   );
 }
 
-function StudentRow({ row }: { row: Row }) {
+function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
   const name = `${row.firstName} ${row.lastName}`;
   const meta = STAFF_STATUS_META[row.status];
   return (
@@ -144,9 +161,15 @@ function StudentRow({ row }: { row: Row }) {
         </Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
           <span title={row.templateLabel}>{TEMPLATE_SHORT[row.templateId]}</span>
-          {row.withAccompaniment && (
-            <Badge tone="info">
-              {ACCOMPANIMENT_LABEL}
+          {row.withAccompaniment && <Badge tone="info">{ACCOMPANIMENT_LABEL}</Badge>}
+          {canQuote && row.quoteToPrepare && (
+            <Badge tone="warning" icon={FilePlus2}>
+              Devis à préparer
+            </Badge>
+          )}
+          {canQuote && row.hasQuote && (
+            <Badge tone="neutral" icon={FileText}>
+              Devis en cours
             </Badge>
           )}
         </p>
@@ -154,25 +177,39 @@ function StudentRow({ row }: { row: Row }) {
       <div className="min-w-0 basis-48 text-sm sm:text-right">
         <RowFacts row={row} />
       </div>
-      <span className="hidden shrink-0 md:block">
+      <span className="hidden shrink-0 lg:block">
         <Badge tone={meta.tone} icon={meta.icon}>
           {meta.label}
         </Badge>
       </span>
-      <RowAction row={row} name={name} />
+      <RowActions row={row} name={name} canQuote={canQuote} canValidate={canValidate} />
     </li>
   );
 }
 
 function RowFacts({ row }: { row: Row }) {
+  const estimate =
+    row.percent !== null && row.range ? (
+      <p className="font-semibold text-ink tabular-nums">
+        {formatPercent(row.percent)} · {rangeLabel(row.range)}
+        {row.packageHours !== null && <span className="font-normal text-ink-muted"> · forfait {formatHours(row.packageHours)}</span>}
+      </p>
+    ) : null;
   switch (row.status) {
     case "a_realiser":
       return <p className="text-ink-muted">Pas encore passée</p>;
     case "terminee":
       return (
         <>
-          <p className="font-semibold text-ink tabular-nums">{row.estimatedHours !== null ? `${formatHours(row.estimatedHours)} estimées` : "—"}</p>
+          {estimate}
           {row.submittedAt && <p className="text-ink-muted">Terminée le {formatDate(row.submittedAt)}</p>}
+        </>
+      );
+    case "signee":
+      return (
+        <>
+          {estimate}
+          {row.signedAt && <p className="text-ink-muted">Signée par l&apos;élève le {formatDate(row.signedAt)}</p>}
         </>
       );
     case "validee":
@@ -180,9 +217,7 @@ function RowFacts({ row }: { row: Row }) {
         <>
           <p className="font-semibold text-ink tabular-nums">
             {row.finalHours !== null ? `${formatHours(row.finalHours)} retenues` : "—"}
-            {row.estimatedHours !== null && row.finalHours !== row.estimatedHours && (
-              <span className="font-normal text-ink-muted"> ({formatHours(row.estimatedHours)} estimées)</span>
-            )}
+            {row.range && <span className="font-normal text-ink-muted"> (estimées {rangeLabel(row.range)})</span>}
           </p>
           {row.validatedAt && <p className="text-ink-muted">Validée le {formatDate(row.validatedAt)}</p>}
         </>
@@ -190,26 +225,46 @@ function RowFacts({ row }: { row: Row }) {
   }
 }
 
-function RowAction({ row, name }: { row: Row; name: string }) {
+function RowActions({ row, name, canQuote, canValidate }: { row: Row; name: string } & RowRights) {
   const forName = <span className="sr-only"> : {name}</span>;
+  const quote = canQuote && row.quoteToPrepare && (
+    <ButtonLink href={quoteHref(row.studentId)} variant="secondary" icon={<FilePlus2 className="size-4" aria-hidden />} className="w-full sm:w-auto">
+      Préparer le devis{forName}
+    </ButtonLink>
+  );
   switch (row.status) {
-    case "terminee":
+    case "signee":
       return (
-        <ButtonLink href={studentEvaluationHref(row.studentId)} icon={<PenLine className="size-4" aria-hidden />} className="w-full sm:w-auto">
-          Valider{forName}
-        </ButtonLink>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {quote}
+          {canValidate ? (
+            <ButtonLink href={studentEvaluationHref(row.studentId)} icon={<BadgeCheck className="size-4" aria-hidden />} className="w-full sm:w-auto">
+              Valider{forName}
+            </ButtonLink>
+          ) : (
+            <ButtonLink
+              href={studentEvaluationHref(row.studentId)}
+              variant="ghost"
+              icon={<ArrowRight className="size-4" aria-hidden />}
+              className="w-full sm:w-auto"
+            >
+              Dossier{forName}
+            </ButtonLink>
+          )}
+        </div>
       );
     case "validee":
       return (
-        <ButtonLink
-          href={staffBilanHref(row.studentId)}
-          variant="secondary"
-          icon={<FileText className="size-4" aria-hidden />}
-          className="w-full sm:w-auto"
-        >
-          Bilan{forName}
-        </ButtonLink>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          {quote}
+          {row.sheetHref && (
+            <ButtonLink href={row.sheetHref} variant="secondary" icon={<FileText className="size-4" aria-hidden />} className="w-full sm:w-auto">
+              Fiche{forName}
+            </ButtonLink>
+          )}
+        </div>
       );
+    case "terminee":
     case "a_realiser":
       return (
         <ButtonLink
@@ -229,16 +284,16 @@ export function EvaluationsOverviewSkeleton() {
     <div className="space-y-8">
       <LoadingLabel>Chargement des évaluations…</LoadingLabel>
       <div className="flex gap-2 overflow-hidden">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-11 w-36 shrink-0 rounded-full" />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-11 w-40 shrink-0 rounded-full" />
         ))}
       </div>
-      {[2, 5, 2].map((count, i) => (
+      {[5, 1, 1, 1].map((count, i) => (
         <Card key={i} className="pb-2">
           <div className="flex gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
             <Skeleton className="size-9 shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
-              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-5 w-52" />
               <Skeleton className="h-4 w-96 max-w-full" />
             </div>
           </div>
@@ -256,8 +311,8 @@ export function EvaluationsOverviewSkeleton() {
         </Card>
       ))}
       <div className="grid gap-6 xl:grid-cols-2">
-        <Skeleton className="h-136 rounded-3xl" />
-        <Skeleton className="h-136 rounded-3xl" />
+        <Skeleton className="h-160 rounded-3xl" />
+        <Skeleton className="h-160 rounded-3xl" />
       </div>
     </div>
   );

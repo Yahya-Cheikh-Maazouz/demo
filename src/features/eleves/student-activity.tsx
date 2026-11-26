@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { hoursWord, staffLessonStatus } from "@/features/planning/staff/lesson-outcome";
+import { fieldCancelLabel } from "@/lib/pedagogy";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatHours, formatRelativeDay, formatTime, formatTimeRange } from "@/lib/format";
@@ -76,6 +77,13 @@ export function StudentLessons({ upcoming, history }: { upcoming: Lesson[]; hist
                 </Link>
               )}
             </span>
+            {/* Reported from the instructor's tablet: the reason and the comment. */}
+            {lesson.status === "annule" && lesson.cancellation?.field && (
+              <p className="w-full text-xs text-ink-muted">
+                Signalée sur la tablette par {lesson.cancellation.field.reportedBy} : {fieldCancelLabel(lesson.cancellation.field.reason, lesson)}
+                {lesson.cancellation.field.comment && <> — « {lesson.cancellation.field.comment} »</>}
+              </p>
+            )}
           </li>
         );
       })}

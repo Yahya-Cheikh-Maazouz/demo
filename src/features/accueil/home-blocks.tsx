@@ -20,6 +20,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { PURCHASE_HREF } from "@/features/paiements/links";
 import { LESSON_TYPE_META, studentStatusMeta } from "@/features/planning/lesson-meta";
 import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
+import { EVALUATION_STATUS_META } from "@/features/evaluation/meta";
 import { ReadyButton } from "@/features/planning/ready-button";
 import { BALANCE_STATE_META } from "@/features/solde/balance-meta";
 import {
@@ -46,16 +47,10 @@ import { LessonDetailsButton } from "./lesson-details-button";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
-/** Status of the starting evaluation on its shortcut. */
+/** Status of the starting evaluation on its shortcut (the evaluation's own wording, plus the hours retained). */
 function evaluationHint(evaluation: StartingEvaluation): string {
-  switch (evaluation.status) {
-    case "a_realiser":
-      return "À réaliser";
-    case "terminee":
-      return "En attente de validation";
-    case "validee":
-      return evaluation.validation ? `Validée · ${formatHours(evaluation.validation.finalHours)}` : "Validée";
-  }
+  const label = EVALUATION_STATUS_META[evaluation.status].label;
+  return evaluation.status === "validee" && evaluation.validation ? `${label} · ${formatHours(evaluation.validation.finalHours)}` : label;
 }
 
 /** Licence above the greeting ("B · Boîte manuelle"). Render inside <Suspense>. */

@@ -31,7 +31,7 @@ export type Permission =
   | "administratif.gerer"
   /** The school's legal identity printed on its documents (raison sociale, SIRET, logo, labels…). */
   | "identite.gerer"
-  /** Reset a student's starting evaluation (completed or validated) so they take it again; logged with its reason. */
+  /** Reset a student's starting evaluation (completed, signed or validated) so they take it again; logged with its reason. */
   | "evaluations.reinitialiser";
 
 export type Tenant = {
@@ -105,8 +105,10 @@ export type Lesson = {
    */
   rescheduled?: LessonReschedule;
   /**
-   * How a cancelled lesson ("annule") was cancelled. Absent on a no-show (`noShow`) and on a
-   * request refused by the instructor or the agency (« Demande refusée »). A late cancellation
+   * How a cancelled lesson ("annule") was cancelled. Absent on a no-show (`noShow`) recorded at the
+   * agency or by the PWA's « Absent » button (a no-show reported from the tablet keeps it, with its
+   * `field` reason: test `noShow` first), and on a request refused by the instructor or the agency
+   * (« Demande refusée »). A late cancellation
    * with a proof stays status "annule" with `justification` (never a LessonStatus of its own).
    * History badges: noShow → « Absence non justifiée »; late false → « Annulée dans les temps »;
    * late true without justification → « Annulée tardivement »; justification "en_attente" →
@@ -159,6 +161,11 @@ export type LessonCancellation = {
   /** Cancelled at or after `freeCancellationUntil` (start − freeCancellationHours). */
   late: boolean;
   justification?: CancellationJustification;
+  /**
+   * Reported by the instructor from the tablet (« Signaler une annulation / absence », by "ecole"):
+   * the structured reason, the comment and who reported it. The secretariat sees it on the planning.
+   */
+  field?: { reason: FieldCancelReason; comment: string; reportedBy: string; reportedAt: string };
 };
 
 /** What the student sends with a late cancellation. File type and size (PDF/JPG/PNG, 5 Mo) are checked by the Server Action. */
@@ -720,71 +727,80 @@ export type Mailbox = {
 };
 
 // ---------------------------------------------------------------------------
-// Starting evaluation (« évaluation de départ », article R. 213-3 du Code de la route): one
-// questionnaire template per licence family, one strictly locked evaluation per student
-// (à réaliser → terminée → validée et signée), the basis of the quote and of the training contract.
+// Starting evaluation (« évaluation de départ », article R. 213-3 du Code de la route), v3 after
+// the client's video of 22 Nov 2026: one template per licence family, 28 self-assessment criteria
+// in 4 dimensions (4 levels worth 0 to 3 points, 84 points in all), a range of hours with a
+// preselected package, the student's signature (contract unlocked), then the school's validation
+// after the practical part. Strictly locked for the student: à réaliser → terminée → signée →
+// validée; only the gérant resets it (permission "evaluations.reinitialiser").
 
 /**
  * Template of a licence family. B (traditional, AAC, CS) uses "permis_b" (manual gearbox) or
- * "permis_bea" (automatic), plus the AAC / CS block for AAC and CS students.
+ * "permis_bea" (automatic); AAC and CS students add the step « Accompagnement ».
  */
 export type EvaluationTemplateId = "permis_b" | "permis_bea" | "moto_a1_a2" | "remorque_poids_lourds";
 
-/**
- * The regulatory grid. Six rubrics come from the questionnaire (experience → perception), two
- * practical ones are scored by the instructor at validation (habiletes, emotivite), and AAC / CS
- * students add "accompagnement".
- */
-export type EvaluationRubricId =
-  | "experience"
-  | "vehicule"
-  | "apprentissage"
-  | "securite"
-  | "comprehension"
-  | "perception"
-  | "habiletes"
-  | "emotivite"
-  | "accompagnement";
+/** The 4 dimensions of every template, in the order of the questionnaire's steps. */
+export type EvaluationDimensionId = "experience" | "observation" | "coordination" | "apprentissage";
 
-export type EvaluationRubric = {
-  id: EvaluationRubricId;
+/** A step of the questionnaire: one per dimension, then « Accompagnement » for AAC / CS students. */
+export type EvaluationStepId = EvaluationDimensionId | "accompagnement";
+
+export type EvaluationDimension = {
+  id: EvaluationDimensionId;
+  /** Short name (stepper, score bars): "Expérience". */
   label: string;
-  description: string;
-  /** "questionnaire": scored from the student's answers; "pratique": scored by the instructor at validation. */
-  source: "questionnaire" | "pratique";
+  /** Title of its questionnaire step: "Expérience & connaissances". */
+  stepTitle: string;
 };
 
-/** A question as the student sees it: never the correct answer nor the points. */
-export type EvaluationQuestion = {
+/** A self-assessment criterion: « Avez-vous déjà conduit un véhicule, même sur terrain privé ? ». */
+export type EvaluationCriterion = {
   id: string;
-  rubricId: EvaluationRubricId;
+  /** 1 to 28 in the template (the UI shows "01"); the « Accompagnement » step goes on from 29. */
+  number: number;
   label: string;
-  /** Short hint shown under the question. */
-  help?: string;
-  /**
-   * "connaissance": one correct answer; "experience": self-assessment, each option is worth some
-   * points, no wrong answer; "memoire": memorize `memory.items` first, then answer without them.
-   */
-  kind: "connaissance" | "experience" | "memoire";
-  options: Array<{ id: string; label: string }>;
-  /** Cognitive / visual question shared by every template (comprehension, memory, perception). */
-  common: boolean;
-  /** "aac_cs": complementary block « Cadre de l'accompagnement », AAC and CS students only. */
-  block: "aac_cs" | null;
-  /** Memory questions only: the list is shown for `seconds`, then hidden before the question. */
-  memory?: { items: string[]; seconds: number };
+  /** Step of the criterion ("accompagnement" for the AAC / CS step). */
+  dimension: EvaluationStepId;
 };
 
-/** A question with its key, for the staff (answers detail, template library). */
-export type StaffEvaluationQuestion = EvaluationQuestion & {
-  /** Null for a self-assessment (kind "experience"): no wrong answer. */
-  correctOptionId: string | null;
-  /** Points of each option, by option id. */
-  points: Record<string, number>;
+/** The 4-level answer scale, the same for every criterion. */
+export type EvaluationLevelId = "pas_encore" | "avec_aide" | "assez_bien" | "autonomie";
+
+export type EvaluationLevel = {
+  id: EvaluationLevelId;
+  /** « Pas encore », « Avec beaucoup d'aide », « Assez bien », « Oui, avec autonomie ». */
+  label: string;
+  /** 0 to 3. */
+  points: number;
 };
 
-/** Questionnaire score (whole %, both bounds included) → recommended hours. */
-export type EvaluationScoringRule = { minPercent: number; maxPercent: number; hours: number };
+/**
+ * Global profile (%) → range of hours, package and suggested plan. Bands go from the best one: a
+ * score belongs to the first band whose `minPercent` it reaches. A range never goes down to the
+ * legal minimum.
+ */
+export type EvaluationScoringBand = {
+  /** Whole %, included; the last band starts at 0. */
+  minPercent: number;
+  range: { min: number; max: number };
+  /** Package preselected for the quote: the upper bound of the range. */
+  packageHours: number;
+  /** "2 à 3 h par semaine". */
+  rhythm: string;
+  /** "3 à 4 mois". */
+  duration: string;
+};
+
+/** Step « Accompagnement » (AAC / CS students): informative, never counted in the score nor in the hours. */
+export type EvaluationAccompanimentStep = {
+  /** "Accompagnement" (stepper). */
+  label: string;
+  /** "Cadre de l'accompagnement". */
+  stepTitle: string;
+  description: string;
+  criteria: EvaluationCriterion[];
+};
 
 export type EvaluationTemplate = {
   id: EvaluationTemplateId;
@@ -793,105 +809,197 @@ export type EvaluationTemplate = {
   /** Licence categories covered ("B", "A1", "BE"…). */
   categories: string[];
   description: string;
-  /** Null: no legal minimum (trailer, heavy vehicles). The recommended hours are never below it. */
+  /** Null: no legal minimum (trailer, heavy vehicles). Never proposed as such: the ranges start above it. */
   legalMinimumHours: number | null;
-  /** Usual evaluated volume, ready to display ("25 à 35 h"). */
+  /** Usual volume, ready to display ("25 à 40 h"). */
   usualRange: string;
-  /** Rubrics of the grid, in display order (practical ones and, for B / BEA, "accompagnement" included). */
-  rubrics: EvaluationRubric[];
-  /** Questions of every student of the template, in the order they are asked. */
-  questions: StaffEvaluationQuestion[];
-  /** « Cadre de l'accompagnement », asked after `questions` to AAC / CS students; empty when the template has none. */
-  accompanimentBlock: StaffEvaluationQuestion[];
-  /** From the best score to the lowest. */
-  scoring: EvaluationScoringRule[];
+  /** Provisional criteria, until the client sends the questions of this licence (moto, BE / C / D). */
+  provisional: boolean;
+  dimensions: EvaluationDimension[];
+  /** 7 per dimension, in the order they are asked (numbers 1 to 28). */
+  criteria: EvaluationCriterion[];
+  /** Null when the licence has no accompanied training (moto, BE / C / D). */
+  accompaniment: EvaluationAccompanimentStep | null;
+  levels: EvaluationLevel[];
+  /** From the best band to the lowest. */
+  scoring: EvaluationScoringBand[];
 };
 
-/** "a_realiser": to take; "terminee": locked, waiting for the school; "validee": validated and signed. */
-export type EvaluationStatus = "a_realiser" | "terminee" | "validee";
+/**
+ * - "a_realiser": to take;
+ * - "terminee": answers submitted and locked, result shown, the student's signature still to do;
+ * - "signee": signed by the student (contract unlocked, sheet printable), waiting for the school;
+ * - "validee": validated by the school after the practical part.
+ */
+export type EvaluationStatus = "a_realiser" | "terminee" | "signee" | "validee";
 
-export type RubricScore = {
-  rubricId: EvaluationRubricId;
+/** One step of the questionnaire, as the student takes it. */
+export type EvaluationStep = {
+  id: EvaluationStepId;
+  /** "Expérience" (stepper). */
   label: string;
-  source: EvaluationRubric["source"];
-  score: number;
-  max: number;
-  comment?: string;
+  /** "Expérience & connaissances". */
+  stepTitle: string;
+  /** False for « Accompagnement »: informative, not counted in the score nor in the hours. */
+  scored: boolean;
+  criteria: EvaluationCriterion[];
 };
 
-/** Computed by the API when the student ends the questionnaire, then frozen. */
+export type EvaluationDimensionScore = {
+  id: EvaluationDimensionId;
+  label: string;
+  points: number;
+  /** 21 (7 criteria × 3 points). */
+  maxPoints: number;
+  /** Whole %. */
+  percent: number;
+};
+
+/** Computed by the API when the student submits the questionnaire, then frozen. */
 export type EvaluationResult = {
   submittedAt: string;
-  /**
-   * Questionnaire score, 0 to 100 (whole number). The AAC / CS block is not part of it: it informs
-   * the accompanied phase, not the hours of the initial training.
-   */
+  /** Sum of the 28 criteria (0 to 3 points each). */
+  points: number;
+  /** 84. */
+  maxPoints: number;
+  /** Global profile, whole % of `maxPoints`: it picks the scoring band. */
   percent: number;
-  /** Questionnaire rubrics of the student's path, in the template's order (AAC / CS block included). */
-  rubricScores: RubricScore[];
-  /** Recommended by the template's scoring rules, never below the legal minimum. */
-  estimatedHours: number;
+  /** The 4 dimensions, in order. */
+  dimensions: EvaluationDimensionScore[];
+  /** Recommended volume (« 35–40 h »). */
+  range: { min: number; max: number };
+  /** « Forfait 40 h pré-sélectionné »: the upper bound of the range, preselected for the quote. */
+  packageHours: number;
+  /** « Plan de formation suggéré »: "3 h par semaine" · "environ 4 à 5 mois". */
+  plan: { rhythm: string; duration: string };
+  /** « Points d'attention pédagogiques », 1 to 3, from the weakest dimensions. */
+  attentionPoints: string[];
+  /** Step « Accompagnement » (AAC / CS), informative: never in `points` nor in the hours. Null without it. */
+  accompaniment: { points: number; maxPoints: number; percent: number; summary: string } | null;
+  /**
+   * Legal minimum of the template (never proposed as such); null when there is none. Staff only:
+   * always null in the student space, which never shows the minimum (« jamais 20 h »).
+   */
   legalMinimumHours: number | null;
-  usualRange: string;
 };
 
-/** The school's check and signature (gérant, or an instructor with the right). */
+/** The student's signature of the sheet: typed full name + acknowledgement, timestamped. */
+export type EvaluationStudentSignature = {
+  /** First and last name of the student's file (the typed name matched it). */
+  name: string;
+  signedAt: string;
+  /** The acknowledgement the student ticked, as worded when signing. */
+  acknowledgement: string;
+};
+
+/**
+ * The 5 practical criteria scored out of 10 at validation (mise en situation, client feedback of
+ * 23 Nov 2026, M13; they replace the 2 rubrics « habiletés » and « émotivité »). Labels, order and
+ * maxima: PRACTICAL_CRITERIA in src/lib/pedagogy.ts.
+ */
+export type EvaluationPracticalId = "experience" | "habiletes" | "consignes" | "perception" | "emotions";
+
+export type EvaluationPracticalScore = {
+  id: EvaluationPracticalId;
+  label: string;
+  score: number;
+  max: number;
+};
+
+/** The school's validation after the practical part (gérant, or a staff member with "eleves.gerer"). */
 export type EvaluationValidation = {
   validatedAt: string;
   /** Name of the signatory. */
   validatedBy: string;
-  /** Hours retained for the quote and the training contract (may differ from the estimate). */
+  /** Hours retained for the quote and the contract; when they differ from `preconisedHours`, `comment` explains why. */
   finalHours: number;
-  /** "habiletes" and "emotivite", scored at validation. */
-  practicalScores: RubricScore[];
+  /** The 5 criteria, in order. */
+  practicalScores: EvaluationPracticalScore[];
+  /** Sum of the 5 criteria (out of `practicalMax`). */
+  practicalPoints: number;
+  /** 50. */
+  practicalMax: number;
+  /** Hours preconised from `practicalPoints` (preconisedHours() of src/lib/pedagogy.ts); null for a licence without the rule (moto, BE / C / D). */
+  preconisedHours: number | null;
   comment: string;
 };
 
-/** The student's own evaluation (student space). Correct answers are never sent. */
+/** The student's own evaluation (student space). */
 export type StartingEvaluation = {
   status: EvaluationStatus;
   templateId: EvaluationTemplateId;
   /** "Permis B · boîte manuelle", followed by " · conduite accompagnée" / " · conduite supervisée". */
   templateLabel: string;
-  /** The AAC / CS block « Cadre de l'accompagnement » is part of the path. */
+  /** The step « Accompagnement » is part of the path (AAC / CS students). */
   withAccompaniment: boolean;
-  intro: string;
-  questionCount: number;
+  /** The questionnaire: one step per dimension, then « Accompagnement »; empty unless "a_realiser". */
+  steps: EvaluationStep[];
+  /** The 4-level answer scale. */
+  levels: EvaluationLevel[];
+  /** Scored criteria (28): « 28 critères », « 7 réponses sur 28 enregistrées ». */
+  criteriaCount: number;
+  /** Criteria of the « Accompagnement » step (0 without it). */
+  accompanimentCount: number;
+  /** 4. */
+  dimensionsCount: number;
+  /** About this many minutes to answer the scored criteria (15 for 28), as in the client's prototype. */
   estimatedMinutes: number;
-  /** Empty unless "a_realiser": template questions, then the AAC / CS block when `withAccompaniment`. */
-  questions: EvaluationQuestion[];
   /** Null while "a_realiser". */
   result: EvaluationResult | null;
+  /** Text of the acknowledgement checkbox of the signature. */
+  acknowledgementText: string;
+  /** Null until "signee". */
+  studentSignature: EvaluationStudentSignature | null;
   /** Null until "validee". */
   validation: EvaluationValidation | null;
-  /** Printable bilan, once "validee" (null before). */
-  bilanHref: string | null;
+  /** « Contrat verrouillé · évaluation à finaliser » until the student signs, then « Contrat déverrouillé ». */
+  contract: { unlocked: boolean };
+  /** Printable sheet (« Générer la fiche PDF »), from "signee" on (null before). */
+  sheetHref: string | null;
+  /**
+   * The quote the school prepared from this evaluation (« Préparer le devis »), once sent to the
+   * student: the one in progress (to sign or signed), else the latest one. Never a quote that does
+   * not come from this evaluation (an extra hour, a quote made before it…). Null until then.
+   */
+  quote: EvaluationStudentQuote | null;
+};
+
+/** The evaluation's quote as the student sees it (« Prochaine étape »). */
+export type EvaluationStudentQuote = {
+  number: string;
+  status: QuoteStatus;
+  issuedAt: string;
+  /** Set once signed. */
+  signedAt: string | null;
+};
+
+/** « Signer et valider »: the typed full name and the acknowledgement checkbox. */
+export type EvaluationSignatureInput = {
+  fullName: string;
+  acknowledged: boolean;
 };
 
 /** One answer of the student, as the staff reviews it. */
 export type EvaluationAnswer = {
-  questionId: string;
-  rubricId: EvaluationRubricId;
+  criterionId: string;
+  number: number;
   label: string;
-  kind: EvaluationQuestion["kind"];
-  block: EvaluationQuestion["block"];
-  chosenOptionId: string;
-  chosenLabel: string;
-  /** Null for a self-assessment. */
-  correctOptionId: string | null;
-  correctLabel: string | null;
-  /** Null for a self-assessment. */
-  isCorrect: boolean | null;
+  dimension: EvaluationStepId;
+  level: EvaluationLevelId;
+  levelLabel: string;
+  /** 0 to 3. */
   points: number;
-  maxPoints: number;
 };
 
 /** An attempt cancelled by « Réinitialiser l'évaluation », kept for the Qualiopi traceability. */
 export type EvaluationResetAttempt = {
   submittedAt: string;
   percent: number;
-  estimatedHours: number;
-  /** Set when the attempt had been validated before the reset. */
+  range: { min: number; max: number };
+  packageHours: number;
+  /** Set when the student had signed it. */
+  signedAt: string | null;
+  /** Set when the school had validated it. */
   validatedAt: string | null;
   finalHours: number | null;
   resetAt: string;
@@ -899,72 +1007,177 @@ export type EvaluationResetAttempt = {
   reason: string;
 };
 
-/** The starting evaluation of one student, as the staff sees it (student file, bilan). */
-export type StaffEvaluation = Omit<StartingEvaluation, "questions"> & {
+/** A quote made out to the student (Administratif module). */
+export type EvaluationQuoteInfo = {
+  number: string;
+  status: QuoteStatus;
+  title: string;
+  issuedAt: string;
+};
+
+/** The starting evaluation of one student, as the staff sees it (student file, sheet). */
+export type StaffEvaluation = Omit<StartingEvaluation, "steps" | "quote"> & {
   now: string;
   student: { id: string; firstName: string; lastName: string; licence: string };
   template: EvaluationTemplate;
-  /** The student's path with the keys (template questions, then the AAC / CS block), whatever the status. */
-  questions: StaffEvaluationQuestion[];
-  /** One per question of the path once "terminee" or "validee"; empty while "a_realiser". */
+  /** The student's path (steps and criteria), whatever the status. */
+  steps: EvaluationStep[];
+  /** One per criterion of the path once submitted, in order; empty while "a_realiser". */
   answers: EvaluationAnswer[];
   /** Attempts cancelled by a reset, latest first. */
   previousAttempts: EvaluationResetAttempt[];
-  /** Maximum score of each practical rubric (« Valider et signer »). */
-  practicalMax: Record<"habiletes" | "emotivite", number>;
-  /** Bounds of the retained hours: the legal minimum (1 h without one) to 80 h, whole hours. */
+  /** The 5 practical criteria of the validation dialog, with their maximum (10). */
+  practical: Array<{ id: EvaluationPracticalId; label: string; description: string; max: number }>;
+  /**
+   * Gearbox of the preconised-hours rule (preconisedHours(points, gearbox) of src/lib/pedagogy.ts),
+   * for the live proposal of the dialog; null when the licence has no rule (moto, BE / C / D).
+   */
+  preconisationGearbox: TrainingGearbox | null;
+  /** Retained hours: the legal minimum (1 h without one) to 80 h, whole hours. */
   finalHoursBounds: { min: number; max: number };
-  /** The caller has "eleves.gerer" and the evaluation is "terminee". */
+  /** The caller has "eleves.gerer" and the evaluation is "signee". */
   canValidate: boolean;
-  /** The caller has "evaluations.reinitialiser" and the evaluation is "terminee" or "validee". */
+  /** The caller has "evaluations.reinitialiser" and the evaluation is "terminee", "signee" or "validee". */
   canReset: boolean;
+  /** « Préparer le devis »: the caller has "administratif.gerer" and the student signed ("signee" or "validee"). */
+  canPrepareQuote: boolean;
+  /**
+   * The quote prepared from this evaluation (« Préparer le devis »): the one in progress (draft,
+   * to sign or signed), else the latest one (refused or expired), else null. Other quotes of the
+   * student (an extra hour, a quote made before the evaluation…) never count. Always null without
+   * "administratif.gerer".
+   */
+  quote: EvaluationQuoteInfo | null;
+  /** « Devis à préparer »: the student signed and no quote prepared from this evaluation is in progress. */
+  quoteToPrepare: boolean;
 };
 
-/** « Valider et signer »: the two practical rubrics (whole numbers, 0 to their max), the retained hours, a comment. */
+/**
+ * « Valider la fiche » (school, Bureau or tablet): the 5 practical criteria (whole numbers, 0 to
+ * 10), the retained hours (proposed: the preconised hours) and a comment, required when the hours
+ * differ from the preconised ones.
+ */
 export type EvaluationValidationInput = {
-  practical: Record<"habiletes" | "emotivite", number>;
+  practical: Record<EvaluationPracticalId, number>;
   finalHours: number;
   comment: string;
+};
+
+/** The catalogue formula preselected by « Préparer le devis ». */
+export type EvaluationQuoteSuggestion = {
+  formulaId: string;
+  formulaName: string;
+  /** Volume the quote is prepared for: the hours retained at validation, else the package of the result. */
+  packageHours: number;
+  /** Driving hours of the suggested formula. */
+  formulaHours: number;
+  /** The formula matches the licence, the gearbox and the hours; false: the closest one of the catalogue. */
+  exact: boolean;
+  /** Suggested title of the quote. */
+  title: string;
+  /**
+   * Catalogue formulas that fit the evaluation (same licence, training and gearbox, hours from the
+   * low end of the estimated range up): the form lists them first. In catalogue order.
+   */
+  matchingFormulaIds: string[];
+  /** Catalogue formulas at the legal minimum of their licence (« Formule B manuelle 20 h »): marked as such. */
+  legalMinimumFormulaIds: string[];
+};
+
+/** One student of /gestion/evaluations (and of the gestion home « À traiter »). */
+export type EvaluationsOverviewRow = {
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  templateId: EvaluationTemplateId;
+  templateLabel: string;
+  withAccompaniment: boolean;
+  status: EvaluationStatus;
+  submittedAt: string | null;
+  signedAt: string | null;
+  percent: number | null;
+  range: { min: number; max: number } | null;
+  packageHours: number | null;
+  validatedAt: string | null;
+  finalHours: number | null;
+  /** Printable sheet, staff side: from "signee" on, else null. */
+  sheetHref: string | null;
+  /** A quote prepared from this evaluation is in progress (draft, to sign or signed). */
+  hasQuote: boolean;
+  /** « Devis à préparer »: signed ("signee" or "validee") and no quote prepared from this evaluation in progress. */
+  quoteToPrepare: boolean;
 };
 
 /** /gestion/evaluations: every active student's evaluation, and the template library. */
 export type EvaluationsOverview = {
   now: string;
-  /** "terminee" first (oldest submission first), then "a_realiser", then "validee" (latest first). */
-  rows: Array<{
-    studentId: string;
-    firstName: string;
-    lastName: string;
-    templateId: EvaluationTemplateId;
-    templateLabel: string;
-    withAccompaniment: boolean;
-    status: EvaluationStatus;
-    submittedAt: string | null;
-    estimatedHours: number | null;
-    validatedAt: string | null;
-    finalHours: number | null;
-  }>;
+  /**
+   * "signee" first (to validate, oldest signature first), then "terminee" (waiting for the
+   * student's signature, oldest first), "a_realiser" (by name), "validee" (latest first).
+   */
+  rows: EvaluationsOverviewRow[];
   templates: EvaluationTemplate[];
 };
 
 /**
- * The validated and signed bilan, as it is printed (student: /eleve/evaluation/bilan). Only exists
- * once the evaluation is "validee": the basis of the quote and of the training contract.
+ * The evaluation sheet, as it is printed (« Générer la fiche PDF »; student:
+ * /eleve/evaluation/bilan, staff: /gestion/evaluations/<id>/bilan). Exists from "signee" on: the
+ * basis of the quote and of the training contract.
  */
 export type EvaluationBilan = {
   templateLabel: string;
   withAccompaniment: boolean;
-  questionCount: number;
+  criteriaCount: number;
   result: EvaluationResult;
-  validation: EvaluationValidation;
+  studentSignature: EvaluationStudentSignature;
+  /** Null while the school has not validated it yet ("signee"). */
+  validation: EvaluationValidation | null;
   student: { firstName: string; lastName: string; birthDate: string; licence: string; office: string; enrolledAt: string };
   /** The school's identity as printed on its documents (header and legal footer). */
   school: BillingIssuer;
 };
 
-export type CompetenceStatus = "acquis" | "en_progression" | "a_renforcer" | "non_aborde";
+/**
+ * The starting evaluation of a lesson's student, as the instructor sees it on the lesson sheet
+ * (PWA moniteur, read-only): what to check during the practical part. Never the balance, the
+ * quote or the answers in detail.
+ */
+export type InstructorEvaluation = {
+  student: { firstName: string; lastName: string };
+  status: EvaluationStatus;
+  templateLabel: string;
+  /** Null while "a_realiser". The legal minimum is left out (null). */
+  result: Pick<EvaluationResult, "submittedAt" | "points" | "maxPoints" | "percent" | "dimensions" | "range" | "packageHours" | "attentionPoints"> | null;
+  /** Null until the student signed. */
+  signedAt: string | null;
+  /** Null until "validee". */
+  validation: Pick<
+    EvaluationValidation,
+    "validatedAt" | "validatedBy" | "finalHours" | "practicalScores" | "practicalPoints" | "practicalMax" | "preconisedHours"
+  > | null;
+  /**
+   * « Valider après le bilan pratique » from the lesson sheet or the Bureau: set only for an
+   * instructor the gérant granted "eleves.gerer", once the student signed ("signee"); null otherwise.
+   */
+  validationForm: {
+    /** The 5 criteria out of 10. */
+    practical: Array<{ id: EvaluationPracticalId; label: string; description: string; max: number }>;
+    /** Gearbox of the preconised-hours rule (src/lib/pedagogy.ts); null: no rule for this licence. */
+    preconisationGearbox: TrainingGearbox | null;
+    finalHoursBounds: { min: number; max: number };
+    legalMinimumHours: number | null;
+    /** The estimated range of the student's questionnaire (shown next to the preconised hours). */
+    range: { min: number; max: number };
+  } | null;
+};
 
-/** REMC competence (C1 to C4), filled in by the instructors. */
+export type CompetenceStatus ="acquis" | "en_progression" | "a_renforcer" | "non_aborde";
+
+/**
+ * REMC competence (C1 to C4), filled in by the instructors. Since 24 Nov 2026 `progress` and
+ * `status` are derived by the API from the sub-competency grid (RemcGrid): % of the points of its
+ * sub-competencies, status by the thresholds of competenceStatusOf() (src/lib/pedagogy.ts).
+ */
 export type Competence = {
   code: "C1" | "C2" | "C3" | "C4";
   label: string;
@@ -979,6 +1192,7 @@ export type Livret = {
   /** 0 to 100. */
   overallProgress: number;
   headline: string;
+  /** Hours of the completed driving lessons and mock exams (« heures réalisées », M3), not the balance's consumed hours. */
   drivingHours: number;
   competences: Competence[];
   /** Latest entry of `feedback`. */
@@ -1061,7 +1275,13 @@ export type ChildOverview = {
 
 export type ChildLessons = { now: string; child: GuardianChild; upcoming: Lesson[]; history: Lesson[] };
 
-export type ChildProgress = { now: string; child: GuardianChild; livret: Livret };
+export type ChildProgress = {
+  now: string;
+  child: GuardianChild;
+  livret: Livret;
+  /** What the instructors recorded during the lessons, as the child reads it: schemas, observations marked visible, mock exams. */
+  field: StudentFieldFollowUp;
+};
 
 export type ChildPayments = {
   now: string;
@@ -1707,6 +1927,11 @@ export type BillingDocumentInput = {
   note: string | null;
   /** Quotes only: kept as a draft (brouillon) instead of "à signer". */
   draft: boolean;
+  /**
+   * Quotes only: prepared from the student's signed starting evaluation (« Préparer le devis »).
+   * The API links the quote to the student's current evaluation attempt; ignored otherwise.
+   */
+  fromEvaluation?: boolean;
 };
 
 /** What the new quote / invoice form needs. */
@@ -1827,10 +2052,16 @@ export type BookingMonthQuery = {
  */
 export type BookingDayState = "libre" | "complet" | "ferme" | "passe" | "hors_periode";
 
-/** Why the student cannot book at all right now (checked by the API before showing the slots). */
+/**
+ * Why the student cannot book at all right now (checked by the API before showing the slots).
+ * Starting evaluation required by the school (rule requireValidatedEvaluation): "evaluation_a_realiser"
+ * (not taken yet), "evaluation_a_signer" (taken, the sheet still to sign), "evaluation_en_attente"
+ * (signed, waiting for the school's validation).
+ */
 export type BookingBlockCode =
   | "credit_epuise"
   | "evaluation_a_realiser"
+  | "evaluation_a_signer"
   | "evaluation_en_attente"
   | "code_requis"
   | "formation_suspendue"
@@ -1985,4 +2216,738 @@ export type NoShowNotice = {
   lessonId: string;
   student: { id: string; firstName: string; lastName: string };
   lesson: Lesson;
+};
+
+// ---------------------------------------------------------------------------
+// Instructor space, « Bureau » (PC) and « Terrain » (tablet): client feedback of 23 Nov 2026
+// (decisions M1–M15). One instructor account, two views; the API checks every call. Rules and
+// French labels shared by the API and the screens: src/lib/pedagogy.ts. Never a balance amount:
+// the instructor sees a light and a word (StudentBalanceLight).
+
+/** Licence track shown on every card: B (manual gearbox), B78 (B in an automatic car), AAC, CS. */
+export type Filiere = "B" | "B78" | "AAC" | "CS";
+
+export type RemcCode = Competence["code"];
+
+/** Level of a REMC sub-competency: 0 Non abordé · 1 En cours · 2 À consolider · 3 Acquis. */
+export type RemcLevel = 0 | 1 | 2 | 3;
+
+/** One sub-competency of a student's grid (« Installation au poste de conduite & commandes »). */
+export type RemcSkill = {
+  /** Stable id ("c1-installation"), the key of REMC_SKILL_UPDATE. */
+  id: string;
+  label: string;
+  level: RemcLevel;
+  /** Last change of this sub-competency; null while never rated. */
+  updatedAt: string | null;
+  /** Full name of who rated it last. */
+  updatedBy: string | null;
+};
+
+/** A competence of the grid, with its sub-competencies (3 to 5, depending on the gearbox for C1). */
+export type RemcCompetenceGrid = {
+  code: RemcCode;
+  /** Short label, as in the livret (« Maîtriser le véhicule »). */
+  label: string;
+  /** Title of the tablet grid (« Maîtriser le maniement du véhicule »). */
+  title: string;
+  /** Derived: points of the sub-competencies over 3 points each, whole %. */
+  percent: number;
+  /** Derived from `percent` (competenceStatusOf). */
+  status: CompetenceStatus;
+  skills: RemcSkill[];
+};
+
+/** A student's REMC grid (« Séance & livret REMC »). The livret's C1–C4 % are derived from it. */
+export type RemcGrid = {
+  /** « Progression globale REMC (cumulée) »: points of every sub-competency, whole %. */
+  percent: number;
+  /** C1 to C4, in order. */
+  competences: RemcCompetenceGrid[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
+/** The grid without the sub-competencies, for cards (« C1 95 % »). */
+export type RemcSummary = {
+  percent: number;
+  competences: Array<Pick<RemcCompetenceGrid, "code" | "label" | "title" | "percent" | "status">>;
+};
+
+/** Where a pedagogical record was written. */
+export type FieldSource = "tablette" | "bureau";
+
+/** An observation of a lesson (« Observations rapides de séance », « Historique des observations & bilans »). */
+export type FieldObservation = {
+  id: string;
+  studentId: string;
+  /** The lesson it was written for; null when written from the Bureau outside a lesson. */
+  lessonId: string | null;
+  /** When it was written (the tablet's local time for an observation written offline). */
+  date: string;
+  /** Quick tags (OBSERVATION_TAGS) and free tags. */
+  tags: string[];
+  text: string;
+  source: FieldSource;
+  /** Shown in the student's « Suivi pédagogique » (and in the livret's retours). */
+  visibleToStudent: boolean;
+  /** Instructor's full name. */
+  author: string;
+};
+
+/** « Enregistrer les observations ». At least one tag or a text; limits: OBSERVATION_LIMITS. */
+export type ObservationInput = {
+  studentId: string;
+  lessonId: string | null;
+  tags: string[];
+  text: string;
+  visibleToStudent: boolean;
+};
+
+/** Backgrounds of the pedagogical schemas (labels: SCHEMA_TEMPLATES; drawings: src/features/schemas). */
+export type SchemaTemplateId = "giratoire-2-voies" | "carrefour-feux" | "insertion-voie-rapide" | "rangement-bataille-creneau";
+
+/** « Trajectoire élève » (info), « Trajectoire conseillée » (success), « Point de vigilance » (danger). */
+export type SchemaTool = "eleve" | "conseillee" | "vigilance";
+
+/** A stroke of a schema: points normalized to the drawing, 0..1 on each axis (x of 400, y of 250). */
+export type SchemaStroke = { tool: SchemaTool; points: Array<[number, number]> };
+
+/** An annotated schema, stored as data (strokes), never as an image. Visible to the office and the student. */
+export type FieldSchema = {
+  id: string;
+  studentId: string;
+  lessonId: string | null;
+  templateId: SchemaTemplateId;
+  title: string;
+  /** Short explanation (« Accélération franche sur la voie d'insertion… »); "" when none. */
+  caption: string;
+  strokes: SchemaStroke[];
+  createdAt: string;
+  /** Instructor's full name. */
+  author: string;
+  source: FieldSource;
+};
+
+/** « Enregistrer dans le dossier élève ». Limits: SCHEMA_LIMITS. */
+export type SchemaInput = {
+  studentId: string;
+  lessonId: string | null;
+  templateId: SchemaTemplateId;
+  title: string;
+  caption?: string;
+  strokes: SchemaStroke[];
+};
+
+/** The 5 criteria of the official permis B grid (MOCK_EXAM_GRID: maxima 3 / 9 / 9 / 6 / 4 = 31). */
+export type MockExamCriterionId = "vehicule" | "route" | "partage" | "autonomie" | "courtoisie";
+
+/** A mock exam (« examen blanc ») report, published in the student's file and visible in the student space. */
+export type MockExam = {
+  id: string;
+  studentId: string;
+  instructor: Instructor;
+  /** When it was taken (written). */
+  date: string;
+  lessonId: string | null;
+  /** Half points allowed. */
+  scores: Record<MockExamCriterionId, number>;
+  /** « Erreur éliminatoire (E) relevée ». */
+  eliminatingError: boolean;
+  /** « Compte-rendu pédagogique détaillé ». */
+  report: string;
+  total: number;
+  /** 31. */
+  max: number;
+  /** total ≥ 20 and no eliminating error. */
+  favorable: boolean;
+  source: FieldSource;
+};
+
+/** « Publier le bilan d'examen blanc dans le dossier élève ». */
+export type MockExamInput = {
+  studentId: string;
+  lessonId: string | null;
+  scores: Record<MockExamCriterionId, number>;
+  eliminatingError: boolean;
+  report: string;
+};
+
+/** A student's mock exams, for « Examens blancs & bilans » (newest first). */
+export type StudentMockExams = {
+  now: string;
+  student: { id: string; firstName: string; lastName: string; filiere: Filiere };
+  exams: MockExam[];
+};
+
+/** What the instructor may know of a balance: a light and a word, never hours nor euros. */
+export type StudentBalanceLight = {
+  /** "vert": « Solde OK »; "orange": « Solde bas »; "rouge": « Heures à régler ». */
+  color: "vert" | "orange" | "rouge";
+  label: string;
+};
+
+/**
+ * « Heures réalisées / évaluées » (M3): done driving hours (lessons "effectue" of type conduite or
+ * examen blanc); evaluated = the starting evaluation's validated hours, else its package hours,
+ * else null (« — »).
+ */
+export type FieldHours = {
+  done: number;
+  evaluated: number | null;
+  evaluatedSource: "validation" | "estimation" | null;
+};
+
+/** AFFI status of an AAC / CS student, with a ready-to-display French label (« Presque prête (manque 1 h) »). */
+export type StudentAffiStatus = {
+  state: "non_concerne" | "en_formation" | "proche" | "prete" | "validee";
+  label: string;
+};
+
+export type PedagogicalAlertKind = "examen_proche" | "affi_proche" | "affi_a_signer" | "rdv_prealable" | "rdv_pedagogique" | "a_consolider";
+
+/** A pedagogical alert (header KPIs, student cards): « Examen pratique dans 6 jours ». */
+export type PedagogicalAlert = {
+  kind: PedagogicalAlertKind;
+  studentId: string;
+  studentName: string;
+  /** Ready to display, in French. */
+  label: string;
+  /** The exam's start for "examen_proche"; null otherwise. */
+  date: string | null;
+  tone: "warning" | "info";
+};
+
+/**
+ * An ACTIVE student of the instructor (M2): not archived, and the instructor is the referent or
+ * has a lesson with them from 30 days ago to 30 days ahead. Never a balance amount.
+ */
+export type AssignedStudent = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  filiere: Filiere;
+  /** "B · Conduite accompagnée · Boîte manuelle". */
+  licence: string;
+  isMinor: boolean;
+  /** Same rule as InstructorStudent: null for a minor without the guardian's phone consent. */
+  phone: string | null;
+  guardianContact: { name: string; phone: string } | null;
+  /** Full NEPH: display it masked. */
+  neph: string | null;
+  /** The instructor is the student's referent. */
+  referent: boolean;
+  hours: FieldHours;
+  balance: StudentBalanceLight;
+  /** « Dossier incomplet »: a required document is missing or refused. */
+  fileIncomplete: boolean;
+  remc: RemcSummary;
+  affi: StudentAffiStatus;
+  /** The most important alert of the student (badge of the card), or null. */
+  alert: PedagogicalAlert | null;
+  nextLesson: { id: string; start: string; end: string } | null;
+  lastLesson: { id: string; start: string; end: string } | null;
+  schemasCount: number;
+};
+
+/** « Mes élèves affectés » detail. Lists are newest first. */
+export type AssignedStudentDetail = AssignedStudent & {
+  now: string;
+  remcGrid: RemcGrid;
+  schemas: FieldSchema[];
+  observations: FieldObservation[];
+  mockExams: MockExam[];
+  alerts: PedagogicalAlert[];
+  evaluationStatus: EvaluationStatus;
+};
+
+/**
+ * Status of a lesson in the Bureau week (M5): "a_confirmer" (student's request), "a_preparer"
+ * (confirmed, not started, not sent to the tablet), "prete" (« Prête pour la tablette »),
+ * "a_cloturer" (started, still to sign), "cloturee" (« Clôturée (signée) »), "annulee".
+ */
+export type OfficeLessonStatus = "a_confirmer" | "a_preparer" | "prete" | "a_cloturer" | "cloturee" | "annulee";
+
+/** « Toutes / À préparer / Clôturées ». */
+export type OfficeWeekFilter = "toutes" | "a_preparer" | "cloturees";
+
+/** A lesson of the Bureau week. */
+export type OfficeLesson = {
+  id: string;
+  type: LessonType;
+  status: LessonStatus;
+  officeStatus: OfficeLessonStatus;
+  start: string;
+  end: string;
+  durationHours: number;
+  meetingPoint: string;
+  vehicle: Vehicle | null;
+  /** « Leçon de conduite », « Examen blanc », « Rendez-vous préalable AAC »… */
+  kindLabel: string;
+  student: { id: string; firstName: string; lastName: string; filiere: Filiere };
+  /** Session goal shown on the tablet (the lesson's `objective`); null when none. */
+  objective: string | null;
+  readyForTabletAt: string | null;
+  /** Signed on the tablet or by the émargement; null otherwise. */
+  closedAt: string | null;
+};
+
+/** « Mon planning & préparation »: Monday to Saturday of one week, filtered. */
+export type InstructorOfficeWeek = {
+  now: string;
+  /** Monday, "YYYY-MM-DD" (Paris). */
+  weekStart: string;
+  prevWeekStart: string;
+  nextWeekStart: string;
+  isCurrentWeek: boolean;
+  filter: OfficeWeekFilter;
+  /** Counts of the whole week per filter (badges of the segmented control). */
+  counts: Record<OfficeWeekFilter, number>;
+  /** Monday to Saturday, every day even when empty; lessons in time order, filtered. */
+  days: Array<{ date: string; lessons: OfficeLesson[] }>;
+};
+
+/** The instructor's preparation of a lesson. `notes` are private (never shown to the student nor the office). */
+export type LessonPreparation = {
+  /** « Objectif pédagogique de la séance (affiché sur la tablette) »; also the lesson's consigne for the student. */
+  objective: string;
+  /** « Notes de préparation personnelles (itinéraire, points de vigilance) ». */
+  notes: string;
+  /** Set by « Enregistrer et envoyer vers ma tablette ». */
+  readyForTabletAt: string | null;
+  updatedAt: string | null;
+};
+
+/** Side panel of « Mon planning & préparation ». */
+export type LessonPreparationDetail = {
+  now: string;
+  lesson: OfficeLesson;
+  student: AssignedStudent;
+  /** The student's latest schema (« Dernier schéma terrain »), or null. */
+  lastSchema: FieldSchema | null;
+  preparation: LessonPreparation;
+  /** False for a cancelled or closed lesson (read-only). */
+  editable: boolean;
+};
+
+/** Objective ≤ 300 characters, notes ≤ 2 000. `sendToTablet`: the lesson becomes « Prête pour la tablette ». */
+export type LessonPreparationInput = { objective: string; notes: string; sendToTablet: boolean };
+
+/** The instructor as the Bureau header and the tablet show them. */
+export type InstructorProfile = {
+  instructor: Instructor;
+  /** Tracks taught (« B / B78 / AAC »). */
+  licenceTypes: Filiere[];
+  /** Usual vehicle (label and plate). */
+  vehicle: Vehicle | null;
+  /** « Autorisation d'enseigner E 15 075 0123 4 », printed under the instructor's signature. */
+  teachingAuthorization: string | null;
+};
+
+/**
+ * What the server knows of the instructor's tablet: the last sync (snapshot or batch), the pending
+ * operations the tablet reported then, the conflicts still open at the office.
+ */
+export type TabletSyncStatus = {
+  lastSyncAt: string | null;
+  device: string | null;
+  /** Operations the tablet said were still queued at `reportedAt` (0 after a full sync). */
+  reportedPending: number;
+  reportedAt: string | null;
+  /** Sync conflicts of this instructor still open at the office. */
+  openConflicts: number;
+};
+
+/** Header of the Bureau (M4). */
+export type InstructorOffice = {
+  now: string;
+  profile: InstructorProfile;
+  tablet: TabletSyncStatus;
+  kpis: {
+    /** Monday of the current week. */
+    weekStart: string;
+    /** « Heures réalisées semaine »: lessons "effectue" this week. */
+    doneHours: number;
+    /** « / N h planifiées »: done + confirmed (or waiting for a payment) lessons of the week. */
+    plannedHours: number;
+    /** « Élèves affectés actifs ». */
+    activeStudents: number;
+    /** « Séances à préparer »: confirmed lessons of the week, not started, not sent to the tablet. */
+    sessionsToPrepare: number;
+    affiSoon: number;
+    examSoon: number;
+  };
+  /** AFFI and exam alerts of the header, soonest exam first. */
+  alerts: PedagogicalAlert[];
+  /** The instructor's requests to the secretariat still waiting (tab badge). */
+  pendingRequests: number;
+};
+
+export type SecretariatRequestKind = "creneau_eleve" | "indisponibilite";
+
+/** « En attente » · « Validée par le bureau » · « Refusée ». */
+export type SecretariatRequestStatus = "en_attente" | "validee" | "refusee";
+
+/** A request of an instructor to the secretariat (M8). */
+export type SecretariatRequest = {
+  id: string;
+  kind: SecretariatRequestKind;
+  status: SecretariatRequestStatus;
+  instructor: Instructor;
+  /** « Proposer un créneau élève » only. */
+  studentId: string | null;
+  student: { id: string; firstName: string; lastName: string } | null;
+  /** Paris day "YYYY-MM-DD". */
+  date: string;
+  start: string;
+  end: string;
+  object: string;
+  details: string;
+  /** "" until the secretariat writes one. */
+  secretaryComment: string;
+  createdAt: string;
+  decidedAt: string | null;
+  /** Full name of the person who decided. */
+  decidedBy: string | null;
+  /** The lesson created by a validated slot. */
+  lessonId: string | null;
+  /** The leave created by a validated unavailability. */
+  leaveId: string | null;
+};
+
+/** « Transmettre une demande au secrétariat ». Times "HH:MM" (Paris), whole or half hours. */
+export type SecretariatRequestInput = {
+  kind: SecretariatRequestKind;
+  /** Required for "creneau_eleve" (an active student of the instructor), ignored otherwise. */
+  studentId: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  object: string;
+  details: string;
+};
+
+/** The instructor's requests and the students the form may propose a slot for. */
+export type InstructorSecretariat = {
+  now: string;
+  /** Pending first, then the latest decided. */
+  requests: SecretariatRequest[];
+  students: Array<{ id: string; firstName: string; lastName: string; filiere: Filiere }>;
+};
+
+/** The secretariat's decision; `force` (validating a slot despite a conflict) needs "planning.forcer". */
+export type SecretariatDecisionInput = { decision: "validee" | "refusee"; comment: string; force?: boolean };
+
+/** After a decision: the lesson created (slot), or the leave created and the lessons it overlaps (to move). */
+export type SecretariatDecisionResult = {
+  request: SecretariatRequest;
+  lesson: Lesson | null;
+  leave: Leave | null;
+  lessonsToMove: LeaveConflict[];
+};
+
+// --- Field operations and sync (offline-first tablet, M11 / M12) ---------------------------
+
+/** « Signaler une annulation / absence » (FIELD_CANCEL_REASONS). */
+export type FieldCancelReason = "absence_retard" | "annulation_plus_48h" | "annulation_moins_48h" | "incident_vehicule_meteo";
+
+/** A signature drawn on the tablet: a PNG data URL (200 Ko max) or its strokes (normalized 0..1). */
+export type FieldSignature =
+  | { format: "png"; dataUrl: string }
+  | { format: "strokes"; strokes: Array<Array<[number, number]>> };
+
+/** Who signs for the student: the student, or the legal guardian of a minor. */
+export type FieldSigner = "eleve" | "representant_legal";
+
+export type FieldOperationType =
+  | "LESSON_CHECKIN"
+  | "REMC_SKILL_UPDATE"
+  | "SCHEMA_SAVE"
+  | "LESSON_COMPLETE_AND_SIGN"
+  | "LESSON_CANCEL_FIELD"
+  | "OBSERVATION_SAVE"
+  | "MOCK_EXAM_SAVE"
+  | "EVALUATION_PRACTICAL_VALIDATE"
+  | "SCHEDULE_CONFLICT_WITHDRAW";
+
+type FieldOperationOf<T extends FieldOperationType, P> = {
+  /** crypto.randomUUID() on the tablet: the server ignores an id it already processed (idempotence). */
+  operationId: string;
+  /** The tablet's ISO time of the action. */
+  clientTimestamp: string;
+  type: T;
+  payload: P;
+};
+
+/**
+ * An operation of the tablet's sync queue. Lesson operations carry the `lessonVersion` of the
+ * snapshot they were made on: when the office moved or cancelled the lesson since, the result is
+ * a SCHEDULE_UPDATED_BY_OFFICE conflict (resend with the new version to confirm).
+ */
+export type FieldOperation =
+  | FieldOperationOf<"LESSON_CHECKIN", { lessonId: string; lessonVersion: string }>
+  | FieldOperationOf<
+      "REMC_SKILL_UPDATE",
+      {
+        studentId: string;
+        lessonId: string | null;
+        /** `baseline`: the level the tablet showed before the change (a level changed meanwhile is never overwritten). */
+        changes: Array<{ skillId: string; level: RemcLevel; baseline: RemcLevel }>;
+      }
+    >
+  | FieldOperationOf<"SCHEMA_SAVE", SchemaInput & { /** Client id of the schema (kept when unused). */ schemaId?: string }>
+  | FieldOperationOf<
+      "LESSON_COMPLETE_AND_SIGN",
+      {
+        lessonId: string;
+        lessonVersion: string;
+        /** 1, 1.5 or 2 (FIELD_DURATIONS). */
+        durationHours: number;
+        signer: FieldSigner;
+        signerName: string;
+        studentSignature: FieldSignature;
+        instructorSignature: FieldSignature;
+        /** Local timestamp of « Valider et horodater la séance ». */
+        signedAtLocal: string;
+        /** SHA-256 (hex, 64 characters) of the signed payload, computed on the tablet (crypto.subtle). */
+        fingerprint: string;
+      }
+    >
+  | FieldOperationOf<"LESSON_CANCEL_FIELD", { lessonId: string; lessonVersion: string; reason: FieldCancelReason; comment: string }>
+  | FieldOperationOf<"OBSERVATION_SAVE", ObservationInput & { /** Client id of the observation (kept when unused). */ observationId?: string }>
+  | FieldOperationOf<"MOCK_EXAM_SAVE", MockExamInput & { /** Client id of the mock exam (kept when unused). */ mockExamId?: string }>
+  | FieldOperationOf<
+      "EVALUATION_PRACTICAL_VALIDATE",
+      EvaluationValidationInput & {
+        /** The lesson of the practical part (the instructor's). */
+        lessonId: string;
+        studentId: string;
+        /** When the student signed the sheet the scores were entered on: a sheet reset or validated since gives a CONFLICT_REVIEW. */
+        signedAt: string;
+      }
+    >
+  | FieldOperationOf<
+      "SCHEDULE_CONFLICT_WITHDRAW",
+      {
+        lessonId: string;
+        /** The operation the instructor removed after a SCHEDULE_UPDATED_BY_OFFICE: the office's record closes. */
+        withdrawnOperationId: string;
+      }
+    >;
+
+export type FieldOperationStatus = "applied" | "duplicate" | "conflict" | "rejected";
+
+/**
+ * CONFLICT_REVIEW: the office has the final say (lesson invoiced / locked, closed by the office, or
+ * a level changed meanwhile): recorded in gestion « Conflits de synchronisation ».
+ * SCHEDULE_UPDATED_BY_OFFICE: the office moved or cancelled the lesson after the tablet's snapshot:
+ * the tablet asks the instructor to confirm (resend with the new `lessonVersion`); also listed at
+ * the office until then.
+ */
+export type FieldConflictCode = "CONFLICT_REVIEW" | "SCHEDULE_UPDATED_BY_OFFICE";
+
+/** Result of one operation of a batch, in the order of the batch. */
+export type FieldOperationResult = {
+  operationId: string;
+  /** Null for an operation too malformed to read. */
+  type: FieldOperationType | null;
+  status: FieldOperationStatus;
+  conflictCode?: FieldConflictCode;
+  /** The conflict recorded at the office. */
+  conflictId?: string;
+  /** "duplicate": the status the operation got the first time. */
+  originalStatus?: Exclude<FieldOperationStatus, "duplicate">;
+  /** French, ready to display (« Séance clôturée et signée : 1,5 h ajoutée aux heures réalisées de Léa. »). */
+  message: string;
+  lessonId?: string;
+  studentId?: string;
+};
+
+/** Status of a lesson on the tablet (« À venir », « En cours », « Clôturée », « Annulée »; requests apart). */
+export type FieldLessonStatus = "a_confirmer" | "a_venir" | "en_cours" | "cloturee" | "annulee";
+
+/** Proof of a closed lesson: « Preuve enregistrée sur la tablette ». */
+export type FieldLessonProof = {
+  /** Local timestamp of the tablet. */
+  signedAtLocal: string;
+  /** When the server received it. */
+  receivedAt: string;
+  durationHours: number;
+  signer: FieldSigner;
+  signerName: string;
+  /** SHA-256 hex; "" for an émargement of the former PWA flow. */
+  fingerprint: string;
+  source: "tablette" | "emargement";
+};
+
+/** A lesson of the tablet's window (J-1 to J+7). */
+export type FieldLesson = InstructorLesson & {
+  /** Version of the lesson's schedule (start, end, instructor, status): send it back with lesson operations. */
+  version: string;
+  fieldStatus: FieldLessonStatus;
+  kindLabel: string;
+  filiere: Filiere;
+  /** « Objectif prioritaire de la séance »: the Bureau preparation, else the last lesson's note. */
+  goal: { text: string; source: "preparation" | "derniere_seance" } | null;
+  /** The instructor's private preparation notes ("" when none). */
+  prepNotes: string;
+  readyForTabletAt: string | null;
+  /** LESSON_CHECKIN (« Démarrer »). */
+  checkedInAt: string | null;
+  proof: FieldLessonProof | null;
+  /** Invoiced / locked by the office: closing it from the tablet becomes a CONFLICT_REVIEW. */
+  locked: boolean;
+};
+
+/** A student of the tablet's window, with what the lesson sheet needs (never a balance amount). */
+export type FieldStudent = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  filiere: Filiere;
+  licence: string;
+  isMinor: boolean;
+  phone: string | null;
+  guardianContact: { name: string; phone: string } | null;
+  neph: string | null;
+  hours: FieldHours;
+  balance: StudentBalanceLight;
+  /** « Dossier incomplet »: a required document is missing or refused (a word on the card, never which one). */
+  fileIncomplete: boolean;
+  remc: RemcGrid;
+  /** Newest first. */
+  schemas: FieldSchema[];
+  /** The 10 latest, newest first. */
+  observations: FieldObservation[];
+  /** The 3 latest, newest first. */
+  mockExams: MockExam[];
+  evaluationStatus: EvaluationStatus;
+  affi: StudentAffiStatus;
+  /** Who may sign the lesson: the student, and the legal guardian of a minor. */
+  signers: FieldSigner[];
+  legalGuardianName: string | null;
+};
+
+/** « Synchronisation matinale »: the instructor's window, stored by the tablet (IndexedDB). */
+export type FieldSnapshot = {
+  now: string;
+  /** Changes with any lesson of the window or any student data of it. */
+  version: string;
+  /** J-1 and J+7, "YYYY-MM-DD" (Paris). */
+  from: string;
+  to: string;
+  profile: InstructorProfile;
+  /** Every lesson of the window (requests and cancelled ones included), in time order. */
+  lessons: FieldLesson[];
+  /** The students of these lessons. */
+  students: FieldStudent[];
+  sync: TabletSyncStatus;
+};
+
+/** Reported by the tablet with a sync: what is still queued after this batch, and a device name. */
+export type FieldSyncClientState = {
+  pendingCount?: number;
+  device?: string;
+  /** Random id of the device (a UUID kept in its local database, never a hardware id): one sync status per device. */
+  deviceId?: string;
+};
+
+/** Answer to a batch: per-operation results and the consolidated state of what they touched. */
+export type FieldSyncResult = {
+  now: string;
+  results: FieldOperationResult[];
+  /** Touched lessons, as the snapshot would show them now. */
+  lessons: FieldLesson[];
+  /** Touched students, as the snapshot would show them now. */
+  students: FieldStudent[];
+  /** Version of the whole window now (compare with the stored snapshot's). */
+  version: string;
+  sync: TabletSyncStatus;
+};
+
+export type SyncConflictDecision = "garder_bureau" | "accepter_tablette";
+
+/**
+ * A cancellation or an absence reported from an instructor's tablet (LESSON_CANCEL_FIELD), for
+ * gestion « Annulations terrain »: the secretariat frees or reschedules the slot, then marks it handled.
+ */
+export type FieldCancellationNotice = {
+  lessonId: string;
+  lesson: { start: string; end: string; type: LessonType; durationHours: number; freeCancellationUntil: string };
+  student: { id: string; firstName: string; lastName: string };
+  instructor: Instructor;
+  reason: FieldCancelReason;
+  /** The instructor's comment ("" when none). */
+  comment: string;
+  reportedBy: string;
+  reportedAt: string;
+  /** Hours charged to the student's balance by the school's rule (0: nothing charged). */
+  chargedHours: number;
+  noShow: boolean;
+  /** « Marquer comme traitée »: who and when; null while to handle. */
+  handled: { at: string; by: string } | null;
+};
+
+/** A conflict of the tablet's sync, for gestion « Conflits de synchronisation ». */
+export type SyncConflict = {
+  id: string;
+  code: FieldConflictCode;
+  status: "ouvert" | "resolu";
+  createdAt: string;
+  instructor: Instructor;
+  student: { id: string; firstName: string; lastName: string } | null;
+  lesson: { id: string; start: string; end: string; type: LessonType; status: LessonStatus } | null;
+  operation: { operationId: string; type: FieldOperationType; clientTimestamp: string };
+  /** What the tablet sent, in French (« Clôture signée par l'élève, 1,5 h, le 24/11 à 11:32 »). */
+  tabletSummary: string;
+  /** Why it was not applied (« La leçon est déjà facturée »). */
+  reason: string;
+  /**
+   * "repris_par_moniteur": the instructor resent it with the new version; "retire_par_moniteur": the
+   * instructor removed it from the tablet (SCHEDULE_UPDATED_BY_OFFICE is the instructor's decision).
+   */
+  resolution: { decision: SyncConflictDecision | "repris_par_moniteur" | "retire_par_moniteur"; at: string; by: string } | null;
+};
+
+/** « Planifier la prochaine leçon » / « + RDV »: the instructor's free slots for one student (online only). */
+export type NextLessonSlots = {
+  now: string;
+  student: { id: string; firstName: string; lastName: string };
+  durationHours: number;
+  /** Paris days, both included (15 days from today). */
+  from: string;
+  to: string;
+  /** Soonest first. */
+  slots: Array<{ start: string; end: string; vehicle: Vehicle | null }>;
+  truncated: boolean;
+};
+
+/**
+ * A lesson the instructor books for one of their active students (start: ISO, duration 1, 1.5 or 2).
+ * `meetingPoint`: « Lieu de rendez-vous » chosen on the tablet (120 characters at most); the usual
+ * meeting point when omitted or empty.
+ */
+export type InstructorBookingInput = { studentId: string; start: string; durationHours: number; meetingPoint?: string };
+
+/** Student space « Suivi pédagogique » (M14): schemas, observations marked visible, mock exams. Newest first. */
+export type StudentFieldFollowUp = {
+  now: string;
+  schemas: FieldSchema[];
+  observations: FieldObservation[];
+  mockExams: MockExam[];
+};
+
+/** Staff student file « Suivi terrain » (M14). Lists newest first; observations include the private ones. */
+export type StaffFieldRecord = {
+  now: string;
+  student: { id: string; firstName: string; lastName: string; filiere: Filiere };
+  remc: RemcGrid;
+  hours: FieldHours;
+  schemas: FieldSchema[];
+  observations: FieldObservation[];
+  mockExams: MockExam[];
+  /** Lessons closed with a proof (tablet or émargement). */
+  proofs: Array<FieldLessonProof & { lessonId: string; start: string; instructor: string }>;
+  /** Open sync conflicts about this student. */
+  openConflicts: number;
 };

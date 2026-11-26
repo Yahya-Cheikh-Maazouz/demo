@@ -64,6 +64,8 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
       validityDays: kind === "devis" ? Number(validity) : null,
       note: read(formData, "note") || null,
       draft: kind === "devis" && read(formData, "intent") === "brouillon",
+      // « Préparer le devis »: the API links the quote to the student's signed evaluation.
+      fromEvaluation: kind === "devis" && read(formData, "source") === "evaluation",
     });
     if (!result.ok) {
       return {

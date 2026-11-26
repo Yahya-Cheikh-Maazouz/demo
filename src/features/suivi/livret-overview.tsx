@@ -10,7 +10,8 @@ import { COMPETENCE_STATUS_META } from "./competence-meta";
 import { ProgressRing } from "./progress-ring";
 
 /** Small uppercase label on the dark hero (the `eyebrow` utility is brand-colored, for light surfaces). */
-const darkEyebrow = "text-[0.6875rem] leading-tight font-bold tracking-[0.14em] text-brand-bright uppercase";
+/** Light hero (client feedback 26 Nov: the dark block was too dark). */
+const heroEyebrow = "text-[0.6875rem] leading-tight font-bold tracking-[0.14em] text-brand uppercase";
 
 function drivenHours(hours: number): string {
   if (hours <= 0) return "Aucune heure de conduite réalisée pour l'instant.";
@@ -48,9 +49,9 @@ function LivretHero({ livret }: { livret: Livret }) {
   return (
     <section
       aria-labelledby="livret-progression"
-      className="relative overflow-hidden rounded-3xl bg-sidebar p-5 text-white shadow-raised sm:p-7"
+      className="relative overflow-hidden rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-5 text-ink shadow-card sm:p-7"
     >
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/35 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/10 blur-3xl" />
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
         <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
           <div
@@ -64,33 +65,33 @@ function LivretHero({ livret }: { livret: Livret }) {
             <ProgressRing
               value={livret.overallProgress}
               className="size-24 sm:size-32"
-              trackClassName="text-white/12"
-              indicatorClassName="text-brand-bright"
+              trackClassName="text-brand/15"
+              indicatorClassName="text-brand"
             >
               <span className="text-xl font-extrabold tracking-tight tabular-nums sm:text-[1.75rem]">
                 {formatPercent(livret.overallProgress)}
               </span>
-              <span className="mt-0.5 text-[0.625rem] font-bold tracking-[0.14em] text-white/70 uppercase">Global</span>
+              <span className="mt-0.5 text-[0.625rem] font-bold tracking-[0.14em] text-ink-subtle uppercase">Global</span>
             </ProgressRing>
           </div>
           <div className="min-w-0">
-            <p className={darkEyebrow}>Progression générale</p>
+            <p className={heroEyebrow}>Progression générale</p>
             <h2 id="livret-progression" className="mt-1.5 text-xl leading-snug font-extrabold tracking-[-0.02em] sm:text-2xl">
               {livret.headline}
             </h2>
-            <p className="mt-1.5 text-sm text-white/75">
+            <p className="mt-1.5 text-sm text-ink-muted">
               {drivenHours(livret.drivingHours)} Les résultats sont mis à jour par vos moniteurs.
             </p>
           </div>
         </div>
 
         <dl className="grid grid-cols-2 gap-2 lg:w-56 lg:shrink-0 lg:grid-cols-1">
-          <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3">
-            <dt className={darkEyebrow}>Heures de conduite</dt>
+          <div className="rounded-2xl border border-line/80 bg-surface/80 px-4 py-3">
+            <dt className={heroEyebrow}>Heures de conduite</dt>
             <dd className="mt-1 text-lg font-bold tabular-nums">{formatHours(livret.drivingHours)}</dd>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3">
-            <dt className={darkEyebrow}>Compétences acquises</dt>
+          <div className="rounded-2xl border border-line/80 bg-surface/80 px-4 py-3">
+            <dt className={heroEyebrow}>Compétences acquises</dt>
             <dd className="mt-1 text-lg font-bold tabular-nums">
               {acquired} / {total}
             </dd>
@@ -186,18 +187,18 @@ export function LivretOverviewSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <LoadingLabel>Chargement de votre livret…</LoadingLabel>
-      <div className="flex flex-col gap-6 rounded-3xl bg-sidebar p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
+      <div className="flex flex-col gap-6 rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
         <div className="flex flex-1 items-center gap-4 sm:gap-6">
-          <div className="size-24 shrink-0 rounded-full border-[9px] border-white/10 sm:size-32" />
+          <div className="size-24 shrink-0 rounded-full border-[9px] border-brand/15 sm:size-32" />
           <div className="flex-1 space-y-2.5">
-            <div className="h-3 w-36 rounded bg-white/10" />
-            <div className="h-7 w-72 max-w-full rounded-lg bg-white/10" />
-            <div className="h-4 w-80 max-w-full rounded bg-white/10" />
+            <div className="h-3 w-36 rounded bg-subtle" />
+            <div className="h-7 w-72 max-w-full rounded-lg bg-subtle" />
+            <div className="h-4 w-80 max-w-full rounded bg-subtle" />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 lg:w-56 lg:shrink-0 lg:grid-cols-1">
-          <div className="h-[4.5rem] rounded-2xl bg-white/[0.06]" />
-          <div className="h-[4.5rem] rounded-2xl bg-white/[0.06]" />
+          <div className="h-[4.5rem] rounded-2xl bg-subtle" />
+          <div className="h-[4.5rem] rounded-2xl bg-subtle" />
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">

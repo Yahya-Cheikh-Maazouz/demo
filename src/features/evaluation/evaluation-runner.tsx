@@ -1,67 +1,67 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { CircleCheck, LockKeyhole, Send } from "lucide-react";
+import { CircleCheck, FilePen, LockKeyhole, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SubmitButton } from "@/components/ui/submit-button";
-import type { StartingEvaluation } from "@/lib/types";
+import type { EvaluationLevelId, StartingEvaluation } from "@/lib/types";
 import { ANSWER_PREFIX, INITIAL_EVALUATION_STATE } from "./action-state";
 import { submitEvaluationAction } from "./actions";
-import { parseDraft, readDraft, subscribeDraft, writeDraft, type EvaluationDraft } from "./draft-store";
+import { isStepComplete, parseDraft, readDraft, subscribeDraft, writeDraft, type EvaluationDraft } from "./draft-store";
 import { IntroCard } from "./intro-card";
-import { questionsLabel } from "./meta";
-import { QuestionStep, type QuestionPhase } from "./question-step";
-import { ReviewStep } from "./review-step";
+import { answersSavedLabel } from "./meta";
+import { levelInputId, QuestionStep } from "./question-step";
 
-const NO_ANSWERS: Record<string, string> = {};
-const NO_DRAFT: EvaluationDraft = { step: "question", index: 0, answers: NO_ANSWERS, seen: [] };
-
-type MemoryDisplay = { questionId: string; seconds: number; endsAt: number };
+const NO_ANSWERS: Record<string, EvaluationLevelId> = {};
+const NO_DRAFT: EvaluationDraft = { step: 0, reached: 0, answers: NO_ANSWERS };
+const NO_FLAGS: ReadonlySet<string> = new Set();
 
 /**
- * « À réaliser »: the introduction, then one question per screen, then the review and
- * « Terminer mon évaluation » (confirmation dialog, one attempt). The draft (answers, step, memory
- * lists already shown) lives in sessionStorage through draft-store, so a reload resumes where the
- * student was; it is removed once the evaluation is locked. Focus goes to the title of every new
- * screen. Correct answers never reach the browser.
+ * « À réaliser »: the introduction, then one screen per step (4 dimensions of 7 criteria, plus
+ * « Accompagnement » for AAC / CS), then « Calculer mon estimation » (confirmation dialog, one
+ * attempt). The draft (answers, step, furthest step reached) lives in sessionStorage through
+ * draft-store, so a reload resumes where the student was; it is removed once the answers are
+ * locked. The title of every new step takes the focus; a step cannot be left with unanswered
+ * criteria: they are flagged and the first one takes the focus.
  */
 export function EvaluationRunner({ evaluation, storageKey }: { evaluation: StartingEvaluation; storageKey: string }) {
-  const { questions } = evaluation;
-  const total = questions.length;
+  const { steps, levels } = evaluation;
+  const total = steps.reduce((sum, s) => sum + s.criteria.length, 0);
 
   const raw = useSyncExternalStore(subscribeDraft, () => readDraft(storageKey), () => null);
-  const draft = useMemo(() => parseDraft(raw, questions), [raw, questions]);
+  const draft = useMemo(() => parseDraft(raw, steps, levels), [raw, steps, levels]);
 
   const [state, formAction] = useActionState(submitEvaluationAction, INITIAL_EVALUATION_STATE);
   const attempt = state.attempt ?? 0;
   // The dialog belongs to the attempt it was opened for: it closes by itself when the action answers.
   const [confirmFor, setConfirmFor] = useState<number | null>(null);
   const confirmOpen = confirmFor === attempt;
-  const [blocked, setBlocked] = useState(false);
-  // Memory list on screen, with its countdown (performance.now() values, read in handlers only).
-  const [display, setDisplay] = useState<MemoryDisplay | null>(null);
-  const [clock, setClock] = useState(0);
+  // Criteria flagged by « Étape suivante » pressed too early (the API's refusal adds its own below).
+  const [flagged, setFlagged] = useState<ReadonlySet<string>>(NO_FLAGS);
+  /** Criterion whose first level takes the focus as soon as it is on screen. */
+  const pendingFocus = useRef<string | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
-  const missingRef = useRef<HTMLDivElement>(null);
   /** Set by the handlers that change the screen: the next screen's title takes the focus. */
   const navigated = useRef(false);
 
   const answers = draft?.answers ?? NO_ANSWERS;
-  const index = draft?.index ?? 0;
-  const question = questions[index];
-  const answeredCount = questions.filter((q) => Object.hasOwn(answers, q.id)).length;
-  const missingCount = total - answeredCount;
+  const index = draft?.step ?? 0;
+  const reached = draft?.reached ?? 0;
+  const answered = steps.reduce((sum, s) => sum + s.criteria.filter((c) => Object.hasOwn(answers, c.id)).length, 0);
+  const screen = draft === null ? "intro" : `etape:${index}`;
 
-  const phase: QuestionPhase =
-    display && display.questionId === question.id
-      ? "memorisation"
-      : question.kind === "memoire" && question.memory && !(draft?.seen ?? []).includes(question.id)
-        ? "consigne"
-        : "question";
-  const screen = draft === null ? "intro" : draft.step === "review" ? "recapitulatif" : `${phase}:${index}`;
+  // "incomplet": the criteria the API found unanswered (another tab may have changed the draft).
+  const refusedIds = useMemo(
+    () => (state.status === "error" && state.code === "incomplet" && state.fieldErrors ? Object.keys(state.fieldErrors) : []),
+    [state],
+  );
+  const allFlagged = useMemo(
+    () => (refusedIds.length === 0 ? flagged : new Set([...flagged, ...refusedIds])),
+    [flagged, refusedIds],
+  );
 
   useEffect(() => {
     if (!navigated.current) return;
@@ -69,145 +69,128 @@ export function EvaluationRunner({ evaluation, storageKey }: { evaluation: Start
     headingRef.current?.focus();
   }, [screen]);
 
-  // Countdown of the memory list; the question replaces it when the time is up.
+  // After a failed submit (the dialog has closed): to the step of the first criterion the API
+  // found unanswered, or to the error message.
   useEffect(() => {
-    if (!display) return;
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      if (now >= display.endsAt) {
-        navigated.current = true;
-        setDisplay(null);
-      } else {
-        setClock(now);
-      }
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, [display]);
+    if (state.status !== "error") return;
+    const stepIndex = steps.findIndex((s) => s.criteria.some((c) => refusedIds.includes(c.id)));
+    if (stepIndex === -1) {
+      errorRef.current?.focus();
+      return;
+    }
+    pendingFocus.current = steps[stepIndex].criteria.find((c) => refusedIds.includes(c.id))?.id ?? null;
+    const stored = parseDraft(readDraft(storageKey), steps, levels) ?? NO_DRAFT;
+    if (stored.step !== stepIndex) writeDraft(storageKey, { ...stored, step: Math.min(stepIndex, stored.reached) });
+  }, [state, refusedIds, steps, levels, storageKey]);
 
-  // After a failed submit, to the error message (the dialog has closed).
+  // Declared after the effect above, so that it sees a focus asked for in the same commit; when
+  // the criterion is on another step, it waits for the render of that step.
   useEffect(() => {
-    if (state.status === "error") errorRef.current?.focus();
-  }, [state]);
+    const criterionId = pendingFocus.current;
+    if (!criterionId || levels.length === 0) return;
+    const input = document.getElementById(levelInputId(criterionId, levels[0].id));
+    if (!input) return;
+    pendingFocus.current = null;
+    input.focus();
+  });
 
   const current = (): EvaluationDraft => draft ?? NO_DRAFT;
 
-  function navigate(next: Partial<EvaluationDraft>) {
-    navigated.current = true;
-    writeDraft(storageKey, { ...current(), ...next });
-  }
-
   function goTo(target: number) {
-    setBlocked(false);
-    setDisplay(null);
-    navigate({ step: "question", index: target });
-  }
-
-  function choose(optionId: string) {
     const d = current();
-    writeDraft(storageKey, { ...d, answers: { ...d.answers, [question.id]: optionId } });
+    if (target < 0 || target > d.reached || target === d.step) return;
+    navigated.current = true;
+    writeDraft(storageKey, { ...d, step: target });
   }
 
-  function ready() {
-    if (!question.memory) return;
-    const now = performance.now();
-    const { seconds } = question.memory;
+  function start() {
     navigated.current = true;
-    setClock(now);
-    setDisplay({ questionId: question.id, seconds, endsAt: now + seconds * 1000 });
-    // Marked as shown at once: a reload never shows the list again.
+    writeDraft(storageKey, NO_DRAFT);
+  }
+
+  function choose(criterionId: string, levelId: EvaluationLevelId) {
     const d = current();
-    writeDraft(storageKey, { ...d, step: "question", seen: d.seen.includes(question.id) ? d.seen : [...d.seen, question.id] });
+    writeDraft(storageKey, { ...d, answers: { ...d.answers, [criterionId]: levelId } });
   }
 
-  function memorized() {
-    navigated.current = true;
-    setDisplay(null);
-  }
-
-  function finish() {
-    if (missingCount > 0) {
-      setBlocked(true);
-      missingRef.current?.focus();
+  function next() {
+    const d = current();
+    const step = steps[d.step];
+    const missing = step.criteria.filter((c) => !Object.hasOwn(d.answers, c.id));
+    if (missing.length > 0) {
+      // A new set on every press: the render that follows moves the focus again.
+      setFlagged(new Set(missing.map((c) => c.id)));
+      pendingFocus.current = missing[0].id;
+      return;
+    }
+    if (d.step < steps.length - 1) {
+      navigated.current = true;
+      writeDraft(storageKey, { ...d, step: d.step + 1, reached: Math.max(d.reached, d.step + 1) });
+      return;
+    }
+    // Last step: every step must be complete (they are, a step is only passed once complete).
+    const incomplete = steps.findIndex((s) => !isStepComplete(s, d.answers));
+    if (incomplete !== -1) {
+      const unanswered = steps[incomplete].criteria.filter((c) => !Object.hasOwn(d.answers, c.id));
+      setFlagged(new Set(unanswered.map((c) => c.id)));
+      pendingFocus.current = unanswered[0]?.id ?? null;
+      goTo(incomplete);
       return;
     }
     setConfirmFor(attempt);
   }
 
   if (state.status === "success") {
-    // The refreshed page shows the locked synthesis right after; this only covers the transition.
+    // The refreshed page shows the locked result right after; this only covers the transition.
     return (
       <p role="status" className="flex items-center gap-2 rounded-3xl border border-success/25 bg-success-soft p-5 font-semibold text-success">
         <CircleCheck className="size-5 shrink-0" aria-hidden />
-        Évaluation terminée. Chargement de votre synthèse…
+        Réponses enregistrées. Calcul de votre estimation…
       </p>
     );
   }
 
-  if (draft === null) return <IntroCard evaluation={evaluation} onStart={() => navigate({ step: "question", index: 0 })} />;
+  if (draft === null) return <IntroCard evaluation={evaluation} headingRef={headingRef} onStart={start} />;
 
-  const remainingSeconds = display ? Math.max(0, Math.ceil((display.endsAt - clock) / 1000)) : 0;
-  const error =
-    state.status === "error" && state.message
-      ? {
-          message: state.message,
-          questionIndexes: questions.flatMap((q, i) => (state.fieldErrors && Object.hasOwn(state.fieldErrors, q.id) ? [i] : [])),
-        }
-      : null;
+  const error = state.status === "error" && state.code !== "incomplet" && state.message ? state.message : null;
+  // The API's « Répondez encore à 2 questions (questions 15 et 19). », while one of them is left.
+  const notice = refusedIds.some((id) => !Object.hasOwn(answers, id)) ? (state.message ?? null) : null;
 
   return (
     <div>
-      {draft.step === "review" ? (
-        <ReviewStep
-          questions={questions}
-          answers={answers}
-          headingRef={headingRef}
-          missingRef={missingRef}
-          blocked={blocked}
-          error={error}
-          errorRef={errorRef}
-          onGoTo={goTo}
-          onBack={() => goTo(total - 1)}
-          onFinish={finish}
-        />
-      ) : (
-        <QuestionStep
-          question={question}
-          index={index}
-          total={total}
-          answeredCount={answeredCount}
-          value={Object.hasOwn(answers, question.id) ? answers[question.id] : undefined}
-          phase={phase}
-          remainingSeconds={remainingSeconds}
-          headingRef={headingRef}
-          onChoose={choose}
-          onPrevious={() => goTo(Math.max(0, index - 1))}
-          onNext={() => (index < total - 1 ? goTo(index + 1) : navigate({ step: "review" }))}
-          onReview={() => {
-            setBlocked(false);
-            navigate({ step: "review" });
-          }}
-          onReady={ready}
-          onMemorized={memorized}
-        />
-      )}
+      <QuestionStep
+        steps={steps}
+        index={index}
+        reached={reached}
+        levels={levels}
+        answers={answers}
+        flagged={allFlagged}
+        error={error}
+        notice={notice}
+        errorRef={errorRef}
+        headingRef={headingRef}
+        onChoose={choose}
+        onGoTo={goTo}
+        onNext={next}
+      />
 
       {/* The answers travel as hidden fields; the confirmation dialog holds the submit button. */}
       <form key={attempt} action={formAction}>
-        {questions.map((q) =>
-          Object.hasOwn(answers, q.id) ? <input key={q.id} type="hidden" name={`${ANSWER_PREFIX}${q.id}`} value={answers[q.id]} /> : null,
-        )}
+        {Object.entries(answers).map(([criterionId, levelId]) => (
+          <input key={criterionId} type="hidden" name={`${ANSWER_PREFIX}${criterionId}`} value={levelId} />
+        ))}
         <Dialog
           open={confirmOpen}
           onClose={() => setConfirmFor(null)}
-          title="Terminer mon évaluation ?"
-          description="Après validation, vous ne pourrez plus modifier vos réponses."
+          title="Calculer mon estimation ?"
+          description="Vos réponses seront verrouillées : vous ne pourrez plus les modifier."
           footer={
             <>
               <Button variant="secondary" onClick={() => setConfirmFor(null)} className="w-full sm:w-auto">
-                Revenir à mes réponses
+                Revoir mes réponses
               </Button>
-              <SubmitButton pendingLabel="Envoi…" icon={<Send className="size-4" aria-hidden />} className="w-full sm:w-auto">
-                Terminer définitivement
+              <SubmitButton pendingLabel="Calcul en cours…" icon={<Send className="size-4" aria-hidden />} className="w-full sm:w-auto">
+                Calculer mon estimation
               </SubmitButton>
             </>
           }
@@ -215,15 +198,15 @@ export function EvaluationRunner({ evaluation, storageKey }: { evaluation: Start
           <ul className="space-y-2.5 text-sm text-ink">
             <li className="flex items-start gap-2.5">
               <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              {questionsLabel(answeredCount)} sur {total} avec une réponse.
+              {answersSavedLabel(answered, total)}.
             </li>
             <li className="flex items-start gap-2.5">
               <LockKeyhole className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-              L&apos;évaluation sera verrouillée : une seule tentative est possible.
+              Une seule tentative : seule votre auto-école peut réinitialiser l&apos;évaluation.
             </li>
             <li className="flex items-start gap-2.5">
-              <Send className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-              Votre auto-école recevra vos résultats et les validera après une courte mise en situation au volant.
+              <FilePen className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+              Vous signerez ensuite votre fiche d&apos;évaluation : votre contrat sera alors déverrouillé.
             </li>
           </ul>
         </Dialog>

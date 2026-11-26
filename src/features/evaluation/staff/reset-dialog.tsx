@@ -9,6 +9,7 @@ import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { cn } from "@/lib/cn";
+import type { EvaluationStatus } from "@/lib/types";
 import { INITIAL_STAFF_EVALUATION_STATE } from "./action-state";
 import { resetEvaluationAction } from "./actions";
 
@@ -22,12 +23,15 @@ const REASON_MAX = 500;
 export function ResetEvaluationButton({
   studentId,
   firstName,
-  validated,
+  status,
+  hasQuote,
 }: {
   studentId: string;
   firstName: string;
-  /** The attempt was validated and signed: its bilan stops being available. */
-  validated: boolean;
+  /** Current status ("terminee", "signee" or "validee"): what the reset cancels. */
+  status: Exclude<EvaluationStatus, "a_realiser">;
+  /** A quote in progress was made out to the student: it is not changed by the reset. */
+  hasQuote: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction] = useActionState(resetEvaluationAction, INITIAL_STAFF_EVALUATION_STATE);
@@ -38,6 +42,8 @@ export function ResetEvaluationButton({
 
   const errors = state.status === "error" ? state.fieldErrors : undefined;
   const generalError = state.status === "error" && state.message && !errors?.reason ? state.message : null;
+  const signed = status === "signee" || status === "validee";
+  const cancelled = ["réponses", "estimation", ...(signed ? ["signature de l'élève"] : []), ...(status === "validee" ? ["validation et heures retenues"] : [])];
 
   return (
     <>
@@ -56,16 +62,17 @@ export function ResetEvaluationButton({
           <Alert tone="warning" title="Ce que fait la réinitialisation">
             <ul className="list-disc space-y-1 pl-4">
               <li>{firstName} devra repasser l&apos;évaluation complète depuis son espace élève.</li>
-              <li>
-                La tentative actuelle (réponses, score{validated ? ", heures retenues et signature" : ""}) reste visible dans le
-                dossier comme « annulée ».
-              </li>
-              {validated && (
+              <li>La tentative actuelle ({cancelled.join(", ")}) reste visible dans le dossier comme « annulée ».</li>
+              {signed && (
                 <li>
-                  Le bilan signé n&apos;est plus téléchargeable, et la réservation des leçons peut être bloquée jusqu&apos;à la
-                  nouvelle validation si votre auto-école l&apos;exige.
+                  La fiche signée n&apos;est plus téléchargeable et le contrat redevient verrouillé jusqu&apos;à la nouvelle signature
+                  de {firstName}.
                 </li>
               )}
+              {status === "validee" && (
+                <li>La réservation des leçons peut être bloquée jusqu&apos;à la nouvelle validation si votre auto-école l&apos;exige.</li>
+              )}
+              {hasQuote && <li>Le devis déjà préparé n&apos;est pas modifié : vérifiez-le après la nouvelle évaluation.</li>}
               <li>L&apos;action est enregistrée dans le journal d&apos;activité avec votre nom, la date et le motif.</li>
             </ul>
           </Alert>

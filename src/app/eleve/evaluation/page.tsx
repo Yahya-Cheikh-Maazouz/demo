@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/ui/page-header";
 import { EvaluationSection, EvaluationSectionSkeleton } from "@/features/evaluation/evaluation-section";
 
 export const metadata: Metadata = {
@@ -8,19 +7,14 @@ export const metadata: Metadata = {
 };
 
 /**
- * Starting evaluation (article R. 213-3 du Code de la route): the questionnaire of the student's
- * licence, taken once from this space, then the locked synthesis and, once the school has validated
- * and signed it, the printable bilan.
+ * Starting evaluation (article R. 213-3 du Code de la route), after the client's prototype of
+ * 22 Nov 2026: the introduction, the questionnaire in 4 steps (5 for AAC / CS), taken once, then
+ * the recommended path and the evaluation sheet the student signs (contract unlocked), and the
+ * printable sheet. Each screen carries its own eyebrow and <h1>, as in the prototype.
  */
 export default function EvaluationPage() {
   return (
-    <div className="max-w-5xl">
-      <PageHeader
-        eyebrow="Mon espace"
-        title="Évaluation de départ"
-        description="Un questionnaire pour estimer le volume de formation dont vous aurez besoin."
-      />
-
+    <div className="mx-auto max-w-5xl pt-2 lg:pt-4">
       <Suspense fallback={<EvaluationSectionSkeleton />}>
         <EvaluationSection />
       </Suspense>

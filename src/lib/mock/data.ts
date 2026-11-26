@@ -363,6 +363,9 @@ export const USERS: MockUser[] = [
     email: "sophie.laurent@ecole-dupont.fr",
     twoFactorEnabled: false,
     password: "demo1234",
+    // Granted by the gérant: she validates starting evaluations from her lesson sheet, after the
+    // practical part in the car (the PWA has no other use of this right).
+    grantedPermissions: ["eleves.gerer"],
   },
   {
     id: "i-lucas",

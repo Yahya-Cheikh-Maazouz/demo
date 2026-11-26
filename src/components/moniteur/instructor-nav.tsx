@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, CalendarOff, Clock3, Inbox, type LucideIcon } from "lucide-react";
+import { CalendarDays, CalendarOff, Clock3, Inbox, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { ViewSwitch, viewOfPath, type InstructorView } from "./view-switch";
 
 type NavItem = { href: string; label: string; short: string; icon: LucideIcon; showsCount?: boolean };
 
@@ -15,6 +16,8 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { href: "/moniteur", label: "Ma journée", short: "Ma journée", icon: CalendarDays },
       { href: "/moniteur/demandes", label: "Demandes", short: "Demandes", icon: Inbox, showsCount: true },
+      // From the tablet's copy: works offline (the Bureau's « Mes élèves » is the full file, online).
+      { href: "/moniteur/eleves", label: "Mes élèves", short: "Élèves", icon: Users },
     ],
   },
   {
@@ -54,31 +57,37 @@ const countLabel = (count: number) =>
 
 type Variant = "sidebar" | "sheet";
 
-/** Grouped navigation: the dark sidebar from `lg`, or the content of the mobile "Plus" sheet. */
+/**
+ * Grouped navigation: the dark sidebar from `lg`, or the content of the mobile "Plus" sheet. The
+ * « Vue Bureau / Vue Terrain » switch (M1) comes first.
+ */
 export function InstructorNav({ variant, pending, onNavigate }: { variant: Variant; pending: number; onNavigate?: () => void }) {
-  const active = activeHrefOf(usePathname());
-  return <NavGroups variant={variant} active={active} pending={pending} onNavigate={onNavigate} />;
+  const pathname = usePathname();
+  return <NavGroups variant={variant} active={activeHrefOf(pathname)} view={viewOfPath(pathname)} pending={pending} onNavigate={onNavigate} />;
 }
 
 /** Same links without the active state, for the static shell while the pathname resolves. */
 export function InstructorNavFallback({ variant }: { variant: Variant }) {
-  return <NavGroups variant={variant} active={null} pending={0} />;
+  return <NavGroups variant={variant} active={null} view={null} pending={0} />;
 }
 
 function NavGroups({
   variant,
   active,
+  view,
   pending,
   onNavigate,
 }: {
   variant: Variant;
   active: string | null;
+  view: InstructorView | null;
   pending: number;
   onNavigate?: () => void;
 }) {
   const dark = variant === "sidebar";
   return (
     <div className="space-y-5">
+      <ViewSwitch view={view} dark={dark} onNavigate={onNavigate} />
       {NAV_GROUPS.map((group) => (
         <div key={group.label}>
           <p className={cn("px-3 pb-2 text-[10px] font-bold tracking-[0.16em] uppercase", dark ? "text-white/60" : "text-ink-muted")}>
@@ -121,7 +130,7 @@ function NavGroups({
   );
 }
 
-/** Mobile bottom tab bar: the 4 sections, then the "Plus" button passed as `menu`. */
+/** Mobile bottom tab bar: the 5 sections, then the "Plus" button passed as `menu`. */
 export function InstructorTabBar({ pending, menu }: { pending: number; menu: ReactNode }) {
   const active = activeHrefOf(usePathname());
   return <TabBarItems active={active} pending={pending} menu={menu} />;
@@ -133,7 +142,7 @@ export function InstructorTabBarFallback({ pending = 0, menu }: { pending?: numb
 
 function TabBarItems({ active, pending, menu }: { active: string | null; pending: number; menu: ReactNode }) {
   return (
-    <ul className="grid grid-cols-5">
+    <ul className="grid grid-cols-6">
       {ALL_ITEMS.map(({ href, label, short, icon: Icon, showsCount }) => {
         const current = href === active;
         const count = showsCount ? pending : 0;

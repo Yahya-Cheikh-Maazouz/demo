@@ -11,6 +11,8 @@ import { connection } from "next/server";
 import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
 import * as imports from "@/lib/mock/imports";
+import * as instructorOffice from "@/lib/mock/instructor-office";
+import * as instructorSync from "@/lib/mock/instructor-sync";
 import * as parcours from "@/lib/mock/parcours";
 import * as parentSpace from "@/lib/mock/parent-space";
 import * as platform from "@/lib/mock/platform";
@@ -20,7 +22,16 @@ import * as studentsAdmin from "@/lib/mock/students-admin";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
-import type { FreeSlotQuery, FreeSlotResult } from "@/lib/types";
+import type {
+  FieldCancellationNotice, FreeSlotQuery, FreeSlotResult } from "@/lib/types";
+import type {
+  SecretariatDecisionInput,
+  SecretariatDecisionResult,
+  SecretariatRequest,
+  StaffFieldRecord,
+  SyncConflict,
+  SyncConflictDecision,
+} from "@/lib/types";
 import type {
   CodeSessionAttendance,
   CodeSessionInput,
@@ -859,4 +870,88 @@ export async function applyBillingOperation(
   if (blocked) return blocked;
   await settle();
   return administratif.writeBillingOperation(tenant, user, number, operation, now);
+}
+
+// ---------------------------------------------------------------------------
+// Instructors' « Bureau » and tablet (client feedback of 23 Nov 2026, M8 and M14): requests to the
+// secretariat, conflicts of the tablets' sync (« À traiter »), the student file's « Suivi terrain ».
+// Reading needs "planning.voir" (requests, conflicts) or "eleves.voir" (student file); deciding
+// needs "planning.gerer" (it changes the planning), and validating a slot despite a conflict
+// "planning.forcer".
+
+/** « Demandes des moniteurs »: every request, pending first (oldest first), then the latest decided. */
+export async function getSecretariatRequests(): Promise<{ now: string; requests: SecretariatRequest[] }> {
+  const { tenant, now } = await readContext("planning.voir");
+  return { now: now.toISOString(), requests: instructorOffice.readSecretariatRequests(tenant, now) };
+}
+
+/**
+ * Validates or refuses an instructor's request (a comment is required to refuse). A validated slot
+ * creates the driving lesson with the planning's rules (code "conflit": the conflicts, one per
+ * line; `force` saves anyway and needs "planning.forcer"); a validated unavailability creates the
+ * leave and returns `lessonsToMove` (its lessons, for the secretary to move). Logged in the audit
+ * journal (category "planning"). Codes "interdit", "introuvable", "deja_traitee", "invalide"
+ * (fieldErrors comment), "chevauchement", "conflit", "date_passee", "lecture_seule", "suspendu".
+ */
+export async function decideSecretariatRequest(
+  requestId: string,
+  input: SecretariatDecisionInput,
+): Promise<ActionResult<SecretariatDecisionResult>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  if (input?.force && !can(user, "planning.forcer")) return forbidden("planning.forcer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeDecideSecretariatRequest(tenant, store.fullName(user), requestId, input, now);
+}
+
+/**
+ * « Annulations terrain »: cancellations and absences reported from the instructors' tablets over
+ * the last 14 days, the ones to handle first: reason, the instructor's comment, charged hours.
+ */
+export async function getFieldCancellations(): Promise<{ now: string; notices: FieldCancellationNotice[] }> {
+  const { tenant, now } = await readContext("planning.voir");
+  return { now: now.toISOString(), notices: instructorOffice.readFieldCancellations(tenant, now) };
+}
+
+/** « Marquer comme traitée » (slot freed or rescheduled). Codes "interdit", "introuvable", "deja_traitee", "lecture_seule", "suspendu". */
+export async function handleFieldCancellation(lessonId: string): Promise<ActionResult<{ notice: FieldCancellationNotice }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeHandleFieldCancellation(tenant, store.fullName(user), lessonId, now);
+}
+
+/** « Conflits de synchronisation »: open ones first (oldest first), then the resolved ones. */
+export async function getSyncConflicts(): Promise<{ now: string; conflicts: SyncConflict[] }> {
+  const { tenant, now } = await readContext("planning.voir");
+  return { now: now.toISOString(), conflicts: instructorOffice.readSyncConflicts(tenant, now) };
+}
+
+/**
+ * « Garder la version du bureau » ("garder_bureau") or « Accepter la version de la tablette »
+ * ("accepter_tablette": the tablet's operation is applied: real duration and proof of a closing,
+ * a field cancellation and its hour rule, REMC levels). Logged in the audit journal. Codes
+ * "interdit", "introuvable", "deja_traitee", "invalide", "lecture_seule", "suspendu".
+ */
+export async function resolveSyncConflict(conflictId: string, decision: SyncConflictDecision): Promise<ActionResult<{ conflict: SyncConflict }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return instructorSync.writeResolveSyncConflict(tenant, store.fullName(user), conflictId, decision, now);
+}
+
+/**
+ * « Suivi terrain » of the student file: REMC grid (sub-competencies), hours réalisées / évaluées,
+ * schemas, every observation (private ones included), mock exams, the proofs of the closed lessons,
+ * open conflicts. Null for an unknown student.
+ */
+export async function getStudentFieldRecord(studentId: string): Promise<StaffFieldRecord | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return instructorOffice.readStaffFieldRecord(tenant, studentId, now);
 }

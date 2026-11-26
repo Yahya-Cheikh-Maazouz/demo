@@ -127,6 +127,21 @@ function view(t: TenantState, lesson: Lesson): InstructorLesson {
   };
 }
 
+/** The instructor's view of a lesson (contact rule of minors, light, émargement), for instructor-office.ts and instructor-sync.ts. */
+export function instructorLessonView(t: TenantState, lesson: Lesson): InstructorLesson {
+  return view(t, lesson);
+}
+
+/** How the instructor reaches a student (same consent rule as the lessons' view). */
+export function instructorContactOf(record: StudentRecord | undefined): Pick<InstructorStudent, "isMinor" | "phone" | "guardianContact"> {
+  return contactOf(record);
+}
+
+/** The émargement of the former PWA flow (student's signature only), or null. */
+export function emargementOf(t: TenantState, lessonId: string): Signature | null {
+  return signatures.get(key(t, lessonId)) ?? null;
+}
+
 function leaveView(t: TenantState, leave: Leave): InstructorLeave {
   return { ...leave, declaredByInstructor: declaredLeaves.has(key(t, leave.id)) };
 }
@@ -252,6 +267,14 @@ function instructorState(tenantSlug: string, instructorId: string, now: Date): T
   const t = tenantState(tenantSlug, now);
   ensureDemoFixtures(t, instructorId, now);
   return t;
+}
+
+/**
+ * Demo only: the same one-time fixtures for the Bureau reads and the tablet snapshot, so the
+ * Bureau week shows them even when it is opened before the Terrain view.
+ */
+export function ensureInstructorDemoFixtures(tenantSlug: string, instructorId: string, now: Date): void {
+  instructorState(tenantSlug, instructorId, now);
 }
 
 // ---------------------------------------------------------------------------

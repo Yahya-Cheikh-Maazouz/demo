@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BookOpen, CirclePause, ClipboardCheck, CreditCard, Hourglass, Phone, WalletCards, type LucideIcon } from "lucide-react";
+import { BookOpen, CirclePause, ClipboardCheck, CreditCard, FilePen, Hourglass, Phone, WalletCards, type LucideIcon } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { buttonStyles, ButtonLink } from "@/components/ui/button";
 import type { Tone } from "@/components/ui/tone";
@@ -37,8 +37,18 @@ const BLOCKS: Record<Exclude<BookingBlockCode, "lecture_seule">, BlockMeta> = {
       </ButtonLink>
     ),
   },
+  evaluation_a_signer: {
+    title: "Fiche d'évaluation à signer",
+    tone: "info",
+    icon: FilePen,
+    action: (
+      <ButtonLink href="/eleve/evaluation" icon={<FilePen className="size-4" aria-hidden />}>
+        Signer ma fiche
+      </ButtonLink>
+    ),
+  },
   evaluation_en_attente: {
-    title: "Évaluation en attente de validation",
+    title: "Évaluation en attente de validation par l'auto-école",
     tone: "info",
     icon: Hourglass,
     action: (

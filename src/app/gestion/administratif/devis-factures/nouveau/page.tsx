@@ -8,6 +8,8 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DocumentForm } from "@/features/administratif/devis/document-form";
 import { LIST_PATH } from "@/features/administratif/devis/meta";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
+import { QUOTE_FROM_EVALUATION } from "@/features/evaluation/staff/meta";
+import { evaluationQuotePrefill } from "@/features/evaluation/staff/quote-prefill";
 import { getBillingFormOptions, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
@@ -32,12 +34,12 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   const [params, options] = await Promise.all([searchParams, getBillingFormOptions()]);
   const kind = kindOf(params.type);
   const eleve = typeof params.eleve === "string" && ID.test(params.eleve) ? params.eleve : undefined;
-  // From the validated starting evaluation (?heures=28&boite=manuelle): a driving-lessons line.
-  const rawHours = params.heures;
-  const rawGearbox = params.boite;
-  const hours = kind === "devis" && typeof rawHours === "string" && /^\d{1,2}$/.test(rawHours) ? Number(rawHours) : 0;
-  const gearbox: "automatique" | "manuelle" | null = rawGearbox === "automatique" || rawGearbox === "manuelle" ? rawGearbox : null;
-  const prefill = eleve && hours >= 1 && hours <= 80 ? { hours, gearbox } : undefined;
+  // « Préparer le devis » from the signed starting evaluation (?depuis=evaluation): the API picks
+  // the catalogue formula; nothing about it is read from the URL.
+  const prefill =
+    kind === "devis" && eleve && params.depuis === QUOTE_FROM_EVALUATION && can(user, "eleves.voir")
+      ? await evaluationQuotePrefill(eleve)
+      : undefined;
   // Remounted per kind: switching from a quote to an invoice starts from a clean form.
   return (
     <DocumentForm
@@ -64,7 +66,10 @@ function FormSkeleton() {
   );
 }
 
-/** New quote (?type=devis, default) or invoice (?type=facture), optionally for ?eleve=<id>. */
+/**
+ * New quote (?type=devis, default) or invoice (?type=facture), optionally for ?eleve=<id>; with
+ * &depuis=evaluation, the quote starts from the student's signed starting evaluation.
+ */
 export default function NewDocumentPage({ searchParams }: PageProps<"/gestion/administratif/devis-factures/nouveau">) {
   return (
     <>
