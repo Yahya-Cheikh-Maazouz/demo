@@ -3,6 +3,7 @@
 // Pure: used by the Server Component (split and sort) and by the Client Components (drawer, actions).
 
 import { formatDateLong, formatDayOfMonth, formatHours, formatMonthShort, formatTime, formatWeekdayShort } from "@/lib/format";
+import { countsHours, motifsOf } from "@/lib/planning-motifs";
 import type { BookingRules, Lesson, StudentCodeSession } from "@/lib/types";
 
 export type ReservationView = "upcoming" | "history";
@@ -84,9 +85,11 @@ function isUpcoming(item: Reservation): boolean {
  *   until the gérant accepts it;
  * - "blocage": late, school rule « blocage »: no online cancellation, contact the agency;
  * - "agence": an exam, managed by the agency only;
+ * - "a_replanifier": an unavailability of the school took the lesson out of the planning; the school
+ *   proposes a new time, nothing to cancel online (the API refuses it too: code "a_replanifier");
  * - null: started, over, done or already cancelled.
  */
-export type CancelMode = "request" | "free" | "late_free" | "justificatif" | "blocage" | "agence";
+export type CancelMode = "request" | "free" | "late_free" | "justificatif" | "blocage" | "agence" | "a_replanifier";
 
 export function lessonCancelMode(
   lesson: Lesson,
@@ -96,18 +99,20 @@ export function lessonCancelMode(
   if (lesson.status === "annule" || lesson.status === "effectue") return null;
   const nowMs = Date.parse(now);
   if (Date.parse(lesson.start) <= nowMs) return null;
-  if (lesson.type === "examen") return "agence";
+  if (lesson.status === "a_replanifier") return "a_replanifier";
+  if (motifsOf(lesson).includes("examen")) return "agence";
   if (lesson.status === "a_confirmer") return "request";
   const late = nowMs >= Date.parse(lesson.freeCancellationUntil);
   if (!late) return "free";
-  const chargeable = (lesson.type === "conduite" || lesson.type === "examen_blanc") && lesson.status === "confirme";
+  // The API's rule (store.writeCancelLesson): a confirmed lesson that consumes the driving package.
+  const chargeable = countsHours(lesson) && lesson.status === "confirme";
   if (!chargeable) return "late_free";
   return policy === "blocage" ? "blocage" : "justificatif";
 }
 
-/** « Reporter » = free cancellation, then back to section 1 with the same instructor (driving lessons only). */
+/** « Reporter » = free cancellation, then back to section 1 with the same instructor (driving lessons only, Code included or not). */
 export function canReport(lesson: Lesson, mode: CancelMode | null): boolean {
-  return lesson.type === "conduite" && (mode === "request" || mode === "free");
+  return motifsOf(lesson).includes("conduite") && (mode === "request" || mode === "free");
 }
 
 /** Free cancellation notice of the lesson, in hours (start − freeCancellationUntil): « 48 h ». */

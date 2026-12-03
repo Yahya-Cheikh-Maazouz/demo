@@ -239,7 +239,7 @@ function seedPendingRequest(t: TenantState, s: StudentRecord, now: Date) {
       (l) =>
         l.type === "conduite" &&
         l.status === "confirme" &&
-        l.instructor.id === s.profile.referentInstructor.id &&
+        l.instructor?.id === s.profile.referentInstructor.id &&
         l.start >= from,
     );
   if (lesson) lesson.status = "a_confirmer";

@@ -15,19 +15,42 @@ import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as instructorSync from "@/lib/mock/instructor-sync";
 import * as parcours from "@/lib/mock/parcours";
 import * as parentSpace from "@/lib/mock/parent-space";
+import * as planningBoard from "@/lib/mock/planning-board";
+import * as planningStaff from "@/lib/mock/planning-staff";
 import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
 import * as studentsAdmin from "@/lib/mock/students-admin";
+import * as unavailability from "@/lib/mock/unavailability";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
 import type {
   FieldCancellationNotice, FreeSlotQuery, FreeSlotResult } from "@/lib/types";
 import type {
+  ImpactedLesson,
+  LessonDraft,
+  LessonDraftCheck,
+  LessonIcsFile,
+  LessonSmsReminder,
+  MeetingPlace,
+  MeetingPlaceInput,
+  PlanningPlace,
+  PlanningResult,
+  PlanningRoleMatrix,
+  PlanningRoleMatrixInput,
+  PlanningStudent,
+  SavedLessons,
+  StaffCancelReason,
+  UnavailabilityPreview,
+  UnavailabilityRule,
+  UnavailabilityRuleInput,
+} from "@/lib/types";
+import type {
   SecretariatDecisionInput,
   SecretariatDecisionResult,
   SecretariatRequest,
+  SecretariatRequestKind,
   StaffFieldRecord,
   SyncConflict,
   SyncConflictDecision,
@@ -49,7 +72,11 @@ import type {
   BillingListQuery,
   CatalogueFormula,
   CatalogueFormulaInput,
+  ContractDefaults,
+  ContractDefaultsInput,
   SchoolCertification,
+  SchoolCompliance,
+  SchoolComplianceInput,
   SchoolIdentity,
   SchoolIdentityInput,
 } from "@/lib/types";
@@ -80,6 +107,8 @@ import type {
   Quota,
   RequiredDocument,
   SchoolRules,
+  SchoolRulesInput,
+  StudentBookingControl,
   StudentFile,
   StudentFormOptions,
   StudentInput,
@@ -102,7 +131,15 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, MUTATION_LATEN
 
 const FORBIDDEN: Record<Permission, string> = {
   "planning.voir": "Vous n'avez pas accès au planning.",
-  "planning.gerer": "Vous n'avez pas le droit de modifier le planning.",
+  "planning.gerer": "Vous n'avez pas le droit de créer un rendez-vous.",
+  "planning.modifier": "Vous n'avez pas le droit de modifier, déplacer ou replanifier un rendez-vous.",
+  "planning.annuler": "Vous n'avez pas le droit d'annuler une séance.",
+  "planning.supprimer": "Vous n'avez pas le droit de supprimer une séance.",
+  "planning.presence": "Vous n'avez pas le droit de déclarer une séance effectuée ou une absence.",
+  "planning.indisponibilites": "Vous n'avez pas le droit de gérer les indisponibilités.",
+  "planning.exception": "Vous n'avez pas le droit d'autoriser une exception financière.",
+  "planning.rdvpermis": "Vous n'avez pas accès aux fonctions RdvPermis.",
+  "planning.exporter": "Vous n'avez pas le droit d'exporter un rendez-vous ni de préparer un rappel SMS.",
   "planning.forcer": "Seul le gérant peut forcer un RDV en conflit.",
   "eleves.voir": "Vous n'avez pas accès aux dossiers élèves.",
   "eleves.gerer": "Vous n'avez pas le droit de modifier les dossiers élèves.",
@@ -117,6 +154,8 @@ const FORBIDDEN: Record<Permission, string> = {
   "administratif.gerer": "Vous n'avez pas accès aux devis et factures.",
   "identite.gerer": "Seul le gérant peut modifier l'identité de l'auto-école.",
   "evaluations.reinitialiser": "Seul le gérant peut réinitialiser une évaluation de départ.",
+  "contrats.gerer": "Vous n'avez pas accès aux contrats de formation.",
+  "contrats.signer": "Seul le gérant (ou une personne qu'il autorise) signe les contrats pour l'établissement.",
 };
 
 function forbidden(permission: Permission): { ok: false; code: string; error: string } {
@@ -148,10 +187,21 @@ export async function getStaffNow(): Promise<string> {
   return (await context()).now.toISOString();
 }
 
-/** Lessons, leaves, instructors and vehicles overlapping [from, to). */
-export async function getPlanning(fromIso: string, toIso: string): Promise<Planning> {
+/**
+ * The staff planning board for [from, to) (P3–P4): lessons with their student summary and
+ * alerts, unavailabilities, indicators (agency + `instructorId`), agency-wide alerts, the lessons
+ * « À replanifier », places and rules. Lessons are never filtered by instructor.
+ */
+export async function getPlanning(fromIso: string, toIso: string, options: { instructorId?: string | null } = {}): Promise<Planning> {
   const { tenant, now } = await readContext("planning.voir");
-  return store.readPlanning(tenant, now, fromIso, toIso);
+  return planningBoard.readPlanningBoard(tenant, now, fromIso, toIso, { instructorId: options.instructorId ?? null });
+}
+
+/** Active students of the booking form with their balance pill (R02). Needs "planning.gerer" or "planning.modifier". */
+export async function getPlanningStudents(): Promise<PlanningStudent[]> {
+  const { user, tenant, now } = await readContext("planning.voir");
+  if (!can(user, "planning.gerer") && !can(user, "planning.modifier")) throw new Error(FORBIDDEN["planning.gerer"]);
+  return planningBoard.readPlanningStudents(tenant, now);
 }
 
 /**
@@ -199,7 +249,11 @@ export async function getCashDay(): Promise<{ now: string; threshold: number; ho
 // ---------------------------------------------------------------------------
 // Mutations
 
-/** Error code "conflit" lists the conflicts in `error` (one per line). `force` needs "planning.forcer". */
+/**
+ * Old creation form (kept for the instructor Bureau screens' API shape). Error code "conflit" lists
+ * the conflicts in `error` (one per line). `force` needs "planning.forcer". The staff planning
+ * uses createLessons.
+ */
 export async function createLesson(
   input: store.LessonInput,
   options: { force?: boolean } = {},
@@ -210,45 +264,241 @@ export async function createLesson(
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeCreateLesson(tenant, input, now, options);
+  return store.writeCreateLesson(tenant, { ...input, createdBy: store.fullName(user) }, now, options);
 }
 
-export async function moveLesson(
-  lessonId: string,
-  move: { start: string; instructorId: string },
-  options: { force?: boolean } = {},
-): Promise<ActionResult<{ lesson: Lesson }>> {
-  const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
-  if (options.force && !can(user, "planning.forcer")) return forbidden("planning.forcer");
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
-  await settle();
-  return store.writeMoveLesson(tenant, lessonId, move, now, options);
-}
+// The staff planning has no generic status setter: a cancellation goes through
+// cancelLessonByStaff (motif, never charged) and a presence through declarePresence (once started).
+// store.writeLessonStatus stays for the instructor space's own flows.
 
-/** A no-show is cancelled and charged like a late cancellation. */
-export async function setLessonStatus(
-  lessonId: string,
-  status: "effectue" | "annule",
-  options: { noShow?: boolean } = {},
-): Promise<ActionResult<{ chargedHours: number }>> {
-  const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
-  await settle();
-  return store.writeLessonStatus(tenant, lessonId, status, now, options);
-}
-
-/** Confirms ("accepte") or refuses a student's lesson request. */
+/** Confirms ("accepte") or refuses a student's lesson request ("planning.gerer" or "planning.modifier"). */
 export async function reviewLessonRequest(lessonId: string, decision: "accepte" | "refuse"): Promise<ActionResult<{ lesson: Lesson }>> {
   const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  if (!can(user, "planning.gerer") && !can(user, "planning.modifier")) return forbidden("planning.modifier");
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeReviewLessonRequest(tenant, lessonId, decision, now);
+  const result = store.writeReviewLessonRequest(tenant, lessonId, decision, now);
+  if (result.ok) {
+    const lesson = result.data.lesson;
+    (lesson.history ??= []).push({
+      at: now.toISOString(),
+      by: store.fullName(user),
+      action: decision === "accepte" ? "confirmation" : "refus",
+      detail: decision === "accepte" ? "Demande de l'élève confirmée." : "Demande de l'élève refusée.",
+    });
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Staff planning (spec of 2 Dec 2026): booking form, sheet actions, unavailability rules.
+// Each function re-checks its right ("interdit" otherwise) and the subscription (read-only).
+
+/**
+ * « Vérifier la disponibilité » (read, nothing written; the form calls it on every change). Works
+ * without a student. With `lessonId` (edit / replan) needs "planning.modifier", else "planning.gerer".
+ */
+export async function checkLessonDraft(draft: LessonDraft, options: { lessonId?: string } = {}): Promise<PlanningResult<LessonDraftCheck>> {
+  const { user, tenant, now } = await context();
+  const permission = options.lessonId ? "planning.modifier" : "planning.gerer";
+  if (!can(user, permission)) return forbidden(permission);
+  return planningStaff.checkLessonDraft(tenant, draft, { lessonId: options.lessonId, allowException: can(user, "planning.exception") }, now);
+}
+
+/**
+ * « Enregistrer le RDV »: one appointment or a weekly series, atomically. A ticked financial
+ * exception needs "planning.exception". Codes: "invalide" (fieldErrors keyed by LessonDraft's
+ * names), "conflit" | "indisponibilite" | "plafond" | "qualification" | "financiere" (with
+ * `issues`), "formation_suspendue", "interdit", "lecture_seule".
+ */
+export async function createLessons(draft: LessonDraft): Promise<PlanningResult<SavedLessons>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  if (draft?.financialException && !can(user, "planning.exception")) return forbidden("planning.exception");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeCreateLessons(tenant, user, draft, { allowException: true }, now);
+}
+
+/**
+ * « Enregistrer les modifications », « Remplacer le moniteur », « Replanifier » (a lesson « À
+ * replanifier » goes back to « Confirmé »). Codes: createLessons's, "introuvable", "non_modifiable".
+ */
+export async function updateLesson(lessonId: string, draft: LessonDraft): Promise<PlanningResult<SavedLessons>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.modifier")) return forbidden("planning.modifier");
+  if (draft?.financialException && !can(user, "planning.exception")) return forbidden("planning.exception");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeUpdateLesson(tenant, user, lessonId, draft, { allowException: true }, now);
+}
+
+/**
+ * Drag-and-drop to `start` (ISO) and, in the day view, an instructor column (`instructorId`
+ * undefined keeps the instructor). Same checks as an edit; on a refusal the UI offers « Modifier le
+ * rendez-vous ». Codes: updateLesson's.
+ */
+export async function moveLesson(lessonId: string, move: { start: string; instructorId?: string | null }): Promise<PlanningResult<SavedLessons>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.modifier")) return forbidden("planning.modifier");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeMoveLessonByStaff(tenant, user, lessonId, move, now);
+}
+
+/** « Annuler la séance » with its motif: never charged, kept on the planning. Codes: "invalide", "deja_annulee", "non_modifiable", "introuvable". */
+export async function cancelLessonByStaff(
+  lessonId: string,
+  reason: { kind: StaffCancelReason; comment: string },
+): Promise<PlanningResult<{ message: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.annuler")) return forbidden("planning.annuler");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeCancelLessonByStaff(tenant, user, lessonId, reason, now);
+}
+
+/** « Supprimer » (erreur de saisie): gone from every view, audited, charged hours re-credited. Codes: "introuvable", "non_modifiable". */
+export async function deleteLesson(lessonId: string): Promise<PlanningResult<{ message: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.supprimer")) return forbidden("planning.supprimer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeDeleteLesson(tenant, user, lessonId, now);
+}
+
+/**
+ * « Confirmer la séance signée » ("signee"), « Marquer absent » ("absent"), « Corriger : présent »
+ * ("corriger"); idempotent. `chargedHours`: debited (> 0) or re-credited (< 0). Codes:
+ * "pas_commence", "a_confirmer", "non_modifiable", "introuvable", "invalide".
+ */
+export async function declarePresence(
+  lessonId: string,
+  presence: "signee" | "absent" | "corriger",
+): Promise<PlanningResult<{ message: string; chargedHours: number }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.presence")) return forbidden("planning.presence");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return planningStaff.writeDeclarePresence(tenant, user, lessonId, presence, now);
+}
+
+/** « Préparer un rappel SMS » (nothing is sent). Null when the lesson does not exist. Needs "planning.exporter". */
+export async function getLessonSmsText(lessonId: string): Promise<LessonSmsReminder | null> {
+  const { tenant, now } = await readContext("planning.exporter");
+  return planningStaff.readLessonSmsReminder(tenant, lessonId, now);
+}
+
+/** « Exporter vers l'agenda »: the .ics of one lesson. Null when it does not exist. Needs "planning.exporter". */
+export async function getLessonIcs(lessonId: string): Promise<LessonIcsFile | null> {
+  const { tenant, now } = await readContext("planning.exporter");
+  return planningStaff.readLessonIcs(tenant, lessonId, now);
+}
+
+/** Every unavailability rule of the school, newest first. */
+export async function getUnavailabilityRules(): Promise<UnavailabilityRule[]> {
+  const { tenant, now } = await readContext("planning.voir");
+  return unavailability.readUnavailabilityRules(tenant, now);
+}
+
+/** The summary sentence and the future active lessons the rule would move to « À replanifier » (read). */
+export async function previewUnavailabilityRule(input: UnavailabilityRuleInput): Promise<PlanningResult<UnavailabilityPreview>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.indisponibilites")) return forbidden("planning.indisponibilites");
+  return unavailability.previewUnavailabilityRule(tenant, input, now);
+}
+
+type RuleSaved = { rule: UnavailabilityRule; displaced: ImpactedLesson[]; message: string };
+
+/**
+ * The confirmation of the impacted lessons (I03): `confirmedIds` are the lessons listed to the
+ * person. A confirmation without them covers none: a rule that hits lessons asks again.
+ */
+type RuleConfirmationInput = { confirm: boolean; confirmedIds?: string[] };
+
+const confirmationOf = (options: RuleConfirmationInput) => ({
+  confirm: options.confirm === true,
+  confirmedIds: options.confirm === true ? (options.confirmedIds ?? []) : undefined,
+});
+
+/**
+ * Creates (no `id`) or updates a rule. Future active lessons it hits: code "confirmation_requise"
+ * with `impacted` until confirmed with their ids (a lesson booked meanwhile asks again with the new
+ * list); then they move to « À replanifier » and `message` says « Indisponibilité enregistrée. 1
+ * RDV à replanifier. ». Codes: "invalide", "introuvable".
+ */
+export async function saveUnavailabilityRule(input: UnavailabilityRuleInput, options: RuleConfirmationInput): Promise<PlanningResult<RuleSaved>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.indisponibilites")) return forbidden("planning.indisponibilites");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return unavailability.writeUnavailabilityRule(tenant, user, input, confirmationOf(options), now);
+}
+
+/** « Désactiver » / « Réactiver » (reactivating asks for confirmation like a creation). */
+export async function setUnavailabilityRuleActive(ruleId: string, active: boolean, options: RuleConfirmationInput): Promise<PlanningResult<RuleSaved>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.indisponibilites")) return forbidden("planning.indisponibilites");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return unavailability.writeUnavailabilityRuleActive(tenant, user, ruleId, active, confirmationOf(options), now);
+}
+
+/** « Supprimer la règle »: audited; the lessons it displaced stay « À replanifier ». */
+export async function deleteUnavailabilityRule(ruleId: string): Promise<PlanningResult<{ message: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.indisponibilites")) return forbidden("planning.indisponibilites");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return unavailability.writeDeleteUnavailabilityRule(tenant, user, ruleId, now);
+}
+
+/** Réglages → Rôles et permissions → Planning (needs "equipe.gerer"). */
+export async function getRolePermissions(): Promise<PlanningRoleMatrix> {
+  const { tenant, now } = await readContext("equipe.gerer");
+  return settings.readRolePermissions(tenant, now);
+}
+
+/** « Enregistrer » the planning rights of the Gérant and Assistante roles; audited. Code "invalide". */
+export async function saveRolePermissions(input: PlanningRoleMatrixInput): Promise<ActionResult<{ matrix: PlanningRoleMatrix; message: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "equipe.gerer")) return forbidden("equipe.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeRolePermissions(tenant, user, input, now);
+}
+
+/** Réglages → Lieux de rendez-vous: the saved places (the agencies are always there, not in this list). */
+export async function getMeetingPlaces(): Promise<MeetingPlace[]> {
+  const { tenant, now } = await readContext("regles.gerer");
+  return settings.readMeetingPlaces(tenant, now);
+}
+
+/** Réglages → Lieux de rendez-vous: each office's agency, the default place (not deletable, not in the list). */
+export async function getAgencyPlaces(): Promise<PlanningPlace[]> {
+  const { tenant, now } = await readContext("regles.gerer");
+  return planningBoard.readAgencyPlaces(tenant, now);
+}
+
+/** Replaces the saved places (no `id`: new). Audited. Code "invalide" (fieldErrors "places.<i>.label"…). */
+export async function saveMeetingPlaces(places: MeetingPlaceInput[]): Promise<ActionResult<{ places: MeetingPlace[]; message: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "regles.gerer")) return forbidden("regles.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeMeetingPlaces(tenant, user, places, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +824,11 @@ export async function getRules(): Promise<SchoolRules> {
   return settings.readRules(tenant, now);
 }
 
-export async function updateRules(rules: SchoolRules): Promise<ActionResult<{ rules: SchoolRules }>> {
+/**
+ * Replaces the rules. `paymentControl` (« Contrôle selon les paiements », C13) omitted: unchanged.
+ * Codes "invalide" (fieldErrors "booking.*", "lowBalanceThresholdHours", "paymentControl.*").
+ */
+export async function updateRules(rules: SchoolRulesInput): Promise<ActionResult<{ rules: SchoolRules }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "regles.gerer")) return forbidden("regles.gerer");
   const blocked = subscriptionBlock(tenant, now);
@@ -591,6 +845,7 @@ const AUDIT_PERMISSION: Record<AuditEntry["category"], Permission> = {
   import: "eleves.gerer",
   eleves: "eleves.gerer",
   planning: "planning.gerer",
+  contrats: "contrats.gerer",
 };
 
 /** Journal of sensitive changes, limited to the categories the person manages. */
@@ -816,6 +1071,26 @@ export async function saveFormula(input: CatalogueFormulaInput): Promise<ActionR
   return settings.writeFormula(tenant, user, input, now);
 }
 
+/** « Dupliquer »: a copy « … (copie) » placed after the original. Codes "introuvable", "limite". */
+export async function duplicateFormula(id: string): Promise<ActionResult<{ formula: CatalogueFormula }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeDuplicateFormula(tenant, user, id, now);
+}
+
+/** « Désactiver » / « Réactiver »: an inactive formula is no longer proposed for new quotes and contracts. Code "introuvable". */
+export async function setFormulaActive(id: string, active: boolean): Promise<ActionResult<{ formula: CatalogueFormula }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeFormulaActive(tenant, user, id, active, now);
+}
+
 export async function deleteFormula(id: string): Promise<ActionResult> {
   const { user, tenant, now } = await context();
   if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
@@ -875,9 +1150,20 @@ export async function applyBillingOperation(
 // ---------------------------------------------------------------------------
 // Instructors' « Bureau » and tablet (client feedback of 23 Nov 2026, M8 and M14): requests to the
 // secretariat, conflicts of the tablets' sync (« À traiter »), the student file's « Suivi terrain ».
-// Reading needs "planning.voir" (requests, conflicts) or "eleves.voir" (student file); deciding
-// needs "planning.gerer" (it changes the planning), and validating a slot despite a conflict
-// "planning.forcer".
+// Reading needs "planning.voir" (requests, conflicts) or "eleves.voir" (student file). Deciding
+// needs the planning right of what the decision does (P2: each right governs its action wherever
+// it is done): a slot "planning.gerer" (and "planning.forcer" despite a conflict), an
+// unavailability "planning.indisponibilites", a tablet's closing or absence "planning.presence",
+// its cancellation "planning.annuler", « Marquer comme traitée » "planning.modifier".
+
+/** The planning right that decides an instructor's request (validate or refuse). */
+export const SECRETARIAT_REQUEST_RIGHT: Record<SecretariatRequestKind, Permission> = {
+  creneau_eleve: "planning.gerer",
+  indisponibilite: "planning.indisponibilites",
+};
+
+/** The right « Marquer comme traitée » needs (the slot was freed or rescheduled). */
+export const FIELD_CANCELLATION_RIGHT: Permission = "planning.modifier";
 
 /** « Demandes des moniteurs »: every request, pending first (oldest first), then the latest decided. */
 export async function getSecretariatRequests(): Promise<{ now: string; requests: SecretariatRequest[] }> {
@@ -898,7 +1184,9 @@ export async function decideSecretariatRequest(
   input: SecretariatDecisionInput,
 ): Promise<ActionResult<SecretariatDecisionResult>> {
   const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  const request = instructorOffice.readSecretariatRequests(tenant, now).find((r) => r.id === requestId);
+  const right = SECRETARIAT_REQUEST_RIGHT[request?.kind ?? "creneau_eleve"];
+  if (!can(user, right)) return forbidden(right);
   if (input?.force && !can(user, "planning.forcer")) return forbidden("planning.forcer");
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
@@ -918,7 +1206,7 @@ export async function getFieldCancellations(): Promise<{ now: string; notices: F
 /** « Marquer comme traitée » (slot freed or rescheduled). Codes "interdit", "introuvable", "deja_traitee", "lecture_seule", "suspendu". */
 export async function handleFieldCancellation(lessonId: string): Promise<ActionResult<{ notice: FieldCancellationNotice }>> {
   const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  if (!can(user, FIELD_CANCELLATION_RIGHT)) return forbidden(FIELD_CANCELLATION_RIGHT);
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
@@ -939,7 +1227,10 @@ export async function getSyncConflicts(): Promise<{ now: string; conflicts: Sync
  */
 export async function resolveSyncConflict(conflictId: string, decision: SyncConflictDecision): Promise<ActionResult<{ conflict: SyncConflict }>> {
   const { user, tenant, now } = await context();
-  if (!can(user, "planning.gerer")) return forbidden("planning.gerer");
+  // Either decision settles what the tablet did: its right (SyncConflict.decisionRight).
+  const conflict = instructorOffice.readSyncConflicts(tenant, now).find((c) => c.id === conflictId);
+  const right = conflict?.decisionRight ?? "planning.gerer";
+  if (!can(user, right)) return forbidden(right);
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
@@ -954,4 +1245,55 @@ export async function resolveSyncConflict(conflictId: string, decision: SyncConf
 export async function getStudentFieldRecord(studentId: string): Promise<StaffFieldRecord | null> {
   const { tenant, now } = await readContext("eleves.voir");
   return instructorOffice.readStaffFieldRecord(tenant, studentId, now);
+}
+
+// ---------------------------------------------------------------------------
+// Réglages for the training contracts (C8 / C12): « Conformité » (identite.gerer) and « Tarifs hors
+// forfait et contrat » (tarifs.gerer). Contract-completeness checks: they never change
+// SchoolIdentity.complete (quotes and invoices keep working).
+
+/** Representative, approval validity, RC insurance, financial guarantee, mediator; `missing` lists what the contracts still need. */
+export async function getSchoolCompliance(): Promise<SchoolCompliance> {
+  const { tenant, now } = await readContext("identite.gerer");
+  return settings.readSchoolCompliance(tenant, now);
+}
+
+/** Empty fields allowed (listed in `missing`). Code "invalide" (fieldErrors keyed like SchoolComplianceInput). */
+export async function updateSchoolCompliance(input: SchoolComplianceInput): Promise<ActionResult<{ compliance: SchoolCompliance }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "identite.gerer")) return forbidden("identite.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeSchoolCompliance(tenant, user, input, now);
+}
+
+/** Unit prices outside the package (heure de conduite, heure d'évaluation, accompagnement à l'examen) and the contract's default duration. */
+export async function getContractDefaults(): Promise<ContractDefaults> {
+  const { tenant, now } = await readContext("tarifs.gerer");
+  return settings.readContractDefaults(tenant, now);
+}
+
+/** Code "invalide" (fieldErrors "unitPrices.<kind>", "durationMonths"). New contracts copy them; existing ones keep theirs. */
+export async function updateContractDefaults(input: ContractDefaultsInput): Promise<ActionResult<{ defaults: ContractDefaults }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "tarifs.gerer")) return forbidden("tarifs.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return settings.writeContractDefaults(tenant, user, input, now);
+}
+
+/**
+ * « Débloquer l'élève » despite the payment control (C13), or « Retirer le déblocage ». Right
+ * "regles.gerer" (the gérant by default). Codes "introuvable", "deblocage_desactive" (the school's
+ * rules do not allow it), "interdit", "lecture_seule", "suspendu".
+ */
+export async function setStudentBookingUnblock(studentId: string, unblocked: boolean): Promise<ActionResult<{ control: StudentBookingControl }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "regles.gerer")) return forbidden("regles.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return store.writeBookingUnblock(tenant, user, studentId, unblocked, now);
 }

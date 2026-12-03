@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { updateRules } from "@/lib/api/gestion";
-import type { BookingRules } from "@/lib/types";
+import type { BookingRules, PaymentControlMode } from "@/lib/types";
 import type { RulesActionState } from "./regles-action-state";
 
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
@@ -12,6 +12,7 @@ const WHOLE = /^\d{1,4}$/;
 const DECIMAL_HOURS = /^\d{1,3}([.,]\d{1,2})?$/;
 const AMOUNT = /^\d{1,6}([.,]\d{1,2})?$/;
 const POLICIES: BookingRules["lateCancellationPolicy"][] = ["blocage", "justificatif"];
+const CONTROL_MODES: PaymentControlMode[] = ["controle_paiements", "sans_blocage"];
 
 function read(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -22,8 +23,9 @@ function read(formData: FormData, name: string): string {
 const checked = (formData: FormData, name: string) => read(formData, name) === "oui";
 
 /**
- * Booking and cancellation rules, low-balance and cash-validation thresholds. The form sends every
- * rule (the API replaces the whole set and logs one line per changed rule in the audit journal).
+ * Booking and cancellation rules, the payment control (« Contrôle selon les paiements », C13) with
+ * its alert threshold, and the cash-validation threshold. The form sends every rule (the API
+ * replaces the whole set and logs one line per changed rule in the audit journal).
  */
 export async function saveRulesAction(prev: RulesActionState, formData: FormData): Promise<RulesActionState> {
   const attempt = (prev.attempt ?? 0) + 1;
@@ -57,6 +59,10 @@ export async function saveRulesAction(prev: RulesActionState, formData: FormData
   if (!POLICIES.includes(policy)) {
     fieldErrors["booking.lateCancellationPolicy"] = "Choisissez ce que l'élève peut faire après le délai d'annulation gratuite.";
   }
+  const controlMode = read(formData, "paymentControl.mode") as PaymentControlMode;
+  if (!CONTROL_MODES.includes(controlMode)) {
+    fieldErrors["paymentControl.mode"] = "Choisissez le contrôle des réservations : selon les paiements, ou sans blocage.";
+  }
   if (Object.keys(fieldErrors).length > 0) {
     return { status: "error", code: "champs", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
   }
@@ -78,6 +84,11 @@ export async function saveRulesAction(prev: RulesActionState, formData: FormData
       },
       lowBalanceThresholdHours,
       cashValidationThreshold,
+      paymentControl: {
+        mode: controlMode,
+        blockAtZeroWhenPaymentDue: checked(formData, "paymentControl.blockAtZeroWhenPaymentDue"),
+        allowManualUnblock: checked(formData, "paymentControl.allowManualUnblock"),
+      },
     });
     if (!result.ok) {
       return {

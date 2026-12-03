@@ -73,7 +73,7 @@ export function ScheduleConflictCard({
         <div className="min-w-0 flex-1 space-y-1">
           <p className="font-semibold text-ink">{conflict.label}</p>
           <p className="text-sm text-ink-muted">{conflict.message}</p>
-          {lesson && lesson.status !== "annule" && (
+          {lesson && lesson.status !== "annule" && lesson.status !== "a_replanifier" && (
             <p className="text-sm font-semibold text-ink tabular-nums">
               Nouvel horaire : {formatRelativeDay(lesson.start, clock || lesson.start)} · {formatTimeRange(lesson.start, lesson.end)}
             </p>

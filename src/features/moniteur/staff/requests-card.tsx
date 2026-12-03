@@ -2,7 +2,7 @@ import { Hourglass, MessageSquareShare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { getSecretariatRequests, getStaffUser } from "@/lib/api/gestion";
+import { getSecretariatRequests, getStaffUser, SECRETARIAT_REQUEST_RIGHT } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
 import { RequestList } from "./request-list";
@@ -12,8 +12,9 @@ const DECIDED_LIMIT = 4;
 /**
  * « Demandes des moniteurs » of the gestion home (M8): catch-up slots proposed for a student and
  * unavailabilities declared from the instructors' Bureau view, to validate (the lesson or the
- * leave is created on the planning) or refuse with a comment. Needs "planning.voir" to be shown,
- * "planning.gerer" to decide ("planning.forcer" to validate a slot in conflict). Render inside <Suspense>.
+ * leave is created on the planning) or refuse with a comment. Needs "planning.voir" to be shown;
+ * deciding needs the right of the request's kind ("planning.gerer" for a slot, "planning.forcer" to
+ * validate it in conflict; "planning.indisponibilites" for an unavailability). Render inside <Suspense>.
  */
 export async function InstructorRequestsCard() {
   const user = await getStaffUser();
@@ -44,7 +45,10 @@ export async function InstructorRequestsCard() {
           pending={pending}
           decided={decided}
           now={now}
-          canDecide={can(user, "planning.gerer")}
+          decide={{
+            creneau_eleve: { allowed: can(user, SECRETARIAT_REQUEST_RIGHT.creneau_eleve), right: SECRETARIAT_REQUEST_RIGHT.creneau_eleve },
+            indisponibilite: { allowed: can(user, SECRETARIAT_REQUEST_RIGHT.indisponibilite), right: SECRETARIAT_REQUEST_RIGHT.indisponibilite },
+          }}
           canForce={can(user, "planning.forcer")}
           readOnly={readOnly}
         />

@@ -7,6 +7,7 @@
 
 import { dayKey, formatDateLong, formatTimeRange } from "@/lib/format";
 import { addDays, parisDateTime, parisWeekKey, weekdayOf } from "@/lib/paris-time";
+import { isDriving } from "@/lib/planning-motifs";
 import type {
   ActionResult,
   InstructorDay,
@@ -22,7 +23,6 @@ import type {
   LeaveResult,
   Lesson,
   LessonStatus,
-  LessonType,
   Livret,
 } from "@/lib/types";
 import {
@@ -36,6 +36,7 @@ import {
   type TenantState,
 } from "./store";
 import { guardianConsent } from "./guardian";
+import { instructorRuleLeaves, instructorUnavailable } from "./unavailability";
 import { readLivretFor, writeLivretUpdate } from "./student-space";
 
 const HOUR_MS = 3_600_000;
@@ -47,8 +48,8 @@ const TO_CLOSE_DAYS = 14;
 export const SIGNATURE_MAX_BYTES = 200 * 1024;
 export const LEAVE_REASONS: LeaveReason[] = ["Congés", "Maladie", "Formation", "Autre"];
 const LEAVE_MAX_DAYS = 60;
-/** Types whose progress goes into the livret (REMC). */
-const LIVRET_TYPES: LessonType[] = ["conduite", "examen_blanc"];
+/** The lessons whose progress goes into the livret (REMC): driving ones (Conduite, Examen blanc, with or without Code). */
+const isLivretLesson = (lesson: Lesson) => isDriving(lesson);
 
 type Signature = { dataUrl: string; signedAt: string };
 
@@ -102,6 +103,8 @@ function view(t: TenantState, lesson: Lesson): InstructorLesson {
     id: lesson.id,
     studentId: lesson.studentId,
     type: lesson.type,
+    // Every motif (principal first): the shared rules (countsHours, isDriving) read them.
+    motifs: lesson.motifs,
     status: lesson.status,
     start: lesson.start,
     end: lesson.end,
@@ -147,7 +150,7 @@ function leaveView(t: TenantState, leave: Leave): InstructorLeave {
 }
 
 function ownLesson(t: TenantState, instructorId: string, lessonId: string): Lesson | null {
-  return t.lessons.find((l) => l.id === lessonId && l.instructor.id === instructorId) ?? null;
+  return t.lessons.find((l) => l.id === lessonId && l.instructor?.id === instructorId) ?? null;
 }
 
 type Failure = { ok: false; code: string; error: string };
@@ -190,9 +193,9 @@ function addDemoLesson(
   const start = parisDateTime(day, hour).getTime();
   const end = start + HOUR_MS;
   const busy = t.lessons.some(
-    (l) => l.status !== "annule" && overlaps(l, start, end) && (l.instructor.id === instructorId || l.studentId === student.profile.id),
+    (l) => l.status !== "annule" && overlaps(l, start, end) && (l.instructor?.id === instructorId || l.studentId === student.profile.id),
   );
-  const onLeave = t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, start, end));
+  const onLeave = instructorUnavailable(t, instructorId, start, end);
   const vehicle = t.staff.vehicles.find(
     (v) => v.gearbox === "manuelle" && !t.lessons.some((l) => l.status !== "annule" && l.vehicle?.id === v.id && overlaps(l, start, end)),
   );
@@ -249,8 +252,8 @@ function ensureDemoFixtures(t: TenantState, instructorId: string, now: Date) {
   const leaveStart = parisDateTime(leaveDay, DEMO_HOURS[0]).getTime();
   const leaveEnd = leaveStart + 2 * HOUR_MS;
   const free =
-    !t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, leaveStart, leaveEnd)) &&
-    !t.lessons.some((l) => l.instructor.id === instructorId && isActive(l) && overlaps(l, leaveStart, leaveEnd));
+    !instructorUnavailable(t, instructorId, leaveStart, leaveEnd) &&
+    !t.lessons.some((l) => l.instructor?.id === instructorId && isActive(l) && overlaps(l, leaveStart, leaveEnd));
   if (free) {
     t.leaves.push({
       id: nextId(t, "indispo"),
@@ -287,14 +290,14 @@ export function readInstructorDay(tenantSlug: string, instructorId: string, date
   const dayEnd = parisDateTime(addDays(dateKey, 1), 0).getTime();
   const nowIso = now.toISOString();
   const since = new Date(now.getTime() - TO_CLOSE_DAYS * DAY_MS).toISOString();
-  const mine = t.lessons.filter((l) => l.instructor.id === instructorId).sort((a, b) => a.start.localeCompare(b.start));
+  const mine = t.lessons.filter((l) => l.instructor?.id === instructorId).sort((a, b) => a.start.localeCompare(b.start));
   return {
     now: nowIso,
     date: dateKey,
     today: dayKey(nowIso),
     lessons: mine.filter((l) => dayKey(l.start) === dateKey).map((l) => view(t, l)),
-    leaves: t.leaves
-      .filter((l) => l.instructorId === instructorId && overlaps(l, dayStart, dayEnd))
+    // The instructor's leaves and the planning's unavailability rules on them (managed by the agency).
+    leaves: [...t.leaves.filter((l) => l.instructorId === instructorId && overlaps(l, dayStart, dayEnd)), ...instructorRuleLeaves(t, instructorId, dayStart, dayEnd)]
       .sort((a, b) => a.start.localeCompare(b.start))
       .map((l) => leaveView(t, l)),
     toClose: mine
@@ -313,7 +316,7 @@ export function readInstructorLesson(
   const t = instructorState(tenantSlug, instructorId, now);
   const lesson = ownLesson(t, instructorId, lessonId);
   if (!lesson) return null;
-  const livret: Livret | null = LIVRET_TYPES.includes(lesson.type) ? readLivretFor(tenantSlug, lesson.studentId, now) : null;
+  const livret: Livret | null = isLivretLesson(lesson) ? readLivretFor(tenantSlug, lesson.studentId, now) : null;
   const signature = signatures.get(key(t, lesson.id)) ?? null;
   return { now: now.toISOString(), lesson: view(t, lesson), livret, signature };
 }
@@ -324,7 +327,7 @@ export function readInstructorRequests(tenantSlug: string, instructorId: string,
   const t = tenantState(tenantSlug, now);
   const nowIso = now.toISOString();
   return t.lessons
-    .filter((l) => l.instructor.id === instructorId && l.status === "a_confirmer" && l.start > nowIso)
+    .filter((l) => l.instructor?.id === instructorId && l.status === "a_confirmer" && l.start > nowIso)
     .sort((a, b) => a.start.localeCompare(b.start))
     .map((l) => view(t, l));
 }
@@ -333,8 +336,9 @@ export function readInstructorRequests(tenantSlug: string, instructorId: string,
 export function readInstructorLeaves(tenantSlug: string, instructorId: string, now: Date): InstructorLeave[] {
   const t = instructorState(tenantSlug, instructorId, now);
   const nowIso = now.toISOString();
-  return t.leaves
-    .filter((l) => l.instructorId === instructorId && l.end > nowIso)
+  // The planning's unavailability rules show as leaves entered by the agency (next 90 days).
+  const ruleLeaves = instructorRuleLeaves(t, instructorId, now.getTime(), now.getTime() + 90 * DAY_MS);
+  return [...t.leaves.filter((l) => l.instructorId === instructorId && l.end > nowIso), ...ruleLeaves]
     .sort((a, b) => a.start.localeCompare(b.start))
     .map((l) => leaveView(t, l));
 }
@@ -352,7 +356,7 @@ export function readInstructorHours(tenantSlug: string, instructorId: string, no
   const monthStart = parisDateTime(monthKey, 0).getTime();
   const monthEnd = parisDateTime(nextMonthKey, 0).getTime();
 
-  const mine = t.lessons.filter((l) => l.instructor.id === instructorId);
+  const mine = t.lessons.filter((l) => l.instructor?.id === instructorId);
   const within = (l: Lesson, from: number, to: number) => {
     const start = Date.parse(l.start);
     return start >= from && start < to;
@@ -454,6 +458,10 @@ export function writeSignAndComplete(
   const result = writeLessonStatus(tenantSlug, lessonId, "effectue", now);
   if (!result.ok) return result;
   signatures.set(key(t, lesson.id), { dataUrl: signatureDataUrl, signedAt: now.toISOString() });
+  // Signed by the student on the instructor's phone: « Effectué · signé » in the staff planning.
+  const by = lesson.instructor ? fullName(lesson.instructor) : "Moniteur";
+  lesson.presence = { kind: "signee", declaredBy: by, declaredAt: now.toISOString() };
+  (lesson.history ??= []).push({ at: now.toISOString(), by, action: "presence", detail: "Séance effectuée, émargée par l'élève." });
   return { ok: true, data: { lesson: view(t, lesson) } };
 }
 
@@ -499,7 +507,7 @@ export function writeInstructorLivret(
   const t = instructorState(tenantSlug, instructorId, now);
   const lesson = ownLesson(t, instructorId, lessonId);
   if (!lesson) return NOT_FOUND;
-  if (!LIVRET_TYPES.includes(lesson.type) || lesson.status === "a_confirmer" || lesson.status === "annule") {
+  if (!isLivretLesson(lesson) || lesson.status === "a_confirmer" || lesson.status === "annule" || lesson.status === "a_replanifier") {
     return { ok: false, code: "interdit", error: "Le livret se remplit pour une leçon de conduite confirmée ou effectuée." };
   }
   if (!validLevels(input.progress) || !validLevels(input.baseline)) {
@@ -582,11 +590,11 @@ export function writeLeave(tenantSlug: string, instructorId: string, input: Leav
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
   }
 
-  if (t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, start, end))) {
+  if (instructorUnavailable(t, instructorId, start, end)) {
     return { ok: false, code: "chevauchement", error: "Vous avez déjà une indisponibilité sur cette période." };
   }
   const blocking = t.lessons
-    .filter((l) => l.instructor.id === instructorId && isActive(l) && overlaps(l, start, end))
+    .filter((l) => l.instructor?.id === instructorId && isActive(l) && overlaps(l, start, end))
     .sort((a, b) => a.start.localeCompare(b.start));
   if (blocking.length > 0) {
     return {

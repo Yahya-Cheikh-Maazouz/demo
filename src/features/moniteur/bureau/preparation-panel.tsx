@@ -14,6 +14,7 @@ import { getLessonPreparation } from "@/lib/api/moniteur";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { formatDate, formatDateLong, formatHours, formatPercent, formatTimeRange } from "@/lib/format";
 import { FILIERE_LABELS } from "@/lib/pedagogy";
+import type { OfficeLessonStatus } from "@/lib/types";
 import { atTimeLabel, hoursRatio } from "./meta";
 import { DetailPanel } from "./panel-focus";
 import { AlertBadge, BalanceWord, FiliereBadge, OfficeStatusBadge, PanelHeading, RemcBars } from "./pieces";
@@ -127,10 +128,10 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
           </div>
           <div className="mt-3">
             {!editable ? (
-              <ReadOnlyPreparation objective={preparation.objective} notes={preparation.notes} cancelled={lesson.officeStatus === "annulee"} />
+              <ReadOnlyPreparation objective={preparation.objective} notes={preparation.notes} status={lesson.officeStatus} />
             ) : readOnly ? (
               <>
-                <ReadOnlyPreparation objective={preparation.objective} notes={preparation.notes} cancelled={false} />
+                <ReadOnlyPreparation objective={preparation.objective} notes={preparation.notes} status={null} />
                 <ReadOnlyNotice className="mt-3">
                   L&apos;espace de l&apos;auto-école est en lecture seule : la préparation ne peut pas être modifiée pour le moment.
                 </ReadOnlyNotice>
@@ -179,14 +180,20 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
   );
 }
 
-function ReadOnlyPreparation({ objective, notes, cancelled }: { objective: string; notes: string; cancelled: boolean }) {
+/** `status`: why the preparation is read-only (null: the school is read-only, said under it). */
+function ReadOnlyPreparation({ objective, notes, status }: { objective: string; notes: string; status: OfficeLessonStatus | null }) {
   return (
     <div className="space-y-3 text-sm">
-      {cancelled ? (
+      {status === "annulee" ? (
         <p className="text-ink-muted">Séance annulée : sa préparation ne se modifie plus.</p>
-      ) : (
+      ) : status === "a_replanifier" ? (
+        <p className="text-ink-muted">
+          Le secrétariat a retiré cette séance du planning (indisponibilité) : ne vous y rendez pas. Elle se prépare de nouveau une fois
+          replanifiée.
+        </p>
+      ) : status === "cloturee" ? (
         <p className="text-ink-muted">Séance clôturée : sa préparation ne se modifie plus.</p>
-      )}
+      ) : null}
       <div>
         <p className="font-semibold text-ink">Objectif pédagogique</p>
         <p className="mt-0.5 whitespace-pre-line text-ink-muted">{objective || "Aucun objectif saisi."}</p>

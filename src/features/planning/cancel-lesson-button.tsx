@@ -12,6 +12,7 @@ import { INITIAL_PLANNING_STATE, type PlanningActionState } from "./action-state
 import { cancelLessonAction } from "./actions";
 import { LESSON_TYPE_META } from "./lesson-meta";
 import { usePlanningFeedback } from "./planning-feedback";
+import { countsHours, withInstructorLabel } from "@/lib/planning-motifs";
 
 type CancelLessonButtonProps = {
   lesson: Lesson;
@@ -25,8 +26,8 @@ type CancelLessonButtonProps = {
  * the confirmation message uses the hours it actually charged.
  */
 function previewChargedHours(lesson: Lesson, lateCancellationCharged: boolean): number {
-  const consumesDrivingHours = lesson.type === "conduite" || lesson.type === "examen_blanc";
-  return lateCancellationCharged && consumesDrivingHours && lesson.status === "confirme" ? lesson.durationHours : 0;
+  // The API's rule (planning-motifs countsHours): Conduite or Examen blanc, with or without Code.
+  return lateCancellationCharged && countsHours(lesson) && lesson.status === "confirme" ? lesson.durationHours : 0;
 }
 
 export function CancelLessonButton({ lesson, now, lateCancellationCharged }: CancelLessonButtonProps) {
@@ -60,7 +61,7 @@ export function CancelLessonButton({ lesson, now, lateCancellationCharged }: Can
         open={open}
         onClose={() => setOpen(false)}
         title={lesson.status === "a_confirmer" ? "Annuler cette demande ?" : "Annuler cette leçon ?"}
-        description={`${type.label}, ${when}, avec ${lesson.instructor.firstName} ${lesson.instructor.lastName}`}
+        description={`${type.label}, ${when}, ${withInstructorLabel(lesson)}`}
       >
         <CancelLessonForm
           key={attemptKey}

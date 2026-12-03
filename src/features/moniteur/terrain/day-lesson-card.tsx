@@ -27,6 +27,8 @@ export type DayItem = {
   end: string;
   durationHours: number;
   type: LessonType;
+  /** Every motif, principal first (Code + Conduite is a driving lesson). */
+  motifs?: LessonType[];
   kindLabel: string;
   status: LessonStatus;
   noShow: boolean;
@@ -75,7 +77,8 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
   const name = `${item.student.firstName} ${item.student.lastName}`;
   const href = lessonHref(item.id, action.tab);
   const titleId = `terrain-lecon-${item.id}`;
-  const off = status === "annulee" || status === "absent";
+  // Cancelled, absent, or taken out of the planning by the office: nothing to do on it.
+  const off = status === "annulee" || status === "absent" || status === "a_replanifier";
   const competence = item.remc ? currentCompetence(item.remc) : null;
   const cancelReason = item.fieldCancelReason ? FIELD_CANCEL_REASONS.find((r) => r.id === item.fieldCancelReason)?.label : null;
   const Icon = action.icon;
@@ -174,6 +177,12 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
             <div className="flex items-start gap-2 text-ink-muted">
               <dt className="sr-only">Motif</dt>
               <dd>Motif signalé : {cancelReason}</dd>
+            </div>
+          )}
+          {status === "a_replanifier" && (
+            <div className="flex items-start gap-2 text-ink-muted">
+              <dt className="sr-only">À replanifier</dt>
+              <dd>Retirée du planning par le secrétariat (indisponibilité) : ne vous y rendez pas, elle sera replanifiée.</dd>
             </div>
           )}
         </dl>

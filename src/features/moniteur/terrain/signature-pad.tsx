@@ -8,6 +8,9 @@
 // (60 strokes, 600 points). SVG drawn through a ref while the finger moves (no React render per
 // event), `touch-action: none` so the page never scrolls under the finger. Controlled: the closing
 // tab keeps both pads in a draft on the device.
+//
+// Also the pad of the training contract (src/features/contrats/signature/): same strokes, same
+// limits, with its own wording through `clearLabel`, `placeholder`, `error` and `labelAs`.
 
 import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, PenLine, Trash2 } from "lucide-react";
@@ -57,16 +60,41 @@ type SignaturePadProps = {
   onChange: (next: SignatureStrokes) => void;
   disabled?: boolean;
   className?: string;
+  /** Text of the clear button (« Effacer » by default; the contract says « Effacer le tracé »). */
+  clearLabel?: string;
+  /** Hint drawn in the empty pad (« Signer avec le doigt ou le stylet » by default). */
+  placeholder?: string;
+  /** Error shown under the pad (from the API), also announced with the drawing. */
+  error?: string;
+  /** Renders the label as a heading of this level instead of a paragraph (a signer card). */
+  labelAs?: "p" | "h3" | "h4";
+  /** False: no border, background or padding of its own (inside a card that already frames it). */
+  framed?: boolean;
+  /** The label stays the pad's accessible name but is not shown (the card's heading names the signer). */
+  hideLabel?: boolean;
 };
 
-export function SignaturePad({ label, description, value, onChange, disabled = false, className }: SignaturePadProps) {
+export function SignaturePad({
+  label,
+  description,
+  value,
+  onChange,
+  disabled = false,
+  className,
+  clearLabel = "Effacer",
+  placeholder = "Signer avec le doigt ou le stylet",
+  error,
+  labelAs: LabelTag = "p",
+  framed = true,
+  hideLabel = false,
+}: SignaturePadProps) {
   const uid = useId();
   const liveRef = useRef<SVGPolylineElement>(null);
   const drawing = useRef<{ pointerId: number; points: Point[]; rect: DOMRect } | null>(null);
   const [full, setFull] = useState(false);
   const signed = isSigned(value);
   const empty = value.length === 0;
-  const ids = { label: `${uid}-titre`, description: `${uid}-texte`, status: `${uid}-etat` };
+  const ids = { label: `${uid}-titre`, description: `${uid}-texte`, status: `${uid}-etat`, error: `${uid}-erreur` };
 
   function onPointerDown(event: ReactPointerEvent<SVGSVGElement>) {
     if (disabled || drawing.current) return;
@@ -109,12 +137,12 @@ export function SignaturePad({ label, description, value, onChange, disabled = f
   }
 
   return (
-    <div className={cn("rounded-2xl border border-line bg-surface p-3.5 sm:p-4", className)}>
-      <div className="flex items-start justify-between gap-3">
+    <div className={cn(framed && "rounded-2xl border border-line bg-surface p-3.5 sm:p-4", className)}>
+      <div className={cn("flex items-start justify-between gap-3", hideLabel && "items-center")}>
         <div className="min-w-0">
-          <p id={ids.label} className="font-bold text-ink">
+          <LabelTag id={ids.label} className={hideLabel ? "sr-only" : "font-bold text-ink"}>
             {label}
-          </p>
+          </LabelTag>
           {description && (
             <p id={ids.description} className="text-sm text-ink-muted">
               {description}
@@ -133,7 +161,8 @@ export function SignaturePad({ label, description, value, onChange, disabled = f
             onChange([]);
           }}
         >
-          Effacer<span className="sr-only"> : {label}</span>
+          {clearLabel}
+          <span className="sr-only"> : {label}</span>
         </Button>
       </div>
 
@@ -142,7 +171,7 @@ export function SignaturePad({ label, description, value, onChange, disabled = f
           viewBox={`0 0 ${PAD_W} ${PAD_H}`}
           role="img"
           aria-labelledby={ids.label}
-          aria-describedby={[description ? ids.description : null, ids.status].filter(Boolean).join(" ")}
+          aria-describedby={[description ? ids.description : null, ids.status, error ? ids.error : null].filter(Boolean).join(" ")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
@@ -152,7 +181,7 @@ export function SignaturePad({ label, description, value, onChange, disabled = f
           style={{ touchAction: "none" }}
           className={cn(
             "block aspect-25/8 h-auto w-full touch-none rounded-xl border-2 border-dashed bg-subtle/50 select-none [-webkit-touch-callout:none]",
-            signed ? "border-success/40" : "border-line-strong",
+            error && !signed ? "border-danger/60" : signed ? "border-success/40" : "border-line-strong",
             disabled ? "cursor-not-allowed opacity-60" : "cursor-crosshair",
           )}
         >
@@ -166,12 +195,18 @@ export function SignaturePad({ label, description, value, onChange, disabled = f
           </g>
         </svg>
         {empty && (
-          <p aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-sm font-medium text-ink-subtle">
-            <PenLine className="size-4" />
-            Signer avec le doigt ou le stylet
+          <p aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 px-4 text-center text-sm font-medium text-ink-subtle">
+            <PenLine className="size-4 shrink-0" />
+            {placeholder}
           </p>
         )}
       </div>
+
+      {error && (
+        <p id={ids.error} className="mt-2 text-sm font-semibold text-danger">
+          {error}
+        </p>
+      )}
 
       <p id={ids.status} aria-live="polite" className={cn("mt-2 flex items-center gap-1.5 text-sm font-semibold", signed ? "text-success" : "text-ink-subtle")}>
         {signed ? (

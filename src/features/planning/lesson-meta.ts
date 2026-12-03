@@ -10,9 +10,12 @@ import {
   Clock,
   FileCheck,
   FileClock,
+  FileText,
   FileX,
+  Gauge,
   GraduationCap,
   Hourglass,
+  MessagesSquare,
   TimerOff,
   UserCheck,
   UserX,
@@ -26,6 +29,9 @@ export const LESSON_TYPE_META: Record<LessonType, { label: string; icon: LucideI
   code: { label: "Leçon de code", icon: BookOpen },
   examen_blanc: { label: "Examen blanc", icon: ClipboardCheck },
   examen: { label: "Examen", icon: GraduationCap },
+  evaluation: { label: "Évaluation", icon: Gauge },
+  rdv_pedagogique: { label: "Rendez-vous pédagogique", icon: MessagesSquare },
+  administration: { label: "Rendez-vous administratif", icon: FileText },
 };
 
 /** Lesson status colors are shared with the staff planning: keep them in sync. */
@@ -35,6 +41,7 @@ export const LESSON_STATUS_META: Record<LessonStatus, { label: string; tone: Ton
   effectue: { label: "Effectué", tone: "success", icon: CircleCheck },
   annule: { label: "Annulé", tone: "neutral", icon: CircleX },
   attente_paiement: { label: "En attente de paiement", tone: "warning", icon: Clock },
+  a_replanifier: { label: "À replanifier", tone: "warning", icon: CalendarClock },
 };
 
 /** Short title of a row in the student's « Mes réservations » (client's mockup: « Conduite », « Examen blanc »). */
@@ -43,12 +50,24 @@ export const STUDENT_TYPE_TITLE: Record<LessonType, string> = {
   code: "Leçon de code",
   examen_blanc: "Examen blanc",
   examen: "Examen",
+  evaluation: "Évaluation",
+  rdv_pedagogique: "Rendez-vous pédagogique",
+  administration: "Rendez-vous administratif",
 };
 
 /** Title of a code session (cours de code en salle) in the student's lists. */
 export const CODE_SESSION_TITLE = "Cours de code";
 
-export type StudentStatusMeta = { label: string; tone: Tone; icon: LucideIcon };
+/** `hint`: one sentence that explains the status, shown next to the badge (never inside it). */
+export type StudentStatusMeta = { label: string; tone: Tone; icon: LucideIcon; hint?: string };
+
+/**
+ * « Prochaine leçon » (home of the student and of the parent, reminders): the first upcoming lesson
+ * whose time still holds, never one the school took out of the planning (« À replanifier »).
+ */
+export function nextScheduledLesson<T extends Pick<Lesson, "status">>(upcoming: readonly T[]): T | null {
+  return upcoming.find((l) => l.status !== "a_replanifier") ?? null;
+}
 
 /** « Déplacé »: the agency moved the lesson and the student has not confirmed the new time yet. */
 export function isRescheduledPending(lesson: Pick<Lesson, "rescheduled">): boolean {
@@ -84,6 +103,10 @@ export function studentStatusMeta(
       return { label: "Effectué", tone: "success", icon: CircleCheck };
     case "annule":
       return cancelledStatusMeta(lesson);
+    case "a_replanifier":
+      // Displaced by an unavailability of the school (vehicle, instructor, agency): the school
+      // re-plans it (even once its old time has passed); nothing is counted meanwhile.
+      return { label: "À replanifier", tone: "warning", icon: CalendarClock, hint: "L'auto-école vous propose bientôt un nouvel horaire." };
   }
 }
 

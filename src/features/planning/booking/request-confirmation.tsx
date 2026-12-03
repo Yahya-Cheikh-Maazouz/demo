@@ -1,7 +1,8 @@
 import { getLessons } from "@/lib/api/eleve";
 import { dayKey, formatTimeRange } from "@/lib/format";
-import { dayLabel, fullName } from "./booking-format";
+import { dayLabel } from "./booking-format";
 import { ConfirmationBanner } from "./confirmation-banner";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 /**
  * Banner after a booking (?demande=<lesson id>), naming the instructor and the slot, with the
@@ -15,7 +16,7 @@ export async function RequestConfirmation({ requestId, dismissHref }: { requestI
   if (!lesson || (lesson.status !== "a_confirmer" && lesson.status !== "confirme")) return null;
   return (
     <ConfirmationBanner
-      instructorName={fullName(lesson.instructor)}
+      instructorName={instructorLabel(lesson)}
       slot={`${dayLabel(dayKey(lesson.start))}, ${formatTimeRange(lesson.start, lesson.end)}`}
       meetingPoint={lesson.meetingPoint}
       status={lesson.status}

@@ -1,222 +1,418 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
-import { TONE_SOLID } from "@/components/ui/tone";
+import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { BookOpen, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { dayKey, formatTime, formatTimeRange, initials } from "@/lib/format";
+import { dayKey } from "@/lib/format";
 import { parisMinutes } from "@/lib/paris-time";
-import type { Leave, LessonStatus, PlanningCodeSession, PlanningLesson } from "@/lib/types";
-import { LESSON_TYPE_META } from "../lesson-meta";
-import { staffLessonStatus } from "../staff/lesson-outcome";
+import type { PlanningCodeSession, PlanningLesson, PlanningUnavailability } from "@/lib/types";
+import { hhmm } from "./agenda-range";
+import { ClusterCard, densityFor, LessonCard } from "./lesson-card";
+import { HATCH_STYLE } from "./motif-meta";
+import { UnavailabilityBlock, type UnavailabilityLines } from "./unavailability-card";
 
-export const GRID_START_HOUR = 7;
-export const GRID_END_HOUR = 21;
-const HOUR_PX = 56;
+/** Height of one hour (A04). A 1-hour card gets the compact variant (U01). */
+export const HOUR_PX = 80;
+const HALF_PX = HOUR_PX / 2;
 const SNAP_MINUTES = 30;
-const GRID_START = GRID_START_HOUR * 60;
-const GRID_END = GRID_END_HOUR * 60;
-const GRID_HEIGHT = (GRID_END_HOUR - GRID_START_HOUR) * HOUR_PX;
+const DAY_MINUTES = 24 * 60;
+
+/** Grid hours, minutes after midnight in Paris. */
+export type MinuteRange = { start: number; end: number };
+
+export type GridTarget = { dayKey: string; minutes: number; instructorId?: string | null };
 
 export type GridColumn = {
   key: string;
   dayKey: string;
-  /** Set in the day view (one column per instructor): creating or dropping here uses this instructor. */
-  instructorId?: string;
+  /**
+   * Day view: the column's instructor (null: « En salle »), used to create and to drop. Week view:
+   * undefined (a drop keeps the lesson's instructor, a creation uses the instructor filter).
+   */
+  instructorId?: string | null;
   header: ReactNode;
+  /** Accessible name of the column (« Mardi 1 décembre », « Sophie Laurent »). */
+  label: string;
+  /**
+   * The column header (day view: one instructor, « En salle ») or the instructor filter (week view
+   * with one instructor) already names the instructor of its lessons: compact cards drop it.
+   */
+  namesInstructor: boolean;
   isToday: boolean;
   lessons: PlanningLesson[];
-  /** Leaves drawn as hatched blocks (only when the column belongs to one instructor). */
-  leaves: Leave[];
-  /** Code sessions (cours de code en salle) the column's instructor teaches: busy blocks like the leaves. */
-  codeSessions?: PlanningCodeSession[];
+  unavailabilities: PlanningUnavailability[];
+  codeSessions: PlanningCodeSession[];
+  /** Whether a dragged lesson may be dropped here (instructor columns refuse « En Salle » lessons and the reverse). */
+  accepts: (lesson: PlanningLesson) => boolean;
 };
-
-export type GridTarget = { dayKey: string; minutes: number; instructorId?: string };
 
 type TimeGridProps = {
   columns: GridColumn[];
+  range: MinuteRange;
+  /** Opening range of the school (an all-day unavailability shows it: « 08:00–20:00 »). */
+  defaultRange: MinuteRange;
   now: string;
-  /** Show the instructor's initials on each lesson (week view with every instructor). */
-  showInstructor: boolean;
-  canManage: boolean;
+  /** Week view with « Tous les moniteurs »: overlapping lessons of a day merge into « N RDV » blocks (F-9). */
+  mergeOverlaps: boolean;
+  /** Narrow columns (week view): an unavailability that a lesson overlaps becomes a side band. */
+  blockBands: boolean;
+  minColumnWidth: string;
+  highlightId: string | null;
+  selectedId: string | null;
+  canCreate: boolean;
   isMovable: (lesson: PlanningLesson) => boolean;
-  onSelect: (lessonId: string) => void;
+  describeUnavailability: (occurrence: PlanningUnavailability) => UnavailabilityLines;
+  onSelectLesson: (lessonId: string) => void;
+  onOpenDay: (dayKey: string) => void;
+  onSelectUnavailability: (occurrence: PlanningUnavailability) => void;
   onCreateAt: (target: GridTarget) => void;
-  onMove: (lessonId: string, target: GridTarget) => void;
+  onMove: (lesson: PlanningLesson, target: GridTarget) => void;
 };
 
-/** Lesson colors by status, shared with the legend. Text stays ink for contrast. */
-export const STATUS_BLOCK: Record<LessonStatus, string> = {
-  a_confirmer: "bg-brand-soft border-dashed border-brand/50",
-  confirme: "bg-info-soft border-info/30",
-  effectue: "bg-success-soft border-success/30",
-  annule: "bg-subtle border-line text-ink-subtle",
-  attente_paiement: "bg-warning-soft border-warning/40",
-};
+// ---------------------------------------------------------------------------
+// Geometry (pure)
 
-const toPx = (minutes: number) => ((Math.min(Math.max(minutes, GRID_START), GRID_END) - GRID_START) / 60) * HOUR_PX;
-const snap = (minutes: number) => Math.round(minutes / SNAP_MINUTES) * SNAP_MINUTES;
+/** Start and end of a lesson on `day`, minutes (a lesson running past midnight stops at 24:00). */
+export function lessonMinutes(lesson: Pick<PlanningLesson, "start" | "end">, day: string): [number, number] {
+  const start = dayKey(lesson.start) < day ? 0 : parisMinutes(lesson.start);
+  const end = dayKey(lesson.end) > day ? DAY_MINUTES : parisMinutes(lesson.end);
+  return [start, Math.max(end, start + 15)];
+}
 
-/** Side-by-side columns for overlapping lessons: index and count per lesson id. */
-function overlapLayout(lessons: PlanningLesson[]): Map<string, { index: number; count: number }> {
-  const sorted = [...lessons].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
-  const result = new Map<string, { index: number; count: number }>();
-  let cluster: Array<{ id: string; index: number }> = [];
-  let columnsEnd: string[] = [];
-  let clusterEnd = "";
+/**
+ * Displayed range of an unavailability occurrence (cut per Paris day by the API): a whole day shows
+ * the opening range (V-13), and a bound at midnight (a period that goes on the day before or after)
+ * stops at the opening bound instead of stretching the grid to 00:00 or 24:00.
+ */
+export function unavailabilityMinutes(occurrence: PlanningUnavailability, opening: MinuteRange): [number, number] | null {
+  if (occurrence.allDay) return [opening.start, opening.end];
+  const day = dayKey(occurrence.start);
+  const rawStart = parisMinutes(occurrence.start);
+  const rawEnd = dayKey(occurrence.end) > day ? DAY_MINUTES : parisMinutes(occurrence.end);
+  const start = rawStart === 0 ? Math.min(opening.start, rawEnd) : rawStart;
+  const end = rawEnd === DAY_MINUTES ? Math.max(opening.end, start) : rawEnd;
+  return end > start ? [start, end] : null;
+}
 
-  // A cluster is a chain of overlapping lessons; they all share its column count.
-  const flush = () => {
-    for (const item of cluster) result.set(item.id, { index: item.index, count: columnsEnd.length });
-    cluster = [];
-    columnsEnd = [];
-    clusterEnd = "";
-  };
-
-  for (const lesson of sorted) {
-    if (cluster.length > 0 && lesson.start >= clusterEnd) flush();
-    let index = columnsEnd.findIndex((end) => end <= lesson.start);
-    if (index === -1) {
-      index = columnsEnd.length;
-      columnsEnd.push(lesson.end);
-    } else {
-      columnsEnd[index] = lesson.end;
-    }
-    cluster.push({ id: lesson.id, index });
-    if (lesson.end > clusterEnd) clusterEnd = lesson.end;
+/** 08:00 → 20:00 by default, extended (to whole hours) to any event outside it (A04). */
+export function gridHourRange(
+  opening: MinuteRange,
+  lessons: Array<{ lesson: PlanningLesson; day: string }>,
+  unavailabilities: PlanningUnavailability[],
+): MinuteRange {
+  let start = opening.start;
+  let end = opening.end;
+  for (const { lesson, day } of lessons) {
+    const [s, e] = lessonMinutes(lesson, day);
+    start = Math.min(start, s);
+    end = Math.max(end, e);
   }
-  flush();
+  for (const u of unavailabilities) {
+    const m = unavailabilityMinutes(u, opening);
+    if (!m) continue;
+    start = Math.min(start, m[0]);
+    end = Math.max(end, m[1]);
+  }
+  return { start: Math.floor(start / 60) * 60, end: Math.min(DAY_MINUTES, Math.ceil(end / 60) * 60) };
+}
+
+/** `rank` breaks ties between spans of the same range: the lower one takes the left lane. */
+type Span = { id: string; start: number; end: number; rank?: number };
+
+/** Chains of overlapping spans (end = start does not overlap). */
+function clustersOf<T extends Span>(spans: T[]): T[][] {
+  const sorted = [...spans].sort(
+    (a, b) => a.start - b.start || b.end - a.end || (a.rank ?? 0) - (b.rank ?? 0) || a.id.localeCompare(b.id),
+  );
+  const clusters: T[][] = [];
+  let current: T[] = [];
+  let currentEnd = -1;
+  for (const span of sorted) {
+    if (current.length > 0 && span.start >= currentEnd) {
+      clusters.push(current);
+      current = [];
+      currentEnd = -1;
+    }
+    current.push(span);
+    currentEnd = Math.max(currentEnd, span.end);
+  }
+  if (current.length > 0) clusters.push(current);
+  return clusters;
+}
+
+type LessonSpan = Span & { lesson: PlanningLesson };
+
+/**
+ * What a column draws over its half-hours: a lesson, overlapping lessons merged into one « N RDV »
+ * card (week view, all instructors), or an unavailability. They share one lane layout, so a lesson
+ * that overlaps a block sits beside it instead of hiding its motif (I02), and they are rendered in
+ * time order, so the keyboard reads a column from top to bottom (U05).
+ */
+type GridItem = Span &
+  (
+    | { kind: "lesson"; span: LessonSpan }
+    | { kind: "cluster"; spans: LessonSpan[] }
+    | { kind: "block"; occurrence: PlanningUnavailability }
+  );
+
+/** Unavailabilities take the left lane when they cover the same range as a lesson. */
+const BLOCK_RANK = 0;
+const LESSON_RANK = 1;
+
+/** Width of the side band of an unavailability that a lesson overlaps in a narrow (week) column. */
+const BAND_PX = 30;
+/** Space kept on each side of a card in its lane. */
+const GUTTER_PX = 3;
+
+/**
+ * Where an item sits in its column. `lanes`: how many full lanes share its range (a lesson gets the
+ * 30-minute variant beyond 2). `band`: an unavailability drawn as a narrow side band.
+ */
+type Placement = { left: string; width: string; lanes: number; band: boolean };
+
+/**
+ * Side-by-side lanes inside each chain of overlapping items. Equal lanes by default (day view: wide
+ * columns, a block keeps its card beside the lessons). With `bands` (week view: narrow columns), a
+ * lane holding only unavailabilities next to lessons shrinks to a side band (lock and motif written
+ * vertically), so the lesson cards keep a readable width.
+ */
+function placeItems(items: GridItem[], bands: boolean): Map<string, Placement> {
+  const result = new Map<string, Placement>();
+  for (const cluster of clustersOf(items)) {
+    const laneEnds: number[] = [];
+    const laneItems: GridItem[][] = [];
+    const laneOf = new Map<string, number>();
+    for (const item of cluster) {
+      let index = laneEnds.findIndex((end) => end <= item.start);
+      if (index === -1) {
+        index = laneEnds.length;
+        laneEnds.push(item.end);
+        laneItems.push([]);
+      } else {
+        laneEnds[index] = item.end;
+      }
+      laneItems[index].push(item);
+      laneOf.set(item.id, index);
+    }
+    const hasLessons = cluster.some((item) => item.kind !== "block");
+    const isBand = laneItems.map((list) => bands && hasLessons && list.every((item) => item.kind === "block"));
+    const bandCount = isBand.filter(Boolean).length;
+    const fullCount = laneItems.length - bandCount;
+    const rest = `(100% - ${bandCount * BAND_PX}px)`;
+    for (const item of cluster) {
+      const lane = laneOf.get(item.id)!;
+      const bandsBefore = isBand.slice(0, lane).filter(Boolean).length;
+      const fullBefore = lane - bandsBefore;
+      const left = `calc(${bandsBefore * BAND_PX}px + ${rest} * ${fullBefore} / ${fullCount} + ${GUTTER_PX}px)`;
+      const width = isBand[lane] ? `${BAND_PX - 2 * GUTTER_PX}px` : `calc(${rest} / ${fullCount} - ${2 * GUTTER_PX}px)`;
+      result.set(item.id, { left, width, lanes: fullCount, band: isBand[lane] });
+    }
+  }
   return result;
 }
 
-const HOUR_LINES = {
-  backgroundImage: [
-    `repeating-linear-gradient(to bottom, var(--color-line) 0 1px, transparent 1px ${HOUR_PX}px)`,
-    `repeating-linear-gradient(to bottom, transparent 0 ${HOUR_PX / 2}px, color-mix(in oklab, var(--color-line) 55%, transparent) ${HOUR_PX / 2}px ${HOUR_PX / 2 + 1}px, transparent ${HOUR_PX / 2 + 1}px ${HOUR_PX}px)`,
-  ].join(","),
-};
+function columnItems(column: GridColumn, opening: MinuteRange, mergeOverlaps: boolean): GridItem[] {
+  const lessonSpans: LessonSpan[] = column.lessons.map((lesson) => {
+    const [start, end] = lessonMinutes(lesson, column.dayKey);
+    return { id: lesson.id, start, end, lesson };
+  });
+  const groups = mergeOverlaps ? clustersOf(lessonSpans) : lessonSpans.map((span) => [span]);
+  const lessons = groups.map((group): GridItem => {
+    if (group.length === 1) return { kind: "lesson", id: `rdv:${group[0].id}`, start: group[0].start, end: group[0].end, rank: LESSON_RANK, span: group[0] };
+    return {
+      kind: "cluster",
+      id: `rdv:${group.map((s) => s.id).join("+")}`,
+      start: Math.min(...group.map((s) => s.start)),
+      end: Math.max(...group.map((s) => s.end)),
+      rank: LESSON_RANK,
+      spans: group,
+    };
+  });
+  const blocks = column.unavailabilities.flatMap((occurrence): GridItem[] => {
+    const m = unavailabilityMinutes(occurrence, opening);
+    return m ? [{ kind: "block", id: `indispo:${occurrence.id}`, start: m[0], end: m[1], rank: BLOCK_RANK, occurrence }] : [];
+  });
+  return [...blocks, ...lessons];
+}
 
-const HATCH = {
-  backgroundImage:
-    "repeating-linear-gradient(135deg, color-mix(in oklab, var(--color-ink-subtle) 18%, transparent) 0 6px, transparent 6px 12px)",
-};
+// ---------------------------------------------------------------------------
 
-/** Hour-by-hour grid for the day and week views. Mouse shortcuts (click, drag) all have a button alternative. */
-export function TimeGrid({ columns, now, showInstructor, canManage, isMovable, onSelect, onCreateAt, onMove }: TimeGridProps) {
-  const dragging = useRef<{ id: string; duration: number; grabOffset: number } | null>(null);
+/**
+ * Hour grid of the week and day views (A04): Europe/Paris hours, solid full-hour lines, dashed
+ * half-hours, sticky header, vertical scroll inside, red « now » line. A click on a free half-hour
+ * creates there (mouse shortcut; « + Nouveau RDV » is the keyboard way); a movable card can be
+ * dragged to another half-hour, day or instructor column (the sheet's « Modifier le rendez-vous »
+ * is the keyboard way).
+ */
+export function TimeGrid({
+  columns,
+  range,
+  defaultRange,
+  now,
+  mergeOverlaps,
+  blockBands,
+  minColumnWidth,
+  highlightId,
+  selectedId,
+  canCreate,
+  isMovable,
+  describeUnavailability,
+  onSelectLesson,
+  onOpenDay,
+  onSelectUnavailability,
+  onCreateAt,
+  onMove,
+}: TimeGridProps) {
+  const dragging = useRef<{ lesson: PlanningLesson; duration: number; grabOffset: number } | null>(null);
   const [preview, setPreview] = useState<{ column: string; minutes: number; duration: number } | null>(null);
-  const nowMinutes = parisMinutes(now);
-  const template = { gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(0, 1fr))` };
 
-  const minutesAt = (event: { clientY: number; currentTarget: HTMLElement }) => {
+  const height = ((range.end - range.start) / 60) * HOUR_PX;
+  const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
+  const nowMinutes = parisMinutes(now);
+  const nowDay = dayKey(now);
+  const template = { gridTemplateColumns: `4rem repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))` };
+  const halfHours = Array.from({ length: (range.end - range.start) / 30 }, (_, i) => range.start + i * 30);
+  const hours = Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => range.start + i * 60);
+
+  const minutesAt = (event: DragEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return GRID_START + ((event.clientY - rect.top) / HOUR_PX) * 60;
+    return range.start + ((event.clientY - rect.top) / HOUR_PX) * 60;
   };
 
-  function handleLaneClick(event: MouseEvent<HTMLDivElement>, column: GridColumn) {
-    if (!canManage || event.target !== event.currentTarget) return;
-    const minutes = Math.min(snap(minutesAt(event) - 15), GRID_END - 60);
-    onCreateAt({ dayKey: column.dayKey, minutes, instructorId: column.instructorId });
-  }
-
-  function dropMinutes(event: DragEvent<HTMLDivElement>) {
+  function dropMinutes(event: DragEvent<HTMLDivElement>): number | null {
     const drag = dragging.current;
     if (!drag) return null;
-    const minutes = snap(minutesAt(event) - drag.grabOffset);
-    return Math.min(Math.max(minutes, GRID_START), GRID_END - drag.duration);
+    const minutes = Math.round((minutesAt(event) - drag.grabOffset) / SNAP_MINUTES) * SNAP_MINUTES;
+    return Math.min(Math.max(minutes, range.start), range.end - drag.duration);
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-card">
-      <div className="min-w-[44rem]">
-        <div className="grid border-b border-line" style={template}>
-          <div />
+    <div
+      role="region"
+      aria-label="Grille horaire (heure de Paris)"
+      className="relative h-[clamp(30rem,calc(100dvh-14rem),58rem)] overflow-auto overscroll-contain rounded-2xl border border-line bg-surface shadow-card"
+    >
+      <div style={{ minWidth: `calc(4rem + ${columns.length} * ${minColumnWidth})` }}>
+        {/* Sticky header: « PARIS » corner, days or instructors. */}
+        <div className="sticky top-0 z-30 grid border-b border-line bg-surface" style={template}>
+          <div className="sticky left-0 z-10 flex items-end justify-center bg-surface pb-2.5">
+            <span className="text-[10px] font-bold tracking-[0.14em] text-ink-subtle uppercase">
+              Paris<span className="sr-only"> : heures de Paris</span>
+            </span>
+          </div>
           {columns.map((column) => (
-            <div
-              key={column.key}
-              className={cn("border-l border-line px-2 py-2.5 text-center", column.isToday && "bg-brand-soft")}
-            >
+            <div key={column.key} className={cn("min-w-0 border-l border-line", column.isToday && "bg-brand-soft/50")}>
               {column.header}
             </div>
           ))}
         </div>
 
-        <div className="grid" style={template}>
-          <div aria-hidden className="relative" style={{ height: GRID_HEIGHT }}>
-            {Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, i) => (
+        <div className="relative grid" style={template}>
+          {/* Hour lines (solid) and half-hour lines (dashed), behind everything. */}
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 left-16">
+            {halfHours.map((minutes) => (
+              <div
+                key={minutes}
+                className={cn("absolute inset-x-0 border-t", minutes % 60 === 0 ? "border-line" : "border-dashed border-line/80")}
+                style={{ top: toPx(minutes) }}
+              />
+            ))}
+          </div>
+
+          {/* Hours axis. */}
+          <div aria-hidden className="sticky left-0 z-20 bg-surface" style={{ height }}>
+            {hours.slice(0, -1).map((minutes, i) => (
               <span
-                key={i}
-                className="absolute right-2 -translate-y-1/2 text-[11px] font-medium text-ink-subtle tabular-nums first:translate-y-0"
-                style={{ top: i * HOUR_PX }}
+                key={minutes}
+                className={cn(
+                  "absolute right-2 text-[11px] font-semibold text-ink-subtle tabular-nums",
+                  i === 0 ? "top-1" : "-translate-y-1/2",
+                )}
+                style={i === 0 ? undefined : { top: toPx(minutes) }}
               >
-                {String(GRID_START_HOUR + i).padStart(2, "0")}:00
+                {hhmm(minutes)}
               </span>
             ))}
           </div>
 
           {columns.map((column) => {
-            const layout = overlapLayout(column.lessons);
+            const items = columnItems(column, defaultRange, mergeOverlaps);
+            const placements = placeItems(items, blockBands);
+            const placeOf = (item: GridItem): Placement =>
+              placements.get(item.id) ?? { left: `${GUTTER_PX}px`, width: `calc(100% - ${2 * GUTTER_PX}px)`, lanes: 1, band: false };
+            // DOM order = time order (an unavailability before the lessons of the same range): Tab reads the column from top to bottom.
+            const ordered = [...items].sort((a, b) => a.start - b.start || (a.rank ?? 0) - (b.rank ?? 0) || b.end - a.end);
+            const isNowColumn = column.dayKey === nowDay && nowMinutes >= range.start && nowMinutes <= range.end;
+
             return (
               <div
                 key={column.key}
-                className={cn("relative border-l border-line", canManage && "cursor-cell", column.isToday && "bg-brand-soft/40")}
-                style={{ ...HOUR_LINES, height: GRID_HEIGHT }}
-                onClick={(event) => handleLaneClick(event, column)}
+                role="group"
+                aria-label={column.label}
+                className={cn("relative min-w-0 border-l border-line", column.isToday && "bg-brand-soft/25")}
+                style={{ height }}
                 onDragOver={(event) => {
+                  const drag = dragging.current;
                   const minutes = dropMinutes(event);
-                  if (minutes === null) return;
+                  if (!drag || minutes === null || !column.accepts(drag.lesson)) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
-                  setPreview({ column: column.key, minutes, duration: dragging.current!.duration });
+                  setPreview({ column: column.key, minutes, duration: drag.duration });
                 }}
                 onDragLeave={(event) => {
-                  if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                  if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
                   setPreview(null);
                 }}
                 onDrop={(event) => {
                   event.preventDefault();
-                  const minutes = dropMinutes(event);
                   const drag = dragging.current;
-                  setPreview(null);
+                  const minutes = dropMinutes(event);
                   dragging.current = null;
-                  if (minutes === null || !drag) return;
-                  onMove(drag.id, { dayKey: column.dayKey, minutes, instructorId: column.instructorId });
+                  setPreview(null);
+                  if (!drag || minutes === null || !column.accepts(drag.lesson)) return;
+                  onMove(drag.lesson, { dayKey: column.dayKey, minutes, instructorId: column.instructorId });
                 }}
               >
-                {column.leaves.map((leave) => {
-                  const top = dayKey(leave.start) < column.dayKey ? 0 : toPx(parisMinutes(leave.start));
-                  const bottom = dayKey(leave.end) > column.dayKey ? GRID_HEIGHT : toPx(parisMinutes(leave.end));
-                  return (
+                {/* Free half-hours: a click creates there (prefilled day, time and instructor column, V-4). */}
+                {canCreate &&
+                  halfHours.map((minutes) => (
                     <div
-                      key={leave.id}
-                      className="pointer-events-none absolute inset-x-0 flex items-start justify-center pt-3"
-                      style={{ ...HATCH, top, height: Math.max(bottom - top, HOUR_PX / 2) }}
+                      key={minutes}
+                      aria-hidden
+                      title={`Nouveau RDV à ${hhmm(minutes)}`}
+                      onClick={() => onCreateAt({ dayKey: column.dayKey, minutes, instructorId: column.instructorId })}
+                      className="group/slot absolute inset-x-0 flex cursor-cell items-start justify-end px-1.5 pt-0.5 transition-colors hover:bg-brand-soft/70"
+                      style={{ top: toPx(minutes), height: HALF_PX }}
                     >
-                      <span className="rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-ink-muted shadow-card">
-                        {leave.reason}
+                      <span className="hidden items-center gap-0.5 text-[10px] font-semibold text-brand group-hover/slot:flex">
+                        <Plus className="size-3" strokeWidth={2.5} />
+                        {hhmm(minutes)}
                       </span>
                     </div>
-                  );
-                })}
+                  ))}
 
-                {column.codeSessions?.map((session) => {
-                  const top = toPx(parisMinutes(session.start));
-                  const bottom = toPx(parisMinutes(session.end));
+                {/* Code sessions (cours de code en salle) the column's instructor teaches: busy, not clickable. */}
+                {column.codeSessions.map((session) => {
+                  const start = parisMinutes(session.start);
+                  const end = parisMinutes(session.end);
                   return (
                     <div
                       key={session.id}
-                      className="pointer-events-none absolute inset-x-0 flex items-start justify-center px-1 pt-2"
-                      style={{ ...HATCH, top, height: Math.max(bottom - top, HOUR_PX / 2) }}
+                      className="pointer-events-none absolute inset-x-1 z-[4] flex items-start rounded-lg border border-dashed border-motif-code/50 px-2 pt-1"
+                      style={{ ...HATCH_STYLE, top: toPx(start) + 1, height: Math.max(toPx(end) - toPx(start) - 2, 20) }}
                     >
-                      <span className="max-w-full truncate rounded-full bg-surface px-2.5 py-1 text-xs font-semibold text-ink-muted shadow-card">
-                        Cours de code · {session.theme} · {formatTimeRange(session.start, session.end)}
+                      <span className="flex min-w-0 items-center gap-1 rounded-full bg-surface/90 px-2 py-0.5 text-[11px] font-semibold text-ink-muted">
+                        <BookOpen className="size-3 shrink-0 text-motif-code" aria-hidden />
+                        <span className="truncate">
+                          Cours de code · {session.theme} · {hhmm(start)}–{hhmm(end)}
+                        </span>
                       </span>
                     </div>
                   );
                 })}
 
-                {column.isToday && nowMinutes > GRID_START && nowMinutes < GRID_END && (
-                  <div aria-hidden className="pointer-events-none absolute inset-x-0 z-20" style={{ top: toPx(nowMinutes) }}>
+                {isNowColumn && (
+                  <div aria-hidden className="pointer-events-none absolute inset-x-0 z-[25]" style={{ top: toPx(nowMinutes) }}>
                     <div className="h-0.5 bg-danger" />
                     <div className="absolute -top-1 -left-1 size-2.5 rounded-full bg-danger" />
                   </div>
@@ -225,34 +421,72 @@ export function TimeGrid({ columns, now, showInstructor, canManage, isMovable, o
                 {preview?.column === column.key && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-1 z-10 rounded-lg border-2 border-dashed border-brand bg-brand-soft/60"
+                    className="pointer-events-none absolute inset-x-1 z-[15] flex items-start rounded-lg border-2 border-dashed border-brand bg-brand-soft/70 px-2 pt-1 text-[11px] font-bold text-brand"
                     style={{ top: toPx(preview.minutes), height: (preview.duration / 60) * HOUR_PX }}
-                  />
+                  >
+                    {hhmm(preview.minutes)}
+                  </div>
                 )}
 
-                {column.lessons.map((lesson) => {
-                  const start = parisMinutes(lesson.start);
-                  const duration = lesson.durationHours * 60;
-                  const top = toPx(start);
-                  const height = Math.max(toPx(start + duration) - top, 24);
-                  const { index, count } = layout.get(lesson.id) ?? { index: 0, count: 1 };
-                  const status = staffLessonStatus(lesson);
-                  const type = LESSON_TYPE_META[lesson.type];
-                  const movable = canManage && isMovable(lesson);
-                  const student = `${lesson.student.firstName} ${lesson.student.lastName}`;
-                  // Side-by-side lessons are narrow: start time and "L. Fontaine" only.
-                  const narrow = count > 1;
+                {ordered.map((item) => {
+                  const place = placeOf(item);
+                  const position = { left: place.left, width: place.width };
+                  const top = toPx(item.start);
+
+                  // Unavailabilities: grey hatched blocks (I02), in a lane of their own when a lesson overlaps them.
+                  if (item.kind === "block") {
+                    const blockHeight = Math.max(toPx(item.end) - top, HALF_PX);
+                    return (
+                      <UnavailabilityBlock
+                        key={item.id}
+                        occurrence={item.occurrence}
+                        lines={describeUnavailability(item.occurrence)}
+                        range={`${hhmm(item.start)}–${hhmm(item.end)}`}
+                        heightPx={blockHeight}
+                        band={place.band}
+                        style={{ top: top + 1, height: blockHeight - 2, ...position }}
+                        onOpen={onSelectUnavailability}
+                      />
+                    );
+                  }
+
+                  if (item.kind === "cluster") {
+                    const group = item.spans;
+                    const first = group.reduce((a, b) => (a.lesson.start <= b.lesson.start ? a : b)).lesson;
+                    const last = group.reduce((a, b) => (a.lesson.end >= b.lesson.end ? a : b)).lesson;
+                    return (
+                      <ClusterCard
+                        key={item.id}
+                        lessons={group.map((s) => s.lesson)}
+                        start={first.start}
+                        end={last.end}
+                        highlighted={highlightId !== null && group.some((s) => s.id === highlightId)}
+                        onOpen={() => onOpenDay(column.dayKey)}
+                        style={{ position: "absolute", top: top + 1, height: Math.max(toPx(item.end) - top - 2, 34), ...position }}
+                      />
+                    );
+                  }
+
+                  const span = item.span;
+                  const lesson = span.lesson;
+                  const cardHeight = Math.max(toPx(span.end) - top - 2, 34);
+                  const movable = isMovable(lesson);
                   return (
-                    <button
-                      key={lesson.id}
-                      type="button"
+                    <LessonCard
+                      key={item.id}
+                      lesson={lesson}
+                      density={place.lanes > 2 ? "mini" : densityFor(cardHeight)}
+                      instructorInColumn={column.namesInstructor}
+                      highlighted={lesson.id === highlightId}
+                      selected={lesson.id === selectedId}
                       draggable={movable}
+                      onSelect={onSelectLesson}
                       onDragStart={(event) => {
                         const rect = event.currentTarget.getBoundingClientRect();
                         dragging.current = {
-                          id: lesson.id,
-                          duration,
-                          grabOffset: snap(((event.clientY - rect.top) / HOUR_PX) * 60),
+                          lesson,
+                          duration: span.end - span.start,
+                          grabOffset: Math.round(((event.clientY - rect.top) / HOUR_PX) * 60),
                         };
                         event.dataTransfer.effectAllowed = "move";
                         event.dataTransfer.setData("text/plain", lesson.id);
@@ -261,43 +495,8 @@ export function TimeGrid({ columns, now, showInstructor, canManage, isMovable, o
                         dragging.current = null;
                         setPreview(null);
                       }}
-                      onClick={() => onSelect(lesson.id)}
-                      aria-label={`${type.label}, ${formatTimeRange(lesson.start, lesson.end)}, ${student}, avec ${lesson.instructor.firstName} ${lesson.instructor.lastName}, ${status.label}`}
-                      className={cn(
-                        "absolute z-10 flex flex-col overflow-hidden rounded-lg border py-1 pr-1.5 pl-2.5 text-left text-ink transition-shadow hover:shadow-raised",
-                        STATUS_BLOCK[lesson.status],
-                        movable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
-                        lesson.status === "annule" && "opacity-70",
-                      )}
-                      style={{
-                        top: top + 1,
-                        height: height - 2,
-                        left: `calc(${(index / count) * 100}% + 2px)`,
-                        width: `calc(${100 / count}% - 4px)`,
-                      }}
-                    >
-                      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", TONE_SOLID[status.tone])} />
-                      <span className="flex items-center justify-between gap-1 text-[11px] font-semibold text-ink-muted tabular-nums">
-                        <span className="truncate">
-                          {narrow ? formatTime(lesson.start) : formatTimeRange(lesson.start, lesson.end)}
-                        </span>
-                        <status.icon className="size-3.5 shrink-0" aria-hidden />
-                      </span>
-                      <span className={cn("truncate text-xs font-bold", lesson.status === "annule" && "line-through")}>
-                        {narrow ? `${lesson.student.firstName.charAt(0)}. ${lesson.student.lastName}` : student}
-                      </span>
-                      {height > 60 && (
-                        <span className="mt-auto flex min-w-0 items-center gap-1 text-[11px] text-ink-muted">
-                          <type.icon className="size-3.5 shrink-0" aria-hidden />
-                          <span className="truncate">{narrow ? "" : lesson.vehicle ? lesson.vehicle.label : type.label}</span>
-                          {showInstructor && (
-                            <span className="ml-auto shrink-0 rounded bg-surface/80 px-1 font-semibold text-ink-muted">
-                              {initials(lesson.instructor.firstName, lesson.instructor.lastName)}
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </button>
+                      style={{ position: "absolute", top: top + 1, height: cardHeight, ...position }}
+                    />
                   );
                 })}
               </div>

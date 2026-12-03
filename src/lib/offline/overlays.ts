@@ -5,12 +5,11 @@
 
 import { dayKey } from "@/lib/format";
 import { MOCK_EXAM_MAX, competenceStatusOf, mockExamFavorable, mockExamTotal, remcPercent } from "@/lib/pedagogy";
-import type { FieldLesson, FieldObservation, FieldSchema, FieldSnapshot, FieldStudent, FieldSyncResult, LessonType, MockExam, RemcGrid, RemcLevel } from "@/lib/types";
+import { countsHours } from "@/lib/planning-motifs";
+import type { FieldLesson, FieldObservation, FieldSchema, FieldSnapshot, FieldStudent, FieldSyncResult, MockExam, RemcGrid, RemcLevel } from "@/lib/types";
 import type { FieldView, LessonOverlay, QueuedOperation, StudentOverlay } from "./types";
 
 const HOUR_MS = 3_600_000;
-/** Lessons whose hours count in « heures réalisées » (same rule as the API). */
-const COUNTED_TYPES: LessonType[] = ["conduite", "examen_blanc"];
 
 /** Operations whose effect is shown before the server answers. */
 const isUnapplied = (item: QueuedOperation) => item.state === "pending" || item.state === "needs_confirmation";
@@ -90,7 +89,9 @@ export function buildFieldView(snapshot: FieldSnapshot, queue: readonly QueuedOp
         o.pending++;
         o.needsConfirmation ||= item.state === "needs_confirmation";
         const lesson = lessonById.get(p.lessonId);
-        if (lesson && lesson.status !== "effectue" && COUNTED_TYPES.includes(lesson.type)) {
+        // Hours réalisées: the lessons that consume the driving package, the API's rule (planning-motifs
+        // countsHours); never one the office took out of the planning (« À replanifier »: refused at sync).
+        if (lesson && lesson.status !== "effectue" && lesson.status !== "a_replanifier" && countsHours(lesson)) {
           const s = studentOverlay(lesson.studentId);
           s.hoursDoneDelta += p.durationHours;
           s.pending++;
@@ -178,7 +179,9 @@ export function buildFieldView(snapshot: FieldSnapshot, queue: readonly QueuedOp
 
   const lessons = snapshot.lessons.map((lesson) => {
     const o = lessonOverlays.get(lesson.id);
-    if (!o) return lesson;
+    // Taken out of the planning by the office (« À replanifier »): the server's state wins, the
+    // operations queued on it come back as « Le secrétariat a modifié une leçon » (to remove).
+    if (!o || lesson.status === "a_replanifier") return lesson;
     let next: FieldLesson = lesson;
     if (o.checkedInAt && !lesson.checkedInAt) {
       next = { ...next, checkedInAt: o.checkedInAt, fieldStatus: next.fieldStatus === "a_venir" ? "en_cours" : next.fieldStatus };

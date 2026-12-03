@@ -654,6 +654,38 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
     records.set(nina.profile.id, { current, cancelled: [] });
     seedAudit(t, fullName(nina.profile), signatureSummary(nina, current), signedAt);
   }
+
+  // Théa (minor, AAC, manual gearbox, enrolled two days ago): B grid + « Accompagnement », 46 / 84 =
+  // 55 % → 30–35 h; signed, then validated yesterday after the practical part: 26 / 50 → 33 h
+  // preconised and retained. More than the cheapest AAC formula (20 h): the contract's hours alert.
+  const thea = t.students.get("s-thea");
+  if (thea) {
+    const current = demoAttempt(
+      thea,
+      {
+        experience: [2, 1, 2, 1, 2, 1, 2],
+        observation: [2, 2, 1, 2, 2, 1, 2],
+        coordination: [1, 2, 1, 2, 1, 2, 1],
+        apprentissage: [2, 2, 2, 1, 2, 2, 2],
+        accompagnement: [2, 2, 3, 2],
+      },
+      parisTime(now, -2, 17, 40),
+    );
+    const signedAt = parisTime(now, -2, 17, 52);
+    current.signature = { name: fullName(thea.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
+    const validatedAt = parisTime(now, -1, 16, 15);
+    current.validation = validationOf(
+      signatory,
+      validatedAt,
+      33,
+      { experience: 5, habiletes: 6, consignes: 5, perception: 5, emotions: 5 },
+      TEMPLATE_GEARBOX[current.templateId],
+      "Mise en situation avec son père : bonne observation, coordination des pédales à travailler. Volume préconisé de 33 h retenu.",
+    );
+    records.set(thea.profile.id, { current, cancelled: [] });
+    seedAudit(t, fullName(thea.profile), signatureSummary(thea, current), signedAt);
+    seedAudit(t, signatory, validationSummary(thea, current, 33), validatedAt);
+  }
 }
 
 function practicalScore(id: EvaluationPracticalId, score: number) {
@@ -815,7 +847,7 @@ export function readQuotableEvaluationAttempt(tenantSlug: string, studentId: str
 /** The student of one of the instructor's lessons, or null when the lesson is not theirs. */
 export function readInstructorLessonStudentId(tenantSlug: string, instructorId: string, lessonId: string, now: Date): string | null {
   const t = tenantState(tenantSlug, now);
-  const lesson = t.lessons.find((l) => l.id === lessonId && l.instructor.id === instructorId);
+  const lesson = t.lessons.find((l) => l.id === lessonId && l.instructor?.id === instructorId);
   return lesson && t.students.has(lesson.studentId) ? lesson.studentId : null;
 }
 
@@ -917,6 +949,30 @@ export function readEvaluatedHours(
   if (!attempt) return null;
   if (attempt.validation) return { hours: attempt.validation.finalHours, source: "validation" };
   return { hours: attempt.result.packageHours, source: "estimation" };
+}
+
+/**
+ * What the training contract attaches (C5): the validated evaluation (retained hours, validation
+ * day, practical score), else the signed sheet (estimated package, signature day), else null. Also
+ * the status, so the contract can tell why nothing is attached.
+ */
+export function readContractEvaluationSource(
+  tenantSlug: string,
+  studentId: string,
+  now: Date,
+): {
+  status: EvaluationStatus;
+  attached: { source: "validation" | "estimation"; hours: number; at: string; practical: { points: number; max: number } | null } | null;
+} {
+  const t = tenantState(tenantSlug, now);
+  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  const status = statusOf(attempt);
+  if (!attempt || !isSigned(status)) return { status, attached: null };
+  if (attempt.validation) {
+    const v = attempt.validation;
+    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: v.practicalPoints, max: v.practicalMax } } };
+  }
+  return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null } };
 }
 
 /**
@@ -1031,18 +1087,19 @@ const normalizeText = (value: string) =>
     .toLowerCase();
 
 /**
- * What a catalogue formula is for, read from its name and its driving-lesson lines: licence
- * family, training (B, AAC, CS), gearbox, driving hours (null: no driving lesson).
+ * What a catalogue formula is for. Since the structured catalogue (30 Nov 2026) the training, the
+ * gearbox and the driving hours come from its fields (tracks, gearbox, lines marked « Conduite »);
+ * only the licence family (moto, remorque / poids lourds) is still read from the name. A formula
+ * that is not a training package (no track: an extra hour) is read as B; null hours: no driving line.
  */
 function formulaTraits(formula: CatalogueFormula) {
   const name = normalizeText(formula.name);
-  const lessons = formula.lines.filter((l) => normalizeText(l.label).startsWith("lecon de conduite"));
+  const lessons = formula.lines.filter((l) => l.driving);
   const text = `${name} ${lessons.map((l) => normalizeText(l.label)).join(" ")}`;
-  const named = /(\d+(?:[.,]\d+)?)\s*(?:h|heures?)\b/.exec(name);
-  const hours = named ? Number(named[1].replace(",", ".")) : lessons.length > 0 ? lessons.reduce((sum, l) => sum + l.quantity, 0) : null;
-  const gearbox: TrainingGearbox | null = /automatique|\bbea\b/.test(text) ? "automatique" : /manuelle|\bbm\b/.test(text) ? "manuelle" : null;
+  const hours = formula.drivingHours > 0 ? formula.drivingHours : null;
+  const gearbox: TrainingGearbox | null = formula.gearbox;
   const family: FormulaFamily = /\bmoto\b|\ba[12]\b/.test(text) ? "moto" : /remorque|poids lourds?|\bbe\b|permis (?:c|d)\b/.test(text) ? "lourd" : "B";
-  const training: TrainingProfile = /\baac\b|accompagn/.test(name) ? "AAC" : /\bcs\b|supervis/.test(name) ? "CS" : "B";
+  const training: TrainingProfile = formula.tracks[0] ?? "B";
   return { family, training, gearbox, hours };
 }
 
@@ -1077,7 +1134,7 @@ export function readEvaluationQuoteSuggestion(tenantSlug: string, studentId: str
     gearbox: TEMPLATE_GEARBOX[attempt.templateId],
     hours: attempt.validation?.finalHours ?? attempt.result.packageHours,
   };
-  const candidates = readFormulaCatalogue(tenantSlug, now).flatMap((formula) => {
+  const candidates = readFormulaCatalogue(tenantSlug, now).filter((formula) => formula.active).flatMap((formula) => {
     const traits = formulaTraits(formula);
     if (traits.hours === null || traits.hours <= 0) return [];
     const hours = traits.hours;

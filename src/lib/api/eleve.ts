@@ -13,6 +13,8 @@ import * as parcours from "@/lib/mock/parcours";
 import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
 import * as instructorOffice from "@/lib/mock/instructor-office";
+import * as contracts from "@/lib/mock/contracts";
+import type { ClientContract, ContractRemoteSignatureInput } from "@/lib/types";
 import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument, StudentFieldFollowUp } from "@/lib/types";
 import type {
   BookingMonth,
@@ -430,4 +432,58 @@ export async function getBillingDocuments(): Promise<ClientBillingDocument[]> {
 export async function getBillingDocument(number: string): Promise<ClientBillingDocument | null> {
   const { userId, tenant, now } = await context();
   return administratif.readStudentBillingDocument(tenant, userId, number, now);
+}
+
+// ---------------------------------------------------------------------------
+// Training contract (« contrat d'enseignement de la conduite »): read it once signed, or sign it
+// remotely when the school asked for it (drawing, « Lu et approuvé », SMS code — mock: 123456).
+// Never a draft. Ids are opaque: anything that cannot be one is refused before reaching the API.
+
+const CONTRACT_ID = /^[\w-]{1,80}$/;
+
+/** The student's contracts: signed and verrouillés, or waiting for their remote signature. Latest first. */
+export async function getMyContracts(): Promise<ClientContract[]> {
+  const { userId, now } = await context();
+  return contracts.readStudentContracts(userId, now);
+}
+
+/** Null when the contract is not the student's, is a draft, or does not wait for their signature. */
+export async function getMyContract(id: string): Promise<ClientContract | null> {
+  const { userId, now } = await context();
+  if (!CONTRACT_ID.test(id)) return null;
+  return contracts.readStudentContract(userId, id, now);
+}
+
+/**
+ * « Recevoir le code par SMS » before signing (the contract, or the avenant `amendmentId`).
+ * Codes "introuvable", "non_demande", "deja_signe", "statut", "lecture_seule".
+ */
+export async function requestContractSignatureCode(
+  id: string,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ sentTo: string; sentAt: string }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  if (!CONTRACT_ID.test(id) || (amendmentId !== null && !CONTRACT_ID.test(amendmentId))) return { ok: false, code: "introuvable", error: "Ce contrat n'existe pas ou plus." };
+  await settle();
+  return contracts.writeRequestStudentSignatureCode(userId, id, amendmentId, now);
+}
+
+/**
+ * « Signer le contrat »: the drawing, « Lu et approuvé » ticked and the SMS code. At the last
+ * signature the contract is sealed (`sealed` true). Codes "code_requis", "code_invalide",
+ * "code_bloque", "acquittement", "signature_invalide", "deja_signe", "non_demande", "statut".
+ */
+export async function signMyContract(
+  id: string,
+  input: ContractRemoteSignatureInput,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ contract: ClientContract; sealed: boolean }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  if (!CONTRACT_ID.test(id) || (amendmentId !== null && !CONTRACT_ID.test(amendmentId))) return { ok: false, code: "introuvable", error: "Ce contrat n'existe pas ou plus." };
+  await settle();
+  return contracts.writeSignStudentContract(userId, id, amendmentId, input, now);
 }

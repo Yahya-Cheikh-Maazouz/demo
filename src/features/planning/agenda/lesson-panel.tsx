@@ -1,243 +1,570 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { CalendarClock, CarFront, CircleCheck, CircleX, MapPin, Pencil, Phone, UserRound, UserX } from "lucide-react";
+import Link from "next/link";
+import { useActionState, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import {
+  BookOpenCheck,
+  CalendarClock,
+  CalendarSync,
+  CarFront,
+  CircleAlert,
+  CircleCheck,
+  CircleDot,
+  CircleX,
+  Clock,
+  Download,
+  GraduationCap,
+  History,
+  Hourglass,
+  Loader2,
+  MapPin,
+  MessageSquareText,
+  Pencil,
+  Phone,
+  School,
+  Undo2,
+  UserRound,
+  UserX,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SubmitButton } from "@/components/ui/submit-button";
+import type { Tone } from "@/components/ui/tone";
 import { NephValue } from "@/features/profil/neph-value";
-import { BALANCE_STATE_META } from "@/features/solde/balance-meta";
-import { formatDateLong, formatHours, formatTimeRange, maskPhone } from "@/lib/format";
-import type { PlanningLesson } from "@/lib/types";
-import { LESSON_TYPE_META } from "../lesson-meta";
+import {
+  formatCurrency,
+  formatDateLong,
+  formatDayOfMonth,
+  formatDuration,
+  formatMonthShort,
+  formatTime,
+  formatTimeRange,
+  formatWeekdayShort,
+  maskPhone,
+} from "@/lib/format";
+import {
+  adminTopicLabel,
+  IN_ROOM_LABEL,
+  instructorLabel,
+  motifsLabel,
+  PLANNING_ALERT_LABELS,
+  STAFF_CANCEL_REASON_LABELS,
+} from "@/lib/planning-motifs";
+import type { LessonIcsFile, LessonSmsReminder, PlanningLesson } from "@/lib/types";
 import { LessonCancellationDetails, LessonRescheduleNote } from "../staff/lesson-history";
 import { staffLessonStatus } from "../staff/lesson-outcome";
-import { lessonStatusAction } from "./actions";
-import { INITIAL_AGENDA_STATE } from "./agenda-state";
+import { declarePresenceAction, lessonIcsAction, lessonSmsAction, lessonStatusAction } from "./actions";
+import { INITIAL_AGENDA_STATE, type AgendaActionState } from "./agenda-state";
+import { CancelLessonDialog, DeleteLessonDialog } from "./cancel-lesson-dialog";
+import type { PlanningPermissions } from "./planning-permissions";
+import { SmsReminderDialog } from "./sms-reminder-dialog";
 
 type LessonPanelProps = {
   lesson: PlanningLesson | null;
   open: boolean;
   onClose: () => void;
+  /** Server time (ISO): « started » decides between presence and reminder actions. */
   now: string;
-  canManage: boolean;
-  /** Link to the student's file (needs "eleves.voir"). */
-  canSeeStudents: boolean;
-  /** "eleves.gerer": may accept or refuse the proof of a late cancellation. */
-  canReviewProofs?: boolean;
+  permissions: PlanningPermissions;
+  /** « Modifier le rendez-vous »: the board opens the form in edit mode. */
   onEdit: (lessonId: string) => void;
-  /** Called with the confirmation message once an action succeeded. */
-  onDone: (message: string) => void;
+  /** « Replanifier »: the board opens the form in replan mode. */
+  onReplan: (lessonId: string) => void;
+  /**
+   * An action succeeded: its confirmation message (the board closes the sheet and shows it).
+   * `removed`: the lesson left the planning (« Supprimer »), so its card, which the focus would go
+   * back to, is gone: the board puts the focus on the message.
+   */
+  onDone: (message: string, options?: { removed?: boolean }) => void;
 };
 
-/** Lesson details in a side panel, so the planning stays in view. */
-export function LessonPanel({
-  lesson,
-  open,
-  onClose,
-  now,
-  canManage,
-  canSeeStudents,
-  canReviewProofs = false,
-  onEdit,
-  onDone,
-}: LessonPanelProps) {
-  const [state, formAction] = useActionState(lessonStatusAction, INITIAL_AGENDA_STATE);
-  const [confirmCancel, setConfirmCancel] = useState(false);
-  const onDoneRef = useRef(onDone);
+type StatusMeta = { label: string; tone: Tone; icon: LucideIcon };
+
+/** Status badge of the sheet (U02): « Confirmé », « Effectué · signé », « Absent », « Annulé · <motif »… */
+export function sheetStatus(lesson: PlanningLesson): StatusMeta {
+  switch (lesson.status) {
+    case "confirme":
+      return { label: "Confirmé", tone: "success", icon: CircleDot };
+    case "effectue":
+      return lesson.presence?.kind === "signee"
+        ? { label: "Effectué · signé", tone: "success", icon: CircleCheck }
+        : { label: "Effectué", tone: "success", icon: CircleCheck };
+    case "annule": {
+      if (lesson.noShow) return { label: "Absent", tone: "danger", icon: UserX };
+      const staffReason = lesson.cancellation?.staffReason;
+      if (staffReason) return { label: `Annulé · ${STAFF_CANCEL_REASON_LABELS[staffReason.kind]}`, tone: "neutral", icon: CircleX };
+      return staffLessonStatus(lesson);
+    }
+    case "a_confirmer":
+      return { label: "À confirmer", tone: "brand", icon: Hourglass };
+    case "attente_paiement":
+      return { label: "En attente de paiement", tone: "warning", icon: Clock };
+    case "a_replanifier":
+      return { label: "À replanifier", tone: "warning", icon: CalendarClock };
+  }
+}
+
+/** « mar. 1 déc. » */
+const shortDate = (iso: string) => `${formatWeekdayShort(iso)} ${formatDayOfMonth(iso)} ${formatMonthShort(iso)}`;
+/** « 2 déc. 10:12 » */
+const stamp = (iso: string) => `${formatDayOfMonth(iso)} ${formatMonthShort(iso)} ${formatTime(iso)}`;
+
+function Detail({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-subtle">
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        {label}
+      </dt>
+      <dd className="mt-0.5 text-sm font-semibold break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** A footer action with a subtitle: « Annuler la séance · Conserve l'historique ». */
+function SensitiveAction({ label, subtitle, onClick }: { label: string; subtitle: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-haspopup="dialog"
+      className="flex min-h-11 flex-col items-start justify-center rounded-xl px-3 py-1.5 text-left transition-colors hover:bg-danger-soft"
+    >
+      <span className="text-sm font-semibold text-danger">{label}</span>
+      <span className="text-xs text-ink-subtle">{subtitle}</span>
+    </button>
+  );
+}
+
+/** Saves an .ics file from inside the open dialog (the rest of the page is inert while it is open). */
+function saveFile(file: LessonIcsFile, container: HTMLElement | null) {
+  const url = URL.createObjectURL(new Blob([file.content], { type: "text/calendar;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.fileName;
+  link.hidden = true;
+  (container ?? document.body).appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Lesson sheet in a side drawer, so the planning stays in view (P6, S01–S03): status, student,
+ * motif, duration, date; instructor or « En Salle », vehicle, place, credit of hours, progress,
+ * payment; then the actions allowed by the lesson's state and the person's rights. Every success
+ * goes to `onDone`; errors stay in the sheet.
+ */
+export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, onReplan, onDone }: LessonPanelProps) {
+  const [dialog, setDialog] = useState<"cancel" | "delete" | "sms" | null>(null);
+  const [reminder, setReminder] = useState<LessonSmsReminder | null>(null);
+  const [error, setError] = useState<{ message: string; id: number } | null>(null);
+  const [reading, setReading] = useState<"ics" | "sms" | null>(null);
+  const [isReading, startReading] = useTransition();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  const fail = (message: string) => setError((previous) => ({ message, id: (previous?.id ?? 0) + 1 }));
+  const finish = (message: string, options?: { removed?: boolean }) => {
+    setDialog(null);
+    setError(null);
+    onDone(message, options);
+  };
+
+  // A failed action disabled its button: bring the focus to the explanation.
   useEffect(() => {
-    onDoneRef.current = onDone;
-  });
-  useEffect(() => {
-    if (state.status === "success" && state.message) onDoneRef.current(state.message);
-  }, [state]);
+    if (error) errorRef.current?.focus();
+  }, [error]);
+
+  // « Confirmer la séance signée », « Marquer absent », « Corriger : présent ».
+  const [, presenceAction] = useActionState(async (previous: AgendaActionState, formData: FormData) => {
+    const next = await declarePresenceAction(previous, formData);
+    if (next.status === "success") {
+      const charged = next.chargedHours ?? 0;
+      const hours =
+        charged > 0
+          ? ` ${formatDuration(charged)} ${charged > 1 ? "débitées" : "débitée"} du solde de l'élève.`
+          : charged < 0
+            ? ` ${formatDuration(-charged)} ${-charged > 1 ? "recréditées" : "recréditée"} à l'élève.`
+            : "";
+      finish(`${next.message ?? "Présence enregistrée."}${hours}`);
+    } else fail(next.message ?? "Action impossible sur ce rendez-vous.");
+    return next;
+  }, INITIAL_AGENDA_STATE);
+
+  // A request « À confirmer »: confirm it or refuse it.
+  const [, reviewAction] = useActionState(async (previous: AgendaActionState, formData: FormData) => {
+    const next = await lessonStatusAction(previous, formData);
+    if (next.status === "success") finish(next.message ?? "Demande traitée.");
+    else fail(next.message ?? "Action impossible sur ce rendez-vous.");
+    return next;
+  }, INITIAL_AGENDA_STATE);
 
   if (!lesson) return null;
+  const lessonId = lesson.id;
 
-  const status = staffLessonStatus(lesson);
-  const type = LESSON_TYPE_META[lesson.type];
-  const active = lesson.status === "confirme" || lesson.status === "attente_paiement";
-  const started = lesson.start <= now;
+  function exportIcs() {
+    if (isReading) return;
+    setError(null);
+    setReading("ics");
+    startReading(async () => {
+      const result = await lessonIcsAction(lessonId);
+      if (result.status === "error") {
+        fail(result.message);
+        return;
+      }
+      saveFile(result.file, containerRef.current);
+      finish(`Rendez-vous exporté : ouvrez ${result.file.fileName} pour l'ajouter à votre agenda.`);
+    });
+  }
+
+  function prepareSms() {
+    if (isReading) return;
+    setError(null);
+    setReading("sms");
+    startReading(async () => {
+      const result = await lessonSmsAction(lessonId);
+      if (result.status === "error") {
+        fail(result.message);
+        return;
+      }
+      setReminder(result.reminder);
+      setDialog("sms");
+    });
+  }
+
+  const status = sheetStatus(lesson);
   const student = lesson.student;
-  const balance = BALANCE_STATE_META[student.balanceState];
-  const noPaidHours = ["exhausted", "uncovered", "overdrawn"].includes(student.balanceState);
+  const studentName = `${student.firstName} ${student.lastName}`;
+  const active = lesson.status === "confirme" || lesson.status === "attente_paiement";
+  const request = lesson.status === "a_confirmer";
+  const started = lesson.start <= now;
+  const absent = lesson.status === "annule" && Boolean(lesson.noShow);
+  const done = lesson.status === "effectue";
+  const toReplan = lesson.status === "a_replanifier";
+  const desk = adminTopicLabel(lesson);
+
+  const can = {
+    livret: permissions.canSeeLivret,
+    replan: permissions.canEdit && (toReplan || active || request),
+    ics: permissions.canExport && (active || request || done),
+    sms: permissions.canExport && (active || request) && !started,
+    presence: permissions.canPresence && active && started,
+    // Done without a declared presence (closed outside the tablet's signature): it can still be confirmed signed.
+    confirmDone: permissions.canPresence && done && !lesson.presence,
+    correct: permissions.canPresence && absent,
+    review: (permissions.canCreate || permissions.canEdit) && request,
+    edit: permissions.canEdit && (active || request),
+    cancel: permissions.canCancel && lesson.status !== "annule" && !done,
+    delete: permissions.canDelete && !done,
+  };
+  const hasActions = can.livret || can.replan || can.ics || can.sms || can.presence || can.confirmDone || can.correct;
+  const busy = (what: "ics" | "sms") => isReading && reading === what;
+
+  const vehicle = lesson.vehicle
+    ? `${lesson.vehicle.label} (${lesson.vehicle.gearbox === "manuelle" ? "Manuelle" : "Automatique"})`
+    : lesson.instructor
+      ? "Aucun"
+      : "Aucun · séance en salle";
+  const progress = student.progress ? `${student.progress.acquired} / ${student.progress.total} compétences` : "Non renseignée";
+  const creditTone = student.creditLabel === "Non renseigné" ? "text-ink" : student.afterReservationsHours < 0 ? "text-danger" : student.afterReservationsHours > 0 ? "text-success" : "text-ink";
+  const staffReason = lesson.status === "annule" ? lesson.cancellation?.staffReason : undefined;
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      variant="drawer"
-      title={type.label}
-      description={`${formatDateLong(lesson.start)} · ${formatTimeRange(lesson.start, lesson.end)}`}
-    >
-      <div className="space-y-5">
-        <Badge tone={status.tone} icon={status.icon}>
-          {status.label}
-        </Badge>
+    <>
+      {/*
+        Siblings of the sheet, not children: Escape in one of them must not close the sheet too.
+        Rendered before it: on a success both close in the same render, and the confirmation must
+        close first, so the focus goes back into the sheet and then, the sheet closing, to the card
+        that opened it (closed the other way round, the focus was lost on <body>).
+      */}
+      <CancelLessonDialog key={`cancel-${lesson.id}`} open={dialog === "cancel"} onClose={() => setDialog(null)} lesson={lesson} onDone={finish} />
+      <DeleteLessonDialog
+        key={`delete-${lesson.id}`}
+        open={dialog === "delete"}
+        onClose={() => setDialog(null)}
+        lesson={lesson}
+        onDone={(message) => finish(message, { removed: true })}
+      />
+      <SmsReminderDialog open={dialog === "sms"} onClose={() => setDialog(null)} reminder={reminder} />
 
-        <section aria-labelledby="panel-eleve" className="space-y-3 rounded-2xl border border-line p-4">
-          <h3 id="panel-eleve" className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
-            Élève
-          </h3>
-          <p className="text-lg font-bold text-ink">
-            {student.firstName} {student.lastName}
-          </p>
-          <div>
-            <p className="text-xs font-medium text-ink-subtle">NEPH</p>
-            <NephValue neph={student.neph} />
+      <Dialog
+        open={open}
+        onClose={onClose}
+        variant="drawer"
+        title={studentName}
+        description={`${motifsLabel(lesson)} · ${formatDuration(lesson.durationHours)} · ${shortDate(lesson.start)} à ${formatTime(lesson.start)}`}
+      >
+        <div ref={containerRef} className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={status.tone} icon={status.icon} className={lesson.status === "confirme" ? "ring-1 ring-success/40 ring-inset" : undefined}>
+              {status.label}
+            </Badge>
+            {lesson.alerts.map((kind) => (
+              <Badge key={kind} tone="danger" icon={CircleAlert}>
+                Alerte · {PLANNING_ALERT_LABELS[kind]}
+              </Badge>
+            ))}
+            {lesson.exception && <Badge tone="warning">Exception financière</Badge>}
+            {lesson.seriesId && <Badge tone="neutral">Série hebdomadaire</Badge>}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a href={`tel:${student.phone.replace(/\s/g, "")}`} className={buttonStyles({ variant: "secondary" })}>
-              <Phone className="size-4" aria-hidden />
-              Appeler
-              <span className="font-medium text-ink-muted tabular-nums">{maskPhone(student.phone)}</span>
-            </a>
-            {canSeeStudents && (
-              <ButtonLink href={`/gestion/eleves/${student.id}`} variant="ghost" icon={<UserRound className="size-4" aria-hidden />}>
-                Fiche élève
-              </ButtonLink>
+
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-3.5 rounded-2xl border border-line p-4 min-[380px]:grid-cols-2">
+            <Detail label="Moniteur" icon={lesson.instructor ? UserRound : School}>
+              {lesson.instructor ? instructorLabel(lesson) : IN_ROOM_LABEL}
+            </Detail>
+            <Detail label="Crédit d'heures" icon={Wallet}>
+              <span className={creditTone}>{student.creditLabel}</span>
+            </Detail>
+            <Detail label="Véhicule" icon={CarFront}>
+              {vehicle}
+            </Detail>
+            <Detail label="Progression" icon={GraduationCap}>
+              {progress}
+            </Detail>
+            <Detail label="Lieu" icon={MapPin}>
+              {lesson.meetingPoint}
+            </Detail>
+            <Detail label="Règlement" icon={Wallet}>
+              {student.amountDue > 0 ? (
+                <span className="flex flex-wrap items-baseline gap-x-1.5">
+                  <span className="text-danger">{formatCurrency(student.amountDue, { round: true })} à payer</span>
+                  {permissions.canCollect && (
+                    <>
+                      <span aria-hidden className="text-ink-subtle">
+                        ·
+                      </span>
+                      <Link href={`/gestion/caisse?eleve=${encodeURIComponent(student.id)}`} className="text-brand underline-offset-2 hover:underline">
+                        Encaisser
+                      </Link>
+                    </>
+                  )}
+                </span>
+              ) : (
+                "À jour"
+              )}
+            </Detail>
+            {desk && (
+              <div className="min-[380px]:col-span-2">
+                <Detail label="Objet" icon={BookOpenCheck}>
+                  {desk}
+                </Detail>
+              </div>
             )}
-          </div>
-          {student.balanceState !== "ok" && (
-            <Alert tone={noPaidHours ? "danger" : "warning"} title={noPaidHours ? "Plus d'heures payées" : balance.label}>
-              {balance.label} : {formatHours(student.afterReservationsHours)} après ses leçons réservées.
+          </dl>
+
+          {permissions.canSeeStudents && (
+            <section aria-label="Élève" className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-ink-subtle">NEPH</p>
+                <NephValue neph={student.neph} />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {student.phone && (
+                  <a href={`tel:${student.phone.replace(/\s/g, "")}`} className={buttonStyles({ variant: "secondary" })}>
+                    <Phone className="size-4" aria-hidden />
+                    Appeler
+                    <span className="font-medium text-ink-muted tabular-nums">{maskPhone(student.phone)}</span>
+                  </a>
+                )}
+                <ButtonLink href={`/gestion/eleves/${student.id}`} variant="ghost" icon={<UserRound className="size-4" aria-hidden />}>
+                  Fiche élève
+                </ButtonLink>
+              </div>
+            </section>
+          )}
+
+          {toReplan && lesson.replan && (
+            <Alert tone="warning" icon={CalendarClock} title="À replanifier">
+              Déplacé par une règle d&apos;indisponibilité ({lesson.replan.reason}). Horaire initial :{" "}
+              {formatDateLong(lesson.replan.previousStart)} · {formatTimeRange(lesson.replan.previousStart, lesson.replan.previousEnd)}.
             </Alert>
           )}
-        </section>
 
-        <ul className="space-y-2.5 text-sm text-ink-muted">
-          <li className="flex items-center gap-2.5">
-            <CalendarClock className="size-4 shrink-0 text-ink-subtle" aria-hidden />
-            <span>
-              {lesson.instructor.firstName} {lesson.instructor.lastName} · {formatHours(lesson.durationHours)}
-            </span>
-          </li>
-          {lesson.vehicle && (
-            <li className="flex items-center gap-2.5">
-              <CarFront className="size-4 shrink-0 text-ink-subtle" aria-hidden />
-              <span>
-                {lesson.vehicle.label} · {lesson.vehicle.plate} ·{" "}
-                {lesson.vehicle.gearbox === "manuelle" ? "boîte manuelle" : "boîte automatique"}
-              </span>
-            </li>
+          <LessonRescheduleNote lesson={lesson} />
+
+          {lesson.objective && (active || request) && (
+            <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-sm text-ink">
+              <span className="font-semibold">Consigne :</span> {lesson.objective}
+            </p>
           )}
-          <li className="flex items-start gap-2.5">
-            <MapPin className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
-            <span>{lesson.meetingPoint}</span>
-          </li>
-        </ul>
 
-        <LessonRescheduleNote lesson={lesson} />
+          {lesson.studentReadyAt && active && (
+            <p className="flex items-center gap-2 text-sm font-semibold text-success">
+              <CircleCheck className="size-4" aria-hidden />
+              L&apos;élève a confirmé sa présence.
+            </p>
+          )}
 
-        {lesson.objective && (lesson.status === "confirme" || lesson.status === "attente_paiement" || lesson.status === "a_confirmer") && (
-          <p className="rounded-xl bg-brand-soft px-3.5 py-2.5 text-sm text-ink">
-            <span className="font-semibold">Consigne :</span> {lesson.objective}
-          </p>
-        )}
+          {staffReason ? (
+            <section aria-labelledby="sheet-cancellation" className="space-y-1.5 rounded-2xl border border-line p-4 text-sm">
+              <h3 id="sheet-cancellation" className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
+                Annulation
+              </h3>
+              <p className="text-ink">
+                <span className="font-semibold">{STAFF_CANCEL_REASON_LABELS[staffReason.kind]}</span>
+                {lesson.cancellation && (
+                  <>
+                    {" "}
+                    · par {staffReason.by}, le <time dateTime={lesson.cancellation.at}>{stamp(lesson.cancellation.at)}</time>
+                  </>
+                )}
+              </p>
+              {staffReason.comment && <p className="text-ink-muted">« {staffReason.comment} »</p>}
+              <p className="text-ink-muted">Aucune heure décomptée : le créneau a été libéré.</p>
+            </section>
+          ) : (
+            <LessonCancellationDetails lesson={lesson} studentName={studentName} canReview={permissions.canReviewProofs} onDone={finish} />
+          )}
 
-        <LessonCancellationDetails
-          lesson={lesson}
-          studentName={`${student.firstName} ${student.lastName}`}
-          canReview={canReviewProofs}
-          onDone={onDone}
-        />
+          {lesson.regularizations && lesson.regularizations.length > 0 && (
+            <ul className="space-y-1 text-sm text-ink-muted">
+              {lesson.regularizations.map((r) => (
+                <li key={r.at} className="flex items-start gap-2">
+                  <Undo2 className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
+                  <span>
+                    Régularisation : {formatDuration(Math.abs(r.hours))} {r.hours > 0 ? "recréditée" : "débitée"}
+                    {Math.abs(r.hours) > 1 ? "s" : ""} le {stamp(r.at)} par {r.by}. {r.reason}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
 
-        {lesson.studentReadyAt && (lesson.status === "confirme" || lesson.status === "attente_paiement") && (
-          <p className="flex items-center gap-2 text-sm font-semibold text-success">
-            <CircleCheck className="size-4" aria-hidden />
-            L&apos;élève a confirmé sa présence.
-          </p>
-        )}
-
-        {state.status === "error" && state.message && (
-          <Alert tone="danger" role="alert">
-            {state.message}
-          </Alert>
-        )}
-
-        {canManage && lesson.status === "a_confirmer" && (
-          <form action={formAction} className="border-t border-line pt-5">
-            <input type="hidden" name="lessonId" value={lesson.id} />
-            <Alert
-              tone="info"
-              title="Demande de l'élève à confirmer"
-              action={
-                <>
-                  <SubmitButton name="status" value="accepte" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Confirmation…">
-                    Confirmer la demande
-                  </SubmitButton>
-                  <SubmitButton name="status" value="refuse" variant="secondary" icon={<CircleX className="size-4" aria-hidden />} pendingLabel="Refus…">
-                    Refuser
-                  </SubmitButton>
-                </>
-              }
-            >
-              L&apos;élève a demandé ce créneau en ligne. Il reste réservé jusqu&apos;à votre réponse.
-            </Alert>
-          </form>
-        )}
-
-        {canManage && active && (
-          <form action={formAction} className="space-y-3 border-t border-line pt-5">
-            <input type="hidden" name="lessonId" value={lesson.id} />
-            {confirmCancel ? (
+          {can.review && (
+            <form action={reviewAction}>
+              <input type="hidden" name="lessonId" value={lesson.id} />
               <Alert
-                tone="danger"
-                title="Annuler ce RDV ?"
+                tone="info"
+                title={lesson.createdBy ? "Rendez-vous à confirmer" : "Demande de l'élève à confirmer"}
                 action={
                   <>
-                    <SubmitButton name="status" value="annule" variant="danger" pendingLabel="Annulation…">
-                      Confirmer l&apos;annulation
+                    <SubmitButton name="status" value="accepte" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Confirmation…">
+                      Confirmer
                     </SubmitButton>
-                    <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
-                      Garder le RDV
-                    </Button>
+                    <SubmitButton name="status" value="refuse" variant="secondary" icon={<CircleX className="size-4" aria-hidden />} pendingLabel="Refus…">
+                      Refuser
+                    </SubmitButton>
                   </>
                 }
               >
-                {lesson.start > now && now > lesson.freeCancellationUntil
-                  ? "Annulation tardive : les heures de la leçon seront décomptées du solde de l'élève."
-                  : "Le créneau sera libéré et l'élève prévenu."}
+                {lesson.createdBy
+                  ? `Créé « À confirmer » par ${lesson.createdBy}. Le créneau reste retenu jusqu'à la confirmation.`
+                  : "L'élève a demandé ce créneau en ligne. Il reste réservé jusqu'à votre réponse."}
               </Alert>
-            ) : (
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                {started ? (
-                  <>
-                    <SubmitButton name="status" value="effectue" icon={<CircleCheck className="size-4" aria-hidden />}>
-                      Marquer effectuée
-                    </SubmitButton>
-                    <SubmitButton
-                      name="status"
-                      value="absent"
-                      variant="secondary"
-                      icon={<UserX className="size-4" aria-hidden />}
-                    >
-                      Élève absent
-                    </SubmitButton>
-                  </>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    icon={<Pencil className="size-4" aria-hidden />}
-                    onClick={() => onEdit(lesson.id)}
-                  >
-                    Modifier ou déplacer
-                  </Button>
-                )}
-                <Button
-                  variant="danger-ghost"
-                  icon={<CircleX className="size-4" aria-hidden />}
-                  onClick={() => setConfirmCancel(true)}
+            </form>
+          )}
+
+          {hasActions && (
+            <form action={presenceAction} aria-label="Actions de la séance" className="flex flex-wrap gap-2 border-t border-line pt-4">
+              <input type="hidden" name="lessonId" value={lesson.id} />
+              {can.livret && (
+                <ButtonLink
+                  href={`/gestion/eleves/${student.id}#suivi-terrain`}
+                  variant="secondary"
+                  icon={<BookOpenCheck className="size-4" aria-hidden />}
                 >
-                  Annuler le RDV
+                  Livret pédagogique (REMC)
+                </ButtonLink>
+              )}
+              {can.replan && (
+                <Button variant="secondary" icon={<CalendarSync className="size-4" aria-hidden />} onClick={() => onReplan(lesson.id)}>
+                  Replanifier
                 </Button>
-              </div>
-            )}
-          </form>
-        )}
-      </div>
-    </Dialog>
+              )}
+              {can.ics && (
+                <Button
+                  variant="secondary"
+                  aria-busy={busy("ics") || undefined}
+                  icon={busy("ics") ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+                  onClick={exportIcs}
+                >
+                  Exporter vers l&apos;agenda
+                </Button>
+              )}
+              {can.sms && (
+                <Button
+                  variant="secondary"
+                  aria-haspopup="dialog"
+                  aria-busy={busy("sms") || undefined}
+                  icon={busy("sms") ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <MessageSquareText className="size-4" aria-hidden />}
+                  onClick={prepareSms}
+                >
+                  Envoyer un rappel SMS
+                </Button>
+              )}
+              {can.presence && (
+                <>
+                  <SubmitButton name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                    Confirmer la séance signée
+                  </SubmitButton>
+                  <SubmitButton name="presence" value="absent" variant="danger-ghost" icon={<UserX className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                    Marquer absent
+                  </SubmitButton>
+                </>
+              )}
+              {can.confirmDone && (
+                <SubmitButton name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  Confirmer la séance signée
+                </SubmitButton>
+              )}
+              {can.correct && (
+                <SubmitButton name="presence" value="corriger" variant="secondary" icon={<Undo2 className="size-4" aria-hidden />} pendingLabel="Correction…">
+                  Corriger : présent
+                </SubmitButton>
+              )}
+            </form>
+          )}
+
+          {error && (
+            <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
+              <Alert tone="danger" role="alert">
+                {error.message}
+              </Alert>
+            </div>
+          )}
+
+          {lesson.history && lesson.history.length > 0 && (
+            <details className="group rounded-2xl border border-line">
+              <summary className="flex min-h-11 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-ink hover:bg-subtle">
+                <History className="size-4 text-ink-subtle" aria-hidden />
+                Historique ({lesson.history.length})
+              </summary>
+              <ol className="space-y-2 border-t border-line px-4 py-3 text-sm">
+                {lesson.history.map((entry, index) => (
+                  <li key={`${entry.at}-${index}`} className="text-ink-muted">
+                    <span className="font-semibold text-ink tabular-nums">
+                      <time dateTime={entry.at}>{stamp(entry.at)}</time>
+                    </span>{" "}
+                    · {entry.by} · {entry.detail}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-line bg-surface px-5 pt-4 pb-1 sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+            <div className="flex flex-wrap gap-1">
+              {can.cancel && <SensitiveAction label="Annuler la séance" subtitle="Conserve l'historique" onClick={() => setDialog("cancel")} />}
+              {can.delete && <SensitiveAction label="Supprimer" subtitle="Erreur de saisie" onClick={() => setDialog("delete")} />}
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
+              <Button variant="secondary" onClick={onClose}>
+                Fermer
+              </Button>
+              {can.edit && (
+                <Button icon={<Pencil className="size-4" aria-hidden />} onClick={() => onEdit(lesson.id)}>
+                  Modifier le rendez-vous
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </Dialog>
+    </>
   );
 }

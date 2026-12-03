@@ -1,387 +1,758 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, TriangleAlert } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { BookOpen, CalendarRange, SearchX, TriangleAlert, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/avatar";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { TONE_SOLID } from "@/components/ui/tone";
+import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
-import { dayKey, formatDateLong, formatTime, formatWeekdayShort } from "@/lib/format";
-import { addDays, parisDateTime } from "@/lib/paris-time";
-import type { Leave, Planning, PlanningLesson } from "@/lib/types";
-import { LESSON_STATUS_META } from "../lesson-meta";
+import { dayKey, formatDateLong, formatTime, formatWeekdayShort, initials } from "@/lib/format";
+import { parisDateTime } from "@/lib/paris-time";
+import type {
+  Planning,
+  PlanningAlert,
+  PlanningInstructor,
+  PlanningLesson,
+  PlanningStudent,
+  PlanningUnavailability,
+  SavedLessons,
+  UnavailabilityRule,
+} from "@/lib/types";
+import { rdvPermisHref } from "../rdvpermis/href";
+import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
+import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
+import { UnavailabilityRules } from "../unavailability/unavailability-rules";
 import { moveLessonAction } from "./actions";
 import { AgendaList } from "./agenda-list";
 import {
-  AGENDA_VIEWS,
-  ALL_INSTRUCTORS,
   agendaDays,
   agendaHref,
-  agendaTitle,
+  ALL_INSTRUCTORS,
   noonOf,
-  shiftedDate,
+  parseLessonRef,
+  parseMotif,
+  periodDays,
+  periodLabel,
   type AgendaQuery,
+  type AgendaTab,
+  type LegendCategory,
 } from "./agenda-range";
-import { LessonFormDialog, type LessonFormMode, type StudentChoice } from "./lesson-form";
+import { AgendaTabs } from "./agenda-tabs";
+import { AlertsPanel } from "./alerts-panel";
+import { PlanningIndicators } from "./indicators";
+import { Legend } from "./legend";
+import { LessonFormDialog, type LessonFormMode } from "./lesson-form";
 import { LessonPanel } from "./lesson-panel";
-import { DayCells, type CellColumn } from "./day-cells";
+import { CATEGORY_STYLE, lessonMatches } from "./motif-meta";
 import { MonthGrid } from "./month-grid";
-import type { GridTarget } from "./time-grid";
+import type { PlanningPermissions } from "./planning-permissions";
+import { ReplanList } from "./replan-list";
+import { AgendaToolbar } from "./toolbar";
+import { gridHourRange, TimeGrid, type GridColumn, type GridTarget, type MinuteRange } from "./time-grid";
+import { UnavailabilityChip, unavailabilityLines } from "./unavailability-card";
 
 type AgendaBoardProps = {
   query: AgendaQuery;
   todayKey: string;
   planning: Planning;
-  students: StudentChoice[];
-  /** canReviewProofs ("eleves.gerer"): accept or refuse the proof of a late cancellation from the lesson panel. */
-  permissions: { canManage: boolean; canForce: boolean; canSeeStudents: boolean; canReviewProofs?: boolean };
+  /** Active students of the booking form (empty without planning.gerer / planning.modifier). */
+  students: PlanningStudent[];
+  permissions: PlanningPermissions;
 };
 
-type Feedback = { tone: "success" | "danger"; message: string; id: number };
+type Feedback = {
+  tone: "success" | "danger" | "info";
+  message: string;
+  detail?: string;
+  action?: { label: string; href: string };
+  /** Take the focus: the element that had it is gone (a deleted lesson's card). */
+  focus?: boolean;
+  id: number;
+};
 
-const chip = (active: boolean) =>
-  cn(
-    "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
-    active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
+type FormState = { key: number; mode: LessonFormMode };
+type UnavailabilityFormState = { key: number; rule: UnavailabilityRule | null; defaultInstructorId: string | null; defaultDate: string };
+
+/** How long the outlined lesson (« Voir sur le planning », after a save) keeps its halo (P3: « a few seconds »). */
+const HIGHLIGHT_MS = 4500;
+
+/** Statuses a drag-and-drop may move (same checks as an edit; an « À replanifier » lesson is re-planned). */
+const MOVABLE = new Set(["a_confirmer", "confirme", "attente_paiement", "a_replanifier"]);
+
+const groupBy = <T,>(items: T[], key: (item: T) => string) => {
+  const map = new Map<string, T[]>();
+  for (const item of items) map.set(key(item), [...(map.get(key(item)) ?? []), item]);
+  return map;
+};
+
+/**
+ * Staff planning (P3–P4): tabs, toolbar, indicators and alerts, legend filter, the hour grid (week
+ * and day), the month grid, a list on phones, and the dialogs of the other packages (booking form,
+ * lesson sheet, unavailability rules). The view, the date and the instructor come from the server
+ * (they change the data); the legend filter (`motif`) and the outlined lesson (`rdv`) live in the
+ * URL too but only change the display (history.replaceState, no reload).
+ */
+export function AgendaBoard({ query, todayKey, planning, students, permissions }: AgendaBoardProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [isNavigating, startNavigation] = useTransition();
+  const [isMoving, startMove] = useTransition();
+  const alertsPanelId = useId();
+  const alertsToggleRef = useRef<HTMLButtonElement>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+
+  const { now, instructors, vehicles, lessons, unavailabilities, settings } = planning;
+  const motif = parseMotif(searchParams.get("motif"));
+  const highlightId = parseLessonRef(searchParams.get("rdv"));
+  const selectedInstructor = instructors.find((i) => i.id === query.instructor) ?? null;
+  const filterId = selectedInstructor?.id ?? ALL_INSTRUCTORS;
+  const days = agendaDays(query);
+  const loadedDays = periodDays(query);
+  const period = periodLabel(query);
+
+  /** A link of the board: same view, date and filters unless patched; never the outlined lesson unless asked. */
+  const href = (patch: Partial<AgendaQuery> = {}) =>
+    agendaHref({ view: query.view, date: query.date, instructor: filterId, motif, rdv: null, ...patch });
+  const navigate = (url: string) => startNavigation(() => router.push(url));
+
+  // ---- State -------------------------------------------------------------------------------
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [replanOpen, setReplanOpen] = useState(false);
+  const [panel, setPanel] = useState<{ lessonId: string; open: boolean } | null>(null);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [unavailabilityForm, setUnavailabilityForm] = useState<UnavailabilityFormState | null>(null);
+  const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
+  const [ruleDialog, setRuleDialog] = useState<{ occurrence: PlanningUnavailability; open: boolean } | null>(null);
+  const [moveRefusal, setMoveRefusal] = useState<{ lessonId: string; start: string; reasons: string[] } | null>(null);
+
+  function show(next: Omit<Feedback, "id">) {
+    setFeedback((previous) => ({ ...next, id: (previous?.id ?? 0) + 1 }));
+  }
+  // After the sheet closed (its effects run first), so the focus does not fall back to <body>.
+  useEffect(() => {
+    if (feedback?.focus) feedbackRef.current?.focus();
+  }, [feedback]);
+
+  /** Day proposed by « + Nouveau RDV » / « + Indisponibilité »: today when shown, never a past day. */
+  const defaultDay = loadedDays.includes(todayKey) || loadedDays[0] < todayKey ? todayKey : loadedDays[0];
+
+  function openCreate(target?: Partial<GridTarget> & { studentId?: string }) {
+    const instructorId = target?.instructorId !== undefined ? target.instructorId : (selectedInstructor?.id ?? undefined);
+    const mode: LessonFormMode = {
+      kind: "create",
+      dayKey: target?.dayKey ?? defaultDay,
+      ...(target?.minutes !== undefined ? { startTime: `${String(Math.floor(target.minutes / 60)).padStart(2, "0")}:${String(target.minutes % 60).padStart(2, "0")}` } : {}),
+      ...(instructorId !== undefined ? { instructorId } : {}),
+      ...(target?.studentId ? { studentId: target.studentId } : {}),
+    };
+    setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode }));
+    setFormOpen(true);
+  }
+
+  // Entry from the student file: /gestion/planning?nouveau=1&eleve=<id> opens the form with that student (A05).
+  const entryKey = searchParams.get("nouveau") === "1" ? `nouveau:${searchParams.get("eleve") ?? ""}` : null;
+  const [handledEntry, setHandledEntry] = useState<string | null>(null);
+  if (entryKey !== handledEntry) {
+    setHandledEntry(entryKey);
+    if (entryKey !== null && permissions.canCreate) {
+      const eleve = searchParams.get("eleve");
+      const studentId = eleve && students.some((s) => s.id === eleve) ? eleve : undefined;
+      setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode: { kind: "create", dayKey: defaultDay, ...(studentId ? { studentId } : {}) } }));
+      setFormOpen(true);
+    }
+  }
+  const cleanUrl = href({ rdv: highlightId });
+  useEffect(() => {
+    // Drop nouveau/eleve once handled: a reload must not open the form again.
+    if (entryKey !== null) window.history.replaceState(null, "", cleanUrl);
+  }, [entryKey, cleanUrl]);
+
+  // « Voir sur le planning » / after a save: bring the outlined lesson into view and give it the focus,
+  // then drop `rdv` from the URL after a few seconds, which clears the halo (a new « Voir » sets it again).
+  useEffect(() => {
+    if (!highlightId) return;
+    const selector = `[data-lesson-id="${CSS.escape(highlightId)}"], [data-lesson-ids~="${CSS.escape(highlightId)}"]`;
+    const target = [...document.querySelectorAll<HTMLElement>(selector)].find((el) => el.getClientRects().length > 0);
+    if (target) {
+      target.scrollIntoView({ block: "center", inline: "nearest" });
+      target.focus({ preventScroll: true });
+    }
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("rdv") !== highlightId) return;
+      url.searchParams.delete("rdv");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    }, HIGHLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [highlightId, query.view, query.date, filterId]);
+
+  // ---- Filters -----------------------------------------------------------------------------
+  const lessonOfInstructor = (l: PlanningLesson) => !selectedInstructor || l.instructor?.id === selectedInstructor.id;
+  /** With one instructor: his blocks, his véhicule attitré's and the agency's (I02). */
+  const blockOfInstructor = (u: PlanningUnavailability) =>
+    !selectedInstructor ||
+    u.instructorId === selectedInstructor.id ||
+    (u.vehicleId !== null && u.vehicleId === selectedInstructor.vehicleId) ||
+    u.resource === "agence";
+  const instructorLessons = lessons.filter(lessonOfInstructor);
+  const instructorBlocks = unavailabilities.filter(blockOfInstructor);
+  const visibleLessons = instructorLessons.filter((l) => lessonMatches(l, motif));
+  const visibleBlocks = motif === null || motif === "indisponibilite" ? instructorBlocks : [];
+  const showCodeSessions = motif === null || motif === "code";
+  const lessonsByDay = groupBy(visibleLessons, (l) => dayKey(l.start));
+  const blocksByDay = groupBy(visibleBlocks, (u) => dayKey(u.start));
+  const lessonsOn = (day: string) => lessonsByDay.get(day) ?? [];
+  const blocksOn = (day: string) => blocksByDay.get(day) ?? [];
+  const filterEmpty = motif !== null && visibleLessons.length === 0 && visibleBlocks.length === 0;
+  const periodEmpty = motif === null && instructorLessons.length === 0 && instructorBlocks.length === 0;
+
+  function setMotif(next: LegendCategory | null) {
+    window.history.replaceState(null, "", href({ motif: next, rdv: highlightId }));
+  }
+
+  const describe = (occurrence: PlanningUnavailability) => unavailabilityLines(occurrence, planning);
+  const opening: MinuteRange = { start: settings.dayStartMinutes, end: settings.dayEndMinutes };
+  // The grid's hours depend on the period and the instructor, not on the legend filter (no jump when filtering).
+  const range = gridHourRange(
+    opening,
+    instructorLessons.filter((l) => days.includes(dayKey(l.start))).map((lesson) => ({ lesson, day: dayKey(lesson.start) })),
+    instructorBlocks,
   );
 
-const isMovable = (now: string) => (lesson: PlanningLesson) =>
-  (lesson.status === "confirme" || lesson.status === "attente_paiement") && lesson.start > now;
+  const isMovable = (lesson: PlanningLesson) =>
+    permissions.canEdit && MOVABLE.has(lesson.status) && (lesson.start > now || lesson.status === "a_replanifier");
 
-/** Staff planning: day, week and month views (all drawn like the month), lesson panel, creation and drag-and-drop moves. */
-export function AgendaBoard({ query, todayKey, planning, students, permissions }: AgendaBoardProps) {
-  const { now, instructors, vehicles, lessons, leaves } = planning;
-  const { canManage, canForce, canSeeStudents } = permissions;
-
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [form, setForm] = useState<{ key: number; mode: LessonFormMode } | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [moveConflict, setMoveConflict] = useState<{
-    lessonId: string;
-    start: string;
-    instructorId: string;
-    conflicts: string[];
-  } | null>(null);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [isMoving, startMove] = useTransition();
-
-  const filterId = instructors.some((i) => i.id === query.instructor) ? query.instructor : ALL_INSTRUCTORS;
-  const visibleInstructors = filterId === ALL_INSTRUCTORS ? instructors : instructors.filter((i) => i.id === filterId);
-  const visibleLessons = filterId === ALL_INSTRUCTORS ? lessons : lessons.filter((l) => l.instructor.id === filterId);
-  const visibleLeaves = filterId === ALL_INSTRUCTORS ? leaves : leaves.filter((l) => l.instructorId === filterId);
-  const days = agendaDays(query);
-  const selected = lessons.find((l) => l.id === selectedId) ?? null;
-  const href = (patch: Partial<AgendaQuery>) => agendaHref({ ...query, instructor: filterId, ...patch });
-  const instructorName = (id: string) => {
-    const i = instructors.find((x) => x.id === id);
-    return i ? `${i.firstName} ${i.lastName}` : "";
-  };
-
-  const leavesOn = (day: string, instructorId?: string): Leave[] => {
-    const start = parisDateTime(day).getTime();
-    const end = parisDateTime(addDays(day, 1)).getTime();
-    return visibleLeaves.filter(
-      (l) => (!instructorId || l.instructorId === instructorId) && Date.parse(l.start) < end && Date.parse(l.end) > start,
-    );
-  };
-
-  /** Code sessions (cours de code en salle) one instructor teaches on `day`: busy blocks of the grid, like the leaves. */
-  const codeSessionsOn = (day: string, instructorId: string): Planning["codeSessions"] =>
-    planning.codeSessions.filter((s) => s.instructorId === instructorId && dayKey(s.start) === day);
-
-  function show(tone: Feedback["tone"], message: string) {
-    setFeedback((previous) => ({ tone, message, id: (previous?.id ?? 0) + 1 }));
-  }
-
-  function openCreate(target?: GridTarget) {
-    const day = target?.dayKey ?? (query.date < todayKey ? todayKey : query.view === "mois" ? todayKey : query.date);
-    setForm((previous) => ({
-      key: (previous?.key ?? 0) + 1,
-      mode: {
-        kind: "create",
-        dayKey: day,
-        minutes: target?.minutes ?? 8 * 60,
-        instructorId: target?.instructorId ?? (filterId === ALL_INSTRUCTORS ? undefined : filterId),
-      },
+  // ---- Columns of the hour grid -------------------------------------------------------------
+  const vehicleOf = (instructor: PlanningInstructor) => vehicles.find((v) => v.id === instructor.vehicleId) ?? null;
+  let columns: GridColumn[] = [];
+  let orphanBlocks: PlanningUnavailability[] = [];
+  if (query.view === "jour") {
+    const day = query.date;
+    const shown = selectedInstructor ? [selectedInstructor] : instructors;
+    const dayBlocks = blocksOn(day);
+    const blocksOf = (instructor: PlanningInstructor) =>
+      dayBlocks.filter(
+        (u) =>
+          u.instructorId === instructor.id ||
+          (u.instructorId === null && u.vehicleId !== null && u.vehicleId === instructor.vehicleId) ||
+          u.resource === "agence",
+      );
+    columns = shown.map((instructor) => ({
+      key: instructor.id,
+      dayKey: day,
+      instructorId: instructor.id,
+      header: <InstructorHeader instructor={instructor} vehicleLabel={vehicleOf(instructor)?.label ?? null} />,
+      label: `${instructor.firstName} ${instructor.lastName}`,
+      namesInstructor: true,
+      isToday: day === todayKey,
+      lessons: lessonsOn(day).filter((l) => l.instructor?.id === instructor.id),
+      unavailabilities: blocksOf(instructor),
+      codeSessions: showCodeSessions ? planning.codeSessions.filter((s) => s.instructorId === instructor.id && dayKey(s.start) === day) : [],
+      accepts: (lesson) => lesson.instructor !== null,
     }));
-    setFormOpen(true);
+    // « En salle »: code alone without an instructor (A02: an explicit group in the day view).
+    if (!selectedInstructor && lessons.some((l) => l.instructor === null && dayKey(l.start) === day)) {
+      columns.push({
+        key: "en-salle",
+        dayKey: day,
+        instructorId: null,
+        header: <RoomHeader />,
+        label: "En salle",
+        namesInstructor: true,
+        isToday: day === todayKey,
+        lessons: lessonsOn(day).filter((l) => l.instructor === null),
+        unavailabilities: dayBlocks.filter((u) => u.resource === "agence"),
+        codeSessions: [],
+        accepts: (lesson) => lesson.instructor === null,
+      });
+    }
+    const placed = new Set(columns.flatMap((c) => c.unavailabilities.map((u) => u.id)));
+    orphanBlocks = dayBlocks.filter((u) => !placed.has(u.id));
+  } else if (query.view === "semaine") {
+    columns = days.map((day) => ({
+      key: day,
+      dayKey: day,
+      header: <DayHeader day={day} isToday={day === todayKey} href={href({ view: "jour", date: day })} />,
+      label: formatDateLong(noonOf(day)),
+      namesInstructor: selectedInstructor !== null,
+      isToday: day === todayKey,
+      lessons: lessonsOn(day),
+      unavailabilities: blocksOn(day),
+      codeSessions:
+        selectedInstructor && showCodeSessions
+          ? planning.codeSessions.filter((s) => s.instructorId === selectedInstructor.id && dayKey(s.start) === day)
+          : [],
+      accepts: () => true,
+    }));
   }
 
-  function openEdit(lessonId: string) {
-    const lesson = lessons.find((l) => l.id === lessonId);
+  // ---- Lesson sheet, form, moves -------------------------------------------------------------
+  const findLesson = (id: string) => lessons.find((l) => l.id === id) ?? planning.toReplan.find((l) => l.id === id) ?? null;
+  const panelLesson = panel ? findLesson(panel.lessonId) : null;
+
+  function openPanel(lessonId: string) {
+    setPanel({ lessonId, open: true });
+  }
+
+  function openLessonForm(kind: "edit" | "replan", lessonId: string) {
+    const lesson = findLesson(lessonId);
     if (!lesson) return;
-    setPanelOpen(false);
-    setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode: { kind: "edit", lesson } }));
+    setPanel((previous) => (previous ? { ...previous, open: false } : previous));
+    setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode: { kind, lesson } }));
     setFormOpen(true);
   }
 
-  function move(lessonId: string, start: string, instructorId: string, force: boolean) {
+  function handleSaved(saved: SavedLessons) {
+    setFormOpen(false);
+    const savedDay = dayKey(saved.start);
+    const inPeriod = loadedDays.includes(savedDay);
+    const hiddenByInstructor = selectedInstructor !== null && saved.instructorId !== selectedInstructor.id;
+    const hiddenByMotif = motif !== null && (motif === "indisponibilite" || !saved.motifs.includes(motif));
+    const hidden = hiddenByInstructor || hiddenByMotif;
+    const detail = [
+      inPeriod ? null : `Le planning affiche la période du ${formatDateLong(saved.start).toLowerCase()}.`,
+      hidden
+        ? `Le filtre ${hiddenByInstructor ? "moniteur" : `« ${CATEGORY_STYLE[motif!].label} »`} masque ce rendez-vous.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    show({
+      tone: "success",
+      message: saved.message,
+      detail: detail || undefined,
+      action: hidden
+        ? { label: "Afficher tout", href: agendaHref({ view: query.view, date: savedDay, instructor: ALL_INSTRUCTORS, motif: null, rdv: saved.lessonId }) }
+        : undefined,
+    });
+    const target = href({ date: inPeriod ? query.date : savedDay, rdv: saved.lessonId });
+    if (inPeriod) window.history.replaceState(null, "", target);
+    else navigate(target);
+  }
+
+  function handleMove(lesson: PlanningLesson, target: GridTarget) {
+    const start = parisDateTime(target.dayKey, Math.floor(target.minutes / 60), target.minutes % 60).toISOString();
+    const instructorId = target.instructorId;
+    const sameInstructor = instructorId === undefined || instructorId === (lesson.instructor?.id ?? null);
+    if (start === lesson.start && sameInstructor) return;
     startMove(async () => {
-      const result = await moveLessonAction(lessonId, start, instructorId, force);
+      const result = await moveLessonAction(lesson.id, start, sameInstructor ? undefined : instructorId);
       if (result.status === "success") {
-        setMoveConflict(null);
-        show("success", result.message ?? "RDV déplacé.");
-      } else if (result.code === "conflit") {
-        setMoveConflict({ lessonId, start, instructorId, conflicts: result.conflicts ?? [] });
+        setMoveRefusal(null);
+        show({ tone: "success", message: result.message ?? "RDV déplacé." });
+        return;
+      }
+      const reasons = result.issues?.filter((issue) => issue.blocking).map((issue) => issue.message) ?? result.conflicts ?? [];
+      if (reasons.length > 0) {
+        setMoveRefusal({ lessonId: lesson.id, start, reasons });
       } else {
-        setMoveConflict(null);
-        show("danger", result.message ?? "Ce déplacement n'est pas possible.");
+        show({ tone: "danger", message: result.message ?? "Ce déplacement n'est pas possible." });
       }
     });
   }
 
-  function handleDrop(lessonId: string, target: GridTarget) {
-    const lesson = lessons.find((l) => l.id === lessonId);
-    if (!lesson) return;
-    const start = parisDateTime(target.dayKey, Math.floor(target.minutes / 60), target.minutes % 60).toISOString();
-    const instructorId = target.instructorId ?? lesson.instructor.id;
-    if (start === lesson.start && instructorId === lesson.instructor.id) return;
-    move(lessonId, start, instructorId, false);
+  // ---- Unavailability rules -------------------------------------------------------------------
+  function openUnavailability(rule: UnavailabilityRule | null = null) {
+    setUnavailabilityForm((previous) => ({
+      key: (previous?.key ?? 0) + 1,
+      rule,
+      defaultInstructorId: selectedInstructor?.id ?? null,
+      defaultDate: defaultDay,
+    }));
+    setUnavailabilityOpen(true);
   }
 
-  /** « Lun. » for a day key. */
-  const weekdayLabel = (day: string) => {
-    const short = formatWeekdayShort(noonOf(day));
-    return short.charAt(0).toUpperCase() + short.slice(1);
+  function handleUnavailabilitySaved(result: { message: string; firstDayKey: string; displaced: number }) {
+    setUnavailabilityOpen(false);
+    if (result.displaced > 0) setReplanOpen(true);
+    const hiding = motif !== null && motif !== "indisponibilite" ? CATEGORY_STYLE[motif].label : null;
+    show({
+      tone: "success",
+      message: result.message,
+      detail: hiding ? `Le filtre « ${hiding} » masque les indisponibilités.` : undefined,
+      action: hiding ? { label: "Afficher tout", href: href({ motif: null, date: result.firstDayKey }) } : undefined,
+    });
+    // F-8: the board jumps to the week of the unavailability when it is not on screen.
+    if (!loadedDays.includes(result.firstDayKey)) navigate(href({ view: "semaine", date: result.firstDayKey }));
+  }
+
+  function alertHref(alert: PlanningAlert) {
+    return agendaHref({
+      view: "jour",
+      date: dayKey(alert.start),
+      instructor: alert.instructorId ?? ALL_INSTRUCTORS,
+      motif: null,
+      rdv: alert.lessonId,
+    });
+  }
+
+  const tabHrefs: Record<AgendaTab, string> = {
+    semaine: href({ view: "semaine" }),
+    jour: href({ view: "jour" }),
+    mois: href({ view: "mois" }),
+    rdvpermis: rdvPermisHref("reserver"),
   };
-
-  const columns: CellColumn[] =
-    query.view === "jour"
-      ? visibleInstructors.map((instructor) => ({
-          key: instructor.id,
-          dayKey: query.date,
-          instructorId: instructor.id,
-          label: `${instructor.firstName} ${instructor.lastName}`,
-          isToday: query.date === todayKey,
-          lessons: visibleLessons.filter((l) => l.instructor.id === instructor.id && dayKey(l.start) === query.date),
-          codeSessions: codeSessionsOn(query.date, instructor.id),
-          notes: leavesOn(query.date, instructor.id).map((l) => l.reason),
-        }))
-      : days.map((day) => ({
-          key: day,
-          dayKey: day,
-          instructorId: filterId === ALL_INSTRUCTORS ? undefined : filterId,
-          label: weekdayLabel(day),
-          dayHref: href({ view: "jour", date: day }),
-          isToday: day === todayKey,
-          lessons: visibleLessons.filter((l) => dayKey(l.start) === day),
-          codeSessions: filterId === ALL_INSTRUCTORS ? [] : codeSessionsOn(day, filterId),
-          notes: leavesOn(day).map((l) =>
-            filterId === ALL_INSTRUCTORS ? `${instructorName(l.instructorId).split(" ")[0]} : congés` : "Congés moniteur",
-          ),
-        }));
-
-  const conflictLesson = moveConflict ? lessons.find((l) => l.id === moveConflict.lessonId) : null;
+  const refusedLesson = moveRefusal ? findLesson(moveRefusal.lessonId) : null;
+  const selectedId = panel?.open ? panel.lessonId : null;
+  const visibleCount = visibleLessons.length + visibleBlocks.length;
 
   return (
-    <div>
-      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <ButtonLink href={href({ date: todayKey })} variant="secondary" size="sm">
-            Aujourd&apos;hui
-          </ButtonLink>
-          <div className="flex items-center">
-            <Link
-              href={href({ date: shiftedDate(query, -1) })}
-              aria-label="Période précédente"
-              className="flex size-10 items-center justify-center rounded-xl text-ink-muted hover:bg-subtle hover:text-ink"
-            >
-              <ChevronLeft className="size-5" aria-hidden />
-            </Link>
-            <Link
-              href={href({ date: shiftedDate(query, 1) })}
-              aria-label="Période suivante"
-              className="flex size-10 items-center justify-center rounded-xl text-ink-muted hover:bg-subtle hover:text-ink"
-            >
-              <ChevronRight className="size-5" aria-hidden />
-            </Link>
+    <div className="space-y-4" aria-busy={isNavigating || isMoving || undefined}>
+      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-3">
+          <div>
+            <p className="eyebrow mb-2">Agenda de l&apos;auto-école</p>
+            <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Planning</h1>
           </div>
-          <h2 className="text-lg font-bold text-ink sm:text-xl">{agendaTitle(query)}</h2>
+          <AgendaTabs active={query.view} hrefs={tabHrefs} showRdvPermis={permissions.canRdvPermis} />
         </div>
+        <PlanningIndicators
+          indicators={planning.indicators}
+          period={period}
+          alertsOpen={alertsOpen}
+          alertsPanelId={alertsPanelId}
+          toggleRef={alertsToggleRef}
+          onToggleAlerts={() => setAlertsOpen((open) => !open)}
+        />
+      </header>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <nav aria-label="Vue du planning" className="inline-flex rounded-xl border border-line bg-surface p-1">
-            {AGENDA_VIEWS.map(({ view, label }) => (
-              <Link
-                key={view}
-                href={href({ view })}
-                aria-current={query.view === view ? "page" : undefined}
-                className={cn(
-                  "inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-semibold transition-colors",
-                  query.view === view ? "bg-brand-soft text-brand" : "text-ink-muted hover:text-ink",
-                )}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
-          {canManage && (
-            <Button size="md" onClick={() => openCreate()} icon={<CalendarPlus className="size-4" aria-hidden />} aria-haspopup="dialog">
-              Nouveau RDV
-            </Button>
-          )}
-        </div>
-      </div>
+      {/* Right after its toggle (« Alertes », last control of the header): Tab goes from one to the other. */}
+      {alertsOpen && (
+        <AlertsPanel
+          id={alertsPanelId}
+          alerts={planning.alerts}
+          period={period}
+          hrefFor={alertHref}
+          onClose={(reason) => {
+            setAlertsOpen(false);
+            if (reason === "escape") alertsToggleRef.current?.focus();
+          }}
+        />
+      )}
 
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <nav aria-label="Moniteurs" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <ul className="flex w-max gap-2">
-            <li>
-              <Link href={href({ instructor: ALL_INSTRUCTORS })} aria-current={filterId === ALL_INSTRUCTORS ? "true" : undefined} className={chip(filterId === ALL_INSTRUCTORS)}>
-                Tous les moniteurs
-              </Link>
-            </li>
-            {instructors.map((instructor) => (
-              <li key={instructor.id}>
-                <Link
-                  href={href({ instructor: instructor.id })}
-                  aria-current={filterId === instructor.id ? "true" : undefined}
-                  className={chip(filterId === instructor.id)}
-                >
-                  {instructor.firstName} {instructor.lastName}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <ul aria-label="Légende des statuts" className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-medium text-ink-muted">
-          {Object.entries(LESSON_STATUS_META).map(([status, meta]) => (
-            <li key={status} className="flex items-center gap-1.5">
-              <span aria-hidden className={cn("size-2.5 rounded-full", TONE_SOLID[meta.tone])} />
-              {meta.label}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <AgendaToolbar
+        query={query}
+        todayKey={todayKey}
+        href={href}
+        instructors={instructors}
+        instructorId={filterId}
+        onInstructorChange={(id) => navigate(href({ instructor: id }))}
+        canUnavailability={permissions.canUnavailability}
+        canCreate={permissions.canCreate}
+        onNewUnavailability={() => openUnavailability()}
+        onNewLesson={() => openCreate()}
+      />
 
       <div aria-live="polite" className="empty:hidden">
         {feedback && (
-          <Alert key={feedback.id} tone={feedback.tone} className="mb-4" role={feedback.tone === "danger" ? "alert" : "status"}>
-            {feedback.message}
-          </Alert>
+          <div key={feedback.id} ref={feedbackRef} tabIndex={-1} className="rounded-2xl">
+            <Alert
+              tone={feedback.tone}
+              role={feedback.tone === "danger" ? "alert" : "status"}
+              title={feedback.message}
+              action={
+                <>
+                  {feedback.action && (
+                    <Link href={feedback.action.href} className={buttonStyles({ variant: "secondary", size: "sm" })}>
+                      {feedback.action.label}
+                    </Link>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setFeedback(null)} icon={<X className="size-4" aria-hidden />}>
+                    Fermer<span className="sr-only"> le message</span>
+                  </Button>
+                </>
+              }
+            >
+              {feedback.detail}
+            </Alert>
+          </div>
         )}
       </div>
 
-      {canManage && query.view !== "mois" && (
-        <p className="mb-3 hidden text-sm text-ink-subtle md:block">
-          Cliquez sur un RDV pour ouvrir sa fiche, sur + pour en créer un, ou faites glisser un RDV vers une autre case
-          pour le déplacer à la même heure.
+      <ReplanList
+        lessons={planning.toReplan}
+        open={replanOpen}
+        onToggle={() => setReplanOpen((open) => !open)}
+        onOpenLesson={openPanel}
+      />
+
+      <Legend active={motif} onChange={setMotif} />
+      <p className="sr-only" aria-live="polite">
+        {motif ? `Filtre « ${CATEGORY_STYLE[motif].label} » : ${visibleCount} créneau${visibleCount > 1 ? "x" : ""} sur cette période.` : ""}
+      </p>
+
+      {filterEmpty && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
+          <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
+          <span className="flex-1">Aucun créneau de cette catégorie sur cette période.</span>
+          <Button variant="secondary" size="sm" onClick={() => setMotif(null)}>
+            Afficher tout
+          </Button>
+        </div>
+      )}
+      {periodEmpty && (
+        <p role="status" className="flex items-center gap-2 text-sm text-ink-subtle">
+          <CalendarRange className="size-4 shrink-0" aria-hidden />
+          Aucun rendez-vous ni indisponibilité sur cette période
+          {selectedInstructor ? ` pour ${selectedInstructor.firstName} ${selectedInstructor.lastName}` : ""}.
+          {permissions.canCreate && query.view !== "mois" ? " Cliquez sur une demi-heure libre ou sur « Nouveau RDV » pour en créer un." : ""}
         </p>
       )}
 
-      <div aria-busy={isMoving || undefined}>
-        {query.view === "mois" ? (
-          <MonthGrid
-            days={days}
-            month={query.date.slice(0, 7)}
-            todayKey={todayKey}
-            lessons={visibleLessons}
-            leaves={visibleLeaves}
-            dayHref={(day) => href({ view: "jour", date: day })}
-          />
-        ) : (
-          <>
-            <div className="hidden md:block">
-              <DayCells
+      {query.view === "mois" ? (
+        <MonthGrid
+          days={days}
+          month={query.date.slice(0, 7)}
+          todayKey={todayKey}
+          lessonsOn={lessonsOn}
+          unavailabilitiesOn={blocksOn}
+          defaultRange={opening}
+          describeUnavailability={describe}
+          dayHref={(day) => href({ view: "jour", date: day })}
+          highlightId={highlightId}
+          selectedId={selectedId}
+          onSelectLesson={openPanel}
+          onSelectUnavailability={(occurrence) => setRuleDialog({ occurrence, open: true })}
+        />
+      ) : (
+        <>
+          <div className="hidden space-y-2 md:block">
+            {orphanBlocks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-ink-muted">Autres indisponibilités du jour :</span>
+                {orphanBlocks.map((occurrence) => (
+                  <UnavailabilityChip
+                    key={occurrence.id}
+                    occurrence={occurrence}
+                    lines={describe(occurrence)}
+                    time={occurrence.allDay ? "Journée" : formatTime(occurrence.start)}
+                    range={occurrence.allDay ? "toute la journée" : `${formatTime(occurrence.start)}–${formatTime(occurrence.end)}`}
+                    onOpen={(o) => setRuleDialog({ occurrence: o, open: true })}
+                    className="w-auto max-w-72"
+                  />
+                ))}
+              </div>
+            )}
+            {columns.length === 0 ? (
+              <div className="rounded-2xl border border-line bg-surface shadow-card">
+                <EmptyState
+                  icon={Users}
+                  title="Aucun moniteur à afficher"
+                  description="Ajoutez un moniteur dans Réglages → Équipe pour planifier des leçons de conduite."
+                />
+              </div>
+            ) : (
+              <TimeGrid
                 columns={columns}
-                variant={query.view === "jour" ? "jour" : "semaine"}
-                showInstructor={query.view === "semaine" && filterId === ALL_INSTRUCTORS}
-                canManage={canManage}
-                isMovable={isMovable(now)}
-                onSelect={(id) => {
-                  setSelectedId(id);
-                  setPanelOpen(true);
-                }}
-                onCreateAt={openCreate}
-                onMove={handleDrop}
-              />
-            </div>
-            <div className="md:hidden">
-              <AgendaList
-                days={days}
+                range={range}
+                defaultRange={opening}
                 now={now}
-                lessons={visibleLessons}
-                leaves={visibleLeaves}
-                instructors={instructors}
-                onSelect={(id) => {
-                  setSelectedId(id);
-                  setPanelOpen(true);
-                }}
+                mergeOverlaps={query.view === "semaine" && !selectedInstructor}
+                blockBands={query.view === "semaine"}
+                minColumnWidth={query.view === "semaine" ? "8.25rem" : "13rem"}
+                highlightId={highlightId}
+                selectedId={selectedId}
+                canCreate={permissions.canCreate}
+                isMovable={isMovable}
+                describeUnavailability={describe}
+                onSelectLesson={openPanel}
+                onOpenDay={(day) => navigate(href({ view: "jour", date: day }))}
+                onSelectUnavailability={(occurrence) => setRuleDialog({ occurrence, open: true })}
+                onCreateAt={(target) => openCreate(target)}
+                onMove={handleMove}
               />
-            </div>
-          </>
-        )}
-      </div>
+            )}
+            {permissions.canEdit && (
+              <p className="text-xs text-ink-subtle">
+                Faites glisser un rendez-vous vers une autre demi-heure{query.view === "jour" && !selectedInstructor ? ", un autre moniteur" : ", un autre jour"} pour
+                le déplacer, ou ouvrez sa fiche puis « Modifier le rendez-vous ».
+              </p>
+            )}
+          </div>
+          <div className="md:hidden">
+            <AgendaList
+              days={loadedDays}
+              now={now}
+              lessonsOn={lessonsOn}
+              unavailabilitiesOn={blocksOn}
+              defaultRange={opening}
+              describeUnavailability={describe}
+              highlightId={highlightId}
+              onSelectLesson={openPanel}
+              onSelectUnavailability={(occurrence) => setRuleDialog({ occurrence, open: true })}
+            />
+          </div>
+        </>
+      )}
 
+      <UnavailabilityRules
+        planning={planning}
+        canManage={permissions.canUnavailability}
+        onEdit={(rule: UnavailabilityRule) => openUnavailability(rule)}
+        onDone={(message: string) => show({ tone: "success", message })}
+      />
+
+      {/* ---- Dialogs (other packages) ---- */}
       <LessonPanel
-        key={selected?.id ?? "aucun"}
-        lesson={selected}
-        open={panelOpen && selected !== null}
-        onClose={() => setPanelOpen(false)}
+        key={panelLesson?.id ?? "aucun"}
+        lesson={panelLesson}
+        open={Boolean(panel?.open && panelLesson)}
+        onClose={() => setPanel((previous) => (previous ? { ...previous, open: false } : previous))}
         now={now}
-        canManage={canManage}
-        canSeeStudents={canSeeStudents}
-        canReviewProofs={permissions.canReviewProofs ?? false}
-        onEdit={openEdit}
-        onDone={(message) => {
-          setPanelOpen(false);
-          show("success", message);
+        permissions={permissions}
+        onEdit={(lessonId) => openLessonForm("edit", lessonId)}
+        onReplan={(lessonId) => openLessonForm("replan", lessonId)}
+        onDone={(message, options) => {
+          setPanel((previous) => (previous ? { ...previous, open: false } : previous));
+          show({ tone: "success", message, focus: options?.removed });
         }}
       />
 
       {form && (
         <LessonFormDialog
-          key={form.key}
+          key={`rdv-${form.key}`}
           open={formOpen}
           onClose={() => setFormOpen(false)}
           mode={form.mode}
+          planning={planning}
           students={students}
-          instructors={instructors}
-          vehicles={vehicles}
-          canForce={canForce}
-          onSaved={(message) => {
-            setFormOpen(false);
-            show("success", message);
-          }}
+          permissions={permissions}
+          onSaved={handleSaved}
         />
       )}
 
+      {unavailabilityForm && (
+        <UnavailabilityDialog
+          key={`indisponibilite-${unavailabilityForm.key}`}
+          open={unavailabilityOpen}
+          onClose={() => setUnavailabilityOpen(false)}
+          rule={unavailabilityForm.rule}
+          planning={planning}
+          defaultInstructorId={unavailabilityForm.defaultInstructorId}
+          defaultDate={unavailabilityForm.defaultDate}
+          onSaved={(result: { message: string; firstDayKey: string; displaced: number }) => handleUnavailabilitySaved(result)}
+        />
+      )}
+
+      <UnavailabilityRuleDialog
+        key={ruleDialog?.occurrence.id ?? "aucune"}
+        open={Boolean(ruleDialog?.open)}
+        onClose={() => setRuleDialog((previous) => (previous ? { ...previous, open: false } : previous))}
+        occurrence={ruleDialog?.occurrence ?? null}
+        planning={planning}
+        canManage={permissions.canUnavailability}
+        onEdit={(rule: UnavailabilityRule) => {
+          setRuleDialog((previous) => (previous ? { ...previous, open: false } : previous));
+          openUnavailability(rule);
+        }}
+        onDone={(message: string) => {
+          setRuleDialog((previous) => (previous ? { ...previous, open: false } : previous));
+          show({ tone: "success", message });
+        }}
+      />
+
       <Dialog
-        open={moveConflict !== null}
-        onClose={() => setMoveConflict(null)}
+        open={moveRefusal !== null}
+        onClose={() => setMoveRefusal(null)}
         title="Déplacement impossible"
         description={
-          conflictLesson && moveConflict
-            ? `${conflictLesson.student.firstName} ${conflictLesson.student.lastName} — ${formatDateLong(moveConflict.start)} à ${formatTime(moveConflict.start)}`
+          refusedLesson && moveRefusal
+            ? `${refusedLesson.student.firstName} ${refusedLesson.student.lastName} — ${formatDateLong(moveRefusal.start)} à ${formatTime(moveRefusal.start)}`
             : undefined
         }
         footer={
           <>
-            <Button variant="secondary" onClick={() => setMoveConflict(null)}>
+            <Button variant="secondary" onClick={() => setMoveRefusal(null)}>
               Laisser le RDV en place
             </Button>
-            {canForce && moveConflict && (
+            {permissions.canEdit && moveRefusal && (
               <Button
-                variant="danger"
-                loading={isMoving}
-                onClick={() => move(moveConflict.lessonId, moveConflict.start, moveConflict.instructorId, true)}
+                onClick={() => {
+                  const lessonId = moveRefusal.lessonId;
+                  setMoveRefusal(null);
+                  openLessonForm("edit", lessonId);
+                }}
               >
-                Forcer le déplacement
+                Modifier le rendez-vous
               </Button>
             )}
           </>
         }
       >
-        <Alert tone="danger" icon={TriangleAlert} title="Conflit sur ce créneau">
+        <Alert tone="danger" icon={TriangleAlert} title="Ce créneau n'est pas possible">
           <ul className="list-disc space-y-1 pl-4">
-            {moveConflict?.conflicts.map((conflict) => <li key={conflict}>{conflict}</li>)}
+            {moveRefusal?.reasons.map((reason) => <li key={reason}>{reason}</li>)}
           </ul>
-          {!canForce && <p className="mt-2">Seul le gérant peut forcer un RDV en conflit.</p>}
         </Alert>
       </Dialog>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Column headers
+
+function DayHeader({ day, isToday, href }: { day: string; isToday: boolean; href: string }) {
+  const weekday = formatWeekdayShort(noonOf(day)).replace(".", "");
+  return (
+    <Link
+      href={href}
+      aria-label={`${formatDateLong(noonOf(day))}${isToday ? " (aujourd'hui)" : ""} : voir la journée`}
+      aria-current={isToday ? "date" : undefined}
+      className="flex flex-col items-center gap-0.5 py-2 transition-colors hover:bg-subtle"
+    >
+      <span className="text-[11px] font-bold tracking-[0.12em] text-ink-subtle uppercase">{weekday}</span>
+      <span
+        className={cn(
+          "flex size-8 items-center justify-center rounded-full text-lg font-extrabold tabular-nums",
+          isToday ? "bg-brand text-on-brand" : "text-ink",
+        )}
+      >
+        {Number(day.slice(8))}
+      </span>
+    </Link>
+  );
+}
+
+function InstructorHeader({ instructor, vehicleLabel }: { instructor: PlanningInstructor; vehicleLabel: string | null }) {
+  const details = [
+    vehicleLabel,
+    instructor.categories.length > 0 ? `Permis ${instructor.categories.join(" / ")}` : null,
+    ...instructor.tags,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
+      <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="sm" />
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold text-ink">
+          {instructor.firstName} {instructor.lastName}
+        </p>
+        <p className="truncate text-xs text-ink-muted" title={details}>
+          {details}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function RoomHeader() {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-motif-code-soft text-motif-code">
+        <BookOpen className="size-4" />
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold text-ink">En salle</p>
+        <p className="truncate text-xs text-ink-muted">Code de la route sans moniteur</p>
+      </div>
     </div>
   );
 }

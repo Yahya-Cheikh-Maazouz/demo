@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ChildContractsCard, ChildContractsCardSkeleton } from "@/features/contrats/document/client-contracts";
 import { DocumentsContent, DocumentsContentSkeleton, DocumentsTitle } from "@/features/parent/documents";
 import { ChildPageDescription } from "@/features/parent/child-not-found";
 import { childParam } from "@/features/parent/query";
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 type SearchParams = PageProps<"/parent/documents">["searchParams"];
 
-const DESCRIPTION = "Où en sont les pièces demandées par l'auto-école.";
+const DESCRIPTION = "Le contrat de formation à signer et les pièces demandées par l'auto-école.";
 
 /** The description, or why the child cannot be shown. */
 async function Description({ searchParams }: { searchParams: SearchParams }) {
@@ -27,7 +28,14 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   return <DocumentsContent child={childParam(await searchParams)} />;
 }
 
-/** The child's required documents and their status (identity pieces: status only). */
+async function Contracts({ searchParams }: { searchParams: SearchParams }) {
+  return <ChildContractsCard child={childParam(await searchParams)} />;
+}
+
+/**
+ * The child's training contract (to sign as legal guardian, or signed) and required documents with
+ * their status (identity pieces: status only).
+ */
 export default function ParentDocumentsPage({ searchParams }: PageProps<"/parent/documents">) {
   return (
     <>
@@ -44,6 +52,9 @@ export default function ParentDocumentsPage({ searchParams }: PageProps<"/parent
           </Suspense>
         }
       />
+      <Suspense fallback={<ChildContractsCardSkeleton />}>
+        <Contracts searchParams={searchParams} />
+      </Suspense>
       <Suspense fallback={<DocumentsContentSkeleton />}>
         <Content searchParams={searchParams} />
       </Suspense>

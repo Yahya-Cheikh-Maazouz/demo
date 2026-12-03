@@ -20,9 +20,16 @@ type DialogProps = {
 /**
  * Modal built on the native <dialog>: focus trap, Escape and inert background come for free.
  * Bottom sheet on mobile, centered panel from `sm` (or a right-hand drawer from `lg`).
+ *
+ * Initial focus: the element marked `data-autofocus` (e.g. the first field of a form), else the
+ * browser's choice. The browser takes the first focusable area, and a body taller than the screen
+ * is one (an unnamed scroller): the title then takes the focus (WAI-ARIA dialog pattern). React's
+ * `autoFocus` cannot do it: it runs before showModal(), while the dialog is still hidden.
  */
 export function Dialog({ open, onClose, title, description, children, footer, variant = "modal", className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const descriptionId = useId();
 
@@ -34,7 +41,12 @@ export function Dialog({ open, onClose, title, description, children, footer, va
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      const preferred = dialog.querySelector<HTMLElement>("[data-autofocus]");
+      if (preferred) preferred.focus();
+      else if (document.activeElement === bodyRef.current || document.activeElement === dialog) titleRef.current?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
@@ -66,8 +78,11 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
+        // React propagates `cancel` along the component tree (the DOM event does not bubble): a
+        // confirmation opened from inside another dialog would close its parent too on Escape.
+        event.stopPropagation();
         event.preventDefault();
-        onClose();
+        if (event.target === event.currentTarget) onClose();
       }}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -83,6 +98,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       )}
     >
       <div
+        ref={bodyRef}
         className={cn(
           "max-h-[85dvh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6",
           variant === "drawer" && "lg:h-full lg:max-h-none",
@@ -90,7 +106,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-bold text-ink">
+            <h2 ref={titleRef} id={titleId} tabIndex={-1} className="rounded-md text-lg font-bold text-ink">
               {title}
             </h2>
             {description && (

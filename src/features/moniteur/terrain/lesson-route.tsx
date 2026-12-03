@@ -44,9 +44,11 @@ function fieldLessonOf(detail: InstructorLessonDetail, preparation: LessonPrepar
           ? "cloturee"
           : lesson.status === "a_confirmer"
             ? "a_confirmer"
-            : lesson.start <= now
-              ? "en_cours"
-              : "a_venir",
+            : lesson.status === "a_replanifier"
+              ? "a_replanifier"
+              : lesson.start <= now
+                ? "en_cours"
+                : "a_venir",
     kindLabel: preparation?.lesson.kindLabel ?? LESSON_TYPE_META[lesson.type].label,
     filiere: student?.filiere ?? preparation?.lesson.student.filiere ?? "B",
     goal: lesson.objective ? { text: lesson.objective, source: "preparation" } : lastNote ? { text: lastNote.text, source: "derniere_seance" } : null,

@@ -23,6 +23,20 @@ export const QUALITIES: Array<{ value: SchoolQuality; label: string; hint: strin
   { value: "franchise", label: "Franchisé", hint: "Membre d'un réseau de franchise." },
 ];
 
+/** Suggestions for « Fonction du responsable » (free text: the list only helps typing). */
+export const REPRESENTATIVE_ROLES = [
+  "Gérant",
+  "Gérante",
+  "Gérant et directeur pédagogique",
+  "Gérante et directrice pédagogique",
+  "Président",
+  "Présidente",
+  "Directeur pédagogique",
+  "Directrice pédagogique",
+  "Exploitant",
+  "Exploitante",
+];
+
 export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const LOGO_MAX_BYTES = 512 * 1024;
 export const LABEL_IMAGE_MAX_BYTES = 300 * 1024;

@@ -1,0 +1,354 @@
+// Staff API of the training contracts (« contrat d'enseignement de la conduite », client feedback
+// of 25–26 Nov 2026, decisions C1–C16). Today it reads the in-memory mock (src/lib/mock/contracts.ts);
+// tomorrow each function becomes an HTTP call to the backend. Keep signatures stable.
+//
+// Rights: "contrats.gerer" (gérant and assistante by default) to read, prepare, send for signature
+// and collect the student's and the guardian's signatures; "contrats.signer" (gérant by default) to
+// sign for the school; completing the student's file from the wizard also needs "eleves.gerer".
+// Reads throw on a missing right (pages check can() first); mutations return { ok: false, code:
+// "interdit" }. Read-only / suspended school: reads only ("lecture_seule" / "suspendu").
+// The student's and the parent's remote signatures live in eleve.ts and parent.ts.
+// Every function reads the session (cookies): render the callers inside <Suspense>.
+
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import * as contracts from "@/lib/mock/contracts";
+import * as store from "@/lib/mock/store";
+import { can } from "@/lib/permissions";
+import { requireStaff } from "@/lib/session";
+import type {
+  ActionResult,
+  ContractAmendmentInput,
+  ContractCancellationRule,
+  ContractConclusionMode,
+  ContractDetail,
+  ContractEvaluationInput,
+  ContractLineInput,
+  ContractList,
+  ContractListQuery,
+  ContractPaymentInput,
+  ContractSignatureInput,
+  Permission,
+  StudentInput,
+  StudentProfile,
+  TrainingContract,
+  UnitPriceKind,
+} from "@/lib/types";
+import { subscriptionBlock } from "./subscription-status";
+
+const MUTATION_LATENCY_MS = 250;
+const settle = () => new Promise((resolve) => setTimeout(resolve, MUTATION_LATENCY_MS));
+
+const FORBIDDEN: Partial<Record<Permission, string>> = {
+  "contrats.gerer": "Vous n'avez pas accès aux contrats de formation.",
+  "contrats.signer": "Seul le gérant (ou une personne qu'il autorise) signe les contrats pour l'établissement.",
+  "eleves.gerer": "Vous n'avez pas le droit de modifier les dossiers élèves.",
+};
+
+function forbidden(permission: Permission): { ok: false; code: string; error: string } {
+  return { ok: false, code: "interdit", error: FORBIDDEN[permission] ?? "Action non autorisée." };
+}
+
+/** Contract and avenant ids are opaque; anything that cannot be one is refused before reaching the API. */
+const ID_PATTERN = /^[\w-]{1,80}$/;
+const NOT_FOUND = { ok: false as const, code: "introuvable", error: "Ce contrat n'existe pas ou plus." };
+
+async function context() {
+  const user = await requireStaff();
+  // Cookies alone can be resolved during a prerender; connection() makes "now" a request-time value.
+  await connection();
+  return { user, tenant: user.tenantSlug, now: new Date() };
+}
+
+async function readContext() {
+  const ctx = await context();
+  // Suspended school: only the gérant still signs in, and only to settle the subscription.
+  if (store.readSubscriptionStatus(ctx.tenant, ctx.now) === "suspendu") redirect("/gestion/abonnement");
+  if (!can(ctx.user, "contrats.gerer")) throw new Error(FORBIDDEN["contrats.gerer"]);
+  return ctx;
+}
+
+type Failure = { ok: false; code: string; error: string };
+type WriteContext = { error: Failure } | { ctx: Awaited<ReturnType<typeof context>> };
+
+/** Context of a mutation: the rights ("contrats.gerer" and `permissions`), then the subscription (read-only, suspended). */
+async function writeContext(...permissions: Permission[]): Promise<WriteContext> {
+  const ctx = await context();
+  for (const permission of ["contrats.gerer" as Permission, ...permissions]) {
+    if (!can(ctx.user, permission)) return { error: forbidden(permission) };
+  }
+  const blocked = subscriptionBlock(ctx.tenant, ctx.now);
+  if (blocked) return { error: blocked };
+  await settle();
+  return { ctx };
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+
+/**
+ * Administratif > Contrats: every contract of the school (latest reference first), filtered by a
+ * search on the student or the reference, a status and a period (on the seal, else the creation).
+ * `counts` are over every contract. Query fields omitted: no filter.
+ */
+export async function getContracts(query: Partial<ContractListQuery> = {}): Promise<ContractList> {
+  const { tenant, now } = await readContext();
+  return contracts.readContractList(tenant, query, now);
+}
+
+/** « Exporter (CSV) » of the filtered list: « ; » separated, UTF-8 with BOM. */
+export async function exportContracts(query: Partial<ContractListQuery> = {}): Promise<{ fileName: string; contentType: string; content: string }> {
+  const { tenant, now } = await readContext();
+  const { fileName, content } = contracts.readContractsCsv(tenant, query, now);
+  return { fileName, contentType: "text/csv; charset=utf-8", content };
+}
+
+/**
+ * The wizard (/gestion/administratif/contrats/<id>): the contract (completeness, steps, signers,
+ * seal, avenants), the student's live file, the formula choices with their compatibility, the
+ * school's mentions, the defaults, the journal and what the caller may do. Null: not in this school.
+ */
+export async function getContract(id: string): Promise<ContractDetail | null> {
+  const { user, tenant, now } = await readContext();
+  if (!ID_PATTERN.test(id)) return null;
+  const status = store.readSubscriptionStatus(tenant, now);
+  return contracts.readContractDetail(tenant, user.permissions, status === "lecture_seule" || status === "suspendu", id, now);
+}
+
+// ---------------------------------------------------------------------------
+// Draft
+
+/**
+ * « Créer le contrat » for a student (file header, list, Administratif). Codes "introuvable",
+ * "archive", "contrat_existant" (a contract in progress or signed: reprendre / avenant).
+ */
+export async function createContract(studentId: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  return contracts.writeCreateContract(tenant, user, studentId, now);
+}
+
+/**
+ * Step 1: saves the missing fields into the student's file (updateStudent's rules: birth place,
+ * address, NEPH or `nephStatus`, guardian's `quality` and address or `sameAddressAsStudent`…).
+ * Needs "eleves.gerer" too. Codes "invalide" / "doublon" (fieldErrors), "fige", "verrouille", "annule".
+ */
+export async function saveContractStudent(
+  id: string,
+  patch: Partial<StudentInput>,
+): Promise<ActionResult<{ contract: TrainingContract; profile: StudentProfile }>> {
+  const w = await writeContext("eleves.gerer");
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSaveContractStudent(tenant, user, id, patch, now);
+}
+
+/**
+ * Step 2: evaluation attached automatically ({ mode: "auto" }) or typed at the office ({ mode:
+ * "bureau", date, hours, practicalPoints }: code "evaluation_existante" once the student signed a
+ * sheet), the planned start and the duration (months). Code "invalide" (fieldErrors).
+ */
+export async function saveContractEvaluation(id: string, input: ContractEvaluationInput): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSaveContractEvaluation(tenant, user, id, input, now);
+}
+
+/**
+ * Step 3: retains a catalogue formula (its lines are copied: a frozen copy) or the « Formule
+ * personnalisée » (null). Code "incompatible" with the reason (track, gearbox, inactive…).
+ */
+export async function chooseContractFormula(id: string, formulaId: string | null): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || (formulaId !== null && !ID_PATTERN.test(formulaId))) return NOT_FOUND;
+  return contracts.writeChooseContractFormula(tenant, user, id, formulaId, now);
+}
+
+/**
+ * Step 3: lines (label, quantity, unit, unit price HT in cents, VAT in basis points, « Conduite »),
+ * unit prices outside the package (cents TTC per kind), cancellation rule, name of a custom formula.
+ * Codes "formule_requise", "invalide" (fieldErrors "lines.<i>.<field>", "unitPrices.<kind>",
+ * "cancellationRule.noticeHours|text", "name").
+ */
+export async function saveContractFormula(
+  id: string,
+  input: {
+    name?: string;
+    lines: ContractLineInput[];
+    unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number }>;
+    cancellationRule: ContractCancellationRule;
+  },
+): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSaveContractFormula(tenant, user, id, input, now);
+}
+
+/**
+ * The hours alert: "complement" (« Ajouter un complément de N h » at the extra hour price) or
+ * "garder" (keep the formula, acknowledgement recorded: who, when). Code "sans_ecart".
+ */
+export async function resolveContractHoursGap(id: string, decision: "complement" | "garder"): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  if (decision !== "complement" && decision !== "garder") return { ok: false, code: "invalide", error: "Choisissez : ajouter un complément ou garder la formule." };
+  return contracts.writeResolveContractHoursGap(tenant, user, id, decision, now);
+}
+
+/**
+ * Step 4: split, method, follow-up rule and the schedule (`instalments` omitted: « Recalculer »,
+ * first at the signature then J+30, J+60, J+90, the rest of the rounding on the last one).
+ * Codes "formule_requise", "invalide" (fieldErrors "payment.*").
+ */
+export async function saveContractPayment(id: string, input: ContractPaymentInput): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSaveContractPayment(tenant, user, id, input, now);
+}
+
+/** Step 5: mode of conclusion (decides the 14-day withdrawal clause) and special conditions. Code "invalide". */
+export async function saveContractControl(
+  id: string,
+  input: { conclusionMode: ContractConclusionMode; specialConditions: string },
+): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSaveContractControl(tenant, user, id, input, now);
+}
+
+/** « Passer à la signature »: code "incomplet" until 100 %; freezes the content and sets the signers (2 or 3). */
+export async function submitContractForSignature(id: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeSubmitContract(tenant, user, id, now);
+}
+
+/** « Revenir au brouillon »: the signatures already given and the remote requests are cleared. Code "statut". */
+export async function revertContractToDraft(id: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeRevertContract(tenant, user, id, now);
+}
+
+/** Abandons a draft or a contract to sign (kept in the list as « Annulé »). Codes "verrouille", "annule". */
+export async function cancelContract(id: string, reason: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeCancelContract(tenant, user, id, reason, now);
+}
+
+// ---------------------------------------------------------------------------
+// Signatures (staff device) and remote requests
+
+/**
+ * Face-to-face signature on this device: the school's card needs "contrats.signer"; the student's
+ * and the guardian's are collected by anyone with "contrats.gerer". `amendmentId`: sign an avenant.
+ * At the last signature the API seals the contract (SHA-256), locks it and applies it to the
+ * student (package, payment plan): `sealed` true. Codes "statut", "non_requis", "deja_signe",
+ * "acquittement", "signature_invalide", "interdit".
+ */
+export async function signContractInPerson(
+  id: string,
+  input: ContractSignatureInput,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ contract: TrainingContract; sealed: boolean }>> {
+  const w = await writeContext(...(input?.role === "etablissement" ? (["contrats.signer"] as Permission[]) : []));
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || (amendmentId !== null && !ID_PATTERN.test(amendmentId))) return NOT_FOUND;
+  return contracts.writeSignContractInPerson(tenant, user, can(user, "contrats.signer"), id, amendmentId, input, now);
+}
+
+/**
+ * « Envoyer pour signature à distance » to the student (their space) and / or the legal guardian
+ * (parent space), with an SMS code (mock 123456). Code "sans_compte" (no space to sign from: sign
+ * face to face), "non_requis", "statut".
+ */
+export async function sendContractForRemoteSignature(
+  id: string,
+  roles: Array<"eleve" | "representant_legal">,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || (amendmentId !== null && !ID_PATTERN.test(amendmentId))) return NOT_FOUND;
+  return contracts.writeSendContractForRemoteSignature(tenant, user, id, amendmentId, roles, now);
+}
+
+// ---------------------------------------------------------------------------
+// Avenants (on a signed contract)
+
+/**
+ * « Proposer un avenant »: "ajout_heures" ({ hours }), "echeancier" (new schedule of what is left
+ * to pay: payment.instalments must add up to it), "lignes_libres" ({ lines }); `payment` omitted:
+ * 1× with the contract's method and rule. Codes "statut", "avenant_en_cours", "rien_a_payer", "invalide".
+ */
+export async function createContractAmendment(
+  id: string,
+  input: ContractAmendmentInput,
+): Promise<ActionResult<{ contract: TrainingContract; amendmentId: string }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeCreateContractAmendment(tenant, user, id, input, now);
+}
+
+export async function saveContractAmendment(
+  id: string,
+  amendmentId: string,
+  input: ContractAmendmentInput,
+): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || !ID_PATTERN.test(amendmentId)) return NOT_FOUND;
+  return contracts.writeSaveContractAmendment(tenant, user, id, amendmentId, input, now);
+}
+
+/** The avenant goes to signature (same signers as the contract). Code "incomplet". */
+export async function submitContractAmendment(id: string, amendmentId: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || !ID_PATTERN.test(amendmentId)) return NOT_FOUND;
+  return contracts.writeSubmitContractAmendment(tenant, user, id, amendmentId, now);
+}
+
+export async function revertContractAmendment(id: string, amendmentId: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || !ID_PATTERN.test(amendmentId)) return NOT_FOUND;
+  return contracts.writeRevertContractAmendment(tenant, user, id, amendmentId, now);
+}
+
+export async function cancelContractAmendment(id: string, amendmentId: string, reason: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id) || !ID_PATTERN.test(amendmentId)) return NOT_FOUND;
+  return contracts.writeCancelContractAmendment(tenant, user, id, amendmentId, reason, now);
+}

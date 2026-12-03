@@ -1,0 +1,43 @@
+import { CalendarClock } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { IN_ROOM_LABEL, MOTIF_LABELS } from "@/lib/planning-motifs";
+import type { ImpactedLesson } from "@/lib/types";
+import { shortDay, timeRange } from "./rule-format";
+
+/**
+ * The future active lessons a rule displaces (I03): student, date, time, motif, instructor. Shown
+ * before the confirmation; done and cancelled lessons are never part of it (the API leaves them).
+ */
+export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLesson[]; labelledBy?: string }) {
+  return (
+    <ul
+      aria-labelledby={labelledBy}
+      className="divide-y divide-line rounded-2xl border border-warning/30 bg-surface"
+    >
+      {lessons.map((lesson) => {
+        const day = shortDay(lesson.start);
+        const dayLabel = day.charAt(0).toUpperCase() + day.slice(1);
+        return (
+          <li key={lesson.lessonId} className="flex items-start gap-3 px-3.5 py-3">
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-warning">
+              <CalendarClock className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-ink">{lesson.studentName}</p>
+              <p className="text-sm text-ink-muted">
+                {dayLabel} · <span className="tabular-nums">{timeRange(lesson.start, lesson.end)}</span> ·{" "}
+                {MOTIF_LABELS[lesson.type]}
+              </p>
+              <p className="text-sm text-ink-muted">
+                {lesson.instructorLabel === IN_ROOM_LABEL ? IN_ROOM_LABEL : `Moniteur : ${lesson.instructorLabel}`}
+              </p>
+            </div>
+            <Badge tone="warning" className="mt-0.5 hidden sm:inline-flex">
+              À replanifier
+            </Badge>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

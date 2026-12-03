@@ -8,7 +8,7 @@
 // The staff administration modules (students-admin.ts, imports.ts, settings.ts) build on the
 // exports of the "Shared with the admin mock modules" section; this file never imports them.
 
-import { dayKey, formatDateLong, formatHours, formatTime, formatTimeRange } from "@/lib/format";
+import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
 import type {
   BookingDayState,
   BookingMonth,
@@ -16,13 +16,18 @@ import type {
   LateCancellationJustificationInput,
   LateCancellationReason,
   LateCancellationReview,
+  LegalGuardian,
+  LegalGuardianInput,
   LessonReport,
+  NephStatus,
   NoShowNotice,
+  StudentBookingControl,
 } from "@/lib/types";
 import type {
   ActionResult,
   AuditEntry,
   Balance,
+  BalancePill,
   BalanceState,
   BookingBlockCode,
   BookingRules,
@@ -45,8 +50,6 @@ import type {
   Payment,
   PaymentMethod,
   Permission,
-  Planning,
-  PlanningLesson,
   PricingSettings,
   Quota,
   RequiredDocument,
@@ -56,7 +59,6 @@ import type {
   StudentFile,
   StudentRow,
   StaffRole,
-  StudentSummary,
   SubscriptionStatus,
   Tenant,
   ImportSession,
@@ -66,18 +68,26 @@ import type {
   BookingFilters,
   BookingRequestInput,
   BookingSearch,
+  AdminTopic,
   DayMoment,
   FreeSlot,
   FreeSlotQuery,
   FreeSlotResult,
   InstructorWeekDay,
+  MeetingPlace,
+  PlanningIssue,
+  UnavailabilityRule,
 } from "@/lib/types";
+import { CONFIGURABLE_PLANNING_PERMISSIONS } from "@/lib/permissions";
+import { countsHours, isDriving, motifNeeds, motifsOf, orderMotifs } from "@/lib/planning-motifs";
 import {
   BOOKING_RULES_BY_TENANT,
   DEFAULT_PACKAGE_ID,
+  MEETING_PLACES,
   DEFAULT_PRICING,
   DEFAULT_RULES,
   DEFAULT_TENANT_SLUG,
+  NEW_STUDENTS,
   OFFICES,
   PLATFORM_PLANS,
   REFUSAL_REASON_EXAMPLE,
@@ -95,12 +105,18 @@ import {
 } from "./data";
 import { addDays, mondayOf, parisDateTime, parisMinutes, parisTime, parisWeekday, parisWeekKey, weekdayOf } from "@/lib/paris-time";
 import { seedGuardians, trainingSuspension } from "./guardian";
-import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, type TrackRecord } from "./parcours-seed";
+import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, welcomeGuardianAsAccompagnateur, type TrackRecord } from "./parcours-seed";
 // Import cycles: code-sessions.ts and evaluation.ts import this file too (and evaluation.ts imports
 // administratif.ts and school-identity.ts, which import it as well). Every module of the cycle
 // only calls the others from inside functions, never at module load, which ES modules allow.
-import { codeSessionConflicts, ensureCodeSessions, planningCodeSessions } from "./code-sessions";
+import { codeSessionConflicts, ensureCodeSessions } from "./code-sessions";
 import { readEvaluationStatus } from "./evaluation";
+// Training contracts (contracts.ts imports this file too): seeded with the school's state, read by
+// the student list and file.
+import { readStudentContractSummary, seedContracts } from "./contracts";
+// Unavailability rules (unavailability.ts imports this file too) and the planning demo (planning-seed.ts).
+import { instructorUnavailable, seedRule, unavailabilityIssues, vehicleUnavailable } from "./unavailability";
+import { seedPlanningDemo } from "./planning-seed";
 
 export { DEFAULT_TENANT_SLUG };
 
@@ -175,9 +191,27 @@ const createdTenants = (g.__aeCreatedTenants ??= new Map<string, CreatedTenant>(
 // The created gérants survive a hot reload of data.ts (USERS is rebuilt from the fixtures).
 for (const { gerant } of createdTenants.values()) if (!USERS.some((u) => u.id === gerant.id)) USERS.push(gerant);
 
-/** Role defaults, plus what the gérant opened, minus what they closed for this person. */
-export function effectivePermissions(role: MockUser["role"], granted: Permission[] = [], revoked: Permission[] = []): Permission[] {
-  return [...ROLE_PERMISSIONS[role], ...granted].filter((p, index, all) => all.indexOf(p) === index && !revoked.includes(p));
+/**
+ * Planning rights of the gérant and assistante roles as the school configured them (Réglages →
+ * Rôles et permissions → Planning, P2). Null: the defaults of ROLE_PERMISSIONS.
+ */
+export type RolePermissionSettings = { gerant: Permission[]; assistante: Permission[]; updatedBy: string; updatedAt: string };
+
+/** Defaults of a role in this school: the configurable planning rights come from the school's settings. */
+export function roleDefaults(role: MockUser["role"], roleRights: RolePermissionSettings | null = null): Permission[] {
+  const defaults = ROLE_PERMISSIONS[role];
+  if (!roleRights || (role !== "gerant" && role !== "assistante")) return defaults;
+  return [...defaults.filter((p) => !CONFIGURABLE_PLANNING_PERMISSIONS.includes(p)), ...roleRights[role]];
+}
+
+/** Role defaults (of the school), plus what the gérant opened, minus what they closed for this person. */
+export function effectivePermissions(
+  role: MockUser["role"],
+  granted: Permission[] = [],
+  revoked: Permission[] = [],
+  roleRights: RolePermissionSettings | null = null,
+): Permission[] {
+  return [...roleDefaults(role, roleRights), ...granted].filter((p, index, all) => all.indexOf(p) === index && !revoked.includes(p));
 }
 
 /** Team record of an account, once its school's state exists (it holds the gérant's changes). */
@@ -188,9 +222,10 @@ function memberOf(user: MockUser): MemberRecord | undefined {
 function publicUser(user: MockUser): User {
   const { id, tenantSlug, role, firstName, lastName, email, twoFactorEnabled } = user;
   const member = memberOf(user);
+  const roleRights = tenantStates.get(tenantSlug)?.settings.rolePermissions ?? null;
   const permissions = member
-    ? effectivePermissions(role, member.granted, member.revoked)
-    : effectivePermissions(role, user.grantedPermissions, user.revokedPermissions);
+    ? effectivePermissions(role, member.granted, member.revoked, roleRights)
+    : effectivePermissions(role, user.grantedPermissions, user.revokedPermissions, roleRights);
   return { id, tenantSlug, role, firstName, lastName, email, twoFactorEnabled, permissions };
 }
 
@@ -291,6 +326,11 @@ export type StudentRecord = {
   deletionRequestedAt?: string;
   /** Set for students created by an import, so the import can be undone in bulk. */
   importId?: string;
+  /**
+   * « Débloquer l'élève » (payment control, C13): the gérant let this student book despite the
+   * block; cleared by the gérant (or once nothing blocks any more, it simply has no effect).
+   */
+  bookingUnblock?: { by: string; at: string };
   /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
   messages?: Message[];
   /**
@@ -345,7 +385,15 @@ export type ImportRecord = ImportSession & {
 export type TenantState = {
   slug: string;
   staff: Staff;
-  settings: { pricing: PricingSettings; rules: SchoolRules; offices: string[] };
+  settings: {
+    pricing: PricingSettings;
+    rules: SchoolRules;
+    offices: string[];
+    /** Saved meeting places (Réglages → Lieux de rendez-vous); the agencies are not part of it. */
+    meetingPlaces: MeetingPlace[];
+    /** Planning rights per role as the school configured them (null: the defaults). */
+    rolePermissions: RolePermissionSettings | null;
+  };
   team: Map<string, MemberRecord>;
   subscription: {
     planId: string;
@@ -362,7 +410,10 @@ export type TenantState = {
   students: Map<string, StudentRecord>;
   lessons: Lesson[];
   invoices: Array<Invoice & { studentId: string }>;
+  /** Leaves the instructors declared (instructor space, Bureau): they block like a rule. */
   leaves: Leave[];
+  /** Unavailability rules of the staff planning (unavailability.ts). */
+  unavailabilityRules: UnavailabilityRule[];
   cashEntries: CashEntry[];
   imports: Map<string, ImportRecord>;
   audit: AuditEntry[];
@@ -374,12 +425,16 @@ export type TenantState = {
 
 const tenantStates = (g.__aeTenantStates ??= new Map<string, TenantState>());
 
-/** Types that consume hours of the driving package. */
-const COUNTED_TYPES: LessonType[] = ["conduite", "examen_blanc"];
+// The motif rules shared with the UI (src/lib/planning-motifs.ts): consumes the driving package /
+// counts in the daily driving cap.
+export { countsHours, isDriving };
 /** Booked and not done yet; a request waiting for the instructor counts too (it holds the slot and the hours). */
-const isActive = (l: Lesson) => l.status === "a_confirmer" || l.status === "confirme" || l.status === "attente_paiement";
-/** Takes up the instructor, the vehicle and the student (past lessons included). */
-const occupies = (l: Lesson) => l.status !== "annule";
+export const isActive = (l: Lesson) => l.status === "a_confirmer" || l.status === "confirme" || l.status === "attente_paiement";
+/**
+ * Takes up the instructor, the vehicle and the student (past lessons included). A lesson « À
+ * replanifier » frees them until it is re-planned.
+ */
+export const occupies = (l: Lesson) => l.status !== "annule" && l.status !== "a_replanifier";
 
 export function tenantState(slug: string, now: Date): TenantState {
   let state = tenantStates.get(slug);
@@ -431,9 +486,10 @@ function buildProfile(f: StudentFixture, staff: Staff, now: Date): StudentProfil
     firstName: f.firstName,
     lastName: f.lastName,
     birthDate: f.birthDate,
-    birthPlace: null,
+    birthPlace: f.birthPlace ?? null,
     gender: f.gender,
     neph: f.neph,
+    nephStatus: f.neph ? "attribue" : (f.nephStatus ?? "demande_en_cours"),
     email: f.email,
     phone: f.phone,
     phoneSecondary: null,
@@ -447,7 +503,7 @@ function buildProfile(f: StudentFixture, staff: Staff, now: Date): StudentProfil
     accelerated: f.accelerated ?? false,
     enrolledAt: parisTime(now, -f.enrolledDaysAgo, 10).toISOString(),
     isMinor: f.isMinor ?? false,
-    legalGuardian: f.legalGuardian ?? null,
+    legalGuardian: f.legalGuardian ? { ...f.legalGuardian } : null,
     referentInstructor: staff.instructors[f.referent],
     restrictedToReferent: f.restrictedToReferent ?? false,
     availabilities: [
@@ -479,25 +535,26 @@ function buildDocuments(f: StudentFixture, now: Date): RequiredDocument[] {
   });
 }
 
+/**
+ * Documents of the school the student downloads. The fake signed « Contrat de formation » and
+ * « Devis — Forfait B 20 h » of the first demo are gone (30 Nov 2026): real contracts come from
+ * contracts.ts (getMyContracts) and quotes from the Administratif module.
+ */
 function buildDownloadables(f: StudentFixture, now: Date): DownloadableDocument[] {
   const d = (offset: number) => parisTime(now, -f.enrolledDaysAgo + offset, 10).toISOString();
-  return [
-    { id: "dl-devis", label: "Devis — Forfait B 20 h", category: "devis", issuedAt: d(0), signed: true },
-    { id: "dl-contrat", label: "Contrat de formation", category: "contrat", issuedAt: d(1), signed: true },
-    { id: "dl-attestation", label: "Attestation d'inscription", category: "attestation", issuedAt: d(3) },
-  ];
+  return [{ id: "dl-attestation", label: "Attestation d'inscription", category: "attestation", issuedAt: d(3) }];
 }
 
-function gearboxOf(profile: StudentProfile): Vehicle["gearbox"] {
+export function gearboxOf(profile: StudentProfile): Vehicle["gearbox"] {
   return profile.gearbox;
 }
 
-function overlaps(l: { start: string; end: string }, start: number, end: number): boolean {
+export function overlaps(l: { start: string; end: string }, start: number, end: number): boolean {
   return Date.parse(l.start) < end && Date.parse(l.end) > start;
 }
 
-/** First vehicle with the right gearbox that is free on the range, or null. */
-function freeVehicle(
+/** First vehicle with the right gearbox that is free on the range (lessons and unavailability rules), or null. */
+export function freeVehicle(
   t: TenantState,
   gearbox: Vehicle["gearbox"],
   start: number,
@@ -508,12 +565,23 @@ function freeVehicle(
     t.staff.vehicles.find(
       (v) =>
         v.gearbox === gearbox &&
-        !t.lessons.some((l) => l.id !== ignoreLessonId && occupies(l) && l.vehicle?.id === v.id && overlaps(l, start, end)),
+        !t.lessons.some((l) => l.id !== ignoreLessonId && occupies(l) && l.vehicle?.id === v.id && overlaps(l, start, end)) &&
+        !vehicleUnavailable(t, v.id, start, end),
     ) ?? null
   );
 }
 
-function newLesson(
+/** Licence category of a student's lessons: « B78 » for an automatic gearbox, « B » otherwise. */
+export function licenceCategoryOf(profile: Pick<StudentProfile, "gearbox">): string {
+  return profile.gearbox === "automatique" ? "B78" : "B";
+}
+
+/** Licence category a vehicle serves (« B » manual, « B78 » automatic, unless set). */
+export function vehicleCategoryOf(v: Vehicle): string {
+  return v.category ?? (v.gearbox === "automatique" ? "B78" : "B");
+}
+
+export function newLesson(
   t: TenantState,
   input: {
     studentId: string;
@@ -521,7 +589,8 @@ function newLesson(
     status: Lesson["status"];
     start: Date;
     hours: number;
-    instructor: Instructor;
+    /** Null: code alone in the classroom (« En Salle »). */
+    instructor: Instructor | null;
     vehicle: Vehicle | null;
     meetingPoint?: string;
     id?: string;
@@ -539,7 +608,8 @@ function newLesson(
     instructor: input.instructor,
     vehicle: input.vehicle,
     meetingPoint:
-      input.meetingPoint ?? (input.vehicle ? t.staff.meetingPoints[input.instructor.id] : t.staff.agency),
+      input.meetingPoint ??
+      (input.vehicle && input.instructor ? (t.staff.meetingPoints[input.instructor.id] ?? t.staff.agency) : t.staff.agency),
     freeCancellationUntil: new Date(start - t.settings.rules.booking.freeCancellationHours * HOUR_MS).toISOString(),
   };
 }
@@ -557,7 +627,7 @@ function withReport(lesson: Lesson, codes: Array<keyof typeof REMC_LABELS>, obse
   lesson.report = {
     competences: codes.map((code) => ({ code, label: REMC_LABELS[code] })),
     observations,
-    author: fullName(lesson.instructor),
+    author: lesson.instructor ? fullName(lesson.instructor) : "",
     at: lesson.end,
   };
   return lesson;
@@ -569,7 +639,7 @@ function cancelledBy(lesson: Lesson, by: "eleve" | "ecole", hoursBefore: number)
   const late = at >= lesson.freeCancellationUntil;
   lesson.status = "annule";
   lesson.cancellation = { at, by, late };
-  if (late && COUNTED_TYPES.includes(lesson.type)) lesson.chargedHours = lesson.durationHours;
+  if (late && countsHours(lesson)) lesson.chargedHours = lesson.durationHours;
   return lesson;
 }
 
@@ -700,8 +770,8 @@ function seedLateCancellations(t: TenantState, now: Date) {
     const free = candidates.find((start) => {
       const end = start + 2 * HOUR_MS;
       return (
-        !onLeave(t, instructor.id, start, end) &&
-        !t.lessons.some((l) => occupies(l) && overlaps(l, start, end) && (l.instructor.id === instructor.id || l.studentId === s.profile.id)) &&
+        !instructorUnavailable(t, instructor.id, start, end) &&
+        !t.lessons.some((l) => occupies(l) && overlaps(l, start, end) && (l.instructor?.id === instructor.id || l.studentId === s.profile.id)) &&
         freeVehicle(t, gearbox, start, end) !== null
       );
     });
@@ -788,8 +858,8 @@ function generateLessons(t: TenantState, fixtures: StudentFixture[], now: Date) 
     const instructor = t.staff.instructors[instructorIndex];
     const start = parisTime(now, day, hour);
     const end = start.getTime() + 2 * HOUR_MS;
-    if (onLeave(t, instructor.id, start.getTime(), end)) continue;
-    if (t.lessons.some((l) => occupies(l) && l.instructor.id === instructor.id && overlaps(l, start.getTime(), end))) continue;
+    if (instructorUnavailable(t, instructor.id, start.getTime(), end)) continue;
+    if (t.lessons.some((l) => occupies(l) && l.instructor?.id === instructor.id && overlaps(l, start.getTime(), end))) continue;
     if (codeSessionConflicts(t, { start: start.getTime(), end, instructorId: instructor.id, studentId: "" }).length > 0) continue;
 
     // Prefer the students whose referent is this instructor.
@@ -830,10 +900,6 @@ function generateLessons(t: TenantState, fixtures: StudentFixture[], now: Date) 
       break;
     }
   }
-}
-
-function onLeave(t: TenantState, instructorId: string, start: number, end: number): Leave | null {
-  return t.leaves.find((l) => l.instructorId === instructorId && overlaps(l, start, end)) ?? null;
 }
 
 /** Payment + invoice (numbered later, in date order, for the whole school). */
@@ -921,7 +987,7 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
   // Booked lessons that the payments do not cover wait for a payment.
   let covered = computeBalance(t, f.id, now).availableHours;
   for (const l of t.lessons
-    .filter((l) => l.studentId === f.id && COUNTED_TYPES.includes(l.type) && isActive(l) && Date.parse(l.start) > now.getTime())
+    .filter((l) => l.studentId === f.id && countsHours(l) && isActive(l) && Date.parse(l.start) > now.getTime())
     .sort((a, b) => a.start.localeCompare(b.start))) {
     covered -= l.durationHours;
     if (covered < 0) l.status = "attente_paiement";
@@ -974,6 +1040,12 @@ function seedTeam(slug: string, now: Date, created: CreatedTenant | null = null)
 /** A school just created from the back-office: no instructor, vehicle or meeting point yet. */
 const emptyStaff = (): Staff => ({ instructors: [], vehicles: [], agency: "", meetingPoints: {} });
 
+/** Package of a seeded student at enrolment: the AAC one for an AAC student, the default one otherwise. */
+function offerOf(pricing: PricingSettings, f: StudentFixture) {
+  const wanted = f.training === "AAC" ? "pkg-aac" : f.gearbox === "automatique" ? "pkg-auto13" : DEFAULT_PACKAGE_ID;
+  return pricing.packages.find((p) => p.id === wanted) ?? pricing.packages.find((p) => p.id === DEFAULT_PACKAGE_ID)!;
+}
+
 function seedTenant(slug: string, now: Date): TenantState {
   // Created from the back-office: an empty school with the default settings and its gérant only.
   const created = createdTenants.get(slug) ?? null;
@@ -990,6 +1062,8 @@ function seedTenant(slug: string, now: Date): TenantState {
       // Each demo school has its own booking rules (data.ts); a school created at runtime gets the defaults.
       rules: { ...structuredClone(DEFAULT_RULES), booking: { ...DEFAULT_RULES.booking, ...fixtureOf(BOOKING_RULES_BY_TENANT, slug) } },
       offices: [...(created?.offices ?? fixtureOf(OFFICES, slug) ?? [])],
+      meetingPlaces: structuredClone(fixtureOf(MEETING_PLACES, slug) ?? []),
+      rolePermissions: null,
     },
     team: seedTeam(slug, now, created),
     subscription: created
@@ -1002,17 +1076,8 @@ function seedTenant(slug: string, now: Date): TenantState {
     students: new Map(),
     lessons: [],
     invoices: [],
-    leaves: onLeave
-      ? [
-          {
-            id: `leave-${onLeave.id}`,
-            instructorId: onLeave.id,
-            start: parisTime(now, 3, 0).toISOString(),
-            end: parisTime(now, 6, 0).toISOString(),
-            reason: "Congés",
-          },
-        ]
-      : [],
+    leaves: [],
+    unavailabilityRules: [],
     cashEntries: [],
     imports: new Map(),
     audit: [],
@@ -1020,6 +1085,37 @@ function seedTenant(slug: string, now: Date): TenantState {
     lessonSeq: 0,
     seq: 0,
   };
+
+  // The second instructor is away for three days from day +3 (« Congés, RTT ou repos »): a rule of
+  // the planning (it used to be a Leave), seeded first so the timetable and the code sessions avoid it.
+  const gerantName = (() => {
+    const gerant = USERS.find((u) => u.tenantSlug === slug && u.role === "gerant");
+    return gerant ? fullName(gerant) : "";
+  })();
+  if (onLeave && !created) {
+    seedRule(
+      t,
+      {
+        resource: "moniteur",
+        instructorId: onLeave.id,
+        vehicleId: null,
+        office: null,
+        blockAssignedVehicle: false,
+        motif: "conges",
+        detail: null,
+        temporality: "periode",
+        from: dayKey(parisTime(now, 3, 0).toISOString()),
+        to: dayKey(parisTime(now, 5, 0).toISOString()),
+        allDay: true,
+        startTime: "00:00",
+        endTime: "24:00",
+        weekdays: [],
+        exceptions: null,
+      },
+      { id: `indispo-${slug}-conges`, by: gerantName, at: parisTime(now, -12, 9, 40) },
+      now,
+    );
+  }
 
   const offer = pricing.packages.find((p) => p.id === DEFAULT_PACKAGE_ID)!;
   for (const f of fixtures) {
@@ -1045,7 +1141,27 @@ function seedTenant(slug: string, now: Date): TenantState {
   seedLateCancellations(t, now);
   for (const f of fixtures) seedPayments(t, f, now);
   // Children followed by a parent account: consents, proposal, payment plan (guardian.ts).
-  seedGuardians(t, now, (s, date, label, amount, hours, method) => seedPayment(t, s, date, label, amount, hours, method));
+  const pay = (s: StudentRecord, date: Date, label: string, amount: number, hours: number, method: PaymentMethod) => seedPayment(t, s, date, label, amount, hours, method);
+  seedGuardians(t, now, pay);
+  // Students enrolled a few days ago (Théa, minor in AAC with her father's parent account): after
+  // the timetable and the payments, so the rest of the demo stays the same. No lesson, no payment.
+  if (!created) {
+    for (const f of fixtureOf(NEW_STUDENTS, slug) ?? []) {
+      const record: StudentRecord = {
+        profile: buildProfile(f, staff, now),
+        package: { id: offerOf(pricing, f).id, name: offerOf(pricing, f).name, hours: offerOf(pricing, f).hours, price: offerOf(pricing, f).price },
+        payments: [],
+        installments: [],
+        requiredDocuments: buildDocuments(f, now),
+        downloadables: [],
+      };
+      t.students.set(f.id, record);
+      welcomeGuardianAsAccompagnateur(record);
+    }
+  }
+  // Training contracts of the demo (contracts.ts): a sealed one with a signed avenant (its schedule
+  // replaces the student's payments) and a draft. Before the numbering: their payments get invoices.
+  seedContracts(t, now, pay);
 
   // One invoice sequence per school, without gaps, in date order.
   const numbers = new Map<string, string>();
@@ -1055,6 +1171,7 @@ function seedTenant(slug: string, now: Date): TenantState {
   }
   for (const s of t.students.values()) {
     for (const p of s.payments) p.invoiceNumber = numbers.get(p.invoiceNumber) ?? p.invoiceNumber;
+    for (const i of s.installments) if (i.invoiceNumber) i.invoiceNumber = numbers.get(i.invoiceNumber) ?? i.invoiceNumber;
   }
   for (const c of t.cashEntries) c.invoiceNumber = c.invoiceNumber && (numbers.get(c.invoiceNumber) ?? c.invoiceNumber);
 
@@ -1092,6 +1209,10 @@ function seedTenant(slug: string, now: Date): TenantState {
     logAudit(t, fullName(gerant), "tarifs", "Tarif horaire : 58 € → 60 €", parisTime(now, -20, 9, 12));
     logAudit(t, fullName(gerant), "regles", "Délai d'annulation gratuite : 24 h → 48 h", parisTime(now, -14, 18, 40));
   }
+  // The staff planning's demo (2 Dec 2026): new motifs, « En Salle », signed and absent lessons,
+  // rules (maintenance, weekly, conditional), a forced overlap, an overdue instalment. Last, so
+  // everything above stays the same.
+  if (!created) seedPlanningDemo(t, gerantName, now);
   return t;
 }
 
@@ -1102,7 +1223,7 @@ export function computeBalance(t: TenantState, studentId: string, now: Date): Ba
   const s = t.students.get(studentId);
   const nowIso = now.toISOString();
   const lowThresholdHours = t.settings.rules.lowBalanceThresholdHours;
-  const counted = t.lessons.filter((l) => l.studentId === studentId && COUNTED_TYPES.includes(l.type));
+  const counted = t.lessons.filter((l) => l.studentId === studentId && countsHours(l));
   const payments = s?.payments ?? [];
 
   const paidAmount = payments.filter((p) => p.hours > 0).reduce((sum, p) => sum + p.amount, 0);
@@ -1141,8 +1262,284 @@ export function computeBalance(t: TenantState, studentId: string, now: Date): Ba
 }
 
 // ---------------------------------------------------------------------------
-// Conflicts (shared by the student booking and the staff planning)
+// Booking control by the payments (« Contrôle selon les paiements », client video of 25 Nov 2026)
+//
+// Heures financées = heures du forfait × montant payé ÷ prix du forfait (H × M ÷ P). The balance
+// already follows it: every payment carries the hours it finances (an instalment of the package or
+// of a contract: hours × amount ÷ price, contract-rules.ts splitHours; an hour pack: its hours; the
+// registration fee: none), and paidHours is their sum. The bookable hours are paid − consumed −
+// reserved (Balance.afterReservationsHours): nothing is recomputed elsewhere.
 
+/** A payment is still due: an unpaid instalment of the plan, or the package not fully paid. */
+export function paymentDueOf(s: StudentRecord, balance: Balance): boolean {
+  return s.installments.some((i) => i.status !== "payee") || balance.paidAmount < balance.packagePrice;
+}
+
+/**
+ * How the school's payment control applies to the student now. Blocked (no driving request from
+ * the student space) when: "controle_paiements", « Bloquer à zéro si un paiement reste dû » on,
+ * less than 1 h bookable, a payment due, and no manual unblock by the gérant. "sans_blocage", the
+ * toggle off, or nothing left to pay: never blocked (the alert remains).
+ */
+export function bookingControlOf(t: TenantState, s: StudentRecord, now: Date, balance = computeBalance(t, s.profile.id, now)): StudentBookingControl {
+  const control = t.settings.rules.paymentControl;
+  const paymentDue = paymentDueOf(s, balance);
+  const bookableHours = balance.afterReservationsHours;
+  const manualUnblock = control.allowManualUnblock && s.bookingUnblock ? { ...s.bookingUnblock } : null;
+  const blocked =
+    control.mode === "controle_paiements" && control.blockAtZeroWhenPaymentDue && paymentDue && bookableHours < 1 && manualUnblock === null;
+  return {
+    mode: control.mode,
+    bookableHours,
+    paymentDue,
+    blocked,
+    reason: blocked ? creditMessage(bookableHours) : null,
+    alert: bookableHours <= t.settings.rules.lowBalanceThresholdHours,
+    manualUnblock,
+    canUnblock: control.allowManualUnblock,
+  };
+}
+
+/** What the student is told when the credit blocks the booking. */
+function creditMessage(after: number): string {
+  return after < 0
+    ? `Vos leçons réservées dépassent déjà votre crédit (${formatHours(-after)} à couvrir). Rechargez votre forfait pour réserver une nouvelle leçon.`
+    : after > 0
+      ? `Il vous reste ${formatHours(after)} de crédit : il faut au moins 1 h pour réserver une leçon. Rechargez votre forfait.`
+      : "Votre crédit d'heures est épuisé. Rechargez votre forfait pour réserver une nouvelle leçon.";
+}
+
+/** The credit must cover a driving request of `hours` (same conditions as bookingControlOf, for this duration). */
+function creditCovers(t: TenantState, s: StudentRecord, balance: Balance, hours: number): boolean {
+  const control = t.settings.rules.paymentControl;
+  if (control.mode === "sans_blocage" || !control.blockAtZeroWhenPaymentDue) return true;
+  if (control.allowManualUnblock && s.bookingUnblock) return true;
+  if (!paymentDueOf(s, balance)) return true;
+  return balance.afterReservationsHours >= hours;
+}
+
+/** Instalments past their due date and not paid (« 480 € à payer »), and the oldest due date. */
+export function amountDueOf(s: StudentRecord, now: Date): { amount: number; oldestDueAt: string | null } {
+  const nowIso = now.toISOString();
+  const overdue = s.installments.filter((i) => i.status !== "payee" && i.dueAt < nowIso).sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  return { amount: overdue.reduce((sum, i) => sum + i.amount, 0), oldestDueAt: overdue[0]?.dueAt ?? null };
+}
+
+/** « Solde non renseigné »: no package and nothing paid (a student created without a formula). */
+function balanceUnknown(s: StudentRecord, balance: Balance): boolean {
+  return s.package.hours === 0 && balance.paidHours === 0 && balance.consumedHours === 0 && balance.reservedHours === 0;
+}
+
+const hoursLeft = (hours: number) => `${formatDuration(hours)} ${hours > 1 ? "restantes" : "restante"}`;
+
+/**
+ * The balance pill (R02) of the staff form and lesson sheet: an amount due first (« Solde : 480 €
+ * à payer », the deficit then in `detail`), then the hours after the reservations. Code lessons
+ * never consume it: it is the driving balance.
+ */
+export function balancePillOf(t: TenantState, s: StudentRecord, now: Date, balance = computeBalance(t, s.profile.id, now)): BalancePill {
+  if (balanceUnknown(s, balance)) return { tone: "neutral", label: "Solde non renseigné" };
+  const due = amountDueOf(s, now);
+  const after = balance.afterReservationsHours;
+  const deficit = after < 0 ? `Déficit : ${formatDuration(-after)} à couvrir` : undefined;
+  if (due.amount > 0) {
+    return {
+      tone: "danger",
+      label: `Solde : ${formatCurrency(due.amount, { round: true })} à payer`,
+      detail: deficit ?? (due.oldestDueAt ? `Échéance du ${formatDate(due.oldestDueAt)}` : undefined),
+    };
+  }
+  if (after < 0) return { tone: "danger", label: `Solde : ${formatDuration(after)}`, detail: deficit };
+  if (after === 0) return { tone: "neutral", label: "Solde : 0 h" };
+  const total = balance.packageHours > 0 ? ` / ${formatDuration(balance.packageHours)}` : "";
+  return { tone: "success", label: `Solde : ${hoursLeft(after)}${total}` };
+}
+
+/** Lesson sheet « Crédit d'heures »: « 6 h 30 restantes / 20 h », « 1 h 30 à couvrir », « 0 h / 20 h », « Non renseigné ». */
+export function creditLabelOf(s: StudentRecord, balance: Balance): string {
+  if (balanceUnknown(s, balance)) return "Non renseigné";
+  const after = balance.afterReservationsHours;
+  const total = balance.packageHours > 0 ? ` / ${formatDuration(balance.packageHours)}` : "";
+  if (after < 0) return `${formatDuration(-after)} à couvrir`;
+  if (after === 0) return `0 h${total}`;
+  return `${hoursLeft(after)}${total}`;
+}
+
+/**
+ * « Débloquer l'élève » / « Retirer le déblocage » (gérant: the API layer checks "regles.gerer").
+ * Code "deblocage_desactive" when the school's rules do not allow it. Logged (« eleves »).
+ */
+export function writeBookingUnblock(
+  tenantSlug: string,
+  actor: User,
+  studentId: string,
+  unblocked: boolean,
+  now: Date,
+): ActionResult<{ control: StudentBookingControl }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  if (unblocked && !t.settings.rules.paymentControl.allowManualUnblock) {
+    return { ok: false, code: "deblocage_desactive", error: "Le déblocage manuel est désactivé dans les règles de réservation (Réglages)." };
+  }
+  const actorName = fullName(actor);
+  if (unblocked && !s.bookingUnblock) {
+    s.bookingUnblock = { by: actorName, at: now.toISOString() };
+    logAudit(t, actorName, "eleves", `${fullName(s.profile)} : réservations débloquées par le gérant malgré le solde`, now);
+  } else if (!unblocked && s.bookingUnblock) {
+    delete s.bookingUnblock;
+    logAudit(t, actorName, "eleves", `${fullName(s.profile)} : déblocage des réservations retiré`, now);
+  }
+  return { ok: true, data: { control: bookingControlOf(t, s, now) } };
+}
+
+// ---------------------------------------------------------------------------
+// Rules engine (P9, R04): shared by the student booking, the staff planning (planning-staff.ts)
+// and the instructor flows that create or move lessons.
+
+/** What a booking takes up, for the checks. */
+export type BookingCandidate = {
+  start: number;
+  end: number;
+  /** Null: code alone in the classroom (« En Salle »), only the student's slot is booked. */
+  instructorId: string | null;
+  vehicleId: string | null;
+  /** Null or "": no student yet (the staff form checks the resources first). */
+  studentId: string | null;
+  /** The lesson being edited or moved (it does not conflict with itself). */
+  ignoreLessonId?: string;
+  /** Exceptions of the unavailability rules: the booking's office, place and licence category. */
+  office?: string | null;
+  meetingPoint?: string | null;
+  licence?: string | null;
+  /** A driving motif (Conduite, Examen blanc): counts in the student's daily driving cap. */
+  driving?: boolean;
+  /** Other occurrences of the same series, not saved yet: they count for overlaps and the cap. */
+  pending?: Array<{ start: number; end: number; instructorId: string | null; vehicleId: string | null; driving: boolean }>;
+};
+
+const rangeOf = (start: string | number, end: string | number) =>
+  `de ${formatTime(new Date(start).toISOString())} à ${formatTime(new Date(end).toISOString())}`;
+
+/** Daily driving cap of a student, hours (R04; 2 h when the school has not set it). */
+export function maxDrivingHoursPerDay(t: TenantState): number {
+  return t.settings.rules.booking.maxDrivingHoursPerDay ?? 2;
+}
+
+/** Driving hours of a student on a Paris day: active and done lessons (not cancelled, absent or « À replanifier »). */
+export function drivingHoursOn(t: TenantState, studentId: string, day: string, ignoreLessonId?: string): number {
+  return t.lessons
+    .filter(
+      (l) =>
+        l.id !== ignoreLessonId &&
+        l.studentId === studentId &&
+        (isActive(l) || l.status === "effectue") &&
+        isDriving(l) &&
+        dayKey(l.start) === day,
+    )
+    .reduce((sum, l) => sum + l.durationHours, 0);
+}
+
+/**
+ * The resource findings of a booking, ready to display: overlaps with the active lessons of the
+ * same instructor, vehicle or student (end = start is fine), code sessions, unavailability rules
+ * and leaves (with their exceptions), and the student's daily driving cap. All blocking: the staff
+ * planning has no « Forcer » (P2); only the instructor sync screens may force (planning.forcer).
+ */
+export function resourceIssues(t: TenantState, c: BookingCandidate): PlanningIssue[] {
+  const issues: PlanningIssue[] = [];
+  const seen = new Set<string>();
+  const add = (issue: PlanningIssue) => {
+    if (seen.has(issue.message)) return;
+    seen.add(issue.message);
+    issues.push(issue);
+  };
+  const instructorName = (id: string) => {
+    const i = t.staff.instructors.find((x) => x.id === id);
+    return i ? fullName(i) : "Le moniteur";
+  };
+  const studentId = c.studentId || null;
+  const studentName = studentId ? (() => {
+    const p = t.students.get(studentId)?.profile;
+    return p ? fullName(p) : "L'élève";
+  })() : "";
+
+  const busy = [
+    ...t.lessons
+      .filter((l) => l.id !== c.ignoreLessonId && occupies(l) && overlaps(l, c.start, c.end))
+      .map((l) => ({ start: Date.parse(l.start), end: Date.parse(l.end), instructorId: l.instructor?.id ?? null, vehicleId: l.vehicle?.id ?? null, studentId: l.studentId })),
+    ...(c.pending ?? [])
+      .filter((p) => p.start < c.end && p.end > c.start)
+      .map((p) => ({ ...p, studentId })),
+  ];
+  for (const b of busy) {
+    const range = rangeOf(b.start, b.end);
+    if (c.instructorId && b.instructorId === c.instructorId) {
+      add({
+        kind: "conflit",
+        blocking: true,
+        message: `${instructorName(c.instructorId)} a déjà un rendez-vous ${range}.`,
+        resource: { kind: "moniteur", id: c.instructorId },
+        resolution: "moniteur",
+      });
+    } else if (studentId && b.studentId === studentId) {
+      add({
+        kind: "conflit",
+        blocking: true,
+        message: `${studentName} a déjà un rendez-vous ${range}.`,
+        resource: { kind: "eleve", id: studentId },
+        resolution: "horaire",
+      });
+    }
+    if (c.vehicleId && b.vehicleId === c.vehicleId) {
+      const v = t.staff.vehicles.find((x) => x.id === c.vehicleId);
+      add({
+        kind: "conflit",
+        blocking: true,
+        message: `${v ? `Le véhicule ${v.label}` : "Le véhicule"} est déjà réservé ${range}.`,
+        resource: { kind: "vehicule", id: c.vehicleId },
+        resolution: "vehicule",
+      });
+    }
+  }
+  // Code sessions: the instructor teaching one, or the student registered to one, is busy.
+  for (const message of codeSessionConflicts(t, { start: c.start, end: c.end, instructorId: c.instructorId ?? "", studentId: studentId ?? "" })) {
+    add({ kind: "conflit", blocking: true, message, resolution: "horaire" });
+  }
+  const profile = studentId ? t.students.get(studentId)?.profile : undefined;
+  for (const issue of unavailabilityIssues(t, {
+    start: c.start,
+    end: c.end,
+    instructorId: c.instructorId,
+    vehicleId: c.vehicleId,
+    office: c.office ?? profile?.office ?? null,
+    meetingPoint: c.meetingPoint ?? null,
+    licence: c.licence ?? (profile ? licenceCategoryOf(profile) : null),
+  })) {
+    add(issue);
+  }
+  if (c.driving && studentId) {
+    const day = dayKey(new Date(c.start).toISOString());
+    const cap = maxDrivingHoursPerDay(t);
+    const pendingHours = (c.pending ?? [])
+      .filter((p) => p.driving && dayKey(new Date(p.start).toISOString()) === day)
+      .reduce((sum, p) => sum + (p.end - p.start) / HOUR_MS, 0);
+    const total = drivingHoursOn(t, studentId, day, c.ignoreLessonId) + pendingHours + (c.end - c.start) / HOUR_MS;
+    if (total > cap + 1e-9) {
+      add({
+        kind: "plafond",
+        blocking: true,
+        message: `Plafond de conduite : l'élève aurait ${formatDuration(total)} de conduite le ${formatDateLong(new Date(c.start).toISOString()).toLowerCase()} (${formatDuration(cap)} max par jour).`,
+        resource: { kind: "eleve", id: studentId },
+        occurrence: day,
+        resolution: "horaire",
+      });
+    }
+  }
+  return issues;
+}
+
+/** The old candidate of the student booking and the instructor flows. */
 type Candidate = {
   start: number;
   end: number;
@@ -1150,38 +1547,13 @@ type Candidate = {
   vehicleId: string | null;
   studentId: string;
   ignoreLessonId?: string;
+  driving?: boolean;
+  office?: string | null;
 };
 
 /** Ready-to-display reasons why a lesson cannot take place on this range (empty when it can). */
-function findConflicts(t: TenantState, c: Candidate): string[] {
-  const messages = new Set<string>();
-  const instructorName = (id: string) => {
-    const i = t.staff.instructors.find((x) => x.id === id);
-    return i ? fullName(i) : "Le moniteur";
-  };
-  const studentName = (id: string) => {
-    const s = t.students.get(id);
-    return s ? fullName(s.profile) : "l'élève";
-  };
-
-  const leave = onLeave(t, c.instructorId, c.start, c.end);
-  if (leave) messages.add(`${instructorName(c.instructorId)} est en congé sur ce créneau.`);
-
-  for (const l of t.lessons) {
-    if (l.id === c.ignoreLessonId || !occupies(l) || !overlaps(l, c.start, c.end)) continue;
-    const range = formatTimeRange(l.start, l.end);
-    if (l.instructor.id === c.instructorId) {
-      messages.add(`${instructorName(c.instructorId)} a déjà une leçon de ${range} avec ${studentName(l.studentId)}.`);
-    } else if (c.vehicleId && l.vehicle?.id === c.vehicleId) {
-      messages.add(`La ${l.vehicle.label} est déjà utilisée de ${range} par ${instructorName(l.instructor.id)}.`);
-    }
-    if (l.studentId === c.studentId && l.instructor.id !== c.instructorId) {
-      messages.add(`${studentName(c.studentId)} a déjà une leçon de ${range}.`);
-    }
-  }
-  // Code sessions: the instructor teaching one, or the student registered to one, is busy.
-  for (const message of codeSessionConflicts(t, c)) messages.add(message);
-  return [...messages];
+export function findConflicts(t: TenantState, c: Candidate): string[] {
+  return resourceIssues(t, { ...c, instructorId: c.instructorId || null }).filter((i) => i.blocking).map((i) => i.message);
 }
 
 // ---------------------------------------------------------------------------
@@ -1221,7 +1593,7 @@ export function readAvailableSlots(userId: string, now: Date): Slot[] {
         if (start.getTime() < earliest) continue;
         const vehicle = freeVehicle(t, gearbox, start.getTime(), end);
         if (!vehicle) continue;
-        const candidate = { start: start.getTime(), end, instructorId: instructor.id, vehicleId: vehicle.id, studentId: userId };
+        const candidate = { start: start.getTime(), end, instructorId: instructor.id, vehicleId: vehicle.id, studentId: userId, driving: true };
         if (findConflicts(t, candidate).length > 0) continue;
         slots.push({
           id: `${instructor.id}_${start.toISOString()}`,
@@ -1281,7 +1653,7 @@ export function readDeletionRequest(userId: string, now: Date): string | null {
 // Student booking requests: week grid of the referent instructor
 
 /** Opening hours of the lessons (start of the first hour, end of the last one). Closed on Sunday. */
-const OPENING = { weekday: { from: 8, to: 20 }, saturday: { from: 8, to: 13 } };
+export const OPENING = { weekday: { from: 8, to: 20 }, saturday: { from: 8, to: 13 } };
 /** Weeks open to requests, the current one included. */
 const BOOKABLE_WEEKS = 4;
 const REQUEST_DURATIONS = [1, 1.5, 2];
@@ -1342,7 +1714,7 @@ function requestCellState(
   const end = start + hours * HOUR_MS;
   if (start < c.earliest) return "passe";
   if (
-    findConflicts(t, { start, end, instructorId: c.instructor.id, vehicleId: null, studentId: userId }).length > 0 ||
+    findConflicts(t, { start, end, instructorId: c.instructor.id, vehicleId: null, studentId: userId, driving: c.type === "conduite" }).length > 0 ||
     (c.type === "conduite" && !freeVehicle(t, c.gearbox, start, end))
   ) {
     return "pris";
@@ -1490,23 +1862,14 @@ function bookingBlock(t: TenantState, s: StudentRecord, balance: Balance, now: D
   const evaluation = evaluationBlock(t, s, now);
   if (evaluation) return evaluation;
   if (t.settings.rules.booking.requireTheoryExam && !trackOf(s).codeObtainedAt) return { code: "code_requis", message: CODE_REQUIRED };
-  const after = balance.afterReservationsHours;
-  if (after < 1) {
-    return {
-      code: "credit_epuise",
-      message:
-        after < 0
-          ? `Vos leçons réservées dépassent déjà votre crédit (${formatHours(-after)} à couvrir). Rechargez votre forfait pour réserver une nouvelle leçon.`
-          : after > 0
-            ? `Il vous reste ${formatHours(after)} de crédit : il faut au moins 1 h pour réserver une leçon. Rechargez votre forfait.`
-            : "Votre crédit d'heures est épuisé. Rechargez votre forfait pour réserver une nouvelle leçon.",
-    };
-  }
+  // The school's payment control (« Contrôle selon les paiements »).
+  const control = bookingControlOf(t, s, now, balance);
+  if (control.blocked) return { code: "credit_epuise", message: control.reason ?? creditMessage(balance.afterReservationsHours) };
   return null;
 }
 
 /** Meeting point of a lesson booked at one of the school's offices: the agency's address for the main one. */
-function officeMeetingPoint(t: TenantState, office: string): string {
+export function officeMeetingPoint(t: TenantState, office: string): string {
   return t.settings.offices[0] === office && t.staff.agency ? t.staff.agency : `Agence ${office}`;
 }
 
@@ -1560,7 +1923,7 @@ function bookingDay(c: MonthContext, date: string): BookingDay {
     open = true;
     if (quotaFull) continue;
     const end = start + HOUR_MS;
-    if (findConflicts(c.t, { start, end, instructorId: c.instructorId, vehicleId: null, studentId: c.userId }).length > 0) continue;
+    if (findConflicts(c.t, { start, end, instructorId: c.instructorId, vehicleId: null, studentId: c.userId, driving: true }).length > 0) continue;
     if (!freeVehicle(c.t, c.gearbox, start, end)) continue;
     slots.push({ start: new Date(start).toISOString(), end: new Date(end).toISOString() });
   }
@@ -1675,8 +2038,9 @@ export function readBookingMonth(userId: string, query: BookingMonthQuery, now: 
  * is on, else "confirme"; either way it holds the slot and reserves the hours at once.
  * `input.office` (one of the school's offices) sets the meeting point.
  * Codes: "invalide", "moniteur_non_autorise", "evaluation_requise", "code_requis",
- * "solde_insuffisant" (driving lessons: the credit after reservations must cover the duration;
- * no « pay later » for students), "creneau_indisponible", "delai", "hors_periode", "quota_rdv",
+ * "solde_insuffisant" (driving lessons: the credit after reservations must cover the duration
+ * while the payment control blocks — « Contrôle selon les paiements », a payment due, no manual
+ * unblock: see bookingControlOf), "creneau_indisponible", "delai", "hors_periode", "quota_rdv",
  * "quota_heures", "formation_suspendue".
  *
  * Double booking: the real API runs every check below and the insert in one transaction that
@@ -1717,7 +2081,7 @@ export function writeRequestLesson(userId: string, input: BookingRequestInput, n
     if (evaluation) return { ok: false, code: "evaluation_requise", error: evaluation.message };
     if (rules.requireTheoryExam && !trackOf(s).codeObtainedAt) return { ok: false, code: "code_requis", error: CODE_REQUIRED };
     const balance = computeBalance(t, userId, now);
-    if (balance.afterReservationsHours < input.durationHours) {
+    if (!creditCovers(t, s, balance, input.durationHours)) {
       return {
         ok: false,
         code: "solde_insuffisant",
@@ -1762,9 +2126,16 @@ export function writeRequestLesson(userId: string, input: BookingRequestInput, n
   const vehicle = input.type === "conduite" ? freeVehicle(t, gearboxOf(s.profile), start, end) : null;
   const unavailable = { ok: false as const, code: "creneau_indisponible", error: "Ce créneau n'est plus libre. Choisissez-en un autre." };
   if (input.type === "conduite" && !vehicle) return unavailable;
-  if (findConflicts(t, { start, end, instructorId: instructor.id, vehicleId: vehicle?.id ?? null, studentId: userId }).length > 0) {
-    return unavailable;
-  }
+  const conflicts = findConflicts(t, {
+    start,
+    end,
+    instructorId: instructor.id,
+    vehicleId: vehicle?.id ?? null,
+    studentId: userId,
+    driving: input.type === "conduite",
+    office: office ?? s.profile.office,
+  });
+  if (conflicts.length > 0) return unavailable;
 
   const lesson = newLesson(t, {
     studentId: userId,
@@ -1817,7 +2188,7 @@ function cancel(t: TenantState, target: Lesson, now: Date, options: { noShow?: b
   const late = now.toISOString() > target.freeCancellationUntil;
   const request = target.status === "a_confirmer";
   const charged =
-    COUNTED_TYPES.includes(target.type) &&
+    countsHours(target) &&
     target.status === "confirme" &&
     (options.noShow || (late && t.settings.rules.booking.lateCancellationCharged));
   const chargedHours = charged ? target.durationHours : 0;
@@ -1843,7 +2214,8 @@ const JUSTIFICATION_COMMENT_MAX = 500;
  *   the proof waiting for the gérant (`pendingReview`): the hours stay charged until accepted.
  *   A late cancellation that costs nothing (code lesson, lesson waiting for payment) goes through.
  * The instructor is told in every case (the real API sends a push / SMS; the mock does nothing).
- * Other codes: "introuvable", "deja_annulee", "invalide" (fieldErrors reason, comment, fileName).
+ * Other codes: "introuvable", "deja_annulee", "a_replanifier" (the school re-plans it: contact the
+ * agency), "invalide" (fieldErrors reason, comment, fileName).
  */
 export function writeCancelLesson(
   userId: string,
@@ -1855,6 +2227,16 @@ export function writeCancelLesson(
   const target = t.lessons.find((l) => l.id === lessonId && l.studentId === userId);
   if (!target || target.start <= now.toISOString()) {
     return { ok: false, code: "introuvable", error: "Cette leçon ne peut plus être annulée." };
+  }
+  if (target.status === "a_replanifier") {
+    // Taken out of the planning by an unavailability of the school: the school proposes a new time
+    // (the student's space offers no cancellation either, reservations/model.ts lessonCancelMode).
+    const phone = findTenantBySlug(t.slug)?.phone;
+    return {
+      ok: false,
+      code: "a_replanifier",
+      error: `L'auto-école replanifie cette leçon et vous propose bientôt un nouvel horaire. Pour l'annuler, contactez l'agence${phone ? ` au ${phone}` : ""}.`,
+    };
   }
   if (!isActive(target)) {
     return { ok: false, code: "deja_annulee", error: "Cette leçon est déjà annulée." };
@@ -1870,7 +2252,7 @@ export function writeCancelLesson(
   if (target.status === "a_confirmer") return free(false, true);
 
   const late = now.getTime() >= Date.parse(target.freeCancellationUntil);
-  const chargeable = COUNTED_TYPES.includes(target.type) && target.status === "confirme";
+  const chargeable = countsHours(target) && target.status === "confirme";
   if (!late || !chargeable) return free(late, false);
 
   const noticeHours = Math.round((Date.parse(target.start) - Date.parse(target.freeCancellationUntil)) / HOUR_MS);
@@ -2020,7 +2402,7 @@ export function recordPayment(
   // Booked lessons that were waiting for payment become confirmed once covered.
   let covered = computeBalance(t, studentId, now).availableHours;
   for (const l of t.lessons
-    .filter((l) => l.studentId === studentId && COUNTED_TYPES.includes(l.type) && isActive(l) && l.start > issuedAt)
+    .filter((l) => l.studentId === studentId && countsHours(l) && isActive(l) && l.start > issuedAt)
     .sort((a, b) => a.start.localeCompare(b.start))) {
     covered -= l.durationHours;
     if (l.status === "attente_paiement" && covered >= 0) l.status = "confirme";
@@ -2053,6 +2435,7 @@ export function writePayInstallment(
   }
   installment.status = "payee";
   const invoice = recordPayment(t, userId, now, `${s.package.name} · ${installment.label}`, installment.amount, installment.hours, method);
+  Object.assign(installment, { paidAt: now.toISOString(), paidMethod: method, invoiceNumber: invoice.number });
   return { ok: true, data: { invoice } };
 }
 
@@ -2093,38 +2476,6 @@ export function writeDeletionRequest(userId: string, now: Date): ActionResult {
 // ---------------------------------------------------------------------------
 // Staff reads (gérant / assistante). Rights are checked by src/lib/api/gestion.ts.
 
-function summary(t: TenantState, studentId: string, now: Date): StudentSummary {
-  const p = t.students.get(studentId)!.profile;
-  const balance = computeBalance(t, studentId, now);
-  return {
-    id: p.id,
-    firstName: p.firstName,
-    lastName: p.lastName,
-    phone: p.phone,
-    neph: p.neph,
-    balanceState: balance.state,
-    afterReservationsHours: balance.afterReservationsHours,
-  };
-}
-
-export function readPlanning(tenantSlug: string, now: Date, fromIso: string, toIso: string): Planning {
-  const t = tenantState(tenantSlug, now);
-  const from = Date.parse(fromIso);
-  const to = Date.parse(toIso);
-  const lessons: PlanningLesson[] = t.lessons
-    .filter((l) => overlaps(l, from, to))
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .map((l) => ({ ...l, student: summary(t, l.studentId, now) }));
-  return {
-    now: now.toISOString(),
-    instructors: t.staff.instructors,
-    vehicles: t.staff.vehicles,
-    lessons,
-    leaves: t.leaves.filter((l) => overlaps(l, from, to)),
-    codeSessions: planningCodeSessions(t, now, from, to),
-  };
-}
-
 const FREE_SLOT_MAX_DAYS = 31;
 const FREE_SLOT_LIMIT = 150;
 const FREE_SLOT_DURATIONS = [1, 1.5, 2];
@@ -2148,7 +2499,8 @@ function freeSlotVehicle(t: TenantState, filter: string, gearbox: Vehicle["gearb
 /**
  * Staff "Trouver un créneau": hourly starts within the opening hours where an instructor (and the
  * vehicle asked for, and the student if given) is free for the whole duration. Uses the same
- * conflict rules as writeCreateLesson (leaves, lessons, vehicles), so a listed slot can be booked.
+ * rules engine as writeCreateLesson (leaves and unavailability rules, lessons, vehicles, and the
+ * student's daily driving cap for a driving lesson), so a listed slot can be booked.
  */
 export function readFreeSlots(tenantSlug: string, query: FreeSlotQuery, now: Date): FreeSlotResult {
   const t = tenantState(tenantSlug, now);
@@ -2193,6 +2545,9 @@ export function readFreeSlots(tenantSlug: string, query: FreeSlotQuery, now: Dat
           instructorId: instructor.id,
           vehicleId: slotVehicle?.id ?? null,
           studentId: student?.profile.id ?? "",
+          // With a vehicle, the slot is for a driving lesson (writeCreateLesson books "conduite"):
+          // the student's daily driving cap applies; office and licence come from the student.
+          driving: Boolean(student && slotVehicle),
         };
         if (findConflicts(t, candidate).length > 0) continue;
         if (slots.length === FREE_SLOT_LIMIT) {
@@ -2218,8 +2573,8 @@ export function readInstructorWeek(tenantSlug: string, instructorId: string, wee
     const end = parisDateTime(addDays(date, 1)).getTime();
     return {
       date,
-      lessons: t.lessons.filter((l) => l.instructor.id === instructorId && occupies(l) && dayKey(l.start) === date).length,
-      onLeave: t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, start, end)),
+      lessons: t.lessons.filter((l) => l.instructor?.id === instructorId && occupies(l) && dayKey(l.start) === date).length,
+      onLeave: instructorUnavailable(t, instructorId, start, end),
     };
   });
 }
@@ -2235,6 +2590,7 @@ export function readStudentRows(tenantSlug: string, now: Date): StudentRow[] {
         .filter((l) => l.studentId === p.id && isActive(l) && l.start > nowIso)
         .sort((a, b) => a.start.localeCompare(b.start))[0];
       const count = (status: DocumentStatus) => docs.filter((d) => d.status === status).length;
+      const contract = readStudentContractSummary(t, p.id, now);
       return {
         id: p.id,
         firstName: p.firstName,
@@ -2261,6 +2617,8 @@ export function readStudentRows(tenantSlug: string, now: Date): StudentRow[] {
         },
         nextLesson: next?.start ?? null,
         archived: p.archived,
+        isNew: contract.state === "a_creer" && now.getTime() - Date.parse(p.enrolledAt) < 7 * 24 * HOUR_MS,
+        contract,
       };
     })
     .sort((a, b) => a.lastName.localeCompare(b.lastName, "fr"));
@@ -2274,10 +2632,11 @@ export function readStudentFile(tenantSlug: string, studentId: string, now: Date
   const lessons = t.lessons.filter((l) => l.studentId === studentId).sort((a, b) => a.start.localeCompare(b.start));
   const upcoming = lessons.filter((l) => l.start > nowIso && isActive(l));
   const history = lessons.filter((l) => !(l.start > nowIso && isActive(l))).reverse();
+  const balance = computeBalance(t, studentId, now);
   return {
     now: nowIso,
     profile: s.profile,
-    balance: computeBalance(t, studentId, now),
+    balance,
     upcoming,
     history,
     documents: s.requiredDocuments,
@@ -2287,6 +2646,8 @@ export function readStudentFile(tenantSlug: string, studentId: string, now: Date
       nextLesson: upcoming[0] ?? null,
       noShows: lessons.filter((l) => l.noShow).length,
     },
+    contract: readStudentContractSummary(t, studentId, now),
+    bookingControl: bookingControlOf(t, s, now, balance),
   };
 }
 
@@ -2323,21 +2684,33 @@ export function readCashDay(
 export type LessonInput = {
   studentId: string;
   type: LessonType;
-  instructorId: string;
+  /** Null: code alone in the classroom (« En Salle »). */
+  instructorId: string | null;
   /** null: no vehicle (code lesson). "auto": first free vehicle with the student's gearbox. */
   vehicleId: string | null | "auto";
   start: string;
   durationHours: number;
+  /** Every motif, principal first (default `[type]`). */
+  motifs?: LessonType[];
+  adminTopic?: AdminTopic;
+  /** Default: the instructor's meeting point with a vehicle, the agency otherwise. */
+  meetingPoint?: string;
+  office?: string;
+  licence?: string;
+  /** Full name of the staff member (history « Création »). */
+  createdBy?: string;
+  /** Default "confirme" ("attente_paiement" when the hours are not covered). */
+  status?: "confirme" | "a_confirmer";
 };
 
 function resolveVehicle(
   t: TenantState,
-  input: Pick<LessonInput, "vehicleId" | "type" | "studentId">,
+  input: Pick<LessonInput, "vehicleId" | "type" | "studentId" | "motifs">,
   start: number,
   end: number,
   ignoreLessonId?: string,
 ): Vehicle | null | undefined {
-  if (input.type === "code" || input.vehicleId === null) return null;
+  if (!motifNeeds(motifsOf(input)).vehicle || input.vehicleId === null) return null;
   if (input.vehicleId === "auto") {
     const gearbox = gearboxOf(t.students.get(input.studentId)!.profile);
     return freeVehicle(t, gearbox, start, end, ignoreLessonId) ?? t.staff.vehicles.find((v) => v.gearbox === gearbox);
@@ -2346,8 +2719,10 @@ function resolveVehicle(
 }
 
 /**
- * Creates a lesson from the staff planning. Code "conflit" lists the conflicts in `error`;
- * `force` saves anyway (the API only allows it with "planning.forcer").
+ * Creates a lesson (instructor Bureau and sync screens, RdvPermis; the staff planning's form goes
+ * through planning-staff.ts). Same rules engine as every entry point (resourceIssues). Code
+ * "conflit" lists the conflicts in `error`; `force` saves anyway (the API only allows it with
+ * "planning.forcer", which the staff planning no longer offers).
  */
 export function writeCreateLesson(
   tenantSlug: string,
@@ -2356,50 +2731,80 @@ export function writeCreateLesson(
   options: { force?: boolean } = {},
 ): ActionResult<{ lesson: Lesson; pendingPayment: boolean }> {
   const t = tenantState(tenantSlug, now);
-  if (!t.students.has(input.studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const record = t.students.get(input.studentId);
+  if (!record) return { ok: false, code: "introuvable", error: "Élève introuvable." };
   // Not even forced: the legal guardian's withdrawal of the RGPD consent stops the training.
-  const suspended = trainingSuspension(t.students.get(input.studentId));
+  const suspended = trainingSuspension(record);
   if (suspended) return suspended;
-  const instructor = t.staff.instructors.find((i) => i.id === input.instructorId);
-  if (!instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
+  // Principal first (a driving motif when there is one): `type` is what every space reads.
+  const motifs = orderMotifs(input.motifs && input.motifs.length > 0 ? input.motifs : [input.type]);
+  const needs = motifNeeds(motifs);
+  const instructor = input.instructorId ? t.staff.instructors.find((i) => i.id === input.instructorId) : null;
+  if (input.instructorId && !instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
+  if (!instructor && needs.instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
   const start = Date.parse(input.start);
   if (Number.isNaN(start)) return { ok: false, code: "date_invalide", error: "Date ou heure invalide." };
   if (start <= now.getTime()) return { ok: false, code: "date_passee", error: "Ce créneau est déjà passé." };
   const end = start + input.durationHours * HOUR_MS;
-  const vehicle = resolveVehicle(t, input, start, end);
+  const vehicle = resolveVehicle(t, { ...input, motifs }, start, end);
   if (vehicle === undefined) return { ok: false, code: "introuvable", error: "Véhicule introuvable." };
 
-  const conflicts = findConflicts(t, { start, end, instructorId: instructor.id, vehicleId: vehicle?.id ?? null, studentId: input.studentId });
+  const conflicts = resourceIssues(t, {
+    start,
+    end,
+    instructorId: instructor?.id ?? null,
+    vehicleId: vehicle?.id ?? null,
+    studentId: input.studentId,
+    office: input.office ?? record.profile.office,
+    meetingPoint: input.meetingPoint ?? null,
+    licence: input.licence ?? licenceCategoryOf(record.profile),
+    driving: needs.driving,
+  })
+    .filter((i) => i.blocking)
+    .map((i) => i.message);
   if (conflicts.length > 0 && !options.force) return { ok: false, code: "conflit", error: conflicts.join("\n") };
 
-  const counted = COUNTED_TYPES.includes(input.type);
-  const pendingPayment = counted && computeBalance(t, input.studentId, now).afterReservationsHours - input.durationHours < 0;
+  const pendingPayment = needs.countsHours && computeBalance(t, input.studentId, now).afterReservationsHours - input.durationHours < 0;
+  const status = input.status === "a_confirmer" ? "a_confirmer" : pendingPayment ? "attente_paiement" : "confirme";
   const lesson = newLesson(t, {
     studentId: input.studentId,
-    type: input.type,
-    status: pendingPayment ? "attente_paiement" : "confirme",
+    type: motifs[0],
+    status,
     start: new Date(start),
     hours: input.durationHours,
-    instructor,
+    instructor: instructor ?? null,
     vehicle,
+    meetingPoint: input.meetingPoint,
   });
+  if (motifs.length > 1 || input.motifs) lesson.motifs = [...motifs];
+  if (input.adminTopic && motifs.includes("administration")) lesson.adminTopic = input.adminTopic;
+  if (input.office) lesson.office = input.office;
+  if (input.licence) lesson.licence = input.licence;
+  if (input.createdBy) {
+    lesson.createdBy = input.createdBy;
+    lesson.history = [{ at: now.toISOString(), by: input.createdBy, action: "creation", detail: "Rendez-vous créé." }];
+  }
   t.lessons.push(lesson);
   return { ok: true, data: { lesson, pendingPayment } };
 }
 
-/** Moves a lesson (drag and drop or edit). Same conflict rules as writeCreateLesson. */
+/**
+ * Moves a lesson (old drag and drop of the planning). Same rules engine as writeCreateLesson; the
+ * staff planning now uses planning-staff.ts (writeMoveLessonByStaff).
+ */
 export function writeMoveLesson(
   tenantSlug: string,
   lessonId: string,
-  move: { start: string; instructorId: string },
+  move: { start: string; instructorId: string | null },
   now: Date,
   options: { force?: boolean } = {},
 ): ActionResult<{ lesson: Lesson }> {
   const t = tenantState(tenantSlug, now);
   const lesson = t.lessons.find((l) => l.id === lessonId);
   if (!lesson || !isActive(lesson)) return { ok: false, code: "introuvable", error: "Ce RDV ne peut plus être déplacé." };
-  const instructor = t.staff.instructors.find((i) => i.id === move.instructorId);
-  if (!instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
+  const instructor = move.instructorId ? t.staff.instructors.find((i) => i.id === move.instructorId) : null;
+  if (move.instructorId && !instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
+  if (!instructor && motifNeeds(motifsOf(lesson)).instructor) return { ok: false, code: "introuvable", error: "Moniteur introuvable." };
   const start = Date.parse(move.start);
   if (Number.isNaN(start)) return { ok: false, code: "date_invalide", error: "Date ou heure invalide." };
   if (start <= now.getTime()) return { ok: false, code: "date_passee", error: "Ce créneau est déjà passé." };
@@ -2408,24 +2813,46 @@ export function writeMoveLesson(
   // Keep the vehicle when it is free, otherwise take another one with the same gearbox.
   let vehicle = lesson.vehicle;
   if (vehicle) {
-    const busy = t.lessons.some((l) => l.id !== lesson.id && occupies(l) && l.vehicle?.id === vehicle!.id && overlaps(l, start, end));
-    if (busy) vehicle = freeVehicle(t, vehicle.gearbox, start, end, lesson.id) ?? vehicle;
+    const current = vehicle;
+    const busy =
+      t.lessons.some((l) => l.id !== lesson.id && occupies(l) && l.vehicle?.id === current.id && overlaps(l, start, end)) ||
+      vehicleUnavailable(t, current.id, start, end);
+    if (busy) vehicle = freeVehicle(t, current.gearbox, start, end, lesson.id) ?? current;
   }
 
-  const conflicts = findConflicts(t, {
+  const conflicts = resourceIssues(t, {
     start,
     end,
-    instructorId: instructor.id,
+    instructorId: instructor?.id ?? null,
     vehicleId: vehicle?.id ?? null,
     studentId: lesson.studentId,
     ignoreLessonId: lesson.id,
-  });
+    office: lesson.office ?? null,
+    meetingPoint: lesson.meetingPoint,
+    licence: lesson.licence ?? null,
+    driving: isDriving(lesson),
+  })
+    .filter((i) => i.blocking)
+    .map((i) => i.message);
   if (conflicts.length > 0 && !options.force) return { ok: false, code: "conflit", error: conflicts.join("\n") };
 
-  const instructorChanged = lesson.instructor.id !== instructor.id;
-  const startIso = new Date(start).toISOString();
-  // A confirmed lesson moved to another time shows « Déplacé » to the student until they
-  // acknowledge it; the time they last knew is kept while they have not (moved back: nothing to say).
+  applyMove(t, lesson, { start, end, instructor: instructor ?? null, vehicle }, now);
+  return { ok: true, data: { lesson } };
+}
+
+/**
+ * Writes a new time / instructor / vehicle on a lesson. A confirmed lesson moved to another time
+ * shows « Déplacé » to the student until they acknowledge it; the time they last knew is kept
+ * while they have not (moved back: nothing to say).
+ */
+export function applyMove(
+  t: TenantState,
+  lesson: Lesson,
+  move: { start: number; end: number; instructor: Instructor | null; vehicle: Vehicle | null },
+  now: Date,
+): void {
+  const instructorChanged = (lesson.instructor?.id ?? null) !== (move.instructor?.id ?? null);
+  const startIso = new Date(move.start).toISOString();
   if (startIso !== lesson.start && (lesson.status === "confirme" || lesson.status === "attente_paiement")) {
     const unseen = lesson.rescheduled && lesson.rescheduled.acknowledgedAt === null ? lesson.rescheduled : null;
     const previousStart = unseen?.previousStart ?? lesson.start;
@@ -2436,12 +2863,14 @@ export function writeMoveLesson(
     lesson.studentReadyAt = undefined;
   }
   lesson.start = startIso;
-  lesson.end = new Date(end).toISOString();
-  lesson.instructor = instructor;
-  lesson.vehicle = vehicle;
-  if (instructorChanged && vehicle) lesson.meetingPoint = t.staff.meetingPoints[instructor.id];
-  lesson.freeCancellationUntil = new Date(start - t.settings.rules.booking.freeCancellationHours * HOUR_MS).toISOString();
-  return { ok: true, data: { lesson } };
+  lesson.end = new Date(move.end).toISOString();
+  lesson.durationHours = (move.end - move.start) / HOUR_MS;
+  lesson.instructor = move.instructor;
+  lesson.vehicle = move.vehicle;
+  if (instructorChanged && move.vehicle && move.instructor && !lesson.office) {
+    lesson.meetingPoint = t.staff.meetingPoints[move.instructor.id] ?? lesson.meetingPoint;
+  }
+  lesson.freeCancellationUntil = new Date(move.start - t.settings.rules.booking.freeCancellationHours * HOUR_MS).toISOString();
 }
 
 /** "effectue" (only once started) or "annule" (a no-show is charged like a late cancellation). */
@@ -2490,7 +2919,7 @@ export function writeReviewLessonRequest(
   }
   const suspended = trainingSuspension(t.students.get(lesson.studentId));
   if (suspended) return suspended;
-  const covered = !COUNTED_TYPES.includes(lesson.type) || computeBalance(t, lesson.studentId, now).afterReservationsHours >= 0;
+  const covered = !countsHours(lesson) || computeBalance(t, lesson.studentId, now).afterReservationsHours >= 0;
   lesson.status = covered ? "confirme" : "attente_paiement";
   return { ok: true, data: { lesson } };
 }
@@ -2638,11 +3067,28 @@ export function readQuotas(tenantSlug: string, now: Date): Quota[] {
   ];
 }
 
+/** A guardian as stored: quality and address normalized (optional at enrolment). */
+export function toLegalGuardian(input: LegalGuardianInput | null): LegalGuardian | null {
+  if (!input) return null;
+  const sameAddressAsStudent = input.sameAddressAsStudent === true;
+  return {
+    name: input.name,
+    phone: input.phone,
+    email: input.email,
+    quality: input.quality ?? null,
+    address: sameAddressAsStudent ? null : (input.address ?? null),
+    sameAddressAsStudent,
+  };
+}
+
+/** What insertStudent() takes: an enrolment input already validated (the NEPH status may be "attribue"). */
+export type InsertStudentInput = Omit<NewStudentInput, "nephStatus"> & { nephStatus?: NephStatus };
+
 /**
  * Creates the student record of an already validated input (callers check rights, quota,
  * duplicates and fields first). Every required document starts as "manquant".
  */
-export function insertStudent(t: TenantState, input: NewStudentInput, now: Date, origin: { importId?: string } = {}): StudentRecord {
+export function insertStudent(t: TenantState, input: InsertStudentInput, now: Date, origin: { importId?: string } = {}): StudentRecord {
   const offer = t.settings.pricing.packages.find((p) => p.id === input.packageId);
   if (!offer) throw new Error(`Unknown package ${input.packageId}`);
   const referent = t.staff.instructors.find((i) => i.id === input.referentInstructorId) ?? t.staff.instructors[0];
@@ -2656,6 +3102,7 @@ export function insertStudent(t: TenantState, input: NewStudentInput, now: Date,
       birthPlace: input.birthPlace,
       gender: input.gender,
       neph: input.neph,
+      nephStatus: input.neph ? "attribue" : input.nephStatus && input.nephStatus !== "attribue" ? input.nephStatus : "demande_en_cours",
       email: input.email,
       phone: input.phone,
       phoneSecondary: input.phoneSecondary,
@@ -2669,7 +3116,7 @@ export function insertStudent(t: TenantState, input: NewStudentInput, now: Date,
       accelerated: input.accelerated,
       enrolledAt: now.toISOString(),
       isMinor: ageAt(input.birthDate, now) < 18,
-      legalGuardian: input.legalGuardian,
+      legalGuardian: toLegalGuardian(input.legalGuardian),
       referentInstructor: referent,
       restrictedToReferent: input.restrictedToReferent,
       availabilities: input.availabilities,

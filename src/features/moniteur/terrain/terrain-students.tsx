@@ -48,7 +48,8 @@ export function TerrainStudents() {
   const rows = snapshot.students
     .map((student) => {
       const lessons = lessonsOf.get(student.id) ?? [];
-      const next = lessons.find((l) => l.end > now && l.status !== "annule") ?? null;
+      // Not a cancelled lesson, nor one the office took out of the planning (« À replanifier »).
+      const next = lessons.find((l) => l.end > now && l.status !== "annule" && l.status !== "a_replanifier") ?? null;
       const last = [...lessons].reverse().find((l) => l.start <= now) ?? null;
       return { student, next, last };
     })

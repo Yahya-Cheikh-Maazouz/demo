@@ -1,9 +1,12 @@
 // Mock of the backend for the enrolment and the edition of a student's file by the staff.
 // Rights are checked by src/lib/api/gestion.ts; this file validates the data like the API will.
 
+import { GUARDIAN_QUALITIES } from "@/lib/contract-rules";
 import type {
   ActionResult,
   Availability,
+  LegalGuardian,
+  NephStatus,
   NewStudentInput,
   StudentFormOptions,
   StudentInput,
@@ -27,6 +30,7 @@ import {
 import { cleanText, isValidTime, normalizeDate, normalizeEmail, normalizeNeph, normalizePhone, normalizePostalCode } from "./validators";
 
 const GENDERS: StudentProfile["gender"][] = ["Femme", "Homme", "Autre"];
+const PENDING_NEPH: Array<Exclude<NephStatus, "attribue">> = ["demande_en_cours", "a_demander"];
 const STUDENT_TYPES: StudentProfile["studentType"][] = ["Particulier", "Entreprise"];
 const DAYS: Availability["day"][] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
 const MAX_AVAILABILITIES = 12;
@@ -75,12 +79,15 @@ export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFo
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+/** The input once validated: the guardian complete (quality and address normalized), the NEPH status decided. */
+type ValidStudent = Omit<StudentInput, "legalGuardian" | "nephStatus"> & { legalGuardian: LegalGuardian | null; nephStatus: NephStatus };
+
 /** Validates a complete input; returns the normalized input, or one message per invalid field. */
 function validateStudent(
   t: TenantState,
   input: StudentInput,
   now: Date,
-): { ok: true; value: StudentInput } | { ok: false; fieldErrors: FieldErrors } {
+): { ok: true; value: ValidStudent } | { ok: false; fieldErrors: FieldErrors } {
   const errors: FieldErrors = {};
 
   const firstName = cleanText(text(input.firstName), 60);
@@ -111,6 +118,12 @@ function validateStudent(
   const nephRaw = text(input.neph).trim();
   const neph = nephRaw ? normalizeNeph(nephRaw) : null;
   if (nephRaw && !neph) errors.neph = "Le NEPH compte 12 chiffres. Laissez vide s'il n'est pas encore attribué.";
+  let nephStatus: NephStatus = "attribue";
+  if (!neph) {
+    const pending = input.nephStatus ?? "demande_en_cours";
+    if (!PENDING_NEPH.includes(pending)) errors.nephStatus = "Indiquez où en est le NEPH : demande en cours ou à demander.";
+    nephStatus = PENDING_NEPH.includes(pending) ? pending : "demande_en_cours";
+  }
 
   const email = normalizeEmail(text(input.email));
   if (!email) errors.email = text(input.email).trim() ? "Adresse e-mail invalide, par exemple prenom.nom@exemple.fr." : "Indiquez l'adresse e-mail.";
@@ -145,7 +158,7 @@ function validateStudent(
   if (!STUDENT_TYPES.includes(input.studentType)) errors.studentType = "Choisissez le type d'élève.";
   if (!FINANCERS.includes(input.financer)) errors.financer = "Choisissez le financeur.";
 
-  let legalGuardian: StudentInput["legalGuardian"] = null;
+  let legalGuardian: LegalGuardian | null = null;
   const guardian = input.legalGuardian;
   const guardianGiven = Boolean(guardian && (text(guardian.name).trim() || text(guardian.phone).trim() || text(guardian.email).trim()));
   if (minor || guardianGiven) {
@@ -164,7 +177,31 @@ function validateStudent(
         ? "Adresse e-mail invalide, par exemple prenom.nom@exemple.fr."
         : `Indiquez l'e-mail du représentant légal${required}`;
     }
-    if (name && guardianPhone && guardianEmail) legalGuardian = { name, phone: guardianPhone, email: guardianEmail };
+    // Quality and address: optional here, required by the training contract (its completeness).
+    const quality = guardian?.quality ?? null;
+    if (quality !== null && !GUARDIAN_QUALITIES.includes(quality)) errors["legalGuardian.quality"] = "Choisissez la qualité : père, mère ou tuteur légal.";
+    const sameAddressAsStudent = guardian?.sameAddressAsStudent === true;
+    let guardianAddress: LegalGuardian["address"] = null;
+    const typed = guardian?.address;
+    if (!sameAddressAsStudent && typed && (text(typed.line1).trim() || text(typed.postalCode).trim() || text(typed.city).trim())) {
+      const gLine1 = cleanText(text(typed.line1), 120);
+      const gPostalCode = normalizePostalCode(text(typed.postalCode));
+      const gCity = cleanText(text(typed.city), 80);
+      if (!gLine1) errors["legalGuardian.address.line1"] = text(typed.line1).trim() ? "120 caractères au maximum." : "Indiquez l'adresse du représentant légal.";
+      if (!gPostalCode) errors["legalGuardian.address.postalCode"] = text(typed.postalCode).trim() ? "Le code postal compte 5 chiffres." : "Indiquez le code postal.";
+      if (!gCity) errors["legalGuardian.address.city"] = text(typed.city).trim() ? "80 caractères au maximum." : "Indiquez la ville.";
+      if (gLine1 && gPostalCode && gCity) guardianAddress = { line1: gLine1, postalCode: gPostalCode, city: gCity };
+    }
+    if (name && guardianPhone && guardianEmail) {
+      legalGuardian = {
+        name,
+        phone: guardianPhone,
+        email: guardianEmail,
+        quality: GUARDIAN_QUALITIES.includes(quality as never) ? quality : null,
+        address: guardianAddress,
+        sameAddressAsStudent,
+      };
+    }
   }
 
   if (!t.staff.instructors.some((i) => i.id === input.referentInstructorId)) {
@@ -199,6 +236,7 @@ function validateStudent(
       birthPlace,
       gender: input.gender,
       neph,
+      nephStatus,
       email: email!,
       phone: phone!,
       phoneSecondary,
@@ -252,6 +290,7 @@ function inputOf(profile: StudentProfile): StudentInput {
     birthPlace: profile.birthPlace,
     gender: profile.gender,
     neph: profile.neph,
+    ...(profile.nephStatus !== "attribue" ? { nephStatus: profile.nephStatus } : {}),
     email: profile.email,
     phone: profile.phone,
     phoneSecondary: profile.phoneSecondary,
@@ -271,7 +310,7 @@ function inputOf(profile: StudentProfile): StudentInput {
 
 /** Groups of fields named in the audit log (never the values: they are personal data). */
 const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput> }> = [
-  { label: "identité", fields: ["firstName", "lastName", "birthDate", "birthPlace", "gender", "neph"] },
+  { label: "identité", fields: ["firstName", "lastName", "birthDate", "birthPlace", "gender", "neph", "nephStatus"] },
   { label: "adresse", fields: ["address"] },
   { label: "inscription", fields: ["office", "studentType", "financer", "accelerated"] },
   { label: "formation", fields: ["training", "gearbox"] },
@@ -353,6 +392,17 @@ export function writeUpdateStudent(
 
   const current = inputOf(record.profile);
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<StudentInput>;
+  // The guardian's quality and address left out of the patch keep their value (the enrolment
+  // form only knows the name, the phone and the e-mail).
+  if (defined.legalGuardian && current.legalGuardian) {
+    const kept = current.legalGuardian;
+    defined.legalGuardian = {
+      quality: kept.quality,
+      address: kept.address,
+      sameAddressAsStudent: kept.sameAddressAsStudent,
+      ...Object.fromEntries(Object.entries(defined.legalGuardian).filter(([, v]) => v !== undefined)),
+    } as StudentInput["legalGuardian"];
+  }
   const checked = validateStudent(t, { ...current, ...defined }, now);
   if (!checked.ok) return invalid(checked.fieldErrors);
 
@@ -360,8 +410,10 @@ export function writeUpdateStudent(
   const duplicates = duplicateErrors(t, value, studentId);
   if (Object.keys(duplicates).length > 0) return duplicate(duplicates);
 
+  // The NEPH status is compared with the file's (the input leaves "attribue" out).
+  const before = (field: keyof StudentInput) => (field === "nephStatus" ? record.profile.nephStatus : current[field]);
   const changed = CHANGE_GROUPS.filter(({ fields }) =>
-    fields.some((field) => JSON.stringify(value[field]) !== JSON.stringify(current[field])),
+    fields.some((field) => JSON.stringify(value[field]) !== JSON.stringify(before(field))),
   ).map((g) => g.label);
 
   const referent = t.staff.instructors.find((i) => i.id === value.referentInstructorId) ?? record.profile.referentInstructor;
@@ -373,6 +425,7 @@ export function writeUpdateStudent(
     birthPlace: value.birthPlace,
     gender: value.gender,
     neph: value.neph,
+    nephStatus: value.nephStatus,
     email: value.email,
     phone: value.phone,
     phoneSecondary: value.phoneSecondary,

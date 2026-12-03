@@ -1,78 +1,105 @@
 "use client";
 
-import { CalendarOff, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { TONE_SOLID } from "@/components/ui/tone";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { dayKey, formatRelativeDay, formatTimeRange } from "@/lib/format";
-import type { Instructor, Leave, PlanningLesson } from "@/lib/types";
-import { LESSON_TYPE_META } from "../lesson-meta";
-import { staffLessonStatus } from "../staff/lesson-outcome";
-import { noonOf } from "./agenda-range";
+import { formatRelativeDay } from "@/lib/format";
+import { motifsLabel } from "@/lib/planning-motifs";
+import type { PlanningLesson, PlanningUnavailability } from "@/lib/types";
+import { hhmm, noonOf } from "./agenda-range";
+import { AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, shortRange, StatusPill } from "./lesson-card";
+import { CATEGORY_STYLE, cardFrame, isCancelled, isInRoom } from "./motif-meta";
+import { unavailabilityMinutes, type MinuteRange } from "./time-grid";
+import { UnavailabilityChip, type UnavailabilityLines } from "./unavailability-card";
 
 type AgendaListProps = {
   days: string[];
   now: string;
-  lessons: PlanningLesson[];
-  leaves: Leave[];
-  instructors: Instructor[];
-  onSelect: (lessonId: string) => void;
+  lessonsOn: (day: string) => PlanningLesson[];
+  unavailabilitiesOn: (day: string) => PlanningUnavailability[];
+  defaultRange: MinuteRange;
+  describeUnavailability: (occurrence: PlanningUnavailability) => UnavailabilityLines;
+  highlightId: string | null;
+  onSelectLesson: (lessonId: string) => void;
+  onSelectUnavailability: (occurrence: PlanningUnavailability) => void;
 };
 
-/** Day and week views on a phone: one list per day instead of the hour grid. */
-export function AgendaList({ days, now, lessons, leaves, instructors, onSelect }: AgendaListProps) {
-  const nameOf = (id: string) => {
-    const i = instructors.find((x) => x.id === id);
-    return i ? `${i.firstName} ${i.lastName}` : "";
-  };
-
+/** Day and week views on a phone (U04): one list per day instead of the 7-column hour grid. */
+export function AgendaList({
+  days,
+  now,
+  lessonsOn,
+  unavailabilitiesOn,
+  defaultRange,
+  describeUnavailability,
+  highlightId,
+  onSelectLesson,
+  onSelectUnavailability,
+}: AgendaListProps) {
   return (
     <div className="space-y-6">
       {days.map((day) => {
-        const items = lessons.filter((l) => dayKey(l.start) === day);
-        const dayLeaves = leaves.filter(
-          (l) => dayKey(l.start) <= day && dayKey(new Date(Date.parse(l.end) - 1).toISOString()) >= day,
-        );
+        const lessons = lessonsOn(day);
+        const blocks = unavailabilitiesOn(day);
         return (
           <section key={day} aria-labelledby={`jour-${day}`}>
             <h3 id={`jour-${day}`} className="mb-2 text-sm font-bold text-ink">
               {formatRelativeDay(noonOf(day), now)}
             </h3>
-            {dayLeaves.map((leave) => (
-              <p key={leave.id} className="mb-2 flex items-center gap-2 text-sm text-ink-muted">
-                <CalendarOff className="size-4 shrink-0 text-ink-subtle" aria-hidden />
-                {nameOf(leave.instructorId)} : {leave.reason.toLowerCase()}
-              </p>
-            ))}
-            {items.length === 0 ? (
+            {blocks.length > 0 && (
+              <ul className="mb-2 space-y-1.5">
+                {blocks.map((occurrence) => {
+                  const m = unavailabilityMinutes(occurrence, defaultRange) ?? [defaultRange.start, defaultRange.end];
+                  const range = `${hhmm(m[0])}–${hhmm(m[1])}`;
+                  return (
+                    <li key={occurrence.id}>
+                      <UnavailabilityChip
+                        occurrence={occurrence}
+                        lines={describeUnavailability(occurrence)}
+                        time={range}
+                        range={range}
+                        onOpen={onSelectUnavailability}
+                        className="min-h-11 px-3 py-2 text-xs"
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {lessons.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-line px-4 py-3 text-sm text-ink-subtle">Aucun RDV</p>
             ) : (
-              <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-                {items.map((lesson) => {
-                  const status = staffLessonStatus(lesson);
-                  const type = LESSON_TYPE_META[lesson.type];
+              <ul className="space-y-2">
+                {lessons.map((lesson) => {
+                  const meta = CATEGORY_STYLE[lesson.type];
+                  const cancelled = isCancelled(lesson);
                   return (
                     <li key={lesson.id}>
                       <button
                         type="button"
-                        onClick={() => onSelect(lesson.id)}
-                        className="relative flex w-full items-center gap-3 py-3 pr-3 pl-4 text-left hover:bg-subtle"
+                        data-lesson-id={lesson.id}
+                        onClick={() => onSelectLesson(lesson.id)}
+                        aria-label={lessonAccessibleName(lesson)}
+                        aria-haspopup="dialog"
+                        className={cn(
+                          "flex w-full items-center gap-3 rounded-2xl border border-l-4 py-3 pr-3 pl-3.5 text-left",
+                          cardFrame(lesson),
+                          isInRoom(lesson) && "border-dashed",
+                          cancelled ? "text-ink-muted" : "text-ink",
+                          lesson.id === highlightId ? HIGHLIGHT_CLASS : "shadow-card",
+                        )}
                       >
-                        <span aria-hidden className={cn("absolute inset-y-2 left-0 w-1 rounded-r", TONE_SOLID[status.tone])} />
-                        <span className="w-24 shrink-0 text-sm font-semibold text-ink tabular-nums">
-                          {formatTimeRange(lesson.start, lesson.end)}
-                        </span>
+                        <meta.icon className={cn("size-5 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} aria-hidden />
                         <span className="min-w-0 flex-1">
-                          <span className={cn("block truncate font-semibold text-ink", lesson.status === "annule" && "line-through")}>
+                          <span className={cn("block truncate font-bold", cancelled && "line-through")}>
                             {lesson.student.firstName} {lesson.student.lastName}
                           </span>
-                          <span className="block truncate text-sm text-ink-muted">
-                            {type.label} · {lesson.instructor.firstName} {lesson.instructor.lastName}
+                          <span className="block text-sm text-ink-muted">
+                            <span className="tabular-nums">{shortRange(lesson.start, lesson.end)}</span> · {motifsLabel(lesson)}
                           </span>
-                          <span className="mt-1 block">
-                            <Badge tone={status.tone} icon={status.icon}>
-                              {status.label}
-                            </Badge>
+                          <span className="block truncate text-sm font-semibold">{instructorLine(lesson)}</span>
+                          <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <StatusPill lesson={lesson} />
+                            <AlertMark lesson={lesson} />
                           </span>
                         </span>
                         <ChevronRight className="size-5 shrink-0 text-ink-subtle" aria-hidden />

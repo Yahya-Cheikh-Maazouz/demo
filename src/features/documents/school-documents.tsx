@@ -18,7 +18,7 @@ export async function SchoolDocuments() {
         <EmptyState
           icon={FolderOpen}
           title="Aucun document pour le moment"
-          description="Votre devis, votre contrat de formation et vos attestations apparaîtront ici."
+          description="Vos attestations apparaîtront ici. Votre contrat de formation a sa propre carte."
           className="py-6"
         />
       </CardBody>

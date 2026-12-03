@@ -1,0 +1,206 @@
+"use client";
+
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { CircleAlert, History, Info } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { cn } from "@/lib/cn";
+import { formatDate, formatTime } from "@/lib/format";
+import type { Permission, PlanningRoleMatrix } from "@/lib/types";
+import { saveRolePermissionsAction } from "./permissions-actions";
+import { INITIAL_ROLE_PERMISSIONS_STATE, type RolePermissionsState } from "./permissions-state";
+
+type Role = "gerant" | "assistante";
+type Values = Record<Role, Permission[]>;
+
+const ROLES: Array<{ key: Role; label: string; short: string }> = [
+  { key: "gerant", label: "Gérant", short: "Gérant" },
+  { key: "assistante", label: "Assistante (secrétariat)", short: "Assistante" },
+];
+
+const KEEP_VIEW = "Le gérant garde toujours l'accès au planning : laissez « Consulter » coché pour lui.";
+const VIEW: Permission = "planning.voir";
+
+function valuesOf(matrix: PlanningRoleMatrix): Values {
+  return {
+    gerant: matrix.rows.filter((r) => r.gerant).map((r) => r.key),
+    assistante: matrix.rows.filter((r) => r.assistante).map((r) => r.key),
+  };
+}
+
+/** Number of boxes that differ from the saved matrix. */
+function changesBetween(values: Values, saved: PlanningRoleMatrix): number {
+  let count = 0;
+  for (const row of saved.rows) {
+    for (const role of ["gerant", "assistante"] as const) if (values[role].includes(row.key) !== row[role]) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Réglages → Rôles et permissions → Planning (D01–D02, P2): one row per planning right with its
+ * explanation, a « Gérant » and an « Assistante (secrétariat) » column of checkboxes, « Enregistrer ».
+ * The gérant cannot lose « Consulter » (field error, also refused by the API).
+ */
+export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
+  const [values, setValues] = useState<Values>(() => valuesOf(matrix));
+  const [state, formAction] = useActionState(async (previous: RolePermissionsState, formData: FormData) => {
+    const attempt = (previous.attempt ?? 0) + 1;
+    if (!formData.getAll("gerant").includes(VIEW)) {
+      return { status: "error" as const, code: "invalide", message: "Vérifiez les droits signalés.", fieldErrors: { "gerant.planning.voir": KEEP_VIEW }, attempt };
+    }
+    return saveRolePermissionsAction(previous, formData);
+  }, INITIAL_ROLE_PERMISSIONS_STATE);
+  const attempt = state.attempt ?? 0;
+  const saved = state.status === "success" && state.matrix ? state.matrix : matrix;
+  const changes = changesBetween(values, saved);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.status !== "error") return;
+    const invalid = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (invalid ?? alertRef.current)?.focus();
+  }, [state]);
+
+  const ids = { error: useId(), status: useId(), heading: useId() };
+  const gerantLosesView = !values.gerant.includes(VIEW);
+  const viewError = gerantLosesView ? KEEP_VIEW : undefined;
+  const assistanteWithoutView = !values.assistante.includes(VIEW) && values.assistante.length > 0;
+  const generalError = state.status === "error" && !state.fieldErrors?.["gerant.planning.voir"] ? state.message : null;
+
+  function toggle(role: Role, key: Permission, on: boolean) {
+    setValues((current) => ({
+      ...current,
+      [role]: on ? [...new Set([...current[role], key])] : current[role].filter((k) => k !== key),
+    }));
+  }
+
+  return (
+    <form ref={formRef} key={attempt} action={formAction} noValidate className="space-y-5">
+      <Alert tone="info" icon={Info} title="Les droits sont vérifiés à chaque action">
+        <p>
+          Le serveur contrôle ces droits à chaque demande, quel que soit le point d&apos;entrée : un droit retiré est refusé dès l&apos;action
+          suivante, même sur une page déjà ouverte. Les deux profils ont les mêmes droits à l&apos;ouverture de l&apos;auto-école.
+        </p>
+        <p className="mt-1">
+          Un droit peut encore être ouvert ou fermé pour une personne précise : cet ajustement individuel s&apos;applique par-dessus les
+          réglages de son profil.
+        </p>
+      </Alert>
+
+      {state.status === "success" && (
+        <Alert tone="success" title={state.message ?? "Droits du planning enregistrés."}>
+          Ils s&apos;appliquent dès maintenant à toutes les personnes de chaque profil.
+        </Alert>
+      )}
+      {generalError && (
+        <div ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none">
+          <Alert tone="danger" role="alert" title="Les droits n'ont pas été enregistrés.">
+            {generalError}
+          </Alert>
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-2xl border border-line">
+        <div className="border-b border-line bg-subtle/60 px-3.5 py-3 sm:px-4">
+          <h3 id={ids.heading} className="eyebrow">
+            Planning
+          </h3>
+          <p className="mt-0.5 text-sm text-ink-muted">Cochez ce que chaque profil peut faire dans le planning.</p>
+        </div>
+        {/* Column titles for sighted users on wide screens; each checkbox carries its own full label. */}
+        <div aria-hidden className="hidden border-b border-line px-4 py-2.5 text-sm font-semibold text-ink-muted sm:grid sm:grid-cols-[1fr_6rem_9rem] sm:gap-3">
+          <span>Droit</span>
+          {ROLES.map((role) => (
+            <span key={role.key} className="text-center">
+              {role.label}
+            </span>
+          ))}
+        </div>
+        <ul aria-labelledby={ids.heading} className="divide-y divide-line text-sm">
+          {matrix.rows.map((row) => {
+            const isView = row.key === VIEW;
+            return (
+              <li key={row.key} className="grid gap-2.5 px-3.5 py-3 sm:grid-cols-[1fr_6rem_9rem] sm:items-start sm:gap-3 sm:px-4">
+                <div>
+                  <p className="font-semibold text-ink">{row.label}</p>
+                  <p className="mt-0.5 text-ink-muted">{row.description}</p>
+                  {isView && viewError && (
+                    <p id={ids.error} className="mt-1.5 flex items-start gap-1.5 font-medium text-danger">
+                      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      {viewError}
+                    </p>
+                  )}
+                  {isView && assistanteWithoutView && (
+                    <p className="mt-1.5 flex items-start gap-1.5 font-medium text-warning">
+                      <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      Sans « Consulter », l&apos;assistante n&apos;ouvre plus le planning : ses autres droits du planning restent sans effet.
+                    </p>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:contents">
+                  {ROLES.map((role) => {
+                    const checked = values[role.key].includes(row.key);
+                    const invalid = isView && role.key === "gerant" && Boolean(viewError);
+                    return (
+                      <label
+                        key={role.key}
+                        className={cn(
+                          "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 transition-colors hover:bg-subtle",
+                          "sm:justify-center sm:px-0",
+                          "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
+                          invalid ? "border-danger" : "border-line sm:border-transparent",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          name={role.key}
+                          value={row.key}
+                          checked={checked}
+                          onChange={(event) => toggle(role.key, row.key, event.target.checked)}
+                          aria-invalid={invalid || undefined}
+                          aria-describedby={invalid ? ids.error : undefined}
+                          className="size-5 shrink-0 accent-brand"
+                        />
+                        <span className="font-semibold text-ink sm:sr-only">{role.short}</span>
+                        <span className="sr-only">
+                          {role.key === "assistante" ? " (secrétariat)" : ""} : {row.label}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-0.5 text-sm text-ink-muted">
+          <p className="flex items-start gap-1.5">
+            <History className="mt-0.5 size-4 shrink-0" aria-hidden />
+            {saved.updatedBy && saved.updatedAt
+              ? `Modifié par ${saved.updatedBy} le ${formatDate(saved.updatedAt)} à ${formatTime(saved.updatedAt)}.`
+              : "Réglages par défaut : mêmes droits pour le gérant et l'assistante."}
+          </p>
+          <p id={ids.status} aria-live="polite" className={cn(changes > 0 && "font-semibold text-warning")}>
+            {changes > 0 ? `${changes} modification${changes > 1 ? "s" : ""} non enregistrée${changes > 1 ? "s" : ""}.` : ""}
+          </p>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row">
+          {changes > 0 && (
+            <Button variant="ghost" onClick={() => setValues(valuesOf(saved))}>
+              Annuler les modifications
+            </Button>
+          )}
+          <SubmitButton pendingLabel="Enregistrement…" aria-describedby={ids.status}>
+            Enregistrer
+          </SubmitButton>
+        </div>
+      </div>
+    </form>
+  );
+}

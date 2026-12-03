@@ -97,8 +97,9 @@ function isLinked(parent: ParentUser, s: StudentRecord, now: Date): boolean {
 /**
  * The child the parent asked for, or the first one when `childId` is null. Null when the id is
  * not one of the parent's children: an id from the URL is never trusted without this check.
+ * Exported for the training contracts (remote signature of the legal guardian, contracts.ts).
  */
-function findChild(parentId: string, childId: string | null, now: Date): { t: TenantState; s: StudentRecord } | null {
+export function findChild(parentId: string, childId: string | null, now: Date): { t: TenantState; s: StudentRecord } | null {
   const { t, records } = childrenOf(parentId, now);
   const s = childId === null ? records[0] : records.find((r) => r.profile.id === childId);
   return s ? { t, s } : null;
@@ -180,13 +181,16 @@ export function readChildOverview(parentId: string, childId: string | null, now:
   const { t, s } = found;
   const g = guardianOf(s);
   const { upcoming } = lessonsOf(t, s, now);
+  // « Prochaine leçon »: never one the school took out of the planning (« À replanifier »: its time
+  // no longer holds; the planning page lists it with its status).
+  const scheduled = upcoming.filter((l) => l.status !== "a_replanifier");
   const livret = readLivretFor(t.slug, s.profile.id, now)!;
   const documents = s.requiredDocuments;
   return {
     now: now.toISOString(),
     child: childView(s, now),
-    nextLesson: upcoming[0] ?? null,
-    upcomingCount: upcoming.length,
+    nextLesson: scheduled[0] ?? null,
+    upcomingCount: scheduled.length,
     progress: { overallProgress: livret.overallProgress, headline: livret.headline, drivingHours: livret.drivingHours },
     balance: computeBalance(t, s.profile.id, now),
     documentsToSend: documents
@@ -249,6 +253,17 @@ export function readChildAuthorisations(parentId: string, childId: string | null
   };
 }
 
+/** The parent account of this school that follows the student (the school's file agrees), or null. */
+export function linkedParentId(tenantSlug: string, s: StudentRecord, now: Date): string | null {
+  if (!s.profile.isMinor) return null;
+  for (const [parentId, ids] of Object.entries(GUARDIANS)) {
+    if (!ids.includes(s.profile.id)) continue;
+    const parent = findUserById(parentId);
+    if (parent?.role === "parent" && parent.tenantSlug === tenantSlug && isLinked(parent, s, now)) return parentId;
+  }
+  return null;
+}
+
 /**
  * The legal guardian's decisions as the school's staff sees them in a minor's file (the API layer
  * checks "eleves.voir"). Null: no such student, or not a minor. `parentAccount`: a parent account
@@ -258,11 +273,7 @@ export function readGuardianDecisions(tenantSlug: string, studentId: string, now
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s || !s.profile.isMinor) return null;
-  const parentAccount = Object.entries(GUARDIANS).some(([parentId, ids]) => {
-    if (!ids.includes(studentId)) return false;
-    const parent = findUserById(parentId);
-    return parent?.role === "parent" && parent.tenantSlug === tenantSlug && isLinked(parent, s, now);
-  });
+  const parentAccount = linkedParentId(tenantSlug, s, now) !== null;
   return {
     now: now.toISOString(),
     firstName: s.profile.firstName,
@@ -383,6 +394,7 @@ export function writePayChildInstallment(
   // Plan labels name what is paid ("Forfait B — 20 h · 2ᵉ versement", "Pack 10 heures · …").
   const label = installment.label.includes(" · ") ? installment.label : `${s.package.name} · ${installment.label}`;
   const invoice = recordPayment(t, s.profile.id, now, label, installment.amount, installment.hours, method);
+  Object.assign(installment, { paidAt: now.toISOString(), paidMethod: method, invoiceNumber: invoice.number });
   return { ok: true, data: { invoice, hours: installment.hours } };
 }
 

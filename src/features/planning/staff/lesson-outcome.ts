@@ -33,6 +33,7 @@ export function staffLessonStatus(lesson: OutcomeLesson): StatusMeta {
       return isRescheduledPending(lesson) ? { label: "Déplacé · non vu par l'élève", tone: "info", icon: CalendarSync } : meta;
     case "a_confirmer":
     case "effectue":
+    case "a_replanifier":
       return meta;
     case "annule": {
       if (lesson.noShow) return { label: "Absence non justifiée", tone: "danger", icon: UserX };

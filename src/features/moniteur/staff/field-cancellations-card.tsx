@@ -2,7 +2,7 @@ import { Ban, Hourglass } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { getFieldCancellations, getStaffUser } from "@/lib/api/gestion";
+import { FIELD_CANCELLATION_RIGHT, getFieldCancellations, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
 import { FieldCancellationList } from "./field-cancellation-list";
@@ -14,7 +14,7 @@ const HANDLED_LIMIT = 3;
  * step 5: « remontée immédiate au secrétariat pour libérer ou traiter le créneau »): cancellations
  * and absences reported from the instructors' tablets, with the reason, the instructor's comment
  * and the hours charged by the school's rule; « Voir au planning », « Reprogrammer » and « Marquer
- * comme traitée ». Needs "planning.voir" to be shown, "planning.gerer" to mark. Render inside <Suspense>.
+ * comme traitée ». Needs "planning.voir" to be shown, "planning.modifier" to mark. Render inside <Suspense>.
  */
 export async function FieldCancellationsCard() {
   const user = await getStaffUser();
@@ -38,7 +38,7 @@ export async function FieldCancellationsCard() {
         }
       />
       <CardBody>
-        <FieldCancellationList open={open} handled={handled} now={now} canHandle={can(user, "planning.gerer")} readOnly={readOnly} />
+        <FieldCancellationList open={open} handled={handled} now={now} canHandle={can(user, FIELD_CANCELLATION_RIGHT)} handleRight={FIELD_CANCELLATION_RIGHT} readOnly={readOnly} />
       </CardBody>
     </Card>
   );

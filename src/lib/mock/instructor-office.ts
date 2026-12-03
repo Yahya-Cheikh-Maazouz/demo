@@ -16,6 +16,7 @@
 
 import { createHash } from "node:crypto";
 import { dayKey, formatDate, formatDateLong, formatHours, formatTime, formatTimeRange } from "@/lib/format";
+import { countsHours, instructorLabel, motifsOf, orderMotifs } from "@/lib/planning-motifs";
 import { addDays, mondayOf, parisDateTime, parisMinutes, weekdayOf } from "@/lib/paris-time";
 import {
   MOCK_EXAM_GRID,
@@ -66,6 +67,7 @@ import type {
   OfficeLessonStatus,
   OfficeWeekFilter,
   PedagogicalAlert,
+  Permission,
   SchemaInput,
   SchemaStroke,
   SchemaTemplateId,
@@ -99,6 +101,7 @@ import {
   type StudentRecord,
   type TenantState,
 } from "./store";
+import { instructorUnavailable } from "./unavailability";
 import { livretRecordOf, readRemcGrid, writeObservation } from "./student-space";
 import { cleanText, isValidTime } from "./validators";
 
@@ -111,8 +114,6 @@ const ACTIVE_WINDOW_DAYS = 30;
 const EXAM_ALERT_DAYS = 14;
 /** « AFFI proche »: the code obtained and at most this many hours of driving missing. */
 const AFFI_SOON_HOURS = 4;
-/** Lesson types whose hours are « heures réalisées » (driving). */
-const DRIVING_TYPES: LessonType[] = ["conduite", "examen_blanc"];
 
 const OBJECTIVE_MAX = 300;
 const NOTES_MAX = 2000;
@@ -275,11 +276,13 @@ export function hashText(text: string): string {
 
 /**
  * Version of a lesson's schedule as the tablet knows it: start, end, instructor and whether it is
- * cancelled or done. A payment state change ("attente_paiement" ↔ "confirme") does not change it.
+ * cancelled, done or taken out of the planning (« À replanifier »). A payment state change
+ * ("attente_paiement" ↔ "confirme") does not change it.
  */
 export function lessonVersionOf(lesson: Lesson): string {
-  const state = lesson.status === "annule" ? "annule" : lesson.status === "effectue" ? "effectue" : "actif";
-  return `v${hashText(`${lesson.start}|${lesson.end}|${lesson.instructor.id}|${state}`)}`;
+  const state =
+    lesson.status === "annule" || lesson.status === "effectue" || lesson.status === "a_replanifier" ? lesson.status : "actif";
+  return `v${hashText(`${lesson.start}|${lesson.end}|${lesson.instructor?.id}|${state}`)}`;
 }
 
 export function instructorOf(t: TenantState, instructorId: string): Instructor {
@@ -290,10 +293,10 @@ export function studentFiliere(s: StudentRecord): Filiere {
   return filiereOf(s.profile.training, s.profile.gearbox);
 }
 
-/** « Heures réalisées / évaluées » (M3). */
+/** « Heures réalisées / évaluées » (M3): the done lessons that consume the driving package (Conduite, Examen blanc, with or without Code). */
 export function fieldHoursOf(t: TenantState, s: StudentRecord, now: Date): FieldHours {
   const done = t.lessons
-    .filter((l) => l.studentId === s.profile.id && l.status === "effectue" && DRIVING_TYPES.includes(l.type))
+    .filter((l) => l.studentId === s.profile.id && l.status === "effectue" && countsHours(l))
     .reduce((sum, l) => sum + l.durationHours, 0);
   const evaluated = readEvaluatedHours(t.slug, s.profile.id, now);
   return { done, evaluated: evaluated?.hours ?? null, evaluatedSource: evaluated?.source ?? null };
@@ -318,7 +321,7 @@ export function activeStudentsOf(t: TenantState, instructorId: string, now: Date
   const to = now.getTime() + ACTIVE_WINDOW_DAYS * DAY_MS;
   const withLesson = new Set(
     t.lessons
-      .filter((l) => l.instructor.id === instructorId && l.status !== "annule" && Date.parse(l.start) >= from && Date.parse(l.start) <= to)
+      .filter((l) => l.instructor?.id === instructorId && l.status !== "annule" && Date.parse(l.start) >= from && Date.parse(l.start) <= to)
       .map((l) => l.studentId),
   );
   return [...t.students.values()]
@@ -333,11 +336,35 @@ export function activeStudentOf(t: TenantState, instructorId: string, studentId:
   return activeStudentsOf(t, instructorId, now).includes(s) ? s : null;
 }
 
-/** « Leçon de conduite », « Examen blanc », « Rendez-vous préalable AAC »… */
+/**
+ * « Leçon de conduite », « Examen blanc », « Rendez-vous préalable AAC », « Évaluation »… From the
+ * principal motif (a driving motif first, Code never ahead of another: planning-motifs orderMotifs),
+ * « + code » when a driving lesson also covers the code. It names the session the student signs for.
+ */
 export function kindLabelOf(s: StudentRecord | undefined, lesson: Lesson): string {
-  if (lesson.type === "code") return "Leçon de code";
-  if (lesson.type === "examen") return "Examen pratique";
-  if (lesson.type === "examen_blanc") return "Examen blanc";
+  const motifs = orderMotifs(motifsOf(lesson));
+  const principal = motifs[0];
+  const withCode = motifs.length > 1 && motifs.includes("code") ? " + code" : "";
+  switch (principal) {
+    case "code":
+      return "Leçon de code";
+    case "examen":
+      return "Examen pratique";
+    case "examen_blanc":
+      return `Examen blanc${withCode}`;
+    case "evaluation":
+      return "Évaluation";
+    case "rdv_pedagogique":
+      return "Rendez-vous pédagogique";
+    case "administration":
+      return "Rendez-vous administratif";
+    case "conduite":
+      break;
+  }
+  return `${drivingKindLabel(s, lesson)}${withCode}`;
+}
+
+function drivingKindLabel(s: StudentRecord | undefined, lesson: Lesson): string {
   if (s && s.profile.training !== "B") {
     switch (lessonKindOf(s, lesson)) {
       case "rdv_prealable":
@@ -483,7 +510,7 @@ function lessonLink(lesson: Lesson | undefined): { id: string; start: string; en
 export function assignedStudentView(t: TenantState, state: OfficeState, instructorId: string, s: StudentRecord, now: Date): AssignedStudent {
   const nowIso = now.toISOString();
   const mine = t.lessons
-    .filter((l) => l.studentId === s.profile.id && l.instructor.id === instructorId)
+    .filter((l) => l.studentId === s.profile.id && l.instructor?.id === instructorId)
     .sort((a, b) => a.start.localeCompare(b.start));
   const { status: affi, alert: affiAlert } = affiOf(t, s, now);
   const alerts = alertsOf(t, s, now, affiAlert);
@@ -542,6 +569,8 @@ function officeStatusOf(state: OfficeState, lesson: Lesson, now: Date): OfficeLe
   if (lesson.status === "annule") return "annulee";
   if (lesson.status === "effectue") return "cloturee";
   if (lesson.status === "a_confirmer") return "a_confirmer";
+  // Taken out of the planning by an unavailability rule: nothing to prepare nor to close until re-planned.
+  if (lesson.status === "a_replanifier") return "a_replanifier";
   if (lesson.start <= now.toISOString()) return "a_cloturer";
   return state.preparations.get(lesson.id)?.readyForTabletAt ? "prete" : "a_preparer";
 }
@@ -572,7 +601,7 @@ function officeLessonView(t: TenantState, state: OfficeState, lesson: Lesson, no
 }
 
 function ownLesson(t: TenantState, instructorId: string, lessonId: string): Lesson | null {
-  return t.lessons.find((l) => l.id === lessonId && l.instructor.id === instructorId) ?? null;
+  return t.lessons.find((l) => l.id === lessonId && l.instructor?.id === instructorId) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -602,7 +631,7 @@ export function instructorProfileOf(t: TenantState, instructorId: string, now: D
   // An instructor created later: the tracks of their students, the vehicle they use most.
   const tracks = new Set(activeStudentsOf(t, instructorId, now).map(studentFiliere));
   const uses = new Map<string, number>();
-  for (const l of t.lessons) if (l.instructor.id === instructorId && l.vehicle) uses.set(l.vehicle.id, (uses.get(l.vehicle.id) ?? 0) + 1);
+  for (const l of t.lessons) if (l.instructor?.id === instructorId && l.vehicle) uses.set(l.vehicle.id, (uses.get(l.vehicle.id) ?? 0) + 1);
   const vehicleId = [...uses.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   return {
     instructor,
@@ -678,7 +707,7 @@ export function readInstructorOffice(tenantSlug: string, instructorId: string, n
   const monday = mondayOf(dayKey(now.toISOString()));
   const from = parisDateTime(monday).getTime();
   const to = parisDateTime(addDays(monday, 7)).getTime();
-  const week = t.lessons.filter((l) => l.instructor.id === instructorId && Date.parse(l.start) >= from && Date.parse(l.start) < to);
+  const week = t.lessons.filter((l) => l.instructor?.id === instructorId && Date.parse(l.start) >= from && Date.parse(l.start) < to);
   const hours = (list: Lesson[]) => list.reduce((sum, l) => sum + l.durationHours, 0);
   const students = activeStudentsOf(t, instructorId, now);
   const alerts: PedagogicalAlert[] = [];
@@ -736,7 +765,7 @@ export function readOfficeWeek(
   const from = parisDateTime(monday).getTime();
   const to = parisDateTime(addDays(monday, 6)).getTime();
   const lessons = t.lessons
-    .filter((l) => l.instructor.id === instructorId && Date.parse(l.start) >= from && Date.parse(l.start) < to)
+    .filter((l) => l.instructor?.id === instructorId && Date.parse(l.start) >= from && Date.parse(l.start) < to)
     .sort((a, b) => a.start.localeCompare(b.start))
     .map((l) => officeLessonView(t, state, l, now));
   return {
@@ -776,7 +805,7 @@ export function readLessonPreparation(tenantSlug: string, instructorId: string, 
       readyForTabletAt: prep?.readyForTabletAt ?? null,
       updatedAt: prep?.updatedAt ?? null,
     },
-    editable: lesson.status !== "annule" && lesson.status !== "effectue",
+    editable: lesson.status !== "annule" && lesson.status !== "effectue" && lesson.status !== "a_replanifier",
   };
 }
 
@@ -892,7 +921,7 @@ export function readStaffFieldRecord(tenantSlug: string, studentId: string, now:
     .sort((a, b) => b.start.localeCompare(a.start))
     .flatMap((l) => {
       const proof = proofOf(t, state, l);
-      return proof ? [{ ...proof, lessonId: l.id, start: l.start, instructor: fullName(l.instructor) }] : [];
+      return proof ? [{ ...proof, lessonId: l.id, start: l.start, instructor: instructorLabel(l) }] : [];
     });
   return {
     now: now.toISOString(),
@@ -1146,6 +1175,9 @@ export function writeLessonPreparation(
   if (lesson.status === "annule" || lesson.status === "effectue") {
     return { ok: false, code: "cloturee", error: "Cette leçon est annulée ou clôturée : sa préparation ne se modifie plus." };
   }
+  if (lesson.status === "a_replanifier") {
+    return { ok: false, code: "cloturee", error: "Le secrétariat a retiré cette leçon du planning : elle se prépare une fois replanifiée." };
+  }
   const objective = typeof input?.objective === "string" ? input.objective.replace(/\s+/g, " ").trim() : "";
   const notes = typeof input?.notes === "string" ? input.notes.trim() : "";
   const fieldErrors: Record<string, string> = {};
@@ -1271,7 +1303,7 @@ export function writeSecretariatRequest(
     (r) => r.instructorId === instructorId && r.status === "en_attente" && r.kind === kind && r.start === startIso && r.end === endIso && r.studentId === (student?.profile.id ?? null),
   );
   if (twin) return { ok: false, code: "doublon", error: "Cette demande attend déjà la réponse du secrétariat." };
-  if (kind === "indisponibilite" && t.leaves.some((l) => l.instructorId === instructorId && overlaps(l, start.getTime(), end.getTime()))) {
+  if (kind === "indisponibilite" && instructorUnavailable(t, instructorId, start.getTime(), end.getTime())) {
     return { ok: false, code: "chevauchement", error: "Une indisponibilité est déjà enregistrée sur cette période." };
   }
   const record: RequestRecord = {
@@ -1360,14 +1392,14 @@ export function writeDecideSecretariatRequest(
   } else if (decision === "validee") {
     const start = Date.parse(record.start);
     const end = Date.parse(record.end);
-    if (t.leaves.some((l) => l.instructorId === record.instructorId && overlaps(l, start, end))) {
+    if (instructorUnavailable(t, record.instructorId, start, end)) {
       return { ok: false, code: "chevauchement", error: `${fullName(instructor)} a déjà une indisponibilité sur cette période.` };
     }
     leave = { id: nextId(t, "indispo"), instructorId: record.instructorId, start: record.start, end: record.end, reason: record.object };
     t.leaves.push(leave);
     record.leaveId = leave.id;
     lessonsToMove = t.lessons
-      .filter((l) => l.instructor.id === record.instructorId && isActiveLesson(l) && overlaps(l, start, end))
+      .filter((l) => l.instructor?.id === record.instructorId && isActiveLesson(l) && overlaps(l, start, end))
       .sort((a, b) => a.start.localeCompare(b.start))
       .map((l) => leaveConflictOf(t, l));
   }
@@ -1402,8 +1434,21 @@ export function conflictView(t: TenantState, c: ConflictRecord): SyncConflict {
     operation: { operationId: c.operation.operationId, type: c.operation.type, clientTimestamp: c.operation.clientTimestamp },
     tabletSummary: c.tabletSummary,
     reason: c.reason,
+    decisionRight: decisionRightOf(c),
     resolution: c.resolution ? { ...c.resolution } : null,
   };
+}
+
+/**
+ * The planning right that arbitrates a conflict (P2: each right governs its action wherever it is
+ * done): accepting or refusing a tablet's closing or absence is a presence decision, a field
+ * cancellation a cancellation; the rest (REMC levels, schemas, observations…) planning management.
+ */
+function decisionRightOf(c: ConflictRecord): Permission {
+  const operation = c.operation;
+  if (operation.type === "LESSON_COMPLETE_AND_SIGN") return "planning.presence";
+  if (operation.type === "LESSON_CANCEL_FIELD") return operation.payload?.reason === "absence_retard" ? "planning.presence" : "planning.annuler";
+  return "planning.gerer";
 }
 
 // ---------------------------------------------------------------------------
@@ -1422,7 +1467,7 @@ export function readFieldCancellations(tenantSlug: string, now: Date): FieldCanc
   const notices: FieldCancellationNotice[] = [];
   for (const lesson of t.lessons) {
     const field = lesson.status === "annule" ? lesson.cancellation?.field : undefined;
-    if (!field || field.reportedAt < since) continue;
+    if (!field || !lesson.instructor || field.reportedAt < since) continue;
     const profile = t.students.get(lesson.studentId)?.profile;
     notices.push({
       lessonId: lesson.id,
@@ -1629,7 +1674,7 @@ function seedAt(now: Date, daysAgo: number, hour: number, minute = 0): string {
 /** The latest done lesson of the student with the instructor before `at` (to link a record to it). */
 function lessonBefore(t: TenantState, instructorId: string, studentId: string, at: string): Lesson | undefined {
   return t.lessons
-    .filter((l) => l.studentId === studentId && l.instructor.id === instructorId && l.status === "effectue" && l.end <= at)
+    .filter((l) => l.studentId === studentId && l.instructor?.id === instructorId && l.status === "effectue" && l.end <= at)
     .sort((a, b) => b.start.localeCompare(a.start))[0];
 }
 
@@ -1731,7 +1776,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
   // A sync conflict waiting at the office: the latest lesson the secretariat closed (2 h) before the
   // tablet sent its own closing (1,5 h).
   const conflictLesson = t.lessons
-    .filter((l) => l.instructor.id === sophie && l.status === "effectue" && l.durationHours >= 1.5 && l.id.startsWith(`l-${t.slug}-`) && Date.parse(l.end) > now.getTime() - 5 * DAY_MS)
+    .filter((l) => l.instructor?.id === sophie && l.status === "effectue" && l.durationHours >= 1.5 && l.id.startsWith(`l-${t.slug}-`) && Date.parse(l.end) > now.getTime() - 5 * DAY_MS)
     .sort((a, b) => b.start.localeCompare(a.start))[0];
   if (conflictLesson) {
     const profile = t.students.get(conflictLesson.studentId)?.profile;
@@ -1793,7 +1838,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
 
   // This week: the lessons Sophie gave are closed and signed on the tablet.
   for (const l of t.lessons) {
-    if (l.instructor.id !== sophie || l.status !== "effectue" || !inWeek(l) || l.id === conflictLesson?.id) continue;
+    if (l.instructor?.id !== sophie || l.status !== "effectue" || !inWeek(l) || l.id === conflictLesson?.id) continue;
     const profile = t.students.get(l.studentId)?.profile;
     const signedAtLocal = new Date(Date.parse(l.end) - 2 * 60_000).toISOString();
     const signerName = profile ? fullName(profile) : "Élève";
@@ -1823,7 +1868,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
   // Upcoming lessons of the week: two prepared and sent to the tablet, the others to prepare, one
   // cancelled from the tablet (vehicle incident). Léa's lesson of the day is prepared for the AFFI.
   const upcoming = t.lessons
-    .filter((l) => l.instructor.id === sophie && isConfirmed(l) && l.start > nowIso && inWeek(l))
+    .filter((l) => l.instructor?.id === sophie && isConfirmed(l) && l.start > nowIso && inWeek(l))
     .sort((a, b) => a.start.localeCompare(b.start));
   const readyAt = seedAt(now, 1, 19, 30);
   const prepared: Array<{ objective: string; notes: string }> = [
@@ -1844,7 +1889,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
       notes: "Rue de Charonne, puis parking du supermarché pour la bataille (marche arrière lente).",
     },
   ];
-  const lea = t.lessons.find((l) => l.id === "s-lea-j0" && l.instructor.id === sophie && isConfirmed(l));
+  const lea = t.lessons.find((l) => l.id === "s-lea-j0" && l.instructor?.id === sophie && isConfirmed(l));
   if (lea) {
     lea.objective = "Valider C4 en autonomie sur un parcours complet, puis signer l'AFFI";
     state.preparations.set(lea.id, {
@@ -1870,7 +1915,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
         ![12, 13].includes(Math.floor(parisMinutes(l.start) / 60)),
     )
     .at(-1);
-  const hasCancelled = t.lessons.some((l) => l.instructor.id === sophie && l.status === "annule" && inWeek(l));
+  const hasCancelled = t.lessons.some((l) => l.instructor?.id === sophie && l.status === "annule" && inWeek(l));
   if (cancellable && !hasCancelled) {
     const reportedAt = new Date(now.getTime() - 3 * HOUR_MS).toISOString();
     cancellable.status = "annule";
@@ -1894,7 +1939,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
   if (!t.lessons.some((l) => l.cancellation?.field) && t.staff.instructors.some((i) => i.id === karim)) {
     const tomorrow = addDays(today, 1);
     const karimLesson = t.lessons
-      .filter((l) => l.instructor.id === karim && l.status === "confirme" && l.start > nowIso && dayKey(l.start) <= tomorrow && !findUserById(l.studentId))
+      .filter((l) => l.instructor?.id === karim && l.status === "confirme" && l.start > nowIso && dayKey(l.start) <= tomorrow && !findUserById(l.studentId))
       .sort((a, b) => a.start.localeCompare(b.start))[0];
     if (karimLesson) {
       const reportedAt = new Date(Math.min(parisDateTime(today, 8, 5).getTime(), now.getTime() - 10 * 60_000)).toISOString();

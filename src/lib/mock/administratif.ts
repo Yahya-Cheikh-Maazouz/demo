@@ -254,7 +254,8 @@ function seed(slug: string, now: Date): BillingState {
       title: guardian && s ? `${formula.name} — ${fullName(s.profile)}` : formula.name,
       issuedAt,
       client,
-      lines: formula.lines,
+      // A document's lines are billing lines: the catalogue's unit and « Conduite » flag stay there.
+      lines: formula.lines.map(({ label, quantity, unitPriceHt, vatRate, totalHt, vat, totalTtc }) => ({ label, quantity, unitPriceHt, vatRate, totalHt, vat, totalTtc })),
       totals: formula.totals,
       note: null,
       stored: q.status,
@@ -473,11 +474,28 @@ function pricingFormulas(t: TenantState, catalogue: CatalogueFormula[], vatRate:
     unitPriceHt: Math.round((priceTtc * 100 * 10_000) / (10_000 + vatRate)),
     vatRate,
   });
+  // One line priced TTC, as a formula of the catalogue (not a training formula: no track).
+  const formula = (id: string, name: string, packageId: string | null, label: string, priceTtc: number, hours: number, unit: "forfait" | "pack"): CatalogueFormula => {
+    const { lines, totals } = computeLines([line(label, priceTtc)]);
+    return {
+      id,
+      name,
+      code: "",
+      description: "",
+      tracks: [],
+      gearbox: null,
+      active: true,
+      packageId,
+      lines: lines.map((l) => ({ ...l, unit, driving: false })),
+      totals,
+      drivingHours: hours,
+    };
+  };
   return [
     ...packages
       .filter((p) => p.active && !detailed.has(p.id))
-      .map((p) => ({ id: `tarif-${p.id}`, name: p.name, packageId: p.id, ...computeLines([line(`${p.name} (${p.hours} h de conduite)`, p.price)]) })),
-    ...hourPacks.map((p) => ({ id: `tarif-${p.id}`, name: p.label, packageId: null, ...computeLines([line(p.label, p.price)]) })),
+      .map((p) => formula(`tarif-${p.id}`, p.name, p.id, `${p.name} (${p.hours} h de conduite)`, p.price, p.hours, "forfait")),
+    ...hourPacks.map((p) => formula(`tarif-${p.id}`, p.label, null, p.label, p.price, p.hours, "pack")),
   ];
 }
 
@@ -492,7 +510,8 @@ export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFo
     today: dayKey(now.toISOString()),
     lastInvoiceDay: last ? dayKey(last) : null,
     clients: readBillingClients(tenantSlug, now),
-    formulas,
+    // Only the active formulas are proposed for a new document (an inactive one stays in the catalogue).
+    formulas: formulas.filter((f) => f.active),
     pricingFormulas: pricingFormulas(t, formulas, identity.defaultVatRate),
     defaultVatRate: identity.defaultVatRate,
     defaultQuoteValidityDays: identity.defaultQuoteValidityDays,

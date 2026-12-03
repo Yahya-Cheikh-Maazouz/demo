@@ -19,6 +19,7 @@
 // - « Planifier la prochaine leçon » / « + RDV » (online only): the instructor's free slots for one
 //   of their active students over 15 days (the staff slot finder's rules) and the booking.
 
+import { countsHours, instructorLabel } from "@/lib/planning-motifs";
 import { createHash } from "node:crypto";
 import { dayKey, formatDate, formatDateLong, formatHours, formatTime } from "@/lib/format";
 import { addDays, parisDateTime, parisMinutes, weekdayOf } from "@/lib/paris-time";
@@ -49,7 +50,6 @@ import type {
   FieldSyncResult,
   InstructorBookingInput,
   Lesson,
-  LessonType,
   NextLessonSlots,
   Permission,
   RemcCode,
@@ -101,8 +101,6 @@ export const MAX_BATCH_OPERATIONS = 100;
 const WINDOW = { before: 1, after: 7 };
 /** « Planifier la prochaine leçon »: today and the next 14 days. */
 const NEXT_LESSON_DAYS = 15;
-/** Types whose hours a cancellation may charge (the package's driving hours). */
-const COUNTED_TYPES: LessonType[] = ["conduite", "examen_blanc"];
 // Every FieldOperationType (the Record makes TypeScript refuse a missing one).
 const OPERATION_TYPES = Object.keys({
   LESSON_CHECKIN: true,
@@ -160,6 +158,7 @@ function fieldStatusOf(state: OfficeState, lesson: Lesson, now: Date): FieldLess
   if (lesson.status === "annule") return "annulee";
   if (lesson.status === "effectue") return "cloturee";
   if (lesson.status === "a_confirmer") return "a_confirmer";
+  if (lesson.status === "a_replanifier") return "a_replanifier";
   return state.checkins.has(lesson.id) || lesson.start <= now.toISOString() ? "en_cours" : "a_venir";
 }
 
@@ -230,7 +229,7 @@ function windowLessons(t: TenantState, instructorId: string, now: Date): { from:
   const start = parisDateTime(from).getTime();
   const end = parisDateTime(addDays(to, 1)).getTime();
   const lessons = t.lessons
-    .filter((l) => l.instructor.id === instructorId && Date.parse(l.start) >= start && Date.parse(l.start) < end)
+    .filter((l) => l.instructor?.id === instructorId && Date.parse(l.start) >= start && Date.parse(l.start) < end)
     .sort((a, b) => a.start.localeCompare(b.start));
   return { from, to, lessons };
 }
@@ -412,17 +411,19 @@ function lessonOf(
 ): Lesson | Outcome {
   const lesson = t.lessons.find((l) => l.id === payload.lessonId);
   if (!lesson) return rejected("Cette leçon est introuvable : elle a peut-être été supprimée.", { lessonId: payload.lessonId });
-  if (lesson.instructor.id !== instructorId) {
+  if (lesson.instructor?.id !== instructorId) {
     // Never one of this instructor's lessons: nothing about it is told (date, other instructor), nothing is recorded.
     if (!wasServed(state, instructorId, "lessons", lesson.id)) return rejected(NOT_YOUR_LESSON);
-    // The office gave the lesson to another instructor after the tablet's snapshot.
+    // The office gave the lesson to another instructor (or made it a code lesson in a room) after the tablet's snapshot.
     return conflict(
       t,
       state,
       instructorId,
       operation,
       "SCHEDULE_UPDATED_BY_OFFICE",
-      `Le secrétariat a confié la leçon du ${when(lesson.start)} à ${fullName(lesson.instructor)} : elle n'est plus dans votre planning.`,
+      lesson.instructor
+        ? `Le secrétariat a confié la leçon du ${when(lesson.start)} à ${instructorLabel(lesson)} : elle n'est plus dans votre planning.`
+        : `Le secrétariat a passé la leçon du ${when(lesson.start)} en cours de code en salle : elle n'est plus dans votre planning.`,
       summaryOf(t, operation),
       { lessonId: lesson.id, studentId: lesson.studentId },
       now,
@@ -438,7 +439,15 @@ const isOutcome = (value: Lesson | Outcome): value is Outcome => "status" in val
 
 /** The office moved the lesson (start, end) since the tablet's snapshot. */
 const moved = (lesson: Lesson, payload: LessonPayload) =>
-  lesson.status !== "annule" && lesson.status !== "effectue" && lessonVersionOf(lesson) !== payload.lessonVersion;
+  lesson.status !== "annule" && lesson.status !== "effectue" && lesson.status !== "a_replanifier" && lessonVersionOf(lesson) !== payload.lessonVersion;
+
+/**
+ * A lesson « À replanifier » (an unavailability rule took it out of the planning: vehicle in
+ * maintenance, instructor away, agency closed) frees its resources until the office re-plans it:
+ * nothing is started, closed, signed nor cancelled on it from the field.
+ */
+const replanMessage = (lesson: Lesson, action: string) =>
+  `Le secrétariat a retiré la leçon du ${when(lesson.replan?.previousStart ?? lesson.start)} du planning${lesson.replan ? ` (indisponibilité « ${lesson.replan.reason} »)` : ""} : elle sera replanifiée. ${action}`;
 
 /** What the tablet sent, in French, for the back-office. */
 function summaryOf(t: TenantState, operation: FieldOperation): string {
@@ -543,18 +552,31 @@ function completionPayload(t: TenantState, lesson: Lesson | null, payload: unkno
   return { durationHours, signer, signerName, studentSignature, instructorSignature, signedAtLocal, fingerprint };
 }
 
-/** The lesson becomes « Effectuée » with its real duration; hours réalisées follow (M3). */
+/**
+ * The lesson becomes « Effectuée » with its real duration, signed on the tablet: the staff planning
+ * reads « Effectué · signé » (presence declared by the instructor when the proof reached the
+ * office); hours réalisées follow (M3).
+ */
 function applyCompletion(t: TenantState, state: OfficeState, instructorId: string, lesson: Lesson, p: CompletionPayload, now: Date): void {
+  const receivedAt = now.toISOString();
+  const instructorName = fullName(instructorOf(t, instructorId));
   lesson.status = "effectue";
   lesson.durationHours = p.durationHours;
   lesson.end = new Date(Date.parse(lesson.start) + p.durationHours * HOUR_MS).toISOString();
   lesson.chargedHours = undefined;
   lesson.noShow = undefined;
   lesson.cancellation = undefined;
+  lesson.presence = { kind: "signee", declaredBy: instructorName, declaredAt: receivedAt };
+  (lesson.history ??= []).push({
+    at: receivedAt,
+    by: instructorName,
+    action: "presence",
+    detail: `Séance effectuée et signée sur la tablette (${p.signer === "representant_legal" ? "représentant légal" : "élève"} : ${p.signerName}).`,
+  });
   state.proofs.set(lesson.id, {
     instructorId,
     signedAtLocal: p.signedAtLocal,
-    receivedAt: now.toISOString(),
+    receivedAt,
     durationHours: p.durationHours,
     signer: p.signer,
     signerName: p.signerName,
@@ -578,11 +600,12 @@ function effectiveCancelReason(lesson: Lesson, reason: FieldCancelReason, at: st
 /** Field cancellation with the school's hour rules (FIELD_CANCEL_REASONS, deadline of the lesson). Returns the charged hours. */
 function applyCancellation(t: TenantState, instructorId: string, lesson: Lesson, chosen: FieldCancelReason, comment: string, at: string): number {
   const reason = effectiveCancelReason(lesson, chosen, at);
-  const counted = COUNTED_TYPES.includes(lesson.type) && (lesson.status === "confirme" || lesson.status === "effectue");
+  const counted = countsHours(lesson) && (lesson.status === "confirme" || lesson.status === "effectue");
   const rule = FIELD_CANCEL_REASONS.find((r) => r.id === reason)!;
   const charged = counted && (rule.charged === "always" || (rule.charged === "rule" && t.settings.rules.booking.lateCancellationCharged));
   const chargedHours = charged ? lesson.durationHours : 0;
   lesson.status = "annule";
+  lesson.presence = undefined;
   lesson.chargedHours = chargedHours || undefined;
   lesson.noShow = reason === "absence_retard" || undefined;
   lesson.cancellation = {
@@ -636,6 +659,20 @@ function handleCheckin(c: Context): Outcome {
   if (lesson.status === "annule") {
     return conflict(c.t, c.state, c.instructorId, c.operation, "SCHEDULE_UPDATED_BY_OFFICE", "Cette leçon a été annulée par le secrétariat.", "", ids, c.now, { record: false });
   }
+  if (lesson.status === "a_replanifier") {
+    return conflict(
+      c.t,
+      c.state,
+      c.instructorId,
+      c.operation,
+      "SCHEDULE_UPDATED_BY_OFFICE",
+      replanMessage(lesson, "Ne démarrez pas cette séance."),
+      "",
+      ids,
+      c.now,
+      { record: false },
+    );
+  }
   if (moved(lesson, payload)) {
     return conflict(
       c.t,
@@ -683,6 +720,19 @@ function handleComplete(c: Context): Outcome {
   const lock = c.state.locks.get(lesson.id);
   if (lock) return review(`La leçon est déjà facturée ou verrouillée par le secrétariat (${lock.reason}).`);
   if (lesson.status === "annule") return review("La leçon avait été annulée par le secrétariat : la tablette indique qu'elle a eu lieu.");
+  if (lesson.status === "a_replanifier") {
+    return conflict(
+      c.t,
+      c.state,
+      c.instructorId,
+      c.operation,
+      "SCHEDULE_UPDATED_BY_OFFICE",
+      replanMessage(lesson, "La clôture et les signatures ne s'y appliquent pas : retirez-les de la tablette."),
+      summary,
+      ids,
+      c.now,
+    );
+  }
   if (moved(lesson, payload)) {
     return conflict(
       c.t,
@@ -702,7 +752,10 @@ function handleComplete(c: Context): Outcome {
   const firstName = c.t.students.get(lesson.studentId)?.profile.firstName ?? "l'élève";
   return {
     status: "applied",
-    message: `Séance clôturée et signée : ${formatHours(checked.durationHours)} ${checked.durationHours > 1 ? "ajoutées" : "ajoutée"} aux heures réalisées de ${firstName}.`,
+    // Only a lesson that consumes the driving package counts in the « heures réalisées » (fieldHoursOf).
+    message: countsHours(lesson)
+      ? `Séance clôturée et signée : ${formatHours(checked.durationHours)} ${checked.durationHours > 1 ? "ajoutées" : "ajoutée"} aux heures réalisées de ${firstName}.`
+      : "Séance clôturée et signée.",
     ...ids,
   };
 }
@@ -756,6 +809,19 @@ function handleCancel(c: Context): Outcome {
   const review = (reason: string) => conflict(c.t, c.state, c.instructorId, c.operation, "CONFLICT_REVIEW", reason, summary, ids, c.now);
 
   if (lesson.status === "a_confirmer") return rejected("Une demande d'élève se refuse dans « Demandes » : elle ne s'annule pas ici.", ids);
+  if (lesson.status === "a_replanifier") {
+    return conflict(
+      c.t,
+      c.state,
+      c.instructorId,
+      c.operation,
+      "SCHEDULE_UPDATED_BY_OFFICE",
+      replanMessage(lesson, "L'annulation est à voir avec le secrétariat : retirez-la de la tablette."),
+      summary,
+      ids,
+      c.now,
+    );
+  }
   if (lesson.status === "effectue") return review("La séance est déjà clôturée : la tablette signale une annulation ou une absence.");
   if (lesson.status === "annule") {
     if (lesson.cancellation?.field?.reportedBy === c.author) return { status: "applied", message: "Annulation déjà signalée.", ...ids };
@@ -847,7 +913,7 @@ function handleRemc(c: Context): Outcome {
     changes.push({ skillId: raw.skillId, level: raw.level, baseline: raw.baseline });
   }
   const lessonId = typeof payload.lessonId === "string" ? payload.lessonId : null;
-  const lesson = lessonId ? c.t.lessons.find((l) => l.id === lessonId && l.instructor.id === c.instructorId && l.studentId === s.profile.id) : undefined;
+  const lesson = lessonId ? c.t.lessons.find((l) => l.id === lessonId && l.instructor?.id === c.instructorId && l.studentId === s.profile.id) : undefined;
   if (lessonId && !lesson) return rejected("Cette leçon est introuvable dans votre planning.", ids);
   const result = writeRemcChanges(c.t, s, c.author, changes, c.at, c.now);
   if (result.unknown.length === changes.length) return rejected("Ces compétences ne font pas partie de la grille de l'élève.", ids);
@@ -953,7 +1019,7 @@ function handleMockExam(c: Context): Outcome {
 function handleEvaluation(c: Context): Outcome {
   const p = payloadOf(c.operation);
   const lessonId = typeof p.lessonId === "string" ? p.lessonId : "";
-  const lesson = lessonId ? c.t.lessons.find((l) => l.id === lessonId && l.instructor.id === c.instructorId) : undefined;
+  const lesson = lessonId ? c.t.lessons.find((l) => l.id === lessonId && l.instructor?.id === c.instructorId) : undefined;
   if (!lesson || lesson.studentId !== p.studentId) return rejected(NOT_YOUR_LESSON, lessonId ? { lessonId } : {});
   const ids = { lessonId: lesson.id, studentId: lesson.studentId };
   if (!c.permissions.includes("eleves.gerer")) {
@@ -1091,7 +1157,7 @@ export function writeFieldOperations(
     const lesson = t.lessons.find((l) => l.id === id);
     if (lesson) studentIds.add(lesson.studentId);
   }
-  const lessons = t.lessons.filter((l) => lessonIds.has(l.id) && l.instructor.id === instructorId).map((l) => fieldLessonView(t, state, l, now));
+  const lessons = t.lessons.filter((l) => lessonIds.has(l.id) && l.instructor?.id === instructorId).map((l) => fieldLessonView(t, state, l, now));
   const students = [...studentIds]
     .map((id) => activeStudentOf(t, instructorId, id, now))
     .filter((s): s is StudentRecord => s !== null)
@@ -1163,15 +1229,21 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
   const atNow = at > now.toISOString() ? now.toISOString() : at;
   // The lesson must still be this instructor's (the office may have given it to someone else since).
   const notTheirs =
-    lesson && lesson.instructor.id !== record.instructorId
-      ? { ok: false as const, code: "invalide", error: `La leçon a été confiée à ${fullName(lesson.instructor)} depuis : la saisie de la tablette ne peut plus s'y appliquer.` }
+    lesson && lesson.instructor?.id !== record.instructorId
+      ? { ok: false as const, code: "invalide", error: `La leçon a été confiée à ${instructorLabel(lesson)} depuis : la saisie de la tablette ne peut plus s'y appliquer.` }
       : null;
   const s = record.studentId ? t.students.get(record.studentId) : undefined;
   const author = fullName(instructorOf(t, record.instructorId));
+  // Taken out of the planning by an unavailability rule since: re-planned first, then decided.
+  const toReplan =
+    lesson?.status === "a_replanifier"
+      ? { ok: false as const, code: "invalide", error: "La leçon est « À replanifier » depuis : replanifiez-la (ou annulez-la) depuis le planning avant de trancher." }
+      : null;
   switch (operation.type) {
     case "LESSON_COMPLETE_AND_SIGN": {
       if (!lesson) return { ok: false, code: "introuvable", error: "La leçon de ce conflit n'existe plus." };
       if (notTheirs) return notTheirs;
+      if (toReplan) return toReplan;
       if (lesson.start > now.toISOString()) return { ok: false, code: "invalide", error: "La leçon n'a pas encore commencé : elle ne peut pas être clôturée." };
       const checked = completionPayload(t, lesson, operation.payload);
       if (typeof checked === "string") return { ok: false, code: "invalide", error: checked };
@@ -1182,6 +1254,7 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
     case "LESSON_CANCEL_FIELD": {
       if (!lesson) return { ok: false, code: "introuvable", error: "La leçon de ce conflit n'existe plus." };
       if (notTheirs) return notTheirs;
+      if (toReplan) return toReplan;
       const checked = cancelPayload(operation.payload);
       if (typeof checked === "string") return { ok: false, code: "invalide", error: checked };
       if (checked.reason === "absence_retard" && lesson.start > atNow) return { ok: false, code: "invalide", error: "Une absence ne peut pas être enregistrée avant l'heure de la leçon." };

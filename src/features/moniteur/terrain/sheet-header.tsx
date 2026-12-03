@@ -42,7 +42,7 @@ export function StudentCard({ lesson, student, status, signed, now, instructorNa
   const name = `${person.firstName} ${person.lastName}`;
   const call = callTarget(person);
   const dayLabel = formatRelativeDay(lesson.start, now);
-  const off = status === "annulee" || status === "absent";
+  const off = status === "annulee" || status === "absent" || status === "a_replanifier";
   const canStart = local && status === "a_venir" && dayLabel === "Aujourd'hui";
   const delta = studentOverlay?.hoursDoneDelta ?? 0;
 

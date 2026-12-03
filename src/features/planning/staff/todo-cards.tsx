@@ -9,6 +9,7 @@ import { formatDateLong, formatHours, formatTimeRange } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { LESSON_TYPE_META } from "../lesson-meta";
 import { LateCancellationList } from "./late-cancellation-list";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 const DECIDED_LIMIT = 3;
 
@@ -104,7 +105,7 @@ export async function RecentNoShowsCard() {
                   </Link>
                   <p className="mt-0.5 text-sm text-ink-muted">
                     {LESSON_TYPE_META[lesson.type].label} du {formatDateLong(lesson.start).toLowerCase()} · {formatTimeRange(lesson.start, lesson.end)} ·{" "}
-                    {lesson.instructor.firstName} {lesson.instructor.lastName}
+                    {instructorLabel(lesson)}
                   </p>
                 </div>
                 {(lesson.chargedHours ?? 0) > 0 && (

@@ -19,9 +19,11 @@ import {
 import type { Tone } from "@/components/ui/tone";
 import { agendaHref } from "@/features/planning/agenda/agenda-range";
 import { dayKey, formatDateLong, formatTimeRange } from "@/lib/format";
+import { PLANNING_PERMISSIONS } from "@/lib/permissions";
 import type {
   FieldConflictCode,
   FieldOperationType,
+  Permission,
   SecretariatRequestKind,
   SecretariatRequestStatus,
   SyncConflict,
@@ -29,6 +31,12 @@ import type {
 } from "@/lib/types";
 
 type Meta = { label: string; tone: Tone; icon: LucideIcon };
+
+/** « Valider ou refuser cette demande demande le droit « Créer un rendez-vous simple ou une série ». » */
+export function missingRightText(action: string, permission: Permission): string {
+  const label = PLANNING_PERMISSIONS.find((p) => p.key === permission)?.label ?? "de gérer le planning";
+  return `${action} demande le droit « ${label} ».`;
+}
 
 export const REQUEST_KIND_META: Record<SecretariatRequestKind, { label: string; icon: LucideIcon }> = {
   creneau_eleve: { label: "Créneau proposé pour un élève", icon: CalendarPlus },

@@ -35,6 +35,7 @@ import type {
 import { USERS } from "./data";
 import { trainingSuspension } from "./guardian";
 import { findTenantBySlug, fullName, logAudit, nextId, studentContext, tenantState, type TenantState } from "./store";
+import { instructorUnavailable } from "./unavailability";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -341,11 +342,11 @@ export function writeCreateCodeSession(
   const end = start + input.durationHours * HOUR_MS;
   const name = fullName(instructor);
   const conflicts = new Set<string>();
-  if (t.leaves.some((l) => l.instructorId === instructor.id && overlaps(l, start, end))) {
+  if (instructorUnavailable(t, instructor.id, start, end)) {
     conflicts.add(`${name} est en congé ou indisponible sur ce créneau.`);
   }
   for (const l of t.lessons) {
-    if (l.instructor.id !== instructor.id || l.status === "annule" || !overlaps(l, start, end)) continue;
+    if (l.instructor?.id !== instructor.id || l.status === "annule" || l.status === "a_replanifier" || !overlaps(l, start, end)) continue;
     conflicts.add(`${name} a déjà une leçon de ${formatTimeRange(l.start, l.end)}.`);
   }
   for (const other of sessions) {
@@ -502,8 +503,8 @@ function seedSessions(t: TenantState, now: Date): SessionRecord[] {
       if (sessions.some((s) => s.office === office && s.room === DEFAULT_CODE_ROOM && overlaps(s, start, end))) continue;
       const instructor = instructors.find(
         (i) =>
-          !t.leaves.some((l) => l.instructorId === i.id && overlaps(l, start, end)) &&
-          !t.lessons.some((l) => l.instructor.id === i.id && l.status !== "annule" && overlaps(l, start, end)) &&
+          !instructorUnavailable(t, i.id, start, end) &&
+          !t.lessons.some((l) => l.instructor?.id === i.id && l.status !== "annule" && l.status !== "a_replanifier" && overlaps(l, start, end)) &&
           !sessions.some((s) => s.instructorId === i.id && overlaps(s, start, end)),
       );
       if (!instructor) continue;

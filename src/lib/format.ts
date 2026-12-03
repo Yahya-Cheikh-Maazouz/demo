@@ -51,6 +51,37 @@ export function formatMonthYear(iso: string): string {
   return capitalize(monthYear.format(new Date(iso)));
 }
 
+const dateMediumWeekday = new Intl.DateTimeFormat(LOCALE, {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: TIME_ZONE,
+});
+const dayMonthShort = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", timeZone: TIME_ZONE });
+const dayMonthShortYear = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: TIME_ZONE });
+const monthLong = new Intl.DateTimeFormat(LOCALE, { month: "long", timeZone: TIME_ZONE });
+
+/** "Mardi 1 déc. 2026" */
+export function formatDateMediumWithWeekday(iso: string): string {
+  return capitalize(dateMediumWeekday.format(new Date(iso)));
+}
+
+/** "1 déc." */
+export function formatDayMonthShort(iso: string): string {
+  return dayMonthShort.format(new Date(iso));
+}
+
+/** "28 déc. 2026" */
+export function formatDayMonthShortYear(iso: string): string {
+  return dayMonthShortYear.format(new Date(iso));
+}
+
+/** "décembre" */
+export function formatMonthLong(iso: string): string {
+  return monthLong.format(new Date(iso));
+}
+
 /** "29/10/2026" */
 export function formatDateShort(iso: string): string {
   return dateShort.format(new Date(iso));
@@ -114,6 +145,19 @@ const decimal = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 /** "2 h", "1,5 h", "−1 h", with a non-breaking space so the unit never wraps alone. */
 export function formatHours(hours: number): string {
   return `${decimal.format(hours)} h`;
+}
+
+/**
+ * « 1 h », « 1 h 30 », « 30 min », « −1 h 30 », « 0 h » (non-breaking spaces): durations and
+ * balances of the planning, to the minute.
+ */
+export function formatDuration(hours: number): string {
+  const sign = hours < 0 ? "\u2212" : "";
+  const total = Math.round(Math.abs(hours) * 60);
+  const whole = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (whole === 0 && minutes > 0) return `${sign}${minutes}\u00a0min`;
+  return minutes === 0 ? `${sign}${whole}\u00a0h` : `${sign}${whole}\u00a0h\u00a0${String(minutes).padStart(2, "0")}`;
 }
 
 const percent = new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: 0 });

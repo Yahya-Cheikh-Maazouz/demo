@@ -10,6 +10,8 @@
 import { connection } from "next/server";
 import * as administratif from "@/lib/mock/administratif";
 import * as parentSpace from "@/lib/mock/parent-space";
+import * as contracts from "@/lib/mock/contracts";
+import type { ClientContract, ContractRemoteSignatureInput } from "@/lib/types";
 import { requireParent } from "@/lib/session";
 import type {
   ActionResult,
@@ -191,4 +193,60 @@ export async function getChildBillingDocument(
   if (!child) return null;
   const document = administratif.readStudentBillingDocument(tenant, child.id, number, now);
   return document ? { child, document } : null;
+}
+
+// ---------------------------------------------------------------------------
+// The child's training contract: the parent reads it once signed and signs it remotely as legal
+// guardian when the school asked for it (drawing, « Lu et approuvé », SMS code — mock: 123456).
+
+const CONTRACT_ID = /^[\w-]{1,80}$/;
+
+/** The child's contracts (signed, or waiting for the guardian's signature), latest first. Null: child not linked. */
+export async function getChildContracts(childId: string | null): Promise<{ child: GuardianChild; contracts: ClientContract[] } | null> {
+  const { userId, now } = await context();
+  const child = linkedChild(userId, childId, now);
+  if (!child) return null;
+  const found = contracts.readChildContracts(userId, child.id, now);
+  return found ? { child, contracts: found.contracts } : null;
+}
+
+/** Null when the child is not linked, or the contract is not theirs / not visible to the guardian. */
+export async function getChildContract(childId: string | null, id: string): Promise<{ child: GuardianChild; contract: ClientContract } | null> {
+  const { userId, now } = await context();
+  const child = linkedChild(userId, childId, now);
+  if (!child || !CONTRACT_ID.test(id)) return null;
+  const contract = contracts.readChildContract(userId, child.id, id, now);
+  return contract ? { child, contract } : null;
+}
+
+/** « Recevoir le code par SMS » before signing as legal guardian. Codes "introuvable", "non_demande", "deja_signe", "statut". */
+export async function requestChildContractSignatureCode(
+  childId: string,
+  id: string,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ sentTo: string; sentAt: string }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  if (!CONTRACT_ID.test(id) || (amendmentId !== null && !CONTRACT_ID.test(amendmentId))) return { ok: false, code: "introuvable", error: "Ce contrat n'existe pas ou plus." };
+  await settle();
+  return contracts.writeRequestGuardianSignatureCode(userId, childKey(childId) ?? "", id, amendmentId, now);
+}
+
+/**
+ * Signs the child's contract (or avenant) as legal guardian. At the last signature the contract is
+ * sealed (`sealed` true). Codes as signMyContract (eleve.ts).
+ */
+export async function signChildContract(
+  childId: string,
+  id: string,
+  input: ContractRemoteSignatureInput,
+  amendmentId: string | null = null,
+): Promise<ActionResult<{ contract: ClientContract; sealed: boolean }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  if (!CONTRACT_ID.test(id) || (amendmentId !== null && !CONTRACT_ID.test(amendmentId))) return { ok: false, code: "introuvable", error: "Ce contrat n'existe pas ou plus." };
+  await settle();
+  return contracts.writeSignGuardianContract(userId, childKey(childId) ?? "", id, amendmentId, input, now);
 }

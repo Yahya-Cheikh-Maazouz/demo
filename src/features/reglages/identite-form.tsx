@@ -1,7 +1,7 @@
 "use client";
 
 import { Building2, MapPin, ReceiptText } from "lucide-react";
-import { useActionState, useRef, useState, type ReactNode } from "react";
+import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Field, inputStyles, TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/format";
 import type { SchoolIdentity, SchoolQuality } from "@/lib/types";
 import { INITIAL_IDENTITY_STATE } from "./identite-action-state";
 import { saveIdentityAction } from "./identite-actions";
-import { FORMS_WITH_CAPITAL, LEGAL_FORMS, QUALITIES } from "./identite-meta";
+import { FORMS_WITH_CAPITAL, LEGAL_FORMS, QUALITIES, REPRESENTATIVE_ROLES } from "./identite-meta";
 
 function Group({ title, icon, description, children }: { title: string; icon: ReactNode; description: string; children: ReactNode }) {
   return (
@@ -32,13 +32,16 @@ function Group({ title, icon, description, children }: { title: string; icon: Re
  * The school's legal identity, entered once by the gérant and printed on every quote, invoice and
  * contract. Controlled fields, so they survive a validation error.
  */
-export function IdentityForm({ identity }: { identity: SchoolIdentity }) {
+export function IdentityForm({ identity, representative }: { identity: SchoolIdentity; representative: { name: string; role: string } }) {
   const [state, formAction] = useActionState(saveIdentityAction, INITIAL_IDENTITY_STATE);
   const formRef = useRef<HTMLFormElement>(null);
+  const roleListId = useId();
   useFocusAfterError(formRef, state);
 
   const [values, setValues] = useState({
     legalName: identity.legalName,
+    representativeName: representative.name,
+    representativeRole: representative.role,
     legalForm: identity.legalForm,
     shareCapital: identity.shareCapital === null ? "" : String(identity.shareCapital).replace(".", ","),
     quality: identity.quality,
@@ -94,6 +97,30 @@ export function IdentityForm({ identity }: { identity: SchoolIdentity }) {
 
       <Group title="Société" icon={<Building2 className="size-4" aria-hidden />} description="Les mentions légales de l'exploitant, imprimées en bas de chaque document.">
         <TextField label="Raison sociale" required autoComplete="organization" maxLength={120} error={errors?.legalName} className="sm:col-span-2" {...bind("legalName")} />
+        <TextField
+          label="Responsable (nom et prénom)"
+          autoComplete="off"
+          maxLength={120}
+          placeholder="Prénom Nom"
+          error={errors?.representativeName}
+          hint="Signe les contrats de formation au nom de l'auto-école. Requis pour les contrats, pas pour les devis."
+          {...bind("representativeName")}
+        />
+        <TextField
+          label="Fonction du responsable"
+          autoComplete="off"
+          maxLength={120}
+          list={roleListId}
+          placeholder="Gérant et directeur pédagogique"
+          error={errors?.representativeRole}
+          hint="Imprimée sous son nom, par exemple « Gérante et directrice pédagogique »."
+          {...bind("representativeRole")}
+        />
+        <datalist id={roleListId}>
+          {REPRESENTATIVE_ROLES.map((role) => (
+            <option key={role} value={role} />
+          ))}
+        </datalist>
         <Field label="Forme juridique" required error={errors?.legalForm}>
           {({ id, describedBy, invalid }) => (
             <select id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles} {...bind("legalForm")}>

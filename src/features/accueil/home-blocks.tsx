@@ -18,7 +18,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { PURCHASE_HREF } from "@/features/paiements/links";
-import { LESSON_TYPE_META, studentStatusMeta } from "@/features/planning/lesson-meta";
+import { LESSON_TYPE_META, isRescheduledPending, nextScheduledLesson, studentStatusMeta } from "@/features/planning/lesson-meta";
 import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
 import { EVALUATION_STATUS_META } from "@/features/evaluation/meta";
 import { ReadyButton } from "@/features/planning/ready-button";
@@ -44,6 +44,7 @@ import {
 import type { StartingEvaluation } from "@/lib/types";
 import { getHomeLessons } from "./data";
 import { LessonDetailsButton } from "./lesson-details-button";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
@@ -65,7 +66,8 @@ export async function LicenceEyebrow() {
 /** The next lesson (or request), with its details, "Je suis prêt(e)" and the planning. */
 export async function NextLessonHero() {
   const { upcoming } = await getHomeLessons();
-  const lesson = upcoming[0];
+  // Never a lesson the school took out of the planning (« À replanifier »): its time no longer holds.
+  const lesson = nextScheduledLesson(upcoming);
 
   if (!lesson) {
     return (
@@ -84,7 +86,7 @@ export async function NextLessonHero() {
 
   const type = LESSON_TYPE_META[lesson.type];
   const status = studentStatusMeta(lesson);
-  const instructor = `${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  const instructor = instructorLabel(lesson);
   const details = [
     { label: "Date", value: `${formatDateLong(lesson.start)} à ${formatTime(lesson.start)}` },
     { label: "Durée", value: formatHours(lesson.durationHours) },
@@ -94,6 +96,8 @@ export async function NextLessonHero() {
     { label: "Statut", value: status.label },
   ];
   const canSayReady = lesson.status === "confirme" || lesson.status === "attente_paiement";
+  // « Confirmé par votre moniteur »; the other statuses read as they are (« En attente du moniteur »…).
+  const statusText = lesson.status === "confirme" && !isRescheduledPending(lesson) ? `${status.label} par votre moniteur` : status.label;
 
   return (
     <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised sm:p-6">
@@ -132,7 +136,7 @@ export async function NextLessonHero() {
           <ReadOnlyGate
             fallback={
               <Badge tone={status.tone} icon={status.icon}>
-                {status.label} par votre moniteur
+                {statusText}
               </Badge>
             }
           >
@@ -140,7 +144,7 @@ export async function NextLessonHero() {
           </ReadOnlyGate>
         ) : (
           <Badge tone={status.tone} icon={status.icon}>
-            {status.label} par votre moniteur
+            {statusText}
           </Badge>
         )}
         <ButtonLink href="/eleve/planning#mes-rendez-vous" variant="secondary" icon={<CalendarDays className="size-4" aria-hidden />}>

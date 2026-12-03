@@ -41,6 +41,8 @@ export const OFFICE_STATUS_META: Record<OfficeLessonStatus, Meta> = {
   a_cloturer: { label: "À clôturer sur la tablette", tone: "warning", icon: PenLine },
   cloturee: { label: "Clôturée (signée)", tone: "success", icon: CircleCheck },
   annulee: { label: "Annulée", tone: "neutral", icon: Ban },
+  // Taken out of the planning by an unavailability rule (vehicle, instructor, agency) until the office re-plans it.
+  a_replanifier: { label: "À replanifier par le secrétariat", tone: "warning", icon: CalendarClock },
 };
 
 export const WEEK_FILTERS: Array<{ filter: OfficeWeekFilter; label: string }> = [

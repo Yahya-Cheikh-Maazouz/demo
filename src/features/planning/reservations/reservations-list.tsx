@@ -13,6 +13,7 @@ import { usePlanningFeedback } from "../planning-feedback";
 import { CancelDialog, type CancelIntent } from "./cancel-dialog";
 import { durationLabel, lessonCancelMode, shortDay, type Reservation } from "./model";
 import { ReservationDrawer } from "./reservation-drawer";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 type ReservationsListProps = {
   items: Reservation[];
@@ -100,7 +101,7 @@ function ReservationRow({ item, highlighted, onOpen }: { item: Reservation; high
   const subline =
     item.kind === "code"
       ? `${formatTime(item.start)} · ${item.session.theme} · ${durationLabel(item.session.durationHours)}`
-      : `${formatTime(item.start)} · ${item.lesson.instructor.firstName} ${item.lesson.instructor.lastName} · ${durationLabel(item.lesson.durationHours)}`;
+      : `${formatTime(item.start)} · ${instructorLabel(item.lesson)} · ${durationLabel(item.lesson.durationHours)}`;
   const status = item.kind === "code" ? codeSessionStatusMeta(item.session, item.ended) : studentStatusMeta(item.lesson, item.ended);
   const pendingPayment = item.kind === "lesson" && !item.ended && item.lesson.status === "attente_paiement";
 
@@ -126,6 +127,7 @@ function ReservationRow({ item, highlighted, onOpen }: { item: Reservation; high
           <span className="min-w-0 flex-1">
             <span className="block font-bold text-ink">{title}</span>
             <span className="mt-0.5 block text-sm text-ink-muted tabular-nums">{subline}</span>
+            {status.hint && <span className="mt-0.5 block text-sm text-ink-muted">{status.hint}</span>}
           </span>
           <span className="shrink-0">
             <Badge tone={status.tone} icon={status.icon}>

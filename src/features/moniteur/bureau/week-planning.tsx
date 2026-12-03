@@ -25,7 +25,8 @@ function defaultLesson(lessons: OfficeLesson[], now: string): OfficeLesson | und
 
 function LessonRow({ lesson, query, selected }: { lesson: OfficeLesson; query: WeekQuery; selected: boolean }) {
   const name = `${lesson.student.firstName} ${lesson.student.lastName}`;
-  const cancelled = lesson.officeStatus === "annulee";
+  // Cancelled, or taken out of the planning by the office (« À replanifier »): its time no longer holds.
+  const cancelled = lesson.officeStatus === "annulee" || lesson.officeStatus === "a_replanifier";
   return (
     <li id={lessonAnchor(lesson.id)} className="scroll-mt-28">
       <Link
@@ -51,7 +52,7 @@ function LessonRow({ lesson, query, selected }: { lesson: OfficeLesson; query: W
           <span className="mt-0.5 block truncate text-sm text-ink-muted">
             {lesson.kindLabel} · {lesson.meetingPoint}
           </span>
-          {lesson.objective && lesson.officeStatus !== "annulee" && (
+          {lesson.objective && !cancelled && (
             <span className="mt-0.5 block truncate text-xs text-ink-subtle">
               <span className="font-semibold">Objectif :</span> {lesson.objective}
             </span>

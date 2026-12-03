@@ -28,6 +28,28 @@
   --color-info: #1d4ed8;
   --color-info-soft: #eff6ff;
 
+  /*
+   * Motif families of the staff planning (legend, cards; spec U01 of 2 Dec 2026). The strong value
+   * draws the left border, the icon and the legend swatch (≥ 3:1 on white); the soft value is the
+   * light tint behind the card text, which always stays `ink` for contrast (V-11: light tints).
+   */
+  --color-motif-evaluation: #b26a00;
+  --color-motif-evaluation-soft: #fff6e0;
+  --color-motif-conduite: #2563eb;
+  --color-motif-conduite-soft: #edf3ff;
+  --color-motif-code: #0b7f96;
+  --color-motif-code-soft: #e8f7fa;
+  --color-motif-examen: #5b2bb5;
+  --color-motif-examen-soft: #f1ebfc;
+  --color-motif-examen-blanc: #8b62e0;
+  --color-motif-examen-blanc-soft: #f7f3ff;
+  --color-motif-rdv-pedagogique: #0b8a68;
+  --color-motif-rdv-pedagogique-soft: #e6f7f0;
+  --color-motif-administration: #8a5a3b;
+  --color-motif-administration-soft: #f7efe8;
+  --color-motif-indisponibilite: #6b7773;
+  --color-motif-indisponibilite-soft: #f1f3f2;
+
   --shadow-card: 0 1px 2px rgb(17 33 30 / 0.04), 0 8px 24px -16px rgb(17 33 30 / 0.12);
   --shadow-raised: 0 18px 40px -18px rgb(17 33 30 / 0.28), 0 2px 6px rgb(17 33 30 / 0.05);
 }
@@ -51,6 +73,30 @@
   /* Deep, brand-tinted navigation background: white text on it stays above 12:1. */
   --sidebar: color-mix(in oklab, var(--brand) 22%, #06100f);
   --sidebar-raised: color-mix(in oklab, var(--brand) 30%, #0b1a18);
+}
+
+/*
+ * Dark values of the planning motif tokens. The app has no dark theme yet, so they are not tied to
+ * prefers-color-scheme (light surfaces would get dark tints): they apply once a dark theme sets
+ * data-theme="dark" on <html>, with the rest of the palette.
+ */
+:root[data-theme="dark"] {
+  --color-motif-evaluation: #f0b54a;
+  --color-motif-evaluation-soft: #3a2c10;
+  --color-motif-conduite: #7aa7ff;
+  --color-motif-conduite-soft: #18264a;
+  --color-motif-code: #5cc8dc;
+  --color-motif-code-soft: #0f3038;
+  --color-motif-examen: #b59af0;
+  --color-motif-examen-soft: #2a1c4a;
+  --color-motif-examen-blanc: #cdb8ff;
+  --color-motif-examen-blanc-soft: #2b2540;
+  --color-motif-rdv-pedagogique: #4fd1a8;
+  --color-motif-rdv-pedagogique-soft: #0f3429;
+  --color-motif-administration: #d6a787;
+  --color-motif-administration-soft: #33251c;
+  --color-motif-indisponibilite: #a3aeaa;
+  --color-motif-indisponibilite-soft: #232a28;
 }
 
 /* Small uppercase label above a heading ("MON PLANNING", "PROCHAINE LEÇON"). */
@@ -107,6 +153,29 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/*
+ * Lesson outlined on the staff planning (« Voir sur le planning », after a save; P3, F-7): an amber
+ * halo outside a surface-coloured gap, thicker than the focus outline (2 px, brand) and of another
+ * colour, pulsing three times. The board removes the class after a few seconds; with reduced motion
+ * the halo stays still until then.
+ */
+@keyframes planning-highlight-pulse {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--color-surface),
+      0 0 0 7px color-mix(in oklab, var(--color-warning) 45%, transparent),
+      0 0 22px 6px color-mix(in oklab, var(--color-warning) 30%, transparent);
+  }
+}
+
+@utility planning-highlight {
+  box-shadow:
+    0 0 0 2px var(--color-surface),
+    0 0 0 5px var(--color-warning),
+    0 0 14px 4px color-mix(in oklab, var(--color-warning) 35%, transparent);
+  animation: planning-highlight-pulse 1.2s ease-in-out 3;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Banknote, CalendarDays, ChevronLeft, FileCheck, ReceiptText, WalletCards } from "lucide-react";
+import { Banknote, CalendarDays, CalendarPlus, ChevronLeft, FileCheck, ReceiptText, WalletCards } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -14,10 +14,14 @@ import { StudentLessons, StudentPayments, StudentStats } from "@/features/eleves
 import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
 import { StudentEvaluationCard, StudentEvaluationCardSkeleton } from "@/features/evaluation/staff/student-evaluation-card";
 import { FieldRecordCard, FieldRecordCardSkeleton } from "@/features/moniteur/staff/field-record-card";
+import { StudentContractCard, StudentContractCardSkeleton } from "@/features/contrats/student/contract-card";
+import { EnrolledBanner, StudentContractActions } from "@/features/contrats/student/contract-entry";
 import { StaffTraining } from "@/features/parcours/staff-training";
 import { GuardianDecisionsCard, GuardianDecisionsSkeleton } from "@/features/parent/guardian-decisions";
+import { BookingControlPanel } from "@/features/reglages/booking-unblock";
 import { BalanceSummary } from "@/features/solde/balance-summary";
 import { getAccompagnateurRelationships, getStaffUser, getStudentFile, getStudentTraining } from "@/lib/api/gestion";
+import { isReadOnly } from "@/lib/api/subscription-status";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
@@ -25,21 +29,28 @@ export const metadata: Metadata = { title: "Fiche élève" };
 
 const ID = /^[\w-]{1,64}$/;
 
-async function StudentFileContent({ params }: { params: PageProps<"/gestion/eleves/[id]">["params"] }) {
-  const { id } = await params;
+type Props = PageProps<"/gestion/eleves/[id]">;
+
+async function StudentFileContent({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const user = await getStaffUser();
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
   if (!ID.test(id)) notFound();
   const canManage = can(user, "eleves.gerer");
-  const [file, training, relationships] = await Promise.all([
+  const [file, training, relationships, readOnly] = await Promise.all([
     getStudentFile(id),
     getStudentTraining(id),
     canManage ? getAccompagnateurRelationships() : Promise.resolve([]),
+    isReadOnly(),
   ]);
   if (!file) notFound();
 
   const { profile } = file;
   const toReview = file.documents.filter((d) => d.status === "en_verification").length;
+  // Training contract (C2): the header button by state, the post-enrolment banner, the card.
+  const canManageContracts = can(user, "contrats.gerer");
+  const canCreateContract = canManageContracts && !profile.archived && !readOnly;
+  const justEnrolled = query.inscrit === "1" && file.contract.state === "a_creer";
 
   return (
     <>
@@ -48,9 +59,21 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
         description={`Inscrit·e le ${formatDate(profile.enrolledAt)} · ${profile.office} · ${profile.licence}`}
         actions={
           <>
+            {/* Right after the enrolment the banner below carries « Créer le contrat ». */}
+            <StudentContractActions studentId={profile.id} summary={file.contract} canManage={canManageContracts} canCreate={canCreateContract && !justEnrolled} />
             {can(user, "planning.voir") && (
               <ButtonLink href="/gestion/planning" variant="secondary" icon={<CalendarDays className="size-4" aria-hidden />}>
                 Planning
+              </ButtonLink>
+            )}
+            {/* Opens « Nouveau RDV » on the planning with this student prefilled (A05). */}
+            {can(user, "planning.gerer") && !profile.archived && (
+              <ButtonLink
+                href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`}
+                variant="secondary"
+                icon={<CalendarPlus className="size-4" aria-hidden />}
+              >
+                Réserver un RDV
               </ButtonLink>
             )}
             {can(user, "caisse.encaisser") && !profile.archived && (
@@ -62,6 +85,8 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
         }
       />
 
+      {justEnrolled && canManageContracts && <EnrolledBanner studentId={profile.id} firstName={profile.firstName} canCreate={canCreateContract} />}
+
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="min-w-0 space-y-6 xl:col-span-2">
           <StudentStats stats={file.stats} now={file.now} />
@@ -70,6 +95,13 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
           <Suspense fallback={<StudentEvaluationCardSkeleton />}>
             <StudentEvaluationCard studentId={profile.id} />
           </Suspense>
+
+          {/* Training contract: to create, draft (completeness), to sign, or signed and sealed. */}
+          {canManageContracts && (
+            <Suspense fallback={<StudentContractCardSkeleton />}>
+              <StudentContractCard studentId={profile.id} summary={file.contract} archived={profile.archived} />
+            </Suspense>
+          )}
 
           {/* Training profile (B / AAC / CS): code, minimum hours, AFFI, accompagnateurs. */}
           {training && (
@@ -108,6 +140,15 @@ async function StudentFileContent({ params }: { params: PageProps<"/gestion/elev
             />
             <CardBody>
               <BalanceSummary balance={file.balance} />
+              {/* « Contrôle selon les paiements » (C13): open or blocked, and the gérant's manual unblock. */}
+              <div className="mt-4">
+                <BookingControlPanel
+                  studentId={profile.id}
+                  firstName={profile.firstName}
+                  control={file.bookingControl}
+                  canManage={can(user, "regles.gerer") && !profile.archived}
+                />
+              </div>
             </CardBody>
           </Card>
 
@@ -167,7 +208,7 @@ function StudentFileSkeleton() {
   );
 }
 
-export default function GestionStudentFilePage({ params }: PageProps<"/gestion/eleves/[id]">) {
+export default function GestionStudentFilePage({ params, searchParams }: Props) {
   return (
     <>
       <Link
@@ -178,7 +219,7 @@ export default function GestionStudentFilePage({ params }: PageProps<"/gestion/e
         Élèves
       </Link>
       <Suspense fallback={<StudentFileSkeleton />}>
-        <StudentFileContent params={params} />
+        <StudentFileContent params={params} searchParams={searchParams} />
       </Suspense>
     </>
   );

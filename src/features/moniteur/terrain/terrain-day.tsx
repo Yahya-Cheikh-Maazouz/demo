@@ -24,7 +24,7 @@ import { addDays, parisDateTime } from "@/lib/paris-time";
 import type { FieldSnapshot, InstructorDay, InstructorLeave, InstructorLesson } from "@/lib/types";
 import { BookingDialog } from "./booking-dialog";
 import { DayLessonCard, type DayItem } from "./day-lesson-card";
-import { balanceOf, drivingLabel, freeGaps, isDrivingType, lessonHref, plural, type DayGap } from "./model";
+import { balanceOf, drivingLabel, freeGaps, isDrivingLesson, isOffLesson, lessonHref, plural, type DayGap } from "./model";
 import { TOUCH } from "./pieces";
 import type { TerrainStudentOption } from "./types";
 
@@ -71,6 +71,7 @@ function itemsFromSnapshot(snapshot: FieldSnapshot, date: string): DayItem[] {
         end: l.end,
         durationHours: l.durationHours,
         type: l.type,
+        motifs: l.motifs,
         kindLabel: l.kindLabel,
         status: l.status,
         noShow: Boolean(l.noShow),
@@ -99,6 +100,7 @@ function itemsFromServer(lessons: InstructorLesson[], students: ReadonlyMap<stri
       end: l.end,
       durationHours: l.durationHours,
       type: l.type,
+      motifs: l.motifs,
       kindLabel: LESSON_TYPE_META[l.type].label,
       status: l.status,
       noShow: Boolean(l.noShow),
@@ -172,7 +174,8 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
   const leaves = useMemo(() => (serverMatches ? day.leaves : []), [serverMatches, day.leaves]);
   const gaps = useMemo(() => {
     if (!serverMatches || date < today || date > addDays(today, BOOKING_DAYS)) return [];
-    const busy = [...items.filter((i) => i.status !== "annule"), ...leaves];
+    // A lesson « À replanifier » frees its slot (the office re-plans it).
+    const busy = [...items.filter((i) => !isOffLesson(i.status)), ...leaves];
     return freeGaps(date, busy, isToday ? now : "");
   }, [serverMatches, date, today, items, leaves, isToday, now]);
 
@@ -200,16 +203,22 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
     return all[0]?.meetingPoint ?? places[0] ?? "";
   };
 
-  const active = items.filter((i) => i.status !== "annule" && i.status !== "a_confirmer");
-  const drivingHours = active.filter((i) => isDrivingType(i.type)).reduce((sum, i) => sum + i.durationHours, 0);
+  const active = items.filter((i) => !isOffLesson(i.status) && i.status !== "a_confirmer");
+  const drivingHours = active.filter(isDrivingLesson).reduce((sum, i) => sum + i.durationHours, 0);
   const requests = items.filter((i) => i.status === "a_confirmer").length;
-  const off = items.length - active.length - requests;
+  const toReplan = items.filter((i) => i.status === "a_replanifier").length;
+  const off = items.length - active.length - requests - toReplan;
   const summary =
     active.length === 0
       ? items.length > 0
         ? "Aucune leçon à assurer ce jour-là."
         : "Aucune leçon prévue ce jour-là."
-      : [plural(active.length, "leçon", "leçons"), off > 0 ? plural(off, "annulée", "annulées") : null, requests > 0 ? plural(requests, "demande à confirmer", "demandes à confirmer") : null]
+      : [
+          plural(active.length, "leçon", "leçons"),
+          off > 0 ? plural(off, "annulée", "annulées") : null,
+          toReplan > 0 ? `${toReplan} à replanifier` : null,
+          requests > 0 ? plural(requests, "demande à confirmer", "demandes à confirmer") : null,
+        ]
           .filter(Boolean)
           .join(" · ");
 

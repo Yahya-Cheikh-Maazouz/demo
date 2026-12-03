@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+import type { PlanningInstructor } from "@/lib/types";
+import { ALL_INSTRUCTORS, CURRENT_PERIOD_LABEL, periodLabel, shiftedDate, type AgendaQuery, type AgendaView } from "./agenda-range";
+
+const STEP_LABELS: Record<AgendaView, [string, string]> = {
+  semaine: ["Semaine précédente", "Semaine suivante"],
+  jour: ["Jour précédent", "Jour suivant"],
+  mois: ["Mois précédent", "Mois suivant"],
+};
+
+type AgendaToolbarProps = {
+  query: AgendaQuery;
+  todayKey: string;
+  href: (patch: Partial<AgendaQuery>) => string;
+  instructors: PlanningInstructor[];
+  /** Instructor id or ALL_INSTRUCTORS. */
+  instructorId: string;
+  onInstructorChange: (instructorId: string) => void;
+  canUnavailability: boolean;
+  canCreate: boolean;
+  onNewUnavailability: () => void;
+  onNewLesson: () => void;
+};
+
+/**
+ * Date navigation (A01), instructor filter (A02) and the two creation buttons. Changing the view or
+ * the period keeps the instructor and the legend filter (they are part of every link).
+ */
+export function AgendaToolbar({
+  query,
+  todayKey,
+  href,
+  instructors,
+  instructorId,
+  onInstructorChange,
+  canUnavailability,
+  canCreate,
+  onNewUnavailability,
+  onNewLesson,
+}: AgendaToolbarProps) {
+  const [previousLabel, nextLabel] = STEP_LABELS[query.view];
+  const arrow = "flex size-10 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink";
+
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2 shadow-card lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <ButtonLink href={href({ date: todayKey, rdv: null })} variant="secondary" size="sm">
+          {CURRENT_PERIOD_LABEL[query.view]}
+        </ButtonLink>
+        <Link href={href({ date: shiftedDate(query, -1), rdv: null })} aria-label={previousLabel} className={arrow}>
+          <ChevronLeft className="size-5" aria-hidden />
+        </Link>
+        <Link href={href({ date: shiftedDate(query, 1), rdv: null })} aria-label={nextLabel} className={arrow}>
+          <ChevronRight className="size-5" aria-hidden />
+        </Link>
+        <h2 aria-live="polite" className="ml-1 text-base font-extrabold tracking-[-0.01em] text-ink sm:text-lg">
+          {periodLabel(query)}
+        </h2>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          className={cn(
+            "flex h-10 min-w-0 items-center gap-1.5 rounded-xl border border-line-strong bg-surface pl-3 text-sm",
+            "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
+          )}
+        >
+          <span className="shrink-0 font-bold text-ink">Moniteur :</span>
+          <select
+            value={instructorId}
+            onChange={(event) => onInstructorChange(event.target.value)}
+            className="h-full min-w-0 cursor-pointer truncate rounded-r-xl bg-transparent pr-2 font-medium text-ink focus:outline-none"
+          >
+            <option value={ALL_INSTRUCTORS}>Tous les moniteurs</option>
+            {instructors.map((instructor) => (
+              <option key={instructor.id} value={instructor.id}>
+                {instructor.firstName} {instructor.lastName}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canUnavailability && (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onNewUnavailability}
+            aria-haspopup="dialog"
+            icon={<Plus className="size-4" aria-hidden />}
+          >
+            Indisponibilité
+          </Button>
+        )}
+        {canCreate && (
+          <Button size="sm" onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
+            Nouveau RDV
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -2,10 +2,11 @@ import { CalendarDays, CalendarPlus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { LESSON_TYPE_META, studentStatusMeta } from "@/features/planning/lesson-meta";
+import { LESSON_TYPE_META, nextScheduledLesson, studentStatusMeta } from "@/features/planning/lesson-meta";
 import { getLessons } from "@/lib/api/eleve";
 import { cn } from "@/lib/cn";
 import { formatDateLong, formatTime } from "@/lib/format";
+import { withInstructorLabel } from "@/lib/planning-motifs";
 
 const frame = cn(
   "relative flex flex-col gap-4 overflow-hidden rounded-3xl border border-l-4 border-brand/20 border-l-brand",
@@ -18,7 +19,8 @@ const frame = cn(
  */
 export async function NextLessonReminder() {
   const { upcoming } = await getLessons();
-  const next = upcoming[0];
+  // Never a lesson the school took out of the planning (« À replanifier »): its time no longer holds.
+  const next = nextScheduledLesson(upcoming);
 
   return (
     <section aria-labelledby="rappel-prochaine-lecon" className={frame}>
@@ -39,7 +41,7 @@ export async function NextLessonReminder() {
                 {next.status !== "confirme" && <NextLessonStatus lesson={next} />}
               </p>
               <p className="mt-0.5 text-sm text-ink-muted">
-                {LESSON_TYPE_META[next.type].label} · avec {next.instructor.firstName} {next.instructor.lastName}
+                {LESSON_TYPE_META[next.type].label} · {withInstructorLabel(next)}
               </p>
             </>
           ) : (

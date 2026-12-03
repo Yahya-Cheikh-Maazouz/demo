@@ -2,12 +2,35 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { createLesson, findFreeSlots, getStaffNow, getStaffUser, moveLesson, reviewLessonRequest, setLessonStatus } from "@/lib/api/gestion";
-import { dayKey, formatDateLong, formatHours, formatTime } from "@/lib/format";
+import {
+  cancelLessonByStaff,
+  checkLessonDraft,
+  createLesson,
+  createLessons,
+  declarePresence,
+  deleteLesson,
+  findFreeSlots,
+  getLessonIcs,
+  getLessonSmsText,
+  getStaffNow,
+  getStaffUser,
+  moveLesson,
+  reviewLessonRequest,
+  updateLesson,
+} from "@/lib/api/gestion";
+import { dayKey, formatDateLong, formatTime } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import { can } from "@/lib/permissions";
-import type { ActionResult, DayMoment, Lesson, LessonType } from "@/lib/types";
-import type { AgendaActionState, SlotFinderState } from "./agenda-state";
+import { STAFF_CANCEL_REASONS } from "@/lib/planning-motifs";
+import type { ActionResult, DayMoment, LessonDraft, LessonType, PlanningResult, StaffCancelReason } from "@/lib/types";
+import type {
+  AgendaActionState,
+  LessonDraftCheckState,
+  LessonFormState,
+  LessonIcsState,
+  LessonSmsState,
+  SlotFinderState,
+} from "./agenda-state";
 
 // Ids are opaque to the UI: only check they look like ids before calling the API.
 const ID = /^[\w:.-]{1,160}$/;
@@ -23,20 +46,51 @@ function read(formData: FormData, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-function failure<T>(result: Extract<ActionResult<T>, { ok: false }>, attempt: number): AgendaActionState {
+type Failure = Extract<ActionResult<unknown>, { ok: false }> & Partial<Extract<PlanningResult, { ok: false }>>;
+
+/**
+ * D03: a right withdrawn while the page was open. The API refused the action (`interdit`): re-render
+ * the page so it reads the rights again and hides the controls that no longer apply; the caller keeps
+ * the explanation in its state. Same for a lesson deleted meanwhile in another session
+ * (`introuvable`): its card and sheet go away.
+ */
+function refreshIfRefused(code: string | undefined): void {
+  if (code === "interdit" || code === "introuvable") refresh();
+}
+
+/** Error state of a refused mutation (refreshes the page when the refusal is a missing right). */
+function failure(result: Failure, attempt: number): AgendaActionState {
+  refreshIfRefused(result.code);
+  const issues = result.issues;
+  if (issues && issues.length > 0) {
+    const conflicts = issues.filter((issue) => issue.blocking).map((issue) => issue.message);
+    return { status: "error", code: result.code, message: result.error, issues, conflicts, fieldErrors: result.fieldErrors, attempt };
+  }
+  // The old creation form: one conflict per line.
   if (result.code === "conflit") {
     return { status: "error", code: "conflit", message: "Ce créneau est en conflit.", conflicts: result.error.split("\n"), attempt };
   }
-  return { status: "error", code: result.code, message: result.error, attempt };
+  return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
 }
 
 /** "le lundi 2 novembre à 18:00" */
 const when = (iso: string) => `le ${formatDateLong(iso).toLowerCase()} à ${formatTime(iso)}`;
 
-/** A moved confirmed lesson shows « Déplacé » to the student until they acknowledge the new time. */
-function movedMessage(lesson: Lesson): string {
-  const unseen = lesson.rescheduled && lesson.rescheduled.acknowledgedAt === null;
-  return `RDV déplacé ${when(lesson.start)}.${unseen ? " L'élève voit « Déplacé » jusqu'à ce qu'il confirme le nouvel horaire." : ""}`;
+/** Light shape check of a draft coming from the client; the API validates every field. */
+function isDraft(value: unknown): value is LessonDraft {
+  if (typeof value !== "object" || value === null) return false;
+  const draft = value as Partial<LessonDraft>;
+  return Array.isArray(draft.motifs) && typeof draft.date === "string" && typeof draft.startTime === "string";
+}
+
+function parseDraft(raw: string): LessonDraft | null {
+  if (!raw || raw.length > 4000) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isDraft(value) ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -63,10 +117,10 @@ export async function saveLessonAction(prev: AgendaActionState, formData: FormDa
   try {
     if (lessonId) {
       if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce RDV est introuvable.", attempt };
-      const result = await moveLesson(lessonId, { start, instructorId }, { force });
+      const result = await moveLesson(lessonId, { start, instructorId });
       if (!result.ok) return failure(result, attempt);
       refresh();
-      return { status: "success", message: movedMessage(result.data.lesson), attempt };
+      return { status: "success", message: result.data.message, attempt };
     }
 
     const studentId = read(formData, "studentId");
@@ -106,65 +160,194 @@ export async function saveLessonAction(prev: AgendaActionState, formData: FormDa
   }
 }
 
-/** Drag and drop: moves a lesson to `start` (ISO) with `instructorId`. */
-export async function moveLessonAction(
-  lessonId: string,
-  start: string,
-  instructorId: string,
-  force: boolean,
-): Promise<AgendaActionState> {
-  if (!ID.test(lessonId) || !ID.test(instructorId) || Number.isNaN(Date.parse(start))) {
+/**
+ * Drag and drop: moves a lesson to `start` (ISO) and, when `instructorId` is given (day view
+ * column), to that instructor (null: « En Salle »). No forcing: on a refusal (`issues`), the UI
+ * offers « Modifier le rendez-vous ».
+ */
+export async function moveLessonAction(lessonId: string, start: string, instructorId?: string | null): Promise<AgendaActionState> {
+  if (!ID.test(lessonId) || Number.isNaN(Date.parse(start)) || (instructorId != null && !ID.test(instructorId))) {
     return { status: "error", code: "invalide", message: "Ce déplacement n'est pas possible." };
   }
   try {
-    const result = await moveLesson(lessonId, { start, instructorId }, { force: force === true });
+    const result = await moveLesson(lessonId, instructorId === undefined ? { start } : { start, instructorId });
     if (!result.ok) return failure(result, 1);
     refresh();
-    return { status: "success", message: movedMessage(result.data.lesson) };
+    return { status: "success", message: result.data.message };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR };
   }
 }
 
-/** status=effectue, status=annule, or status=absent (no-show: cancelled and charged). */
+/**
+ * « Vérifier la disponibilité »: a read the booking form calls on every change (nothing is
+ * written; the page is only refreshed when a right was withdrawn, D03). `lessonId`: the lesson
+ * being edited or replanned.
+ */
+export async function checkLessonDraftAction(draft: LessonDraft, lessonId?: string): Promise<LessonDraftCheckState> {
+  if (!isDraft(draft) || (lessonId !== undefined && !ID.test(lessonId))) {
+    return { status: "error", code: "invalide", message: "Complétez le formulaire." };
+  }
+  try {
+    const result = await checkLessonDraft(draft, lessonId ? { lessonId } : {});
+    if (!result.ok) {
+      refreshIfRefused(result.code);
+      return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors };
+    }
+    return { status: "success", check: result.data };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR };
+  }
+}
+
+/**
+ * The booking form (useActionState). Fields: `draft` (JSON of LessonDraft), `lessonId` (empty:
+ * creation, single or weekly series) and `mode` ("edit" | "replan", ignored on a creation).
+ */
+export async function saveLessonFormAction(prev: LessonFormState, formData: FormData): Promise<LessonFormState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const draft = parseDraft(read(formData, "draft"));
+  const lessonId = read(formData, "lessonId");
+  if (!draft) return { status: "error", code: "invalide", message: "Complétez le formulaire.", attempt };
+  if (lessonId && !ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus.", attempt };
+  try {
+    const result = lessonId ? await updateLesson(lessonId, draft) : await createLessons(draft);
+    if (!result.ok) return failure(result, attempt);
+    refresh();
+    return { status: "success", message: result.data.message, saved: result.data, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+/** « Annuler la séance »: fields `lessonId`, `reason` (vehicule | moniteur | eleve | meteo | autre), `comment`. */
+export async function cancelLessonAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const lessonId = read(formData, "lessonId");
+  const kind = read(formData, "reason") as StaffCancelReason;
+  const comment = read(formData, "comment");
+  if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus.", attempt };
+  if (!STAFF_CANCEL_REASONS.includes(kind)) {
+    return { status: "error", code: "invalide", message: "Vérifiez les champs signalés.", fieldErrors: { reason: "Choisissez un motif d'annulation." }, attempt };
+  }
+  try {
+    const result = await cancelLessonByStaff(lessonId, { kind, comment });
+    if (!result.ok) return failure(result, attempt);
+    refresh();
+    return { status: "success", message: result.data.message, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+/** « Supprimer » (erreur de saisie, after a confirmation): field `lessonId`. */
+export async function deleteLessonAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const lessonId = read(formData, "lessonId");
+  if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus.", attempt };
+  try {
+    const result = await deleteLesson(lessonId);
+    if (!result.ok) return failure(result, attempt);
+    refresh();
+    return { status: "success", message: result.data.message, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+const PRESENCES = ["signee", "absent", "corriger"] as const;
+
+/**
+ * « Confirmer la séance signée » / « Marquer absent » / « Corriger : présent »: fields `lessonId`,
+ * `presence` ("signee" | "absent" | "corriger"). `chargedHours` in the state.
+ */
+export async function declarePresenceAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const lessonId = read(formData, "lessonId");
+  const presence = read(formData, "presence") as (typeof PRESENCES)[number];
+  if (!ID.test(lessonId) || !PRESENCES.includes(presence)) {
+    return { status: "error", code: "invalide", message: "Action impossible sur ce rendez-vous.", attempt };
+  }
+  try {
+    const result = await declarePresence(lessonId, presence);
+    if (!result.ok) return failure(result, attempt);
+    refresh();
+    return { status: "success", message: result.data.message, chargedHours: result.data.chargedHours, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+/** « Préparer un rappel SMS » (read; nothing is sent). */
+export async function lessonSmsAction(lessonId: string): Promise<LessonSmsState> {
+  if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus." };
+  try {
+    if (!can(await getStaffUser(), "planning.exporter")) {
+      refreshIfRefused("interdit");
+      return { status: "error", code: "interdit", message: "Vous n'avez pas le droit de préparer un rappel SMS." };
+    }
+    const reminder = await getLessonSmsText(lessonId);
+    if (!reminder) {
+      refreshIfRefused("introuvable");
+      return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus." };
+    }
+    return { status: "success", reminder };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR };
+  }
+}
+
+/** « Exporter vers l'agenda » (read): the .ics content; the client saves it as a file. */
+export async function lessonIcsAction(lessonId: string): Promise<LessonIcsState> {
+  if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus." };
+  try {
+    if (!can(await getStaffUser(), "planning.exporter")) {
+      refreshIfRefused("interdit");
+      return { status: "error", code: "interdit", message: "Vous n'avez pas le droit d'exporter un rendez-vous." };
+    }
+    const file = await getLessonIcs(lessonId);
+    if (!file) {
+      refreshIfRefused("introuvable");
+      return { status: "error", code: "introuvable", message: "Ce rendez-vous n'existe plus." };
+    }
+    return { status: "success", file };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR };
+  }
+}
+
+/**
+ * A request « À confirmer » (fields `lessonId`, `status` = "accepte" | "refuse"): confirm it, as the
+ * instructor would, or refuse it. Nothing else: a Server Action is a public endpoint, and the staff
+ * cancels through cancelLessonAction (motif, never charged, P1 / V-3) and declares a presence
+ * through declarePresenceAction (once the lesson has started, F-6). Any other status: "invalide".
+ */
 export async function lessonStatusAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
   const attempt = (prev.attempt ?? 0) + 1;
   const lessonId = read(formData, "lessonId");
   const status = read(formData, "status");
-  if (!ID.test(lessonId) || !["effectue", "annule", "absent", "accepte", "refuse"].includes(status)) {
+  if (!ID.test(lessonId) || (status !== "accepte" && status !== "refuse")) {
     return { status: "error", code: "invalide", message: "Action impossible sur ce RDV.", attempt };
   }
 
   try {
-    // A student's request: confirm it (as the instructor would) or refuse it.
-    if (status === "accepte" || status === "refuse") {
-      const result = await reviewLessonRequest(lessonId, status);
-      if (!result.ok) return failure(result, attempt);
-      refresh();
-      const message =
-        status === "refuse"
-          ? "Demande refusée. Le créneau est libéré et l'élève prévenu."
-          : result.data.lesson.status === "attente_paiement"
-            ? "Demande confirmée. Le solde de l'élève ne la couvre pas : elle attend son paiement."
-            : "Demande confirmée. L'élève est prévenu.";
-      return { status: "success", message, attempt };
-    }
-
-    const result = await setLessonStatus(lessonId, status === "effectue" ? "effectue" : "annule", {
-      noShow: status === "absent",
-    });
+    const result = await reviewLessonRequest(lessonId, status);
     if (!result.ok) return failure(result, attempt);
     refresh();
-    const charged = result.data.chargedHours;
     const message =
-      status === "effectue"
-        ? "Leçon marquée comme effectuée."
-        : status === "absent"
-          ? `Absence enregistrée : ${formatHours(charged)} ${charged > 1 ? "décomptées" : "décomptée"} du solde de l'élève.`
-          : charged > 0
-            ? `RDV annulé (annulation tardive) : ${formatHours(charged)} ${charged > 1 ? "décomptées" : "décomptée"} du solde.`
-            : "RDV annulé. Le créneau est libéré.";
+      status === "refuse"
+        ? "Demande refusée. Le créneau est libéré et l'élève prévenu."
+        : result.data.lesson.status === "attente_paiement"
+          ? "Demande confirmée. Le solde de l'élève ne la couvre pas : elle attend son paiement."
+          : "Demande confirmée. L'élève est prévenu.";
     return { status: "success", message, attempt };
   } catch (error) {
     unstable_rethrow(error);
@@ -194,6 +377,7 @@ export async function findFreeSlotsAction(prev: SlotFinderState, formData: FormD
   try {
     const [user, now] = await Promise.all([getStaffUser(), getStaffNow()]);
     if (!can(user, "planning.voir")) {
+      refreshIfRefused("interdit");
       return { status: "error", code: "interdit", message: "Vous n'avez pas accès au planning.", attempt };
     }
     const today = dayKey(now);

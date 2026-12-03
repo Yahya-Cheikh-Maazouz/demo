@@ -13,10 +13,10 @@ import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { cn } from "@/lib/cn";
 import { dayKey, formatDate, formatHours, formatTime } from "@/lib/format";
 import { fieldCancelLabel } from "@/lib/pedagogy";
-import type { FieldCancellationNotice } from "@/lib/types";
+import type { FieldCancellationNotice, Permission } from "@/lib/types";
 import { handleFieldCancellationAction } from "./actions";
 import { INITIAL_FIELD_CANCELLATION_STATE } from "./action-state";
-import { planningDayHref, whenLabel } from "./meta";
+import { missingRightText, planningDayHref, whenLabel } from "./meta";
 
 const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`.trim();
 const at = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
@@ -29,12 +29,13 @@ type FieldCancellationListProps = {
   /** The latest handled. */
   handled: FieldCancellationNotice[];
   now: string;
-  /** "planning.gerer". */
+  /** May « Marquer comme traitée » (`handleRight`, "planning.modifier"). */
   canHandle: boolean;
+  handleRight: Permission;
   readOnly: boolean;
 };
 
-export function FieldCancellationList({ open, handled, now, canHandle, readOnly }: FieldCancellationListProps) {
+export function FieldCancellationList({ open, handled, now, canHandle, handleRight, readOnly }: FieldCancellationListProps) {
   const [state, formAction] = useActionState(handleFieldCancellationAction, INITIAL_FIELD_CANCELLATION_STATE);
   const feedbackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -74,7 +75,7 @@ export function FieldCancellationList({ open, handled, now, canHandle, readOnly 
                   </SubmitButton>
                 </form>
               ) : (
-                <p className="mt-3 text-sm text-ink-subtle">Seule une personne qui gère le planning peut la marquer comme traitée.</p>
+                <p className="mt-3 text-sm text-ink-subtle">{missingRightText("La marquer comme traitée", handleRight)}</p>
               )}
             </li>
           ))}

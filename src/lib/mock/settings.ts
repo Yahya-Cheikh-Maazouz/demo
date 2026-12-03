@@ -4,6 +4,7 @@
 // Every successful write adds an audit entry (logAudit in store.ts) describing the change in
 // French, e.g. "Tarif horaire : 60 € → 62 €", "Lucie Bernard : droit « Valider la caisse » ouvert".
 
+import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatHours } from "@/lib/format";
 import type {
   ActionResult,
@@ -11,18 +12,26 @@ import type {
   BookingRules,
   HourPack,
   HourPackInput,
+  MeetingPlace,
+  MeetingPlaceInput,
   PackageOffer,
   PackageOfferInput,
+  PaymentControlRules,
   Permission,
+  PlanningRoleMatrix,
+  PlanningRoleMatrixInput,
   PricingSettings,
   SchoolRules,
+  SchoolRulesInput,
   Subscription,
   TeamMember,
   TeamMemberInput,
   User,
 } from "@/lib/types";
 import * as platform from "./platform";
-import { fullName, logAudit, tenantState } from "./store";
+import { CONFIGURABLE_PLANNING_PERMISSIONS, PLANNING_PERMISSIONS } from "@/lib/permissions";
+import { fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { relabelRulePlaces } from "./unavailability";
 
 // ---------------------------------------------------------------------------
 // Tariffs and packages
@@ -156,6 +165,10 @@ const RULE_SENTENCES: Array<(before: SchoolRules, after: SchoolRules) => string 
       ? `Désinscription des cours de code : jusqu'à ${a.booking.codeUnregisterHours} h → ${b.booking.codeUnregisterHours} h avant la séance`
       : null,
   (a, b) =>
+    (a.booking.maxDrivingHoursPerDay ?? 2) !== (b.booking.maxDrivingHoursPerDay ?? 2)
+      ? `Plafond de conduite par élève et par jour : ${formatHours(a.booking.maxDrivingHoursPerDay ?? 2)} → ${formatHours(b.booking.maxDrivingHoursPerDay ?? 2)}`
+      : null,
+  (a, b) =>
     a.lowBalanceThresholdHours !== b.lowBalanceThresholdHours
       ? `Seuil de solde bas : ${formatHours(a.lowBalanceThresholdHours)} → ${formatHours(b.lowBalanceThresholdHours)}`
       : null,
@@ -163,16 +176,31 @@ const RULE_SENTENCES: Array<(before: SchoolRules, after: SchoolRules) => string 
     a.cashValidationThreshold !== b.cashValidationThreshold
       ? `Seuil de validation de la caisse : ${formatCurrency(a.cashValidationThreshold, { round: true })} → ${formatCurrency(b.cashValidationThreshold, { round: true })}`
       : null,
+  (a, b) =>
+    a.paymentControl.mode !== b.paymentControl.mode
+      ? `Contrôle des réservations : ${PAYMENT_CONTROL_LABELS[a.paymentControl.mode]} → ${PAYMENT_CONTROL_LABELS[b.paymentControl.mode]}`
+      : null,
+  (a, b) =>
+    a.paymentControl.blockAtZeroWhenPaymentDue !== b.paymentControl.blockAtZeroWhenPaymentDue
+      ? `Blocage à 0 h si un paiement reste dû : ${yesNo(a.paymentControl.blockAtZeroWhenPaymentDue)} → ${yesNo(b.paymentControl.blockAtZeroWhenPaymentDue)}`
+      : null,
+  (a, b) =>
+    a.paymentControl.allowManualUnblock !== b.paymentControl.allowManualUnblock
+      ? `Déblocage manuel par le gérant : ${yesNo(a.paymentControl.allowManualUnblock)} → ${yesNo(b.paymentControl.allowManualUnblock)}`
+      : null,
 ];
+
+const PAYMENT_CONTROL_MODES: PaymentControlRules["mode"][] = ["controle_paiements", "sans_blocage"];
 
 /**
  * Replaces the rules. Bounds: notice 0–168 h, free cancellation 0–168 h, 1–14 lessons and 1–40 h
  * a week, code unregistration 0–168 h, low balance 0–10 h, cash threshold 0–10 000 €. Code
  * "invalide" with fieldErrors keyed by dotted names ("booking.minNoticeHours",
- * "lowBalanceThresholdHours"…). New values apply to lessons booked from now on (the free
- * cancellation deadline of a lesson is frozen when it is booked). One audit entry per changed rule.
+ * "lowBalanceThresholdHours", "paymentControl.mode"…). New values apply to lessons booked from now
+ * on (the free cancellation deadline of a lesson is frozen when it is booked). `paymentControl`
+ * omitted: unchanged. One audit entry per changed rule.
  */
-export function writeRules(tenantSlug: string, actor: User, rules: SchoolRules, now: Date): ActionResult<{ rules: SchoolRules }> {
+export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesInput, now: Date): ActionResult<{ rules: SchoolRules }> {
   const t = tenantState(tenantSlug, now);
   const booking: Partial<BookingRules> = rules?.booking ?? {};
   const fieldErrors: Record<string, string> = {};
@@ -183,6 +211,9 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRules, 
   if (!isWhole(booking.maxLessonsPerWeek, 1, 14)) fieldErrors["booking.maxLessonsPerWeek"] = "Indiquez entre 1 et 14 rendez-vous par semaine.";
   if (!isHalfHours(booking.maxHoursPerWeek, 1, 40)) {
     fieldErrors["booking.maxHoursPerWeek"] = "Indiquez entre 1 et 40 h par semaine, par demi-heure.";
+  }
+  if (booking.maxDrivingHoursPerDay !== undefined && !isHalfHours(booking.maxDrivingHoursPerDay, 1, 8)) {
+    fieldErrors["booking.maxDrivingHoursPerDay"] = "Indiquez entre 1 et 8 h de conduite par jour, par demi-heure.";
   }
   if (!isWhole(booking.codeUnregisterHours, 0, 168)) {
     fieldErrors["booking.codeUnregisterHours"] = "Indiquez un délai entre 0 et 168 h (7 jours).";
@@ -206,6 +237,10 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRules, 
   if (typeof cash !== "number" || !Number.isFinite(cash) || cash < 0 || cash > 10_000) {
     fieldErrors.cashValidationThreshold = "Indiquez un montant entre 0 et 10 000 €.";
   }
+  const control = rules?.paymentControl ?? t.settings.rules.paymentControl;
+  if (!PAYMENT_CONTROL_MODES.includes(control?.mode)) fieldErrors["paymentControl.mode"] = "Choisissez le contrôle des réservations.";
+  if (typeof control?.blockAtZeroWhenPaymentDue !== "boolean") fieldErrors["paymentControl.blockAtZeroWhenPaymentDue"] = "Choisissez oui ou non.";
+  if (typeof control?.allowManualUnblock !== "boolean") fieldErrors["paymentControl.allowManualUnblock"] = "Choisissez oui ou non.";
   if (Object.keys(fieldErrors).length > 0) {
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
   }
@@ -224,9 +259,16 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRules, 
       requireValidatedEvaluation: booking.requireValidatedEvaluation!,
       requireTheoryExam: booking.requireTheoryExam!,
       codeUnregisterHours: booking.codeUnregisterHours!,
+      // Omitted by the rules form: unchanged (2 h when never set).
+      maxDrivingHoursPerDay: booking.maxDrivingHoursPerDay ?? t.settings.rules.booking.maxDrivingHoursPerDay ?? 2,
     },
     lowBalanceThresholdHours: rules.lowBalanceThresholdHours,
     cashValidationThreshold: Math.round(rules.cashValidationThreshold * 100) / 100,
+    paymentControl: {
+      mode: control.mode,
+      blockAtZeroWhenPaymentDue: control.blockAtZeroWhenPaymentDue,
+      allowManualUnblock: control.allowManualUnblock,
+    },
   };
   const before = t.settings.rules;
   const actorName = fullName(actor);
@@ -320,6 +362,144 @@ export function writeResendInvitation(tenantSlug: string, actor: User, memberId:
   void memberId;
   void now;
   throw new Error("Not implemented");
+}
+
+// ---------------------------------------------------------------------------
+// Planning rights per role (Réglages → Rôles et permissions → Planning, P2)
+
+/** One row per configurable planning right, with the Gérant and Assistante columns of this school. */
+export function readRolePermissions(tenantSlug: string, now: Date): PlanningRoleMatrix {
+  const t = tenantState(tenantSlug, now);
+  const roleRights = t.settings.rolePermissions;
+  const gerant = roleDefaults("gerant", roleRights);
+  const assistante = roleDefaults("assistante", roleRights);
+  return {
+    rows: PLANNING_PERMISSIONS.map((p) => ({ ...p, gerant: gerant.includes(p.key), assistante: assistante.includes(p.key) })),
+    updatedBy: roleRights?.updatedBy ?? null,
+    updatedAt: roleRights?.updatedAt ?? null,
+  };
+}
+
+/**
+ * « Enregistrer »: the planning rights of each role (the other rights are not changed). The gérant
+ * always keeps « Consulter » and the right to come back here is not part of it (equipe.gerer).
+ * Takes effect at once for everyone of the role (per-person overrides still apply). One audit
+ * entry per change (category « equipe »). Code "invalide".
+ */
+export function writeRolePermissions(
+  tenantSlug: string,
+  actor: User,
+  input: PlanningRoleMatrixInput,
+  now: Date,
+): ActionResult<{ matrix: PlanningRoleMatrix; message: string }> {
+  const t = tenantState(tenantSlug, now);
+  const clean = (list: unknown): Permission[] | null =>
+    Array.isArray(list) && list.every((p) => CONFIGURABLE_PLANNING_PERMISSIONS.includes(p as Permission))
+      ? CONFIGURABLE_PLANNING_PERMISSIONS.filter((p) => list.includes(p))
+      : null;
+  const gerant = clean(input?.gerant);
+  const assistante = clean(input?.assistante);
+  if (!gerant || !assistante) return { ok: false, code: "invalide", error: "Cette liste de droits n'est pas valide." };
+  if (!gerant.includes("planning.voir")) {
+    return { ok: false, code: "invalide", error: "Le gérant garde toujours l'accès au planning.", fieldErrors: { "gerant.planning.voir": "Le gérant garde toujours l'accès au planning." } };
+  }
+  const before = readRolePermissions(tenantSlug, now);
+  const actorName = fullName(actor);
+  const changes: string[] = [];
+  for (const row of before.rows) {
+    for (const [role, label, list] of [
+      ["gerant", "Gérant", gerant],
+      ["assistante", "Assistante", assistante],
+    ] as const) {
+      const had = row[role];
+      const has = list.includes(row.key);
+      if (had !== has) changes.push(`${label} : droit « ${row.label} » ${has ? "ouvert" : "fermé"}`);
+    }
+  }
+  if (changes.length === 0) return { ok: true, data: { matrix: before, message: "Aucun changement." } };
+  t.settings.rolePermissions = { gerant, assistante, updatedBy: actorName, updatedAt: now.toISOString() };
+  for (const change of changes) logAudit(t, actorName, "equipe", change, now);
+  return { ok: true, data: { matrix: readRolePermissions(tenantSlug, now), message: "Droits du planning enregistrés." } };
+}
+
+// ---------------------------------------------------------------------------
+// Meeting places (Réglages → Lieux de rendez-vous): the frequent departures besides the agency
+
+const PLACE_LABEL_MAX = 80;
+const PLACE_ADDRESS_MAX = 160;
+const PLACES_MAX = 30;
+
+/** The school's saved places (the agencies, always the default place, are not part of it). */
+export function readMeetingPlaces(tenantSlug: string, now: Date): MeetingPlace[] {
+  return structuredClone(tenantState(tenantSlug, now).settings.meetingPlaces ?? []);
+}
+
+/**
+ * Replaces the list (a place without `id` is new; a missing one is removed — past lessons keep
+ * their place as text). A renamed place keeps working: the lessons to come and the unavailability
+ * rules' « Lieu autorisé » follow the new label; a removed one leaves the rules (relabelRulePlaces,
+ * logged). Labels unique (and not an agency's), 80 characters; address optional. One audit entry
+ * per change (category « regles »). Code "invalide" with fieldErrors "places.<i>.label".
+ */
+export function writeMeetingPlaces(
+  tenantSlug: string,
+  actor: User,
+  input: MeetingPlaceInput[],
+  now: Date,
+): ActionResult<{ places: MeetingPlace[]; message: string }> {
+  const t = tenantState(tenantSlug, now);
+  if (!Array.isArray(input) || input.length > PLACES_MAX) {
+    return { ok: false, code: "invalide", error: `Enregistrez ${PLACES_MAX} lieux au plus.` };
+  }
+  const fieldErrors: Record<string, string> = {};
+  const agencies = new Set(t.settings.offices.map((o) => officeMeetingPoint(t, o).toLowerCase()));
+  const seen = new Set<string>();
+  const before = t.settings.meetingPlaces ?? [];
+  const next: MeetingPlace[] = input.map((p, i) => {
+    const label = typeof p?.label === "string" ? p.label.replace(/\s+/g, " ").trim() : "";
+    const address = typeof p?.address === "string" ? p.address.replace(/\s+/g, " ").trim() : "";
+    const office = typeof p?.office === "string" && p.office ? p.office : null;
+    if (!label) fieldErrors[`places.${i}.label`] = "Indiquez le nom du lieu.";
+    else if (label.length > PLACE_LABEL_MAX) fieldErrors[`places.${i}.label`] = `Le nom fait ${PLACE_LABEL_MAX} caractères au plus.`;
+    else if (seen.has(label.toLowerCase()) || agencies.has(label.toLowerCase())) fieldErrors[`places.${i}.label`] = "Ce lieu existe déjà.";
+    seen.add(label.toLowerCase());
+    if (address.length > PLACE_ADDRESS_MAX) fieldErrors[`places.${i}.address`] = `L'adresse fait ${PLACE_ADDRESS_MAX} caractères au plus.`;
+    if (office !== null && !t.settings.offices.includes(office)) fieldErrors[`places.${i}.office`] = "Choisissez une agence de la liste.";
+    const known = p?.id ? before.find((b) => b.id === p.id) : undefined;
+    return { id: known?.id ?? "", label, address: address || null, office };
+  });
+  if (Object.keys(fieldErrors).length > 0) return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
+  for (const place of next) if (!place.id) place.id = nextId(t, "lieu");
+  const actorName = fullName(actor);
+  for (const place of next) {
+    const old = before.find((b) => b.id === place.id);
+    if (!old) logAudit(t, actorName, "regles", `Lieu de rendez-vous ajouté : ${place.label}`, now);
+    else if (old.label !== place.label || old.address !== place.address || old.office !== place.office) {
+      logAudit(t, actorName, "regles", `Lieu de rendez-vous modifié : ${old.label}${old.label !== place.label ? ` → ${place.label}` : ""}`, now);
+    }
+  }
+  for (const old of before) if (!next.some((p) => p.id === old.id)) logAudit(t, actorName, "regles", `Lieu de rendez-vous retiré : ${old.label}`, now);
+
+  // Lessons and the rules' « Lieu autorisé » name a place by its label. A renamed place stays the
+  // same place: carry the new label to the lessons to come (past ones keep their history) and to
+  // the rules. A removed one leaves the rules (a label still used by another place is kept).
+  const labels = new Set(next.map((p) => p.label));
+  const relabel = new Map<string, string | null>();
+  for (const old of before) {
+    const place = next.find((p) => p.id === old.id);
+    if (place && place.label !== old.label) relabel.set(old.label, place.label);
+    else if (!place && !labels.has(old.label)) relabel.set(old.label, null);
+  }
+  if (relabel.size > 0) {
+    const nowIso = now.toISOString();
+    for (const lesson of t.lessons) {
+      const to = relabel.get(lesson.meetingPoint);
+      if (to && lesson.start > nowIso && lesson.status !== "annule" && lesson.status !== "effectue") lesson.meetingPoint = to;
+    }
+    relabelRulePlaces(t, relabel, actorName, now);
+  }
+  t.settings.meetingPlaces = next;
+  return { ok: true, data: { places: structuredClone(next), message: "Lieux de rendez-vous enregistrés." } };
 }
 
 // ---------------------------------------------------------------------------

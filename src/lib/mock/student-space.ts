@@ -19,6 +19,7 @@ import type {
 } from "@/lib/types";
 import {
   computeBalance,
+  countsHours,
   findTenantBySlug,
   fullName,
   nextId,
@@ -226,7 +227,7 @@ function ensureLivret(t: TenantState, s: StudentRecord, now: Date): LivretRecord
         ? [
             {
               text: "Bonne progression sur l'observation et l'anticipation. Continuez à verbaliser vos contrôles.",
-              author: fullName(lastDone.instructor),
+              author: lastDone.instructor ? fullName(lastDone.instructor) : "",
               at: lastDone.end,
             },
           ]
@@ -249,7 +250,7 @@ function ensureLivret(t: TenantState, s: StudentRecord, now: Date): LivretRecord
  */
 function doneDrivingHours(t: TenantState, studentId: string): number {
   return t.lessons
-    .filter((l) => l.studentId === studentId && l.status === "effectue" && (l.type === "conduite" || l.type === "examen_blanc"))
+    .filter((l) => l.studentId === studentId && l.status === "effectue" && countsHours(l))
     .reduce((sum, l) => sum + l.durationHours, 0);
 }
 

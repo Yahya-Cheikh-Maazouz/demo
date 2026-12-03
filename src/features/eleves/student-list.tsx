@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { ChevronRight, FileWarning, Search, SearchX } from "lucide-react";
+import { ChevronRight, FileWarning, Search, SearchX, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { inputStyles } from "@/components/ui/field";
+import { StudentContractChip } from "@/features/contrats/student/contract-entry";
 import { TrainingBadge } from "@/features/parcours/training-badge";
 import { BalanceStateBadge } from "@/features/solde/balance-summary";
 import { cn } from "@/lib/cn";
@@ -59,6 +60,15 @@ function NextLesson({ iso, now }: { iso: string | null; now: string }) {
     <span className="text-ink-muted">
       {formatRelativeDay(iso, now)} · <span className="tabular-nums">{formatTime(iso)}</span>
     </span>
+  );
+}
+
+/** « Nouveau »: enrolled less than 7 days ago and still without a contract (C2). */
+function NewBadge() {
+  return (
+    <Badge tone="info" icon={Sparkles}>
+      Nouveau
+    </Badge>
   );
 }
 
@@ -154,7 +164,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
         </Card>
       ) : (
         <>
-          <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:block">
+          <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface shadow-card md:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Élèves de l&apos;auto-école</caption>
               <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-subtle uppercase">
@@ -162,6 +172,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                   <th scope="col" className="px-4 py-3">Élève</th>
                   <th scope="col" className="px-4 py-3">NEPH</th>
                   <th scope="col" className="px-4 py-3">Référent·e</th>
+                  <th scope="col" className="px-4 py-3">Contrat</th>
                   <th scope="col" className="px-4 py-3">Solde</th>
                   <th scope="col" className="px-4 py-3">Dossier</th>
                   <th scope="col" className="px-4 py-3">Prochaine leçon</th>
@@ -183,6 +194,11 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                           >
                             {row.lastName} {row.firstName}
                           </Link>
+                          {row.isNew && (
+                            <span className="ml-2">
+                              <NewBadge />
+                            </span>
+                          )}
                           {row.isMinor && (
                             <Badge tone="brand" className="ml-2">
                               Mineur
@@ -198,6 +214,9 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                     </td>
                     <td className="px-4 py-3 text-ink-muted">
                       {row.referent.firstName} {row.referent.lastName}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StudentContractChip summary={row.contract} />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">
@@ -240,9 +259,11 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                       </span>
                     </span>
                     <span className="flex flex-wrap gap-1.5">
+                      {row.isNew && <NewBadge />}
                       <TrainingBadge profile={row.training} phase={row.phase} />
                       <BalanceStateBadge state={row.balance.state} />
                       {row.isMinor && <Badge tone="brand">Mineur</Badge>}
+                      <StudentContractChip summary={row.contract} />
                     </span>
                     <DocumentsCell documents={row.documents} />
                     <span className="block text-sm">

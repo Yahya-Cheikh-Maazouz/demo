@@ -13,7 +13,7 @@ import { checkProof, isProofReason, PROOF_COMMENT_MAX } from "./proof-rules";
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
 
 /** The lesson changed meanwhile (deadline passed, cancelled elsewhere…): show its real state. */
-const STALE_CODES = new Set(["introuvable", "deja_annulee", "delai_depasse", "justificatif_requis"]);
+const STALE_CODES = new Set(["introuvable", "deja_annulee", "delai_depasse", "justificatif_requis", "a_replanifier"]);
 
 function readText(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -122,7 +122,7 @@ export async function reportLessonAction(prev: ReservationActionState, formData:
     return { status: "error", code: "introuvable", message: "Cette leçon est introuvable.", attempt };
   }
 
-  let instructorId: string;
+  let instructorId: string | null;
   try {
     // The instructor comes from the API, never from the form.
     const { now, upcoming } = await getLessons();
@@ -140,7 +140,7 @@ export async function reportLessonAction(prev: ReservationActionState, formData:
         attempt,
       };
     }
-    instructorId = lesson.instructor.id;
+    instructorId = lesson.instructor?.id ?? null;
 
     const result = await cancelLesson(lessonId);
     if (!result.ok) {
@@ -152,7 +152,7 @@ export async function reportLessonAction(prev: ReservationActionState, formData:
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
   }
 
-  redirect(`/eleve/planning?${new URLSearchParams({ moniteur: instructorId }).toString()}#reserver`);
+  redirect(instructorId ? `/eleve/planning?${new URLSearchParams({ moniteur: instructorId }).toString()}#reserver` : "/eleve/planning#reserver");
 }
 
 /** « Je confirme ce nouvel horaire » on a lesson the agency moved (« Déplacé »). */

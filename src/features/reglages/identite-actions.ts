@@ -5,7 +5,9 @@ import { unstable_rethrow } from "next/navigation";
 import { VAT_RATES } from "@/lib/billing-amounts";
 import {
   addSchoolCertification,
+  getSchoolCompliance,
   removeSchoolCertification,
+  updateSchoolCompliance,
   updateSchoolIdentity,
   updateSchoolLogo,
 } from "@/lib/api/gestion";
@@ -39,6 +41,11 @@ export async function saveIdentityAction(prev: IdentityActionState, formData: Fo
   if (!(VAT_RATES as readonly number[]).includes(defaultVatRate)) fieldErrors.defaultVatRate = "Choisissez le taux de TVA.";
   const validity = read(formData, "defaultQuoteValidityDays");
   if (!/^\d{1,3}$/.test(validity)) fieldErrors.defaultQuoteValidityDays = "Durée entre 1 et 365 jours.";
+  // The representative signs the contracts (Réglages « Conformité » of the API): optional here.
+  const representativeName = read(formData, "representativeName").replace(/\s+/g, " ");
+  const representativeRole = read(formData, "representativeRole").replace(/\s+/g, " ");
+  if (representativeName.length > 120) fieldErrors.representativeName = "120 caractères au plus.";
+  if (representativeRole.length > 120) fieldErrors.representativeRole = "120 caractères au plus.";
   if (Object.keys(fieldErrors).length > 0) {
     return { status: "error", code: "champs", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
   }
@@ -62,6 +69,32 @@ export async function saveIdentityAction(prev: IdentityActionState, formData: Fo
     });
     if (!result.ok) {
       return { status: "error", code: result.code === "invalide" ? "champs" : result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
+    }
+    // Same right as the identity (identite.gerer), checked again by the API.
+    const compliance = await getSchoolCompliance();
+    if (compliance.representativeName !== representativeName || compliance.representativeRole !== representativeRole) {
+      const saved = await updateSchoolCompliance({
+        representativeName,
+        representativeRole,
+        approvalValidUntil: compliance.approvalValidUntil,
+        insuranceCompany: compliance.insuranceCompany,
+        insurancePolicyNumber: compliance.insurancePolicyNumber,
+        guaranteeOrganisation: compliance.guaranteeOrganisation,
+        guaranteeContractNumber: compliance.guaranteeContractNumber,
+        mediatorName: compliance.mediatorName,
+        mediatorAddress: compliance.mediatorAddress,
+        mediatorWebsite: compliance.mediatorWebsite,
+      });
+      if (!saved.ok) {
+        refresh();
+        return {
+          status: "error",
+          code: saved.code === "invalide" ? "champs" : saved.code,
+          message: `Identité enregistrée, mais pas le responsable : ${saved.error}`,
+          fieldErrors: saved.fieldErrors,
+          attempt,
+        };
+      }
     }
     refresh();
     return {

@@ -36,6 +36,7 @@ import { CONSENT_META, consentStatusMeta } from "./consent-meta";
 import { getPageOverview } from "./data";
 import { parentHeadline } from "./progress";
 import { withChild } from "./query";
+import { withInstructorLabel } from "@/lib/planning-motifs";
 
 /** "Le parcours de Léa". Render inside <Suspense>. */
 export async function HomeTitle({ child }: { child: string | null }) {
@@ -114,7 +115,8 @@ function NextLesson({ overview, planningHref }: { overview: ChildOverview; plann
 
   const type = LESSON_TYPE_META[lesson.type];
   const status = studentStatusMeta(lesson);
-  const instructor = `${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  // « avec Sophie Laurent », or « en salle » for a code lesson without instructor.
+  const instructor = withInstructorLabel(lesson);
 
   return (
     <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised sm:p-6">
@@ -139,7 +141,7 @@ function NextLesson({ overview, planningHref }: { overview: ChildOverview; plann
             {formatTime(lesson.start)} · {formatHours(lesson.durationHours)}
           </p>
           <p className="mt-1 text-sm text-ink-muted">
-            {type.label} avec {instructor}
+            {type.label} {instructor}
             {lesson.vehicle && <> · {lesson.vehicle.label}</>}
           </p>
           <p className="mt-0.5 text-xs text-ink-subtle">{lesson.meetingPoint}</p>

@@ -2,7 +2,7 @@ import { BadgeCheck, Building2, CircleAlert, CircleCheck, Image as ImageIcon } f
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { getSchoolIdentity, getStaffUser } from "@/lib/api/gestion";
+import { getSchoolCompliance, getSchoolIdentity, getStaffUser } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
 import { getTenant } from "@/lib/tenant";
 import { IdentityForm } from "./identite-form";
@@ -16,7 +16,7 @@ import { LabelsForm, LogoForm } from "./identite-images";
 export async function IdentitySection() {
   const user = await getStaffUser();
   if (!can(user, "identite.gerer")) return null;
-  const [identity, tenant] = await Promise.all([getSchoolIdentity(), getTenant()]);
+  const [identity, compliance, tenant] = await Promise.all([getSchoolIdentity(), getSchoolCompliance(), getTenant()]);
 
   return (
     <section id="identite" aria-labelledby="identite-titre" className="scroll-mt-24 space-y-6">
@@ -38,7 +38,10 @@ export async function IdentitySection() {
           }
         />
         <CardBody>
-          <IdentityForm identity={identity} />
+          <IdentityForm
+            identity={identity}
+            representative={{ name: compliance.representativeName, role: compliance.representativeRole }}
+          />
         </CardBody>
       </Card>
 
@@ -77,11 +80,11 @@ export function IdentitySectionSkeleton() {
       <Card className="p-5 sm:p-6">
         <Skeleton className="h-6 w-64" />
         <Skeleton className="mt-2 h-4 w-80 max-w-full" />
-        <Skeleton className="mt-6 h-[40rem] w-full rounded-2xl sm:h-[30rem]" />
+        <Skeleton className="mt-6 h-[178rem] w-full rounded-2xl lg:h-[111rem]" />
       </Card>
       <div className="grid gap-6 xl:grid-cols-2">
-        <Skeleton className="h-64 rounded-3xl" />
-        <Skeleton className="h-64 rounded-3xl" />
+        <Skeleton className="h-[26rem] rounded-3xl" />
+        <Skeleton className="h-[26rem] rounded-3xl" />
       </div>
     </div>
   );

@@ -22,7 +22,6 @@ import type {
   AffiRecord,
   Instructor,
   Lesson,
-  LessonType,
   ParcoursLessonKind,
   RdvPrealableRecord,
   TrainingGearbox,
@@ -30,7 +29,9 @@ import type {
   TrainingPhase,
   TrainingProfile,
 } from "@/lib/types";
+import { countsHours } from "@/lib/planning-motifs";
 import type { StudentRecord, TenantState } from "./store";
+import { instructorUnavailable } from "./unavailability";
 
 export const TRAINING_PROFILES: TrainingProfile[] = ["B", "AAC", "CS"];
 export const GEARBOXES: TrainingGearbox[] = ["manuelle", "automatique"];
@@ -47,8 +48,6 @@ export const MINIMUM_AGE: Record<TrainingProfile, number> = { B: 15, AAC: 15, CS
 /** The rendez-vous préalable lasts 2 hours. */
 export const RDV_PREALABLE_HOURS = 2;
 
-/** Lesson types that are practical training with an instructor. */
-const PRACTICE_TYPES: LessonType[] = ["conduite", "examen_blanc"];
 
 /** Kinds recorded on a driving lesson of the AAC / CS track (the others are derived). */
 export type RecordedLessonKind = Extract<ParcoursLessonKind, "conduite_accompagnateur" | "rdv_prealable" | "rdv_pedagogique">;
@@ -126,7 +125,8 @@ export function initialTrainingLessons(t: TenantState, s: StudentRecord): Lesson
     (l) =>
       l.studentId === s.profile.id &&
       l.status === "effectue" &&
-      PRACTICE_TYPES.includes(l.type) &&
+      // Practical training with an instructor: the driving motifs (Conduite, Examen blanc, with or without Code).
+      countsHours(l) &&
       track.lessonKinds[l.id] !== "rdv_prealable" &&
       track.lessonKinds[l.id] !== "rdv_pedagogique" &&
       beforeAffi(l, track.affi),
@@ -240,9 +240,9 @@ function placeLesson(
   const start = input.start.getTime();
   const end = start + input.hours * HOUR_MS;
   const busy = t.lessons.some(
-    (l) => l.status !== "annule" && overlaps(l, start, end) && (l.instructor.id === input.instructor.id || l.studentId === s.profile.id),
+    (l) => l.status !== "annule" && overlaps(l, start, end) && (l.instructor?.id === input.instructor.id || l.studentId === s.profile.id),
   );
-  const onLeave = t.leaves.some((l) => l.instructorId === input.instructor.id && overlaps(l, start, end));
+  const onLeave = instructorUnavailable(t, input.instructor.id, start, end);
   const vehicle = t.staff.vehicles.find(
     (v) => v.gearbox === s.profile.gearbox && !t.lessons.some((l) => l.status !== "annule" && l.vehicle?.id === v.id && overlaps(l, start, end)),
   );

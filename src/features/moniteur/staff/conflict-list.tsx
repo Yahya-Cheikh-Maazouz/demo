@@ -16,7 +16,7 @@ import { formatDate, formatTime } from "@/lib/format";
 import type { SyncConflict, SyncConflictDecision } from "@/lib/types";
 import { resolveConflictAction } from "./actions";
 import { INITIAL_CONFLICT_DECISION_STATE, type ConflictDecisionState } from "./action-state";
-import { CONFLICT_CODE_META, OPERATION_LABELS, RESOLUTION_META, acceptConsequence, planningDayHref, whenLabel } from "./meta";
+import { CONFLICT_CODE_META, OPERATION_LABELS, RESOLUTION_META, acceptConsequence, missingRightText, planningDayHref, whenLabel } from "./meta";
 
 const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`.trim();
 const at = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
@@ -29,8 +29,8 @@ type ConflictListProps = {
   open: SyncConflict[];
   /** The latest resolved, latest first. */
   resolved: SyncConflict[];
-  /** "planning.gerer". */
-  canDecide: boolean;
+  /** Ids of the open conflicts the person may arbitrate (they have its `decisionRight`). */
+  decidable: string[];
   /** The school's space is read-only (unpaid subscription). */
   readOnly: boolean;
 };
@@ -40,7 +40,7 @@ type ConflictListProps = {
  * had already changed (closed, invoiced, moved…). Nothing was overwritten: the secretariat keeps the
  * office version or accepts the tablet's, behind a confirmation. Then the latest resolved.
  */
-export function ConflictList({ open, resolved, canDecide, readOnly }: ConflictListProps) {
+export function ConflictList({ open, resolved, decidable, readOnly }: ConflictListProps) {
   const [feedback, setFeedback] = useState<{ id: number; message: string } | null>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -71,7 +71,7 @@ export function ConflictList({ open, resolved, canDecide, readOnly }: ConflictLi
             <OpenConflict
               key={conflict.id}
               conflict={conflict}
-              canDecide={canDecide}
+              canDecide={decidable.includes(conflict.id)}
               readOnly={readOnly}
               onDone={(message) => setFeedback((current) => ({ id: (current?.id ?? 0) + 1, message }))}
             />
@@ -197,7 +197,7 @@ function OpenConflict({
       ) : canDecide ? (
         <ConflictDecision conflict={conflict} onDone={onDone} className="mt-3" />
       ) : (
-        <p className="mt-3 text-sm text-ink-subtle">Seule une personne qui gère le planning peut arbitrer ce conflit.</p>
+        <p className="mt-3 text-sm text-ink-subtle">{missingRightText("Arbitrer ce conflit", conflict.decisionRight)}</p>
       )}
     </li>
   );

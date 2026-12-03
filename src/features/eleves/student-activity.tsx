@@ -9,6 +9,7 @@ import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatHours, formatRelativeDay, formatTime, formatTimeRange } from "@/lib/format";
 import type { Lesson, Payment, StudentFile } from "@/lib/types";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 /** "Dernier RDV · RDV à venir · Non-présentations", as on the school's file. */
 export function StudentStats({ stats, now }: { stats: StudentFile["stats"]; now: string }) {
@@ -58,7 +59,7 @@ export function StudentLessons({ upcoming, history }: { upcoming: Lesson[]; hist
             <span className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink">
               <type.icon className="size-4 shrink-0 text-brand" aria-hidden />
               <span className="truncate">
-                {type.label} · {lesson.instructor.firstName} {lesson.instructor.lastName}
+                {type.label} · {instructorLabel(lesson)}
               </span>
             </span>
             <span className="flex items-center gap-2">

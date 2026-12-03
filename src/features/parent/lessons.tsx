@@ -1,3 +1,4 @@
+import { instructorLabel } from "@/lib/planning-motifs";
 import { CalendarCheck2, CalendarDays, CreditCard, History, Info, Phone, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -79,8 +80,7 @@ function LessonRow({ lesson, upcoming, paymentsHref }: { lesson: Lesson; upcomin
             {type.label}
           </h3>
           <p className="mt-0.5 text-sm text-ink-muted">
-            <span className="tabular-nums">{formatTimeRange(lesson.start, lesson.end)}</span> · {lesson.instructor.firstName}{" "}
-            {lesson.instructor.lastName} · {formatHours(lesson.durationHours)}
+            <span className="tabular-nums">{formatTimeRange(lesson.start, lesson.end)}</span> · {instructorLabel(lesson)} · {formatHours(lesson.durationHours)}
           </p>
           <p className="mt-0.5 text-xs text-ink-subtle">
             {lesson.vehicle ? `${lesson.vehicle.label} · ` : ""}
@@ -95,6 +95,7 @@ function LessonRow({ lesson, upcoming, paymentsHref }: { lesson: Lesson; upcomin
           {upcoming && lesson.status === "a_confirmer" && (
             <span className="text-xs text-ink-muted sm:text-right">En attente de la confirmation du moniteur</span>
           )}
+          {status.hint && <span className="text-xs text-ink-muted sm:text-right">{status.hint}</span>}
         </div>
       </div>
       {upcoming && lesson.status === "attente_paiement" && (

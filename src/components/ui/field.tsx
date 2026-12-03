@@ -20,7 +20,11 @@ type FieldProps = {
   /** Extra element aligned right of the label (e.g. "Mot de passe oublié ?"). */
   labelAside?: ReactNode;
   className?: string;
-  children: (ids: { id: string; describedBy: string | undefined; invalid: boolean }) => ReactNode;
+  /**
+   * Renders the control. `required` mirrors the prop: the asterisk is only visual (aria-hidden),
+   * so put `aria-required={required || undefined}` (or `required`) on the control.
+   */
+  children: (ids: { id: string; describedBy: string | undefined; invalid: boolean; required: boolean }) => ReactNode;
 };
 
 /** Label + control + hint/error, wired with ids and aria attributes. */
@@ -44,7 +48,7 @@ export function Field({ label, hint, error, required, labelAside, className, chi
         </label>
         {labelAside}
       </div>
-      {children({ id, describedBy, invalid: Boolean(error) })}
+      {children({ id, describedBy, invalid: Boolean(error), required: Boolean(required) })}
       {error && (
         <p id={errorId} className="flex items-start gap-1.5 text-sm font-medium text-danger">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />

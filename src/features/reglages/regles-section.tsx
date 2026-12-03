@@ -24,7 +24,7 @@ export async function RulesSection() {
       <Card>
         <CardHeader
           title={<span id="regles-titre">Réservations et annulations</span>}
-          description="Les règles que l'élève suit quand il réserve ou annule en ligne. L'agence peut toujours réserver pour lui."
+          description="Les règles que l'élève suit quand il réserve ou annule en ligne, et le contrôle selon ses paiements. L'agence peut toujours réserver pour lui."
           icon={<SlidersHorizontal className="size-5" aria-hidden />}
         />
         <CardBody>
@@ -70,9 +70,9 @@ export function RulesSectionSkeleton() {
       <Card className="p-5 sm:p-6">
         <Skeleton className="h-6 w-72 max-w-full" />
         <Skeleton className="mt-2 h-4 w-96 max-w-full" />
-        <Skeleton className="mt-6 h-256 w-full rounded-2xl sm:h-208" />
+        <Skeleton className="mt-6 h-[250rem] w-full rounded-2xl lg:h-[160rem]" />
       </Card>
-      <Skeleton className="h-48 rounded-3xl" />
+      <Skeleton className="h-[47rem] rounded-3xl lg:h-[22rem]" />
     </div>
   );
 }

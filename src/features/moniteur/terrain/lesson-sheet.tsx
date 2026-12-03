@@ -13,7 +13,7 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpenCheck, ClipboardCheck, Hourglass, PenLine, Shapes } from "lucide-react";
+import { ArrowLeft, BookOpenCheck, CalendarClock, ClipboardCheck, Hourglass, PenLine, Shapes } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { useFieldLesson, useFieldSnapshot, useFieldStudent, useLessonOverlay, useLocalProof, useSync } from "@/components/moniteur/sync/use-sync";
 import { STAFF_STATUS_META } from "@/features/evaluation/staff/meta";
@@ -105,7 +105,14 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
         ? "C'est une demande de l'élève : confirmez-la d'abord."
         : null;
   const remcLock =
-    recordLock ?? (lesson.status === "annule" ? (lesson.noShow ? "Élève absent : le livret ne se remplit pas sur cette leçon." : "Leçon annulée : le livret ne se remplit pas sur cette leçon.") : null);
+    recordLock ??
+    (lesson.status === "annule"
+      ? lesson.noShow
+        ? "Élève absent : le livret ne se remplit pas sur cette leçon."
+        : "Leçon annulée : le livret ne se remplit pas sur cette leçon."
+      : lesson.status === "a_replanifier"
+        ? "Leçon retirée du planning (à replanifier) : le livret ne se remplit pas sur cette leçon."
+        : null);
 
   const evaluationStatus = server.evaluation ? STAFF_STATUS_META[server.evaluation.status].label : "Bilan pratique · 31 points + E";
   const items: ReadonlyArray<SheetTabItem<SheetTab>> = [
@@ -129,7 +136,9 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
             ? lesson.noShow
               ? "Élève absent"
               : "Annulée"
-            : "Double signature · annulation",
+            : lesson.status === "a_replanifier"
+              ? "À replanifier par le secrétariat"
+              : "Double signature · annulation",
       icon: PenLine,
     },
   ];
@@ -194,7 +203,13 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
             local={local}
             pending={overlay?.pending ?? 0}
           />
-          {lesson.status !== "annule" && <SessionGoal lesson={lesson} />}
+          {lesson.status === "a_replanifier" && (
+            <Alert tone="warning" icon={CalendarClock} title="Retirée du planning par le secrétariat">
+              Une indisponibilité (véhicule, moniteur ou agence) a retiré cette leçon du planning : ne vous rendez pas au rendez-vous. Le
+              secrétariat la replanifie et la nouvelle séance apparaîtra dans votre journée.
+            </Alert>
+          )}
+          {lesson.status !== "annule" && lesson.status !== "a_replanifier" && <SessionGoal lesson={lesson} />}
 
           {lesson.status === "a_confirmer" && request && (
             <section aria-labelledby="demande-eleve" className="rounded-3xl border border-brand/25 bg-surface p-4 shadow-card sm:p-5">

@@ -1,66 +1,134 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
-import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { AgendaBoard } from "@/features/planning/agenda/agenda-board";
-import { agendaRange, parseAgendaQuery } from "@/features/planning/agenda/agenda-range";
-import { getPlanning, getStaffNow, getStaffUser, getStudentChoices } from "@/lib/api/gestion";
+import { agendaHref, agendaRange, ALL_INSTRUCTORS, parseAgendaQuery } from "@/features/planning/agenda/agenda-range";
+import { AgendaTabs } from "@/features/planning/agenda/agenda-tabs";
+import { planningPermissions } from "@/features/planning/agenda/planning-permissions";
+import { rdvPermisHref } from "@/features/planning/rdvpermis/href";
+import { parseRdvPermisTab, RdvPermisPanel, RdvPermisPanelSkeleton } from "@/features/planning/rdvpermis/rdvpermis-panel";
+import { getPlanning, getPlanningStudents, getStaffNow, getStaffUser } from "@/lib/api/gestion";
 import { dayKey } from "@/lib/format";
 import { can } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Planning" };
 
-async function PlanningContent({ searchParams }: { searchParams: PageProps<"/gestion/planning">["searchParams"] }) {
-  const user = await getStaffUser();
-  if (!can(user, "planning.voir")) return <AccessDenied what="au planning" />;
-
-  const todayKey = dayKey(await getStaffNow());
-  const query = parseAgendaQuery(await searchParams, todayKey);
-  const range = agendaRange(query);
-  const canSeeStudents = can(user, "eleves.voir");
-  const [planning, students] = await Promise.all([
-    getPlanning(range.from, range.to),
-    canSeeStudents ? getStudentChoices() : Promise.resolve([]),
-  ]);
-
+function PlanningTitle() {
   return (
-    <AgendaBoard
-      query={query}
-      todayKey={todayKey}
-      planning={planning}
-      students={students}
-      permissions={{
-        canManage: can(user, "planning.gerer") && canSeeStudents,
-        canForce: can(user, "planning.forcer"),
-        canSeeStudents,
-        canReviewProofs: can(user, "eleves.gerer"),
-      }}
-    />
+    <div>
+      <p className="eyebrow mb-2">Agenda de l&apos;auto-école</p>
+      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Planning</h1>
+    </div>
   );
 }
 
+type Params = Awaited<PageProps<"/gestion/planning">["searchParams"]>;
+
+async function PlanningContent({ params }: { params: Params }) {
+  const user = await getStaffUser();
+  const permissions = planningPermissions(user);
+  if (!permissions.canView) {
+    return (
+      <div className="space-y-6">
+        <PlanningTitle />
+        <AccessDenied what="au planning" />
+      </div>
+    );
+  }
+
+  const todayKey = dayKey(await getStaffNow());
+  const query = parseAgendaQuery(params, todayKey);
+
+  // RdvPermis (P8): a tab of the same bar, with its own sub-tabs; the panel checks "planning.rdvpermis".
+  if (params.vue === "rdvpermis") {
+    const base = { date: query.date, instructor: query.instructor };
+    return (
+      <div className="space-y-4">
+        <div className="space-y-3">
+          <PlanningTitle />
+          <AgendaTabs
+            active="rdvpermis"
+            showRdvPermis={permissions.canRdvPermis}
+            hrefs={{
+              semaine: agendaHref({ ...base, view: "semaine" }),
+              jour: agendaHref({ ...base, view: "jour" }),
+              mois: agendaHref({ ...base, view: "mois" }),
+              rdvpermis: rdvPermisHref("reserver"),
+            }}
+          />
+        </div>
+        <RdvPermisPanel tab={parseRdvPermisTab(params.onglet)} searchParams={params} />
+      </div>
+    );
+  }
+
+  const range = agendaRange(query);
+  // The booking form's students (with their balance pill) for whoever may create or edit.
+  const loadStudents = can(user, "planning.gerer") || can(user, "planning.modifier");
+  const [planning, students] = await Promise.all([
+    getPlanning(range.from, range.to, { instructorId: query.instructor === ALL_INSTRUCTORS ? null : query.instructor }),
+    loadStudents ? getPlanningStudents() : Promise.resolve([]),
+  ]);
+
+  return <AgendaBoard query={query} todayKey={todayKey} planning={planning} students={students} permissions={permissions} />;
+}
+
+/** The size of the board: header with the four indicators, toolbar, legend, then the hour grid. */
 function PlanningSkeleton() {
   return (
-    <div>
+    <div className="space-y-4">
       <LoadingLabel>Chargement du planning…</LoadingLabel>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Skeleton className="h-10 w-80 rounded-xl" />
-        <Skeleton className="h-11 w-72 rounded-xl" />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="space-y-3">
+          <PlanningTitle />
+          <Skeleton className="h-11 w-80 max-w-full rounded-xl" />
+        </div>
+        <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[30rem] lg:grid-cols-2 xl:w-[36rem] xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-[4.25rem] rounded-xl" />
+          ))}
+        </div>
       </div>
-      <Skeleton className="mb-4 h-10 w-96 max-w-full rounded-xl" />
-      <Skeleton className="h-[52rem] rounded-2xl" />
+      <Skeleton className="h-14 rounded-2xl" />
+      <Skeleton className="h-9 w-full max-w-3xl rounded-full" />
+      <Skeleton className="h-[clamp(30rem,calc(100dvh-14rem),58rem)] rounded-2xl" />
     </div>
+  );
+}
+
+/** RdvPermis: the title, the view tabs, then the panel (sub-tabs, banner, the tab's lists). */
+function RdvPermisSkeleton({ params }: { params: Params }) {
+  return (
+    <div className="space-y-4">
+      <LoadingLabel>Chargement de RdvPermis…</LoadingLabel>
+      <div className="space-y-3">
+        <PlanningTitle />
+        <Skeleton className="h-11 w-80 max-w-full rounded-xl" />
+      </div>
+      <RdvPermisPanelSkeleton tab={parseRdvPermisTab(params.onglet)} />
+    </div>
+  );
+}
+
+/**
+ * Reads the view first (no I/O): the loading state then has the size of what comes, the hour grid
+ * or the RdvPermis lists. Before that (the prerendered shell), the agenda's, the default view.
+ */
+async function PlanningView({ searchParams }: { searchParams: PageProps<"/gestion/planning">["searchParams"] }) {
+  const params = await searchParams;
+  const rdvpermis = params.vue === "rdvpermis";
+  return (
+    <Suspense key={rdvpermis ? "rdvpermis" : "agenda"} fallback={rdvpermis ? <RdvPermisSkeleton params={params} /> : <PlanningSkeleton />}>
+      <PlanningContent params={params} />
+    </Suspense>
   );
 }
 
 export default function GestionPlanningPage({ searchParams }: PageProps<"/gestion/planning">) {
   return (
-    <>
-      <PageHeader title="Planning" description="Leçons, examens et disponibilités des moniteurs." />
-      <Suspense fallback={<PlanningSkeleton />}>
-        <PlanningContent searchParams={searchParams} />
-      </Suspense>
-    </>
+    <Suspense fallback={<PlanningSkeleton />}>
+      <PlanningView searchParams={searchParams} />
+    </Suspense>
   );
 }

@@ -16,10 +16,10 @@ import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime, initials } from "@/lib/format";
-import type { SecretariatRequest } from "@/lib/types";
+import type { Permission, SecretariatRequest, SecretariatRequestKind } from "@/lib/types";
 import { decideRequestAction } from "./actions";
 import { INITIAL_REQUEST_DECISION_STATE, type RequestDecisionState, type RequestOutcome } from "./action-state";
-import { REQUEST_KIND_META, REQUEST_STATUS_META, lessonsCount, planningDayHref, whenLabel } from "./meta";
+import { REQUEST_KIND_META, REQUEST_STATUS_META, lessonsCount, missingRightText, planningDayHref, whenLabel } from "./meta";
 
 const COMMENT_MAX = 500;
 
@@ -37,8 +37,12 @@ type RequestListProps = {
   decided: SecretariatRequest[];
   /** The API's now (ISO): a slot already past cannot be validated any more. */
   now: string;
-  /** "planning.gerer". */
-  canDecide: boolean;
+  /**
+   * The planning right of each kind of request (validate or refuse): `allowed` per kind, and the
+   * right named when it is missing ("planning.gerer" for a slot, "planning.indisponibilites" for an
+   * unavailability).
+   */
+  decide: Record<SecretariatRequestKind, { allowed: boolean; right: Permission }>;
   /** "planning.forcer": may validate a slot despite a conflict. */
   canForce: boolean;
   /** The school's space is read-only (unpaid subscription). */
@@ -51,7 +55,7 @@ type RequestListProps = {
  * confirmation, then the latest decided. After a decision the request leaves the list; what it
  * produced (the lesson created, or the lessons to move after an unavailability) stays shown above.
  */
-export function RequestList({ pending, decided, now, canDecide, canForce, readOnly }: RequestListProps) {
+export function RequestList({ pending, decided, now, decide, canForce, readOnly }: RequestListProps) {
   const [outcome, setOutcome] = useState<RequestOutcome | null>(null);
 
   return (
@@ -72,7 +76,7 @@ export function RequestList({ pending, decided, now, canDecide, canForce, readOn
               key={request.id}
               request={request}
               now={now}
-              canDecide={canDecide}
+              decide={decide[request.kind]}
               canForce={canForce}
               readOnly={readOnly}
               onDone={setOutcome}
@@ -163,14 +167,14 @@ function Fact({ label, children, className }: { label: string; children: ReactNo
 function PendingRequest({
   request,
   now,
-  canDecide,
+  decide,
   canForce,
   readOnly,
   onDone,
 }: {
   request: SecretariatRequest;
   now: string;
-  canDecide: boolean;
+  decide: { allowed: boolean; right: Permission };
   canForce: boolean;
   readOnly: boolean;
   onDone: (outcome: RequestOutcome) => void;
@@ -229,10 +233,10 @@ function PendingRequest({
 
       {readOnly ? (
         <ReadOnlyNotice className="mt-3">L&apos;abonnement de l&apos;auto-école est impayé : les demandes ne peuvent pas être traitées pour le moment.</ReadOnlyNotice>
-      ) : canDecide ? (
+      ) : decide.allowed ? (
         <RequestDecision request={request} canForce={canForce} onDone={onDone} className="mt-3" />
       ) : (
-        <p className="mt-3 text-sm text-ink-subtle">Seule une personne qui gère le planning peut valider ou refuser cette demande.</p>
+        <p className="mt-3 text-sm text-ink-subtle">{missingRightText("Valider ou refuser cette demande", decide.right)}</p>
       )}
     </li>
   );

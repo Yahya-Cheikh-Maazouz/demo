@@ -13,7 +13,9 @@ const RESOLVED_LIMIT = 3;
  * « Conflits de synchronisation » of the gestion home (M12): an instructor's tablet sent, after
  * being offline, a closing, a cancellation or REMC levels about something the office had changed
  * meanwhile. Nothing was overwritten: keep the office version or accept the tablet's. Needs
- * "planning.voir" to be shown, "planning.gerer" to decide. Render inside <Suspense>.
+ * "planning.voir" to be shown; deciding needs the conflict's `decisionRight` (a closing or an
+ * absence "planning.presence", a cancellation "planning.annuler", the rest "planning.gerer").
+ * Render inside <Suspense>.
  */
 export async function SyncConflictsCard() {
   const user = await getStaffUser();
@@ -39,7 +41,12 @@ export async function SyncConflictsCard() {
         }
       />
       <CardBody>
-        <ConflictList open={open} resolved={resolved} canDecide={can(user, "planning.gerer")} readOnly={readOnly} />
+        <ConflictList
+          open={open}
+          resolved={resolved}
+          decidable={open.filter((c) => can(user, c.decisionRight)).map((c) => c.id)}
+          readOnly={readOnly}
+        />
       </CardBody>
     </Card>
   );

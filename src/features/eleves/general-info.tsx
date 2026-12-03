@@ -8,6 +8,7 @@ import { TrainingBadge } from "@/features/parcours/training-badge";
 import { TrainingEditButton } from "@/features/parcours/training-form";
 import { GEARBOX_META, TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
 import { NephValue } from "@/features/profil/neph-value";
+import { GUARDIAN_QUALITY_LABELS } from "@/lib/contract-rules";
 import { ageAt, dayKey, formatDate, initials, maskEmail, maskPhone } from "@/lib/format";
 import type { StudentProfile, TrainingTrack } from "@/lib/types";
 import { ArchiveButton } from "./archive-button";
@@ -152,7 +153,12 @@ export function GeneralInfo({
         <Section title="Représentant légal">
           {profile.legalGuardian ? (
             <div className="space-y-1 text-sm">
-              <p className="font-semibold text-ink">{profile.legalGuardian.name}</p>
+              <p className="font-semibold text-ink">
+                {profile.legalGuardian.name}
+                {profile.legalGuardian.quality && (
+                  <span className="font-medium text-ink-muted"> · {GUARDIAN_QUALITY_LABELS[profile.legalGuardian.quality]}</span>
+                )}
+              </p>
               <p className="text-ink-muted">{profile.legalGuardian.phone}</p>
               <p className="break-all text-ink-muted">{profile.legalGuardian.email}</p>
             </div>

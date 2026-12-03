@@ -9,6 +9,7 @@ import { LESSON_TYPE_META } from "@/features/planning/lesson-meta";
 import { getCodeSessions, getLessons } from "@/lib/api/eleve";
 import { getTenant } from "@/lib/tenant";
 import type { Lesson, StudentCodeSession } from "@/lib/types";
+import { instructorLabel, withInstructorLabel } from "@/lib/planning-motifs";
 
 const NOT_FOUND_HEADERS = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" };
 
@@ -18,13 +19,14 @@ function notFound(): Response {
 
 function lessonEvent(lesson: Lesson, stamp: string, school: { name: string; slug: string }): IcsEvent {
   const type = LESSON_TYPE_META[lesson.type].label;
-  const instructor = `${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  // « Leçon de code en salle. » / « Leçon de code · en salle » for a code lesson without instructor.
   const details = [
-    `${type} avec ${instructor}.`,
+    `${type} ${withInstructorLabel(lesson)}.`,
     `Point de rendez-vous : ${lesson.meetingPoint}.`,
     lesson.vehicle ? `Véhicule : ${lesson.vehicle.label} (${lesson.vehicle.plate}).` : null,
     lesson.objective ? `Consigne : ${lesson.objective}.` : null,
     lesson.status === "a_confirmer" ? "En attente de la confirmation du moniteur." : null,
+    lesson.status === "a_replanifier" ? "À replanifier : l'auto-école vous propose bientôt un nouvel horaire." : null,
     `${school.name}.`,
   ];
   return {
@@ -32,10 +34,10 @@ function lessonEvent(lesson: Lesson, stamp: string, school: { name: string; slug
     start: lesson.start,
     end: lesson.end,
     stamp,
-    summary: `${type} · ${instructor}`,
+    summary: `${type} · ${lesson.instructor ? instructorLabel(lesson) : "en salle"}`,
     location: lesson.meetingPoint,
     description: details.filter((line): line is string => line !== null).join("\n"),
-    status: lesson.status === "annule" ? "CANCELLED" : lesson.status === "a_confirmer" ? "TENTATIVE" : "CONFIRMED",
+    status: lesson.status === "annule" ? "CANCELLED" : lesson.status === "a_confirmer" || lesson.status === "a_replanifier" ? "TENTATIVE" : "CONFIRMED",
     organizer: school.name,
   };
 }

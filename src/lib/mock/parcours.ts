@@ -9,6 +9,7 @@
 
 import { dayKey, formatDate, formatHours } from "@/lib/format";
 import { parisDateTime } from "@/lib/paris-time";
+import { countsHours } from "@/lib/planning-motifs";
 import type {
   AccompagnateurInput,
   ActionResult,
@@ -19,7 +20,6 @@ import type {
   InstructorTraining,
   Lesson,
   LessonKindChoice,
-  LessonType,
   ParcoursLesson,
   ParcoursLessonKind,
   RdvPrealableBlock,
@@ -61,7 +61,6 @@ export const RELATIONSHIPS = [
   "Autre proche",
 ];
 const MAX_ACCOMPAGNATEURS = 5;
-const PRACTICE_TYPES: LessonType[] = ["conduite", "examen_blanc"];
 
 type Failure = { ok: false; code: string; error: string; fieldErrors?: Record<string, string> };
 
@@ -102,12 +101,13 @@ function trackView(t: TenantState, s: StudentRecord): TrainingTrack {
 /** Done lessons and appointments with the school, oldest first (the "Mes parcours" table). */
 function parcoursLessons(t: TenantState, s: StudentRecord): ParcoursLesson[] {
   return t.lessons
-    .filter((l) => l.studentId === s.profile.id && l.status === "effectue" && PRACTICE_TYPES.includes(l.type))
+    .filter((l) => l.studentId === s.profile.id && l.status === "effectue" && countsHours(l) && l.instructor !== null)
     .sort((a, b) => a.start.localeCompare(b.start))
     .map((l) => ({
       id: l.id,
       kind: lessonKindOf(s, l),
-      instructor: l.instructor,
+      // Code alone in the classroom is filtered out above.
+      instructor: l.instructor!,
       start: l.start,
       end: l.end,
       durationHours: l.durationHours,
@@ -296,7 +296,7 @@ export function writeRemoveAccompagnateur(
 // Instructor (PWA moniteur)
 
 function ownLesson(t: TenantState, instructorId: string, lessonId: string): Lesson | null {
-  return t.lessons.find((l) => l.id === lessonId && l.instructor.id === instructorId) ?? null;
+  return t.lessons.find((l) => l.id === lessonId && l.instructor?.id === instructorId) ?? null;
 }
 
 const isLiveDriving = (l: Lesson) =>
@@ -441,7 +441,7 @@ export function writeValidateAffi(
   const { ready: _ready, missing: _missing, ...prerequisites } = current;
   void _ready;
   void _missing;
-  track.affi = { validatedAt: now.toISOString(), instructor: lesson.instructor, prerequisites, signatureDataUrl };
+  track.affi = { validatedAt: now.toISOString(), instructor: lesson.instructor!, prerequisites, signatureDataUrl };
   logAudit(t, author, "eleves", `AFFI de ${fullName(s.profile)} validée : carnet de bord ouvert`, now);
   return { ok: true, data: { affi: track.affi, studentName: fullName(s.profile) } };
 }
@@ -481,7 +481,7 @@ export function writeRecordRdvPrealable(
   track.rdvPrealable = {
     date: lesson.start,
     durationHours: lesson.durationHours,
-    instructor: lesson.instructor,
+    instructor: lesson.instructor!,
     accompagnateur: name,
     lessonId: lesson.id,
     recordedAt: now.toISOString(),

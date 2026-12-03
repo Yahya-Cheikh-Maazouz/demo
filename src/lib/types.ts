@@ -8,9 +8,30 @@ export type Role = "super_admin" | "gerant" | "assistante" | "moniteur" | "eleve
  * right for one person: the UI must test permissions, never the role name.
  */
 export type Permission =
+  /** Consulter l'agenda, les fiches et les indicateurs du planning. */
   | "planning.voir"
+  /** Créer un rendez-vous simple ou une série. */
   | "planning.gerer"
-  /** Save a lesson despite an instructor/vehicle/leave conflict. */
+  /** Modifier, déplacer, replanifier et remplacer un moniteur. */
+  | "planning.modifier"
+  /** Annuler une séance (never charged, no late-cancellation warning). */
+  | "planning.annuler"
+  /** Supprimer une séance créée par erreur. */
+  | "planning.supprimer"
+  /** Déclarer une séance effectuée et signée ou une absence. */
+  | "planning.presence"
+  /** Créer, modifier et désactiver une règle d'indisponibilité. */
+  | "planning.indisponibilites"
+  /** Autoriser une exception financière ou de trajet. */
+  | "planning.exception"
+  /** Accéder aux fonctions RdvPermis en mode démonstration et imprimer. */
+  | "planning.rdvpermis"
+  /** Exporter un rendez-vous ou préparer un rappel SMS. */
+  | "planning.exporter"
+  /**
+   * Validate an instructor's request (Bureau / tablet sync screens) despite a conflict. The staff
+   * planning never offers « Forcer » any more: resource conflicts and the daily cap always block.
+   */
   | "planning.forcer"
   | "eleves.voir"
   | "eleves.gerer"
@@ -32,7 +53,15 @@ export type Permission =
   /** The school's legal identity printed on its documents (raison sociale, SIRET, logo, labels…). */
   | "identite.gerer"
   /** Reset a student's starting evaluation (completed, signed or validated) so they take it again; logged with its reason. */
-  | "evaluations.reinitialiser";
+  | "evaluations.reinitialiser"
+  /**
+   * Training contracts (contrat d'enseignement de la conduite): create and fill a draft, send it
+   * for signature, collect the student's and the legal guardian's signatures, propose an avenant.
+   * Gérant and assistante by default.
+   */
+  | "contrats.gerer"
+  /** Sign a training contract (or an avenant) for the school (« Cachet et signature de l'établissement »). Gérant only by default. */
+  | "contrats.signer";
 
 export type Tenant = {
   slug: string;
@@ -62,6 +91,12 @@ export type Instructor = {
   id: string;
   firstName: string;
   lastName: string;
+  /** Licence categories the instructor teaches (« B », « B78 », « A2 »…). Always set in Planning.instructors. */
+  categories?: string[];
+  /** Véhicule attitré (Vehicle.id), or null. Always set in Planning.instructors. */
+  vehicleId?: string | null;
+  /** Short labels shown under the name in the day view (« Référente », « Examens », « AAC », « Pédagogie »). */
+  tags?: string[];
 };
 
 export type Vehicle = {
@@ -69,24 +104,67 @@ export type Vehicle = {
   label: string;
   plate: string;
   gearbox: "manuelle" | "automatique";
+  /** Licence category the vehicle serves (« B » manual, « B78 » automatic). Always set in Planning.vehicles. */
+  category?: string;
 };
 
-export type LessonType = "conduite" | "code" | "examen_blanc" | "examen";
+/**
+ * Motif of an appointment. The first four are the historical lesson types; « Évaluation »,
+ * « Rendez-vous pédagogique » and « Administration » come from the planning spec of 2 Dec 2026.
+ * Labels, order and needs (instructor, vehicle, driving cap, hours): src/lib/planning-motifs.ts.
+ */
+export type LessonType = "conduite" | "code" | "examen_blanc" | "examen" | "evaluation" | "rdv_pedagogique" | "administration";
 
-/** "a_confirmer": requested by the student, waiting for the instructor's confirmation. */
-export type LessonStatus = "a_confirmer" | "confirme" | "effectue" | "annule" | "attente_paiement";
+/**
+ * "a_confirmer": requested by the student, waiting for the instructor's confirmation.
+ * "a_replanifier" (« À replanifier », amber): displaced by an unavailability rule (`replan`); out of
+ * the active booking (frees the instructor, the vehicle, the student and the hours) until the
+ * staff re-plans it (back to "confirme") or cancels it.
+ */
+export type LessonStatus = "a_confirmer" | "confirme" | "effectue" | "annule" | "attente_paiement" | "a_replanifier";
 
 export type Lesson = {
   id: string;
   studentId: string;
+  /** Principal motif (colour of the card). Every motif, principal first: `motifs`. */
   type: LessonType;
+  /** Every motif of the appointment, principal first (absent on old lessons: `[type]`). Use motifsOf(). */
+  motifs?: LessonType[];
+  /**
+   * Variant of the motif Administration (form group « Accueil et gestion »): « Règlement,
+   * facturation ou administration » or « Accueil, inscription ou dossier » (adminTopicLabel()).
+   */
+  adminTopic?: AdminTopic;
   status: LessonStatus;
   start: string;
   end: string;
   durationHours: number;
-  instructor: Instructor;
+  /**
+   * Null for a code lesson alone in the classroom (« En Salle »): it books the student's slot only,
+   * no instructor and no vehicle. Display with instructorLabel() (src/lib/planning-motifs.ts).
+   */
+  instructor: Instructor | null;
   vehicle: Vehicle | null;
+  /** Lieu de rendez-vous: the agency by default, or one of the school's saved places (PlanningPlace.label). */
   meetingPoint: string;
+  /** Agence (office) of the appointment; absent on old lessons (then the student's office). */
+  office?: string;
+  /** Licence category (« B », « B78 », « A2 »…); absent on old lessons (then from the student's gearbox). */
+  licence?: string;
+  /** Weekly series created at once (« Répéter cette séance chaque semaine »). */
+  seriesId?: string;
+  /** Full name of the staff member who created it (absent: student request or seed). */
+  createdBy?: string;
+  /** What happened to the appointment, oldest first (staff planning). */
+  history?: LessonHistoryEntry[];
+  /** Set while an unavailability rule has displaced it (status "a_replanifier"); cleared once re-planned (the history keeps the initial time). */
+  replan?: LessonReplan;
+  /** « Effectué · signé »: the presence declared by the staff, or by the instructor's tablet signature (status "effectue"). */
+  presence?: { kind: "signee"; declaredBy: string; declaredAt: string };
+  /** Hours movements corrected afterwards (« Corriger : présent » re-credits the no-show's hours). */
+  regularizations?: LessonRegularization[];
+  /** Booked despite a financial alert (unpaid instalment or hours not covered), by someone with "planning.exception". */
+  exception?: { kind: "financiere"; by: string; at: string };
   /** After this instant, cancelling may be charged (see BookingRules). */
   freeCancellationUntil: string;
   /** Hours of a late cancellation that were charged to the balance. */
@@ -117,6 +195,33 @@ export type Lesson = {
    */
   cancellation?: LessonCancellation;
 };
+
+/** Variants of the motif « Administration ». */
+export type AdminTopic = "reglement" | "accueil";
+
+export type LessonHistoryAction =
+  | "creation"
+  | "modification"
+  | "deplacement"
+  | "remplacement"
+  | "replanification"
+  | "a_replanifier"
+  | "confirmation"
+  | "refus"
+  | "annulation"
+  | "presence"
+  | "absence"
+  | "correction"
+  | "exception";
+
+/** One line of a lesson's history: « 2 déc. 10:12 · Claire Dupont · Déplacé du mardi 1 décembre 08:00 au … ». */
+export type LessonHistoryEntry = { at: string; by: string; action: LessonHistoryAction; detail: string };
+
+/** The rule that displaced a lesson to « À replanifier » and the time it had then. */
+export type LessonReplan = { ruleId: string; previousStart: string; previousEnd: string; reason: string; at: string };
+
+/** A traced hours movement: `hours` > 0 re-credits the student, < 0 debits. */
+export type LessonRegularization = { at: string; by: string; hours: number; reason: string };
 
 /** Compte-rendu pédagogique of one lesson, written by the instructor. */
 export type LessonReport = {
@@ -162,11 +267,20 @@ export type LessonCancellation = {
   late: boolean;
   justification?: CancellationJustification;
   /**
+   * Cancelled from the staff planning (« Annuler la séance »): the motif chosen by the staff. Never
+   * charged; the lesson stays on the planning (greyed, with this motif). Labels:
+   * STAFF_CANCEL_REASON_LABELS (src/lib/planning-motifs.ts).
+   */
+  staffReason?: { kind: StaffCancelReason; comment: string; by: string };
+  /**
    * Reported by the instructor from the tablet (« Signaler une annulation / absence », by "ecole"):
    * the structured reason, the comment and who reported it. The secretariat sees it on the planning.
    */
   field?: { reason: FieldCancelReason; comment: string; reportedBy: string; reportedAt: string };
 };
+
+/** Motif of a cancellation by the staff: « Véhicule indisponible », « Moniteur absent », « Demande de l'élève », « Intempéries », « Autre ». */
+export type StaffCancelReason = "vehicule" | "moniteur" | "eleve" | "meteo" | "autre";
 
 /** What the student sends with a late cancellation. File type and size (PDF/JPG/PNG, 5 Mo) are checked by the Server Action. */
 export type LateCancellationJustificationInput = {
@@ -193,19 +307,466 @@ export type StudentSummary = {
   neph: string | null;
   balanceState: BalanceState;
   afterReservationsHours: number;
+  /** The student's office (agence). */
+  office: string;
+  /** The balance pill (R02), computed by the API: « Solde : 6 h 30 restantes / 20 h »… */
+  balance: BalancePill;
+  /** Lesson sheet « Crédit d'heures »: « 6 h 30 restantes / 20 h », « 1 h 30 à couvrir », « 0 h / 20 h ». */
+  creditLabel: string;
+  /** REMC sub-competencies acquired / total (« 12 / 28 compétences »); null: « Non renseignée ». */
+  progress: { acquired: number; total: number } | null;
+  /** Instalments past their due date, € (« 480 € à payer · Encaisser »); 0: « À jour ». */
+  amountDue: number;
 };
 
-export type PlanningLesson = Lesson & { student: StudentSummary };
+/** The balance pill next to the « Élève » field of the form and in the lesson sheet (R02). Computed by the API. */
+export type BalancePill = {
+  /** "success": credit left; "danger": an amount due or an hours deficit; "neutral": 0 h, or no data. */
+  tone: "success" | "danger" | "neutral";
+  /**
+   * « Solde : 6 h 30 restantes / 20 h », « Solde : −1 h 30 », « Solde : 480 € à payer » (an amount
+   * due comes first; the deficit is then in `detail`), « Solde : 0 h », « Solde non renseigné ».
+   */
+  label: string;
+  /** « Déficit : 1 h 30 à couvrir », « Échéance du 25 novembre »… */
+  detail?: string;
+};
+
+/**
+ * Kinds of the planning alerts (K03), labels in PLANNING_ALERT_LABELS (src/lib/planning-motifs.ts):
+ * « Conflit » (two active lessons on one resource, or a lesson over an unavailability), « À
+ * replanifier », « Échéance en retard », « Solde faible » (upcoming driving lesson of a student whose
+ * balance is low, exhausted or negative), « Demande à confirmer ».
+ */
+export type PlanningAlertKind = "conflit" | "a_replanifier" | "echeance" | "solde_faible" | "demande";
+
+export type PlanningLesson = Lesson & {
+  student: StudentSummary;
+  /** Alerts of this lesson in the displayed period (red « Alerte » on the card). */
+  alerts: PlanningAlertKind[];
+};
+
+/** An instructor as the planning shows it (day view header: initials, name, vehicle · categories · tags). */
+export type PlanningInstructor = Instructor & { categories: string[]; vehicleId: string | null; tags: string[] };
+
+export type PlanningVehicle = Vehicle & {
+  category: string;
+  /** The instructor whose véhicule attitré it is, or null. */
+  assignedInstructorId: string | null;
+  /** False for an attitré vehicle no one else uses (« Bloquer aussi le véhicule attitré s'il est non partagé »). */
+  shared: boolean;
+};
+
+/**
+ * Where a lesson starts (R07): each office's agency first (the default, never deletable), then the
+ * school's saved meeting places (MeetingPlace, Réglages).
+ */
+export type PlanningPlace = {
+  /** `agence:<office>` for an agency, MeetingPlace.id otherwise. */
+  id: string;
+  /** Stored as Lesson.meetingPoint. */
+  label: string;
+  kind: "agence" | "lieu";
+  /** Office of an agency place, or the office a saved place belongs to (null: every office). */
+  office: string | null;
+  /** Postal address of a saved place, when known. */
+  address: string | null;
+};
+
+/** A saved meeting place of the school (« lieux de rendez-vous », Réglages): a station, a car park… */
+export type MeetingPlace = {
+  id: string;
+  /** « Gare de Vincennes, parvis nord ». */
+  label: string;
+  address: string | null;
+  /** Office it belongs to; null: every office. */
+  office: string | null;
+};
+
+/** « Enregistrer » of the places list: the whole list (no `id`: a new place). The agencies are not part of it. */
+export type MeetingPlaceInput = { id?: string; label: string; address: string | null; office: string | null };
+
+/** The four compact indicators (K01–K02), for the displayed period. */
+export type PlanningIndicators = {
+  /** « Taux d'occupation »: whole percent (0–100, use formatPercent); null shows « — » (no capacity). */
+  occupancy: { agency: number | null; instructor: number | null };
+  /** « Heures planifiées »: confirmed and done lessons with an instructor, hours. */
+  plannedHours: { agency: number; instructor: number | null };
+  /** « Examens »: active or done appointments with the motif Examen (not Examen blanc), agency. */
+  exams: number;
+  /** « Alertes »: alerts.length (agency, period). */
+  alerts: number;
+  /** « Karim B. » for the second line, null with « Tous les moniteurs ». */
+  instructorShortName: string | null;
+};
+
+/** One alert of the list (K03), deduplicated per lesson and cause. Gone once resolved (computed on each read). */
+export type PlanningAlert = {
+  /** `${kind}:${lessonId}`. */
+  id: string;
+  kind: PlanningAlertKind;
+  /** « Conflit », « À replanifier », « Échéance en retard », « Solde faible », « Demande à confirmer ». */
+  label: string;
+  /** Reference (« Voir sur le planning » → `rdv=<lessonId>`). */
+  lessonId: string;
+  studentId: string;
+  studentName: string;
+  start: string;
+  end: string;
+  instructorId: string | null;
+  /** Full name or « En Salle ». */
+  instructorLabel: string;
+  /** « Même moniteur que le RDV de Hugo Lefèvre (10:00 – 12:00) », « 480 € à payer (échéance du 25 novembre) »… */
+  detail: string;
+};
+
+/** What the grid and the form need of the school's rules. */
+export type PlanningSettings = {
+  /** Default hour range of the grid, minutes after midnight in Paris (480 → 1200: 08:00 → 20:00). */
+  dayStartMinutes: number;
+  dayEndMinutes: number;
+  /** Opening hours by Paris weekday (0 = Sunday … 6 = Saturday), minutes; null when closed. */
+  opening: Array<{ from: number; to: number } | null>;
+  /** Daily driving cap per student (Paris day, every instructor), hours (R04). */
+  maxDrivingHoursPerDay: number;
+  /** Durations the form offers, minutes: 30, 60, 90, 120, 150, 180. */
+  durations: number[];
+  /** Steps of the start time, minutes (15). */
+  stepMinutes: number;
+  /** « pendant N semaines »: bounds of a weekly series. */
+  seriesWeeks: { min: number; max: number };
+  /** Licence categories of the « Catégorie de permis » option. */
+  licenceCategories: string[];
+};
 
 export type Planning = {
   now: string;
-  instructors: Instructor[];
-  vehicles: Vehicle[];
+  /** The requested range [from, to). */
+  from: string;
+  to: string;
+  /** The instructor of the indicators' second line (null: « Tous les moniteurs »). Lessons are never filtered by it. */
+  instructorId: string | null;
+  instructors: PlanningInstructor[];
+  vehicles: PlanningVehicle[];
+  /** Every lesson overlapping the range (cancelled and « À replanifier » included), any instructor or « En Salle ». */
   lessons: PlanningLesson[];
+  /** Every future lesson « À replanifier », whatever the range, soonest first (« À replanifier (N) »). */
+  toReplan: PlanningLesson[];
+  /**
+   * @deprecated Kept for the old grid: instructor leaves (rules of instructors included, as leaves).
+   * Use `unavailabilities`, which hold them all.
+   */
   leaves: Leave[];
   /** Code sessions (cours de code en salle) overlapping the range: the instructor is busy during them. */
   codeSessions: PlanningCodeSession[];
+  /** Occurrences of the active unavailability rules and of the instructors' own leaves, cut per Paris day. */
+  unavailabilities: PlanningUnavailability[];
+  /** Every rule of the school, active or not (« Règles d'indisponibilité (N) »), newest first. */
+  unavailabilityRules: UnavailabilityRule[];
+  indicators: PlanningIndicators;
+  /** Alerts of the whole agency for lessons overlapping the range (never filtered by instructor), soonest first. */
+  alerts: PlanningAlert[];
+  places: PlanningPlace[];
+  offices: string[];
+  settings: PlanningSettings;
 };
+
+// ---------------------------------------------------------------------------
+// Unavailability rules of resources (« + Indisponibilité », I01–I04)
+
+/** « Moniteur », « Véhicule », « Moniteur et véhicule », « Agence ». */
+export type UnavailabilityResource = "moniteur" | "vehicule" | "moniteur_vehicule" | "agence";
+
+/** Labels in UNAVAILABILITY_MOTIF_LABELS (src/lib/planning-motifs.ts). */
+export type UnavailabilityMotif =
+  | "conges"
+  | "formation"
+  | "examens"
+  | "entretien"
+  | "controle_technique"
+  | "reparation"
+  | "fermeture"
+  | "autre";
+
+/** « Ponctuelle » (one day), « Période continue » (from a day and time to another), « Répétition hebdomadaire ». */
+export type UnavailabilityTemporality = "ponctuelle" | "periode" | "hebdomadaire";
+
+export type UnavailabilityRule = {
+  id: string;
+  resource: UnavailabilityResource;
+  /** "moniteur" and "moniteur_vehicule". */
+  instructorId: string | null;
+  /** "vehicule" and "moniteur_vehicule". */
+  vehicleId: string | null;
+  /** "agence": the office closed. */
+  office: string | null;
+  /** "moniteur": also block the instructor's véhicule attitré when it is not shared. */
+  blockAssignedVehicle: boolean;
+  motif: UnavailabilityMotif;
+  /** « Précision du motif » (facultative), shown on the card. */
+  detail: string | null;
+  temporality: UnavailabilityTemporality;
+  /** "YYYY-MM-DD" (Paris): the day (ponctuelle), the first day (période, hebdomadaire). */
+  from: string;
+  /**
+   * "YYYY-MM-DD": the last day (période), the optional end of the repetition (hebdomadaire: null
+   * repeats without end); = `from` for ponctuelle.
+   */
+  to: string | null;
+  /** « Toute la journée »: startTime "00:00" and endTime "24:00". */
+  allDay: boolean;
+  /**
+   * "HH:MM" (Paris). Ponctuelle and hebdomadaire: the hours of each day. Période: start on the
+   * first day and end on the last day (continuous in between).
+   */
+  startTime: string;
+  endTime: string;
+  /** Hebdomadaire: Paris weekdays, 1 = Monday … 7 = Sunday; empty otherwise. */
+  weekdays: number[];
+  /**
+   * « Limiter l'indisponibilité selon le lieu ou le permis »: the rule does not apply to a booking
+   * whose place is allowed (« Lieu autorisé »: a PlanningPlace.label or an office name) or whose
+   * category is allowed (« Permis autorisé »: « B », « B78 »…). Null: applies to everything.
+   * Non-null shows « Sous conditions ».
+   */
+  exceptions: { places: string[]; categories: string[] } | null;
+  /** Deactivated rules free the capacity; lessons already « À replanifier » stay so. */
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedBy: string;
+  updatedAt: string;
+};
+
+/** What the form sends (create without `id`, update with it). Unused fields of the resource / temporality are ignored. */
+export type UnavailabilityRuleInput = Pick<
+  UnavailabilityRule,
+  | "resource"
+  | "instructorId"
+  | "vehicleId"
+  | "office"
+  | "blockAssignedVehicle"
+  | "motif"
+  | "detail"
+  | "temporality"
+  | "from"
+  | "to"
+  | "allDay"
+  | "startTime"
+  | "endTime"
+  | "weekdays"
+  | "exceptions"
+> & { id?: string };
+
+/** One occurrence of a rule (or of an instructor's own leave) on one Paris day, as the grid draws it. */
+export type PlanningUnavailability = {
+  /** `${ruleId}:${YYYY-MM-DD}` or `conge:${leaveId}:${YYYY-MM-DD}`. */
+  id: string;
+  /** Null for a leave declared from the instructor space (managed there, not from the planning). */
+  ruleId: string | null;
+  start: string;
+  end: string;
+  /** Covers the whole Paris day. */
+  allDay: boolean;
+  resource: UnavailabilityResource;
+  /** Set for instructor rules (and leaves). */
+  instructorId: string | null;
+  /** Set for vehicle rules, and for an instructor rule that blocks the véhicule attitré. */
+  vehicleId: string | null;
+  /** Set for agency rules. */
+  office: string | null;
+  /** « Congés, RTT ou repos », « Entretien courant »… */
+  motifLabel: string;
+  detail: string | null;
+  /** « Sous conditions »: the rule has exceptions (places or categories). */
+  conditional: boolean;
+};
+
+/** A future active lesson a rule would displace to « À replanifier » (I03). */
+export type ImpactedLesson = {
+  lessonId: string;
+  studentId: string;
+  studentName: string;
+  start: string;
+  end: string;
+  type: LessonType;
+  /** Full name or « En Salle ». */
+  instructorLabel: string;
+};
+
+/** « Résumé » before saving a rule, and the lessons it displaces. */
+export type UnavailabilityPreview = {
+  /** « Karim Benali indisponible du jeudi 3 décembre au samedi 5 décembre, toute la journée (Congés, RTT ou repos). » */
+  summary: string;
+  impacted: ImpactedLesson[];
+};
+
+// ---------------------------------------------------------------------------
+// Booking form of the staff planning (P5) and rules engine (P9)
+
+export type PlanningIssueKind = "conflit" | "indisponibilite" | "plafond" | "qualification" | "financiere";
+
+/**
+ * One finding of the rules engine, ready to display. Blocking ones disable « Enregistrer ». A
+ * financial alert blocks only a driving motif (Conduite, Examen blanc) and stops blocking once the
+ * exception is ticked by someone with "planning.exception"; for the other motifs it is a warning.
+ */
+export type PlanningIssue = {
+  kind: PlanningIssueKind;
+  blocking: boolean;
+  /** « Karim Benali est déjà réservé de 10 h 30 à 11 h 30 », « Plafond de conduite : … ». */
+  message: string;
+  resource?: { kind: "moniteur" | "vehicule" | "eleve" | "agence"; id: string };
+  /** Series: the Paris day of the occurrence ("YYYY-MM-DD"). */
+  occurrence?: string;
+  /** What resolves it: tick the exception, collect a payment (« Encaisser »), change the instructor / vehicle / time. */
+  resolution?: "exception" | "encaisser" | "moniteur" | "vehicule" | "horaire";
+};
+
+/**
+ * What the form sends to check or save an appointment. Times are Paris wall-clock times: a weekly
+ * series keeps the chosen local time across a DST change.
+ */
+export type LessonDraft = {
+  /**
+   * Null or "" while no student is chosen: checkLessonDraft then reports the instructor, vehicle and
+   * unavailability findings only (the student, cap and financial ones once the student is known).
+   */
+  studentId: string | null;
+  /** At least one, principal first. ["code"] alone: « En Salle » (no instructor, no vehicle). */
+  motifs: LessonType[];
+  /** With the motif « Administration »: its variant (null: « Règlement, facturation ou administration »). */
+  adminTopic: AdminTopic | null;
+  /** "YYYY-MM-DD" (Paris). */
+  date: string;
+  /** "HH:MM" (Paris), a multiple of 15 minutes. */
+  startTime: string;
+  /** 30, 60, 90, 120, 150 or 180. */
+  durationMinutes: number;
+  /** Creation only: « Confirmé » (default) or « À confirmer ». Ignored when editing. */
+  status: "confirme" | "a_confirmer";
+  /** Null: the student's referent (moniteur attitré). Ignored for code alone. */
+  instructorId: string | null;
+  /**
+   * "attitre": the instructor's véhicule attitré; "auto" (default): the attitré one when free and
+   * compatible, else the first free compatible vehicle; a Vehicle.id; null: none (only when no motif needs one).
+   */
+  vehicle: "attitre" | "auto" | string | null;
+  /** A PlanningPlace.label; empty: the student's agency. */
+  meetingPoint: string;
+  /** Empty: the student's office. */
+  office: string;
+  /** Empty: from the student's gearbox (« B » / « B78 »). */
+  licence: string;
+  /** « Boîte »; null: the student's. */
+  gearbox: Vehicle["gearbox"] | null;
+  /**
+   * « Répéter cette séance chaque semaine »: Paris weekdays (1 = Monday … 7 = Sunday, ≥ 1) for 1–12
+   * weeks (the form offers 2, 4, 6, 8) starting with the week of `date`; days before `date` skipped.
+   */
+  series: { weekdays: number[]; weeks: number } | null;
+  /** « Autoriser la réservation malgré une alerte financière » (needs "planning.exception"). */
+  financialException: boolean;
+};
+
+/** One planned occurrence of a draft with its own findings (a single appointment has one). */
+export type DraftOccurrence = {
+  /** "YYYY-MM-DD". */
+  date: string;
+  start: string;
+  end: string;
+  instructorId: string | null;
+  vehicleId: string | null;
+  issues: PlanningIssue[];
+};
+
+/** Answer of checkLessonDraft: nothing is written. */
+export type LessonDraftCheck = {
+  occurrences: DraftOccurrence[];
+  /** Every finding (series: with `occurrence`), blocking ones first. Empty: « Aucun conflit détecté ». */
+  issues: PlanningIssue[];
+  blocking: boolean;
+  /**
+   * A financial alert blocks this draft (driving motif) or would without the ticked exception: show
+   * « Autoriser la réservation malgré une alerte financière » (with "planning.exception").
+   */
+  financialAlert: boolean;
+  balance: BalancePill | null;
+  /** What would be saved once resolved (instructor defaulted to the referent, vehicle chosen, place, office, category). */
+  resolved: {
+    motifs: LessonType[];
+    instructorId: string | null;
+    vehicleId: string | null;
+    meetingPoint: string;
+    office: string;
+    licence: string;
+    durationMinutes: number;
+  };
+};
+
+/**
+ * Answer of the planning mutations: a refusal may carry the rules engine's findings (`issues`, code
+ * "conflit", "indisponibilite", "plafond", "qualification" or "financiere" after the first blocking
+ * one) or the lessons a rule would displace (`impacted`, code "confirmation_requise").
+ */
+export type PlanningResult<T = undefined> =
+  | ({ ok: true } & (T extends undefined ? object : { data: T }))
+  | { ok: false; code: string; error: string; fieldErrors?: Record<string, string>; issues?: PlanningIssue[]; impacted?: ImpactedLesson[] };
+
+/** What a successful create / update / move returns: the toast and where the board should go. */
+export type SavedLessons = {
+  /** « RDV enregistré. », « 4 séances planifiées. », « Rendez-vous modifié. », « Rendez-vous replanifié. ». */
+  message: string;
+  /** First lesson (the one to show). */
+  lessonId: string;
+  lessonIds: string[];
+  start: string;
+  instructorId: string | null;
+  motifs: LessonType[];
+  status: LessonStatus;
+};
+
+/** A student of the form's searchable list (active students only). */
+export type PlanningStudent = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  /** « Durand Jules », the list is sorted on it. */
+  name: string;
+  /** Homonyms: « Dossier 2026-0012 · née en 2007 · Paris République ». */
+  disambiguation: string;
+  fileReference: string;
+  birthYear: number | null;
+  office: string;
+  /** Moniteur attitré; null: none (help text in the form). */
+  referentInstructorId: string | null;
+  gearbox: Vehicle["gearbox"];
+  /** « B » or « B78 ». */
+  licence: string;
+  training: TrainingProfile;
+  balance: BalancePill;
+  /** An instalment is past due or booked hours are not covered: a driving motif needs the exception. */
+  financialAlert: boolean;
+  /** Instalments past their due date, €. */
+  amountDue: number;
+};
+
+/** « Préparer un rappel SMS »: nothing is sent, the person copies the text or opens the `sms:` link. */
+export type LessonSmsReminder = { recipient: string; phone: string | null; text: string; smsHref: string | null };
+
+/** « Exporter vers l'agenda »: one .ics file (local time and place of the lesson). */
+export type LessonIcsFile = { fileName: string; content: string };
+
+/** Réglages → Rôles et permissions → Planning (P2): one row per right, a Gérant and an Assistante column. */
+export type PlanningRoleMatrix = {
+  rows: Array<{ key: Permission; label: string; description: string; gerant: boolean; assistante: boolean }>;
+  /** Last change: who and when (null: the defaults). */
+  updatedBy: string | null;
+  updatedAt: string | null;
+};
+
+/** What « Enregistrer » sends: the planning rights granted to each role (the other rights are not changed). */
+export type PlanningRoleMatrixInput = { gerant: Permission[]; assistante: Permission[] };
 
 /** A code session as the staff agenda shows it (a busy block of its instructor). */
 export type PlanningCodeSession = {
@@ -236,6 +797,10 @@ export type StudentRow = {
   documents: { total: number; validated: number; toReview: number; missing: number; refused: number };
   nextLesson: string | null;
   archived: boolean;
+  /** Enrolled less than 7 days ago and still without a contract (« Nouveau » pastille). */
+  isNew: boolean;
+  /** Where the student's training contract stands (chip « Contrat à créer », « Brouillon », « À signer », « Signé »). */
+  contract: StudentContractSummary;
 };
 
 /** Everything the staff "fiche élève" shows. */
@@ -248,6 +813,31 @@ export type StudentFile = {
   documents: RequiredDocument[];
   payments: Payment[];
   stats: { lastLesson: Lesson | null; nextLesson: Lesson | null; noShows: number };
+  /** The student's training contract: header button « Créer / Reprendre / Faire signer / Voir le contrat ». */
+  contract: StudentContractSummary;
+  /** Booking control by the payments (Réglages > Règles), as it applies to this student today. */
+  bookingControl: StudentBookingControl;
+};
+
+/**
+ * How the payment rule (SchoolRules.paymentControl) applies to one student, computed by the API.
+ * `blocked`: a driving lesson cannot be requested from the student space right now.
+ */
+export type StudentBookingControl = {
+  mode: PaymentControlMode;
+  /** Bookable hours = paid (financed) hours − consumed − reserved (Balance.afterReservationsHours). */
+  bookableHours: number;
+  /** An instalment is unpaid, or the package is not fully paid (Balance.paidAmount < packagePrice). */
+  paymentDue: boolean;
+  blocked: boolean;
+  /** Why, in French; null when not blocked. */
+  reason: string | null;
+  /** At or below the alert threshold (SchoolRules.lowBalanceThresholdHours). */
+  alert: boolean;
+  /** « Débloquer l'élève » by the gérant: who and when; null when not unblocked. */
+  manualUnblock: { by: string; at: string } | null;
+  /** The school allows the manual unblock (SchoolRules.paymentControl.allowManualUnblock). */
+  canUnblock: boolean;
 };
 
 export type CashMethod = Exclude<PaymentMethod, "klarna">;
@@ -285,8 +875,13 @@ export type BookingRules = {
   /** Weekly quota of a student's requests and lessons (set by the gérant). */
   maxLessonsPerWeek: number;
   maxHoursPerWeek: number;
-  /** Staff-side cancellations past the free cancellation deadline charge the hours. */
+  /**
+   * Cancellations by the instructor's tablet or a no-show past the free cancellation deadline
+   * charge the hours. The staff planning's « Annuler la séance » is never charged.
+   */
   lateCancellationCharged: boolean;
+  /** Daily driving cap per student (Paris day, every instructor; R04). Absent: 2 h. */
+  maxDrivingHoursPerDay?: number;
   restrictedToReferent: boolean;
   /** A student's booking waits for the instructor ("a_confirmer"); false: confirmed at once ("confirme"). */
   requireInstructorConfirmation: boolean;
@@ -357,6 +952,12 @@ export type Installment = {
   hours: number;
   dueAt: string;
   status: InstallmentStatus;
+  /** Set once paid (payment of the student / parent, or collection at the contract's signature). */
+  paidAt?: string;
+  paidMethod?: PaymentMethod;
+  invoiceNumber?: string;
+  /** Instalment of a training contract (or of one of its avenants): its reference ("CTR-2026-0003", "CTR-2026-0003-A1"). */
+  contractReference?: string;
 };
 
 export type HourPack = {
@@ -396,15 +997,47 @@ export type Availability = {
   to: string;
 };
 
+/**
+ * Where the student's NEPH stands (contract, C4): "attribue" when `neph` is set; otherwise the
+ * school says whether the ANTS request is in progress or still to make.
+ */
+export type NephStatus = "attribue" | "demande_en_cours" | "a_demander";
+
+/** Quality of the legal guardian of a minor, printed on the contract (« Père », « Mère », « Tuteur légal »). */
+export type GuardianQuality = "pere" | "mere" | "tuteur";
+
+/**
+ * Legal guardian of a minor student. `quality` and the address (`address`, or
+ * `sameAddressAsStudent`) are optional at enrolment and required by the training contract.
+ */
+export type LegalGuardian = {
+  /** First and last name, one field (« Prénom et nom »). */
+  name: string;
+  phone: string;
+  /** Also the login of the parent account, and where the remote signature request goes. */
+  email: string;
+  quality: GuardianQuality | null;
+  /** Null when `sameAddressAsStudent`, or not given yet. */
+  address: PostalAddress | null;
+  sameAddressAsStudent: boolean;
+};
+
+/** What the forms send: the enrolment form sends name, phone and e-mail only. */
+export type LegalGuardianInput = Pick<LegalGuardian, "name" | "phone" | "email"> &
+  Partial<Pick<LegalGuardian, "quality" | "address" | "sameAddressAsStudent">>;
+
 export type StudentProfile = {
   id: string;
   firstName: string;
   lastName: string;
   birthDate: string;
+  /** « Lieu de naissance » (city, and department in brackets): optional at enrolment, required by the contract. */
   birthPlace: string | null;
   gender: "Homme" | "Femme" | "Autre";
   /** Full NEPH; mask it with maskNeph() before display. Null until the ANTS registration is done. */
   neph: string | null;
+  /** "attribue" when `neph` is set (computed by the API), else the school's answer (default "demande_en_cours"). */
+  nephStatus: NephStatus;
   email: string;
   phone: string;
   phoneSecondary: string | null;
@@ -421,7 +1054,7 @@ export type StudentProfile = {
   accelerated: boolean;
   enrolledAt: string;
   isMinor: boolean;
-  legalGuardian: { name: string; phone: string; email: string } | null;
+  legalGuardian: LegalGuardian | null;
   referentInstructor: Instructor;
   /** Students may only book with their referent. */
   restrictedToReferent: boolean;
@@ -449,6 +1082,11 @@ export type StudentInput = {
   gender: StudentProfile["gender"];
   /** 12 digits, or null while the ANTS registration is pending. */
   neph: string | null;
+  /**
+   * Without a NEPH: "demande_en_cours" (default) or "a_demander". Ignored (and stored as
+   * "attribue") when `neph` is set; omitted: unchanged on an edition, "demande_en_cours" at enrolment.
+   */
+  nephStatus?: Exclude<NephStatus, "attribue">;
   email: string;
   phone: string;
   phoneSecondary: string | null;
@@ -459,8 +1097,12 @@ export type StudentInput = {
   studentType: StudentProfile["studentType"];
   financer: string;
   accelerated: boolean;
-  /** Required when the student is a minor (computed by the API from the birth date). */
-  legalGuardian: StudentProfile["legalGuardian"];
+  /**
+   * Required when the student is a minor (computed by the API from the birth date): name, phone
+   * and e-mail; `quality` and the address are optional here (required by the contract). On an
+   * edition, the guardian's fields left out keep their current value.
+   */
+  legalGuardian: LegalGuardianInput | null;
   referentInstructorId: string;
   restrictedToReferent: boolean;
   availabilities: Availability[];
@@ -515,10 +1157,35 @@ export type HourPackInput = Omit<HourPack, "id" | "highlighted"> & { id?: string
 
 export type SchoolRules = {
   booking: BookingRules;
-  /** The balance is "low" at or below this many hours. */
+  /** The balance is "low" at or below this many hours. Also the « seuil d'alerte » of the payment control. */
   lowBalanceThresholdHours: number;
   /** Cash entries above this amount wait for someone with "caisse.valider". */
   cashValidationThreshold: number;
+  /** « Contrôle selon les paiements » (client video of 25 Nov 2026, C13). */
+  paymentControl: PaymentControlRules;
+};
+
+/** What « Enregistrer » sends: `paymentControl` omitted keeps the current one (the rules form of 18 Nov does not send it). */
+export type SchoolRulesInput = Omit<SchoolRules, "paymentControl"> & { paymentControl?: PaymentControlRules };
+
+/**
+ * "controle_paiements" (recommended): the hours a student can book are the hours financed by what
+ * they paid, H × M ÷ P (hours of the package × amount paid ÷ price of the package; every payment
+ * carries its hours that way, see Balance.paidHours). "sans_blocage": the student books whatever
+ * the balance (alerts only).
+ */
+export type PaymentControlMode = "controle_paiements" | "sans_blocage";
+
+export type PaymentControlRules = {
+  mode: PaymentControlMode;
+  /**
+   * « Bloquer à zéro si un paiement reste dû »: with "controle_paiements", a driving lesson the
+   * credit does not cover is refused only while a payment is due (an unpaid instalment, or the
+   * package not fully paid). Off: never refused, the team and the student are alerted.
+   */
+  blockAtZeroWhenPaymentDue: boolean;
+  /** « Autoriser le déblocage manuel par le gérant »: one student may book despite the block. */
+  allowManualUnblock: boolean;
 };
 
 /** Sensitive changes (tariffs, rules, rights, imports…) are logged: who, what, when. */
@@ -526,7 +1193,7 @@ export type AuditEntry = {
   id: string;
   at: string;
   actor: string;
-  category: "tarifs" | "regles" | "equipe" | "abonnement" | "import" | "eleves" | "planning";
+  category: "tarifs" | "regles" | "equipe" | "abonnement" | "import" | "eleves" | "planning" | "contrats";
   /** French sentence, e.g. "Tarif horaire : 60 € → 62 €". */
   summary: string;
 };
@@ -1791,22 +2458,63 @@ export type BillingTotals = {
   vatByRate: Array<{ rate: number; base: number; vat: number }>;
 };
 
-/** A formula of the school's catalogue, proposed by "Ajouter une formule". */
+/** Unit of a formula or contract line (« 1 forfait », « 30 heures », « 1 pack », « 1 prestation »). */
+export type LineUnit = "forfait" | "heure" | "pack" | "prestation";
+
+/**
+ * A line of the catalogue: `driving` (« Conduite ») marks the driving lessons, counted in the
+ * driving hours of the formula (its quantity, in hours: `unit` is then "heure").
+ */
+export type CatalogueLine = BillingLine & { unit: LineUnit; driving: boolean };
+
+/** A line as typed in the catalogue form; `unit` and `driving` omitted: deduced from the label (« Leçon de conduite… » → heure, conduite). */
+export type CatalogueLineInput = BillingLineInput & { unit?: LineUnit; driving?: boolean };
+
+/**
+ * A formula of the school's catalogue (« Offres & tarifs »), proposed by "Ajouter une formule" in
+ * the quotes and by the training contract (C6). Structured since 30 Nov 2026: the driving hours
+ * come from the lines marked « Conduite », never from the name.
+ */
 export type CatalogueFormula = {
   id: string;
   name: string;
+  /** Internal code (« B20 », « BA13 », « AAC30 »); "" when none. */
+  code: string;
+  /** Short description shown on the cards (« Code, dossier, évaluation et 20 heures de conduite »). */
+  description: string;
+  /**
+   * Tracks (filières) the formula is sold for. Empty: not a training package (an extra hour, the
+   * registration fee…): never proposed as a contract's formula.
+   */
+  tracks: TrainingProfile[];
+  /** Gearbox of the driving lessons; null: any (or no driving lesson). */
+  gearbox: TrainingGearbox | null;
+  /** Inactive: kept in the catalogue, no longer proposed for new quotes and contracts. */
+  active: boolean;
   /** Package of the school (forfait) this formula details, if any. */
   packageId: string | null;
-  lines: BillingLine[];
+  lines: CatalogueLine[];
   totals: BillingTotals;
+  /** Sum of the quantities of the lines marked « Conduite ». */
+  drivingHours: number;
 };
 
+/**
+ * Creates (no id) or updates a formula. The structured fields are optional so the catalogue form
+ * of 11 Nov keeps working: omitted on a creation, they are deduced from the name and the lines
+ * (as the evaluation's suggestion did before); omitted on an update, they keep their value.
+ */
 export type CatalogueFormulaInput = {
   /** Absent: a new formula. */
   id?: string;
   name: string;
   packageId: string | null;
-  lines: BillingLineInput[];
+  lines: CatalogueLineInput[];
+  code?: string;
+  description?: string;
+  tracks?: TrainingProfile[];
+  gearbox?: TrainingGearbox | null;
+  active?: boolean;
 };
 
 export type BillingKind = "devis" | "facture" | "avoir";
@@ -2464,9 +3172,11 @@ export type AssignedStudentDetail = AssignedStudent & {
 /**
  * Status of a lesson in the Bureau week (M5): "a_confirmer" (student's request), "a_preparer"
  * (confirmed, not started, not sent to the tablet), "prete" (« Prête pour la tablette »),
- * "a_cloturer" (started, still to sign), "cloturee" (« Clôturée (signée) »), "annulee".
+ * "a_cloturer" (started, still to sign), "cloturee" (« Clôturée (signée) »), "annulee",
+ * "a_replanifier" (taken out of the planning by an unavailability rule until the office re-plans it:
+ * read-only, nothing to prepare nor to close).
  */
-export type OfficeLessonStatus = "a_confirmer" | "a_preparer" | "prete" | "a_cloturer" | "cloturee" | "annulee";
+export type OfficeLessonStatus = "a_confirmer" | "a_preparer" | "prete" | "a_cloturer" | "cloturee" | "annulee" | "a_replanifier";
 
 /** « Toutes / À préparer / Clôturées ». */
 export type OfficeWeekFilter = "toutes" | "a_preparer" | "cloturees";
@@ -2763,8 +3473,11 @@ export type FieldOperationResult = {
   studentId?: string;
 };
 
-/** Status of a lesson on the tablet (« À venir », « En cours », « Clôturée », « Annulée »; requests apart). */
-export type FieldLessonStatus = "a_confirmer" | "a_venir" | "en_cours" | "cloturee" | "annulee";
+/**
+ * Status of a lesson on the tablet (« À venir », « En cours », « Clôturée », « Annulée »; requests
+ * apart; « À replanifier »: taken out of the planning by the office, nothing to do on it).
+ */
+export type FieldLessonStatus = "a_confirmer" | "a_venir" | "en_cours" | "cloturee" | "annulee" | "a_replanifier";
 
 /** Proof of a closed lesson: « Preuve enregistrée sur la tablette ». */
 export type FieldLessonProof = {
@@ -2903,6 +3616,12 @@ export type SyncConflict = {
   /** Why it was not applied (« La leçon est déjà facturée »). */
   reason: string;
   /**
+   * The planning right that arbitrates it (P2, either decision): a tablet's closing or absence
+   * "planning.presence", a cancellation "planning.annuler", anything else (REMC levels, schemas,
+   * observations…) "planning.gerer".
+   */
+  decisionRight: Permission;
+  /**
    * "repris_par_moniteur": the instructor resent it with the new version; "retire_par_moniteur": the
    * instructor removed it from the tablet (SCHEDULE_UPDATED_BY_OFFICE is the instructor's decision).
    */
@@ -2950,4 +3669,617 @@ export type StaffFieldRecord = {
   proofs: Array<FieldLessonProof & { lessonId: string; start: string; instructor: string }>;
   /** Open sync conflicts about this student. */
   openConflicts: number;
+};
+
+// ---------------------------------------------------------------------------
+// Training contract (« contrat d'enseignement de la conduite », art. R. 213-2 du Code de la route,
+// arrêté du 29 mai 2020), client feedback of 25–26 Nov 2026 (decisions C1–C16 of
+// refs/contrat-2026-11-30/brief.md). Mock: src/lib/mock/contracts.ts; API: src/lib/api/contrats.ts
+// (staff), eleve.ts and parent.ts (remote signature). Pure helpers: src/lib/contract-rules.ts,
+// document view-model: src/lib/contract-document.ts.
+//
+// Amounts are integer cents (src/lib/billing-amounts.ts), days "YYYY-MM-DD" (Paris), instants ISO.
+// While "brouillon" the student, the legal guardian, the school's mentions and the evaluation are
+// read live from their sources; « Passer à la signature » freezes them (contenu figé).
+
+/**
+ * - "brouillon": being prepared (wizard of 6 steps), editable;
+ * - "a_signer": content frozen, signatures being collected (some may be there already);
+ * - "signe_verrouille": every required signature given, sealed (SHA-256), read-only: changes go
+ *   through an avenant;
+ * - "annule": a draft (or a contract to sign) abandoned.
+ */
+export type ContractStatus = "brouillon" | "a_signer" | "signe_verrouille" | "annule";
+
+/** The 6 steps of the wizard, in order: 1 Élève · 2 Évaluation · 3 Formule & prix · 4 Paiement · 5 Contrôle · 6 Signatures. */
+export type ContractStepId = "eleve" | "evaluation" | "formule" | "paiement" | "controle" | "signatures";
+
+/** The 7 rubriques of the completeness panel, in order (« representant_legal » only for a minor). */
+export type ContractRubricId = "eleve" | "representant_legal" | "evaluation" | "formule" | "echeancier" | "auto_ecole" | "controle";
+
+export type ContractRubric = {
+  id: ContractRubricId;
+  /** « Élève », « Représentant légal », « Évaluation préalable », « Formule et tarifs », « Échéancier », « Auto-école », « Contrôle et rétractation ». */
+  label: string;
+  /** Step of the wizard where it is completed (« Compléter »). */
+  step: ContractStepId;
+  /** False for « Représentant légal » of an adult: left out of the percentage. */
+  applicable: boolean;
+  complete: boolean;
+  /** What is missing, in French, ready to list (« Lieu de naissance », « Qualité du représentant »…). */
+  missing: string[];
+};
+
+/** Computed by the API. Signature is refused until `percent` is 100. */
+export type ContractCompleteness = {
+  /** Whole %, complete applicable rubrics ÷ applicable rubrics. */
+  percent: number;
+  complete: boolean;
+  rubrics: ContractRubric[];
+};
+
+/** A step of the wizard is ticked only when every rubric it completes is complete. */
+export type ContractStepState = { id: ContractStepId; label: string; complete: boolean };
+
+/** The candidate, as printed (Article 1.2). Live from the file while "brouillon", frozen afterwards. */
+export type ContractStudentSnapshot = {
+  id: string;
+  /** « Référence du dossier » (read-only): enrolment year and rank in the school, « 2026-0017 ». */
+  fileReference: string;
+  /** From the gender: « M. », « Mme »; null for « Autre ». */
+  civility: "M." | "Mme" | null;
+  firstName: string;
+  lastName: string;
+  /** "YYYY-MM-DD". */
+  birthDate: string;
+  birthPlace: string | null;
+  /** Full years at the contract date (computed by the API). */
+  age: number;
+  isMinor: boolean;
+  gender: StudentProfile["gender"];
+  address: PostalAddress;
+  email: string;
+  phone: string;
+  neph: string | null;
+  nephStatus: NephStatus;
+};
+
+export type ContractGuardianSnapshot = {
+  name: string;
+  quality: GuardianQuality | null;
+  phone: string;
+  email: string;
+  /** Resolved: the student's address when `sameAddressAsStudent`. Null while missing. */
+  address: PostalAddress | null;
+  sameAddressAsStudent: boolean;
+  /** A parent account of the school follows the child: the guardian can sign from the parent space. */
+  hasParentAccount: boolean;
+};
+
+/** Track and schedule of the training (step 2). Category B only. */
+export type ContractTraining = {
+  category: "B";
+  /** Filière, from the student's file (« Modifier la formation »). */
+  profile: TrainingProfile;
+  gearbox: TrainingGearbox;
+  /** « Date de début prévue », "YYYY-MM-DD"; null while not given. */
+  startDate: string | null;
+  /** « Durée du contrat (mois) », 12 by default (Réglages). */
+  durationMonths: number;
+  /** Last day of validity: start + duration − 1 day; null without a start date. */
+  endDate: string | null;
+  /** « Volume minimal réglementaire »: 20 h (manual) or 13 h (automatic). */
+  legalMinimumHours: number;
+  /** 15 h on roads open to traffic (manual), null for an automatic gearbox. */
+  legalMinimumOpenRoadHours: number | null;
+};
+
+/**
+ * Where the evaluated hours come from: the school's validation after the practical part
+ * ("validation"), the signed sheet not validated yet ("estimation", to confirm), or the result of
+ * a paper sheet typed at the office ("bureau", only when the student has no signed sheet).
+ */
+export type ContractEvaluationSource = "validation" | "estimation" | "bureau";
+
+/** « Évaluation préalable » (Article 2). The evaluated hours are kept apart from the hours of the package. */
+export type ContractEvaluation = {
+  source: ContractEvaluationSource;
+  /** « Bilan pratique (tablette ou bureau) », « Fiche signée — estimation, à confirmer au bilan pratique », « Fiche papier saisie au bureau ». */
+  sourceLabel: string;
+  hours: number;
+  /** "YYYY-MM-DD": validation day, signature day of the sheet, or the day typed. */
+  date: string;
+  /** Practical score « x / 50 »; null for an estimation (or a paper sheet without score). */
+  practicalScore: { points: number; max: number } | null;
+  /** "estimation": « estimation, à confirmer au bilan pratique ». */
+  estimated: boolean;
+};
+
+/**
+ * Step 2. `mode` "auto" follows the student's starting evaluation (validated, else signed); "bureau"
+ * records a paper result (date, hours, optional score /50): refused once the student signed a sheet.
+ */
+export type ContractEvaluationInput = {
+  evaluation:
+    | { mode: "auto" }
+    | { mode: "bureau"; date: string; hours: number; practicalPoints: number | null };
+  /** "YYYY-MM-DD". */
+  startDate: string;
+  /** 1 to 36 months. */
+  durationMonths: number;
+};
+
+/** A line of the contract (Article 3), as typed: copied from a formula, then editable. */
+export type ContractLineInput = {
+  label: string;
+  /** Up to 2 decimals. */
+  quantity: number;
+  unit: LineUnit;
+  /** Cents, excluding VAT. */
+  unitPriceHt: number;
+  /** Basis points (2000 = 20 %). */
+  vatRate: number;
+  /** « Conduite »: counted in the driving hours of the contract (unit "heure"). */
+  driving: boolean;
+};
+
+export type ContractLine = ContractLineInput & {
+  /** « Article 3.1 », « Article 3.2 »… */
+  code: string;
+  totalHt: number;
+  vat: number;
+  totalTtc: number;
+};
+
+/** The formula retained (a frozen copy: changing the catalogue never changes a contract). */
+export type ContractFormula = {
+  /** Catalogue formula it was copied from; null: « Formule personnalisée ». */
+  formulaId: string | null;
+  name: string;
+  code: string | null;
+  lines: ContractLine[];
+  totals: BillingTotals;
+  /** Sum of the quantities of the lines marked « Conduite ». */
+  drivingHours: number;
+};
+
+/** « Tarifs unitaires hors forfait » (Réglages, then per contract). */
+export type UnitPriceKind = "heure_conduite" | "heure_evaluation" | "accompagnement_examen";
+
+export type ContractUnitPrice = {
+  kind: UnitPriceKind;
+  /** « Heure de conduite supplémentaire (1 h) », « Heure d'évaluation hors forfait », « Accompagnement à l'examen (présentation supplémentaire) ». */
+  label: string;
+  /** Cents, VAT included (as typed). */
+  priceTtc: number;
+  /** Cents, computed: TTC ÷ (1 + rate), rounded to the cent. */
+  priceHt: number;
+  vatRate: number;
+};
+
+/** « Annulation et absence » (Article 5.1), prefilled from the booking rules. */
+export type ContractCancellationRule = {
+  /** « Délai de prévenance (h) »: BookingRules.freeCancellationHours. */
+  noticeHours: number;
+  /** « Conditions de facturation » (annulation et absence), as printed. */
+  text: string;
+};
+
+/**
+ * « La formule couvre 20 h, l'évaluation en prévoit 33 h »: driving hours of the contract below the
+ * evaluated hours. Two ways out: add a complement line (resolveContractHoursGap "complement"), or
+ * keep the formula with an acknowledgement (who, when), recalled at step 5.
+ */
+export type ContractHoursGap = {
+  evaluatedHours: number;
+  drivingHours: number;
+  missingHours: number;
+  message: string;
+  /** The complement line « Ajouter un complément de N h » would add (extra driving hour price). */
+  complement: { hours: number; unitPriceHt: number; vatRate: number; totalTtc: number };
+  acknowledgement: { by: string; at: string } | null;
+  /** True once acknowledged (the gap no longer blocks the completeness). */
+  resolved: boolean;
+};
+
+/** « Fractionnement »: comptant (1×), 2×, 3×, 4×. */
+export type ContractSplit = 1 | 2 | 3 | 4;
+
+/** « Moyen de paiement ». "carte": bank card through Stripe Connect (mock). */
+export type ContractPaymentMethod = "carte" | "virement" | "cheque" | "especes";
+
+/**
+ * « Règle de suivi »: "lien_relances" (payment link + reminders, default, decision of 10 Nov) or
+ * "prelevement_auto" (automatic debit of the saved card, Stripe Connect; card only): the first
+ * instalment is then collected at the signature (mock).
+ */
+export type ContractFollowUp = "lien_relances" | "prelevement_auto";
+
+/**
+ * An instalment of the schedule. While the contract is not signed `status` is null (« Prévue »);
+ * once signed it is the state of the student's instalment at the date of reading (never part of
+ * the seal).
+ */
+export type ContractInstalment = {
+  /** 1-based. */
+  index: number;
+  /** "YYYY-MM-DD". */
+  dueDate: string;
+  /** Days after the signature (0, 30, 60, 90) when the dates follow the signature; null for a date typed by hand. */
+  offsetDays: number | null;
+  /** Cents TTC. */
+  amount: number;
+  /** Hours financed by this instalment: hours of the contract × amount ÷ total (2 decimals, rest on the last). */
+  hours: number;
+  /** "remplacee": unpaid when an avenant « Modification de l'échéancier » replaced it. */
+  status: "payee" | "programmee" | "en_retard" | "remplacee" | null;
+  paidAt: string | null;
+  paidMethod: PaymentMethod | null;
+  invoiceNumber: string | null;
+};
+
+export type ContractPayment = {
+  split: ContractSplit | null;
+  method: ContractPaymentMethod | null;
+  followUp: ContractFollowUp | null;
+  /** Dates typed by hand (« dates modifiables »): kept as they are at the signature. */
+  customDates: boolean;
+  instalments: ContractInstalment[];
+};
+
+/**
+ * Step 4. `instalments` omitted (« Recalculer »): computed by the API, first at the signature
+ * (today until then), then J+30, J+60, J+90, amounts in cents with the rest on the last one.
+ * Given: they must add up to the total TTC, in date order.
+ */
+export type ContractPaymentInput = {
+  split: ContractSplit;
+  method: ContractPaymentMethod;
+  followUp: ContractFollowUp;
+  instalments?: Array<{ dueDate: string; amount: number }>;
+};
+
+/** « Mode de conclusion »: the 14-day withdrawal (art. L. 221-18) applies to "distance" and "hors_etablissement" only. */
+export type ContractConclusionMode = "locaux" | "distance" | "hors_etablissement";
+
+/** The school as printed on the contract: identity + compliance (Réglages). Frozen at « Passer à la signature ». */
+export type ContractSchoolSnapshot = {
+  legalName: string;
+  /** Nom commercial (the school's public name). */
+  tradeName: string;
+  legalForm: string;
+  shareCapital: number | null;
+  registration: string;
+  siret: string;
+  vatNumber: string | null;
+  approvalNumber: string;
+  /** "YYYY-MM-DD" or null. */
+  approvalValidUntil: string | null;
+  representative: { name: string; role: string };
+  address: PostalAddress;
+  phone: string;
+  email: string;
+  insurance: { company: string; policyNumber: string };
+  financialGuarantee: { organisation: string; contractNumber: string };
+  mediator: { name: string; address: string; website: string };
+  logoUrl: string | null;
+};
+
+export type ContractMentionKey =
+  | "nom_commercial"
+  | "raison_sociale"
+  | "representant"
+  | "adresse"
+  | "telephone"
+  | "email"
+  | "siret_rcs"
+  | "agrement"
+  | "assurance_rc"
+  | "garantie_financiere"
+  | "mediateur";
+
+/** One line of the « Mentions de l'auto-école » checklist (step 5). */
+export type ContractMention = {
+  key: ContractMentionKey;
+  label: string;
+  /** As printed; null while missing. */
+  value: string | null;
+  required: boolean;
+  ok: boolean;
+  /** Where to complete it: « /gestion/reglages#identite » or « /gestion/reglages#conformite ». */
+  settingsHref: string;
+};
+
+/** Who signs: the school, the student, and the legal guardian of a minor (2 or 3 signers). */
+export type ContractSignerRole = "etablissement" | "eleve" | "representant_legal";
+
+/** "face_a_face": on the school's device; "distance": from the student / parent space with the SMS code. */
+export type ContractSignatureChannel = "face_a_face" | "distance";
+
+export type ContractSignature = {
+  /** Server time. */
+  signedAt: string;
+  channel: ContractSignatureChannel;
+  /** Always « Lu et approuvé » (the acknowledgement was ticked). */
+  mention: string;
+  /** The acknowledgement as worded when signing. */
+  acknowledgement: string;
+  drawing: FieldSignature;
+  /** Who held the pen (the signer), or the staff member who collected it face to face. */
+  collectedBy: string;
+  device: string;
+  /** Mock IP (documentation range 203.0.113.0/24): the real API records the request's IP. */
+  ip: string;
+};
+
+export type ContractSigner = {
+  role: ContractSignerRole;
+  /** « Cachet et signature de l'établissement », « Signature de l'élève », « Signature du représentant légal ». */
+  heading: string;
+  /** Representative of the school, the student (« Mme Théa Marchand »), the guardian. */
+  name: string;
+  /** « Gérante et directrice pédagogique », « Élève », « Père, représentant légal ». */
+  title: string;
+  signature: ContractSignature | null;
+  /** Remote signature requested (student / parent space, SMS code): when and to whom (masked). */
+  remoteRequest: { sentAt: string; sentTo: string } | null;
+};
+
+/** « Certification numérique et scellement d'intégrité ». */
+export type ContractSeal = {
+  /** SHA-256 (hex) of the canonical JSON of the content and the signatures (contractSealText()). */
+  sha256: string;
+  sealedAt: string;
+  device: string;
+  ip: string;
+  /** Recomputed by the API at each read: the stored content still matches the fingerprint. */
+  verified: boolean;
+};
+
+/** « Proposer un avenant »: extra hours (N h × extra hour price), a new schedule of what is left to pay, or free lines. */
+export type ContractAmendmentKind = "ajout_heures" | "echeancier" | "lignes_libres";
+
+/** Reference « CTR-2026-0003-A1 »; same signers and same seal as the contract; applied at its last signature. */
+export type ContractAmendment = {
+  id: string;
+  reference: string;
+  kind: ContractAmendmentKind;
+  status: ContractStatus;
+  /** « Ajout de 5 h de conduite », typed by the school (shown in the document). */
+  reason: string;
+  createdAt: string;
+  createdBy: string;
+  submittedAt: string | null;
+  /** Empty for "echeancier". */
+  lines: ContractLine[];
+  totals: BillingTotals;
+  /** Hours added to the package (driving lines). */
+  drivingHours: number;
+  /**
+   * "ajout_heures" / "lignes_libres": the schedule of the avenant's total. "echeancier": the new
+   * schedule of what is left to pay on the contract (replaces its unpaid instalments).
+   */
+  payment: ContractPayment;
+  signers: ContractSigner[];
+  seal: ContractSeal | null;
+  cancellation: { at: string; by: string; reason: string } | null;
+  completeness: { percent: number; complete: boolean; missing: string[] };
+};
+
+/** « Proposer un avenant » / its draft. `hours`: "ajout_heures"; `lines`: "lignes_libres"; `payment.instalments` for "echeancier" (must add up to what is left to pay). */
+export type ContractAmendmentInput = {
+  kind: ContractAmendmentKind;
+  reason: string;
+  hours?: number;
+  lines?: ContractLineInput[];
+  payment?: ContractPaymentInput;
+};
+
+/** One entry of the contract's own journal (also written to the audit log, category « contrats »). */
+export type ContractEvent = { at: string; actor: string; summary: string };
+
+/** The training contract, as every space reads it (the student / parent get ClientContract). */
+export type TrainingContract = {
+  id: string;
+  /** « CTR-2026-0003 »: continuous per school, given when the draft is created. */
+  reference: string;
+  status: ContractStatus;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  /** « Passer à la signature ». */
+  submittedAt: string | null;
+  /** Date of the contract: today while "brouillon", the submission day once frozen ("YYYY-MM-DD"). Ages are computed at it. */
+  contractDate: string;
+  cancellation: { at: string; by: string; reason: string } | null;
+  school: ContractSchoolSnapshot;
+  student: ContractStudentSnapshot;
+  /** Null for an adult (and for a minor whose file has no guardian yet: see completeness). */
+  guardian: ContractGuardianSnapshot | null;
+  training: ContractTraining;
+  /** Null while there is no evaluation to attach and nothing typed at the office. */
+  evaluation: ContractEvaluation | null;
+  /** The evaluation is attached automatically ("auto") or typed at the office ("bureau"). */
+  evaluationMode: "auto" | "bureau";
+  formula: ContractFormula | null;
+  unitPrices: ContractUnitPrice[];
+  cancellationRule: ContractCancellationRule;
+  hoursGap: ContractHoursGap | null;
+  payment: ContractPayment;
+  conclusionMode: ContractConclusionMode | null;
+  /** The 14-day withdrawal clause applies (conclusion « à distance » or « hors établissement »). */
+  withdrawalApplicable: boolean;
+  specialConditions: string;
+  /** Required signers, in order: school, student, legal guardian (minor at the contract date). */
+  signers: ContractSigner[];
+  seal: ContractSeal | null;
+  amendments: ContractAmendment[];
+  completeness: ContractCompleteness;
+  steps: ContractStepState[];
+};
+
+/** A catalogue formula offered at step 3: compatible ones can be retained, the others show why not. */
+export type ContractFormulaChoice = {
+  formula: CatalogueFormula;
+  compatible: boolean;
+  /** « Formule AAC : l'élève suit la formation B traditionnelle. » Null when compatible. */
+  reason: string | null;
+  /** Driving hours below the evaluated hours (the alert shows once retained). */
+  belowEvaluation: boolean;
+  /** The cheapest compatible formula. */
+  cheapest: boolean;
+};
+
+/** Everything the staff wizard needs (getContract). */
+export type ContractDetail = {
+  now: string;
+  contract: TrainingContract;
+  /** The student's live file (step 1 form, « Modifier la formation »). */
+  profile: StudentProfile;
+  /** Status of the student's starting evaluation (step 2 message). */
+  evaluationStatus: EvaluationStatus;
+  /** An office entry is allowed: the student has no signed sheet. */
+  evaluationManualAllowed: boolean;
+  formulaChoices: ContractFormulaChoice[];
+  /** Step 5 checklist. */
+  mentions: ContractMention[];
+  /** Extra driving hour of the school (default of the complement), cents TTC. */
+  defaults: { unitPrices: ContractUnitPrice[]; cancellationRule: ContractCancellationRule; durationMonths: number };
+  /** Journal of this contract, latest first. */
+  history: ContractEvent[];
+  /** The caller's rights on it, combined with the status and the subscription. */
+  can: {
+    edit: boolean;
+    submit: boolean;
+    revert: boolean;
+    cancel: boolean;
+    /** Sign for the school (contrats.signer). */
+    signSchool: boolean;
+    /** Collect the student's / guardian's signature on this device, send the remote requests. */
+    collectSignatures: boolean;
+    proposeAmendment: boolean;
+  };
+};
+
+export type ContractListQuery = {
+  /** Student name or reference. */
+  q: string;
+  status: ContractStatus | "tous";
+  /** On the contract's date (sealed: the seal; otherwise its creation). */
+  period: "tout" | "mois" | "annee";
+  /** Paris day inside the period ("YYYY-MM-DD"). */
+  date: string;
+};
+
+export type ContractListRow = {
+  id: string;
+  reference: string;
+  status: ContractStatus;
+  studentId: string;
+  studentName: string;
+  isMinor: boolean;
+  formulaName: string | null;
+  /** Cents TTC (avenants signed included); null without a formula. */
+  totalTtc: number | null;
+  createdAt: string;
+  sealedAt: string | null;
+  updatedAt: string;
+  completeness: number;
+  /** Signatures given / required (to sign). */
+  signatures: { given: number; required: number };
+  amendments: Array<{ reference: string; status: ContractStatus }>;
+};
+
+export type ContractList = {
+  now: string;
+  query: ContractListQuery;
+  rows: ContractListRow[];
+  /** Over every contract of the school (not the filters). */
+  counts: Record<ContractStatus, number>;
+};
+
+/** The contract chip of a student (list, file). */
+export type StudentContractSummary = {
+  /** "a_creer": no contract (or only cancelled ones). */
+  state: "a_creer" | "brouillon" | "a_signer" | "signe_verrouille";
+  contractId: string | null;
+  reference: string | null;
+  /** Completeness of a draft (%), else null. */
+  completeness: number | null;
+  /** An avenant being prepared or signed. */
+  pendingAmendment: { id: string; reference: string; status: ContractStatus } | null;
+};
+
+/** What a face-to-face signature sends (school's device). */
+export type ContractSignatureInput = {
+  role: ContractSignerRole;
+  signature: FieldSignature;
+  /** « Lu et approuvé — je confirme avoir lu le contrat et en accepter les conditions. » */
+  acknowledged: boolean;
+  /** Label of the device (« Tablette accueil », « Navigateur · Paris République »); 80 characters at most. */
+  device?: string;
+};
+
+/** Remote signature from the student / parent space: the drawing, the acknowledgement and the SMS code (mock: 123456). */
+export type ContractRemoteSignatureInput = {
+  signature: FieldSignature;
+  acknowledged: boolean;
+  code: string;
+  device?: string;
+};
+
+/** The contract as the student or their parent reads it: never a draft. */
+export type ClientContract = Omit<TrainingContract, "completeness" | "steps" | "createdBy" | "evaluationMode"> & {
+  /** The signature the reader may give (the student: "eleve"; the parent: "representant_legal"), when requested. */
+  mySignature: {
+    role: Extract<ContractSignerRole, "eleve" | "representant_legal">;
+    /** Requested and not given yet. */
+    canSign: boolean;
+    /** The SMS code was sent (mock): when and to which masked number. */
+    code: { sentAt: string; sentTo: string } | null;
+    /** An avenant waiting for this signature (its id), else null: the contract itself. */
+    amendmentId: string | null;
+  } | null;
+};
+
+/**
+ * Réglages « Conformité » (C8 / C12): what the contract needs besides the identity. These are
+ * contract-completeness checks: they never change SchoolIdentity.complete (quotes and invoices).
+ */
+export type SchoolCompliance = {
+  /** « Responsable » printed as the school's signer. */
+  representativeName: string;
+  /** « Gérante et directrice pédagogique ». */
+  representativeRole: string;
+  /** Validity of the prefectoral approval (SchoolIdentity.approvalNumber), "YYYY-MM-DD" or null. */
+  approvalValidUntil: string | null;
+  insuranceCompany: string;
+  insurancePolicyNumber: string;
+  guaranteeOrganisation: string;
+  guaranteeContractNumber: string;
+  mediatorName: string;
+  mediatorAddress: string;
+  /** "https://…". */
+  mediatorWebsite: string;
+  /** Required items still empty, in French (« Numéro de police d'assurance »); empty when complete. */
+  missing: string[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
+export type SchoolComplianceInput = Omit<SchoolCompliance, "missing" | "updatedAt" | "updatedBy">;
+
+/** Réglages « Tarifs hors forfait et contrat » (C6 / C12): defaults copied into each new contract. */
+export type ContractDefaults = {
+  unitPrices: ContractUnitPrice[];
+  /** 12 by default. */
+  durationMonths: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
+export type ContractDefaultsInput = {
+  /** Cents TTC per kind. */
+  unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number }>;
+  durationMonths: number;
 };

@@ -1,15 +1,18 @@
 "use client";
 
-import { BookOpen, CalendarCheck, CalendarX, Gauge } from "lucide-react";
+import { Banknote, BookOpen, CalendarCheck, CalendarX, Info, Sparkles, WalletCards } from "lucide-react";
 import { useActionState, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
+import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
 import { formatHours } from "@/lib/format";
-import type { BookingRules, SchoolRules } from "@/lib/types";
+import type { BookingRules, PaymentControlMode, SchoolRules } from "@/lib/types";
 import { INITIAL_RULES_STATE } from "./regles-action-state";
 import { saveRulesAction } from "./regles-actions";
+import { FinancedHoursCalculator } from "./regles-payment-calculator";
 
 function Group({ title, icon, description, children }: { title: string; icon: ReactNode; description: string; children: ReactNode }) {
   return (
@@ -87,6 +90,18 @@ const LATE_POLICIES: Array<{ value: BookingRules["lateCancellationPolicy"]; labe
   },
 ];
 
+const CONTROL_MODES: Array<{ value: PaymentControlMode; hint: string; recommended?: boolean }> = [
+  {
+    value: "controle_paiements",
+    hint: "Les heures réservables sont celles que les paiements de l'élève financent, calculées automatiquement.",
+    recommended: true,
+  },
+  {
+    value: "sans_blocage",
+    hint: "L'élève réserve quel que soit son solde d'heures ou son reste à payer. Les alertes restent.",
+  },
+];
+
 type Values = {
   minNoticeHours: string;
   freeCancellationHours: string;
@@ -101,6 +116,9 @@ type Values = {
   requireInstructorConfirmation: boolean;
   requireValidatedEvaluation: boolean;
   requireTheoryExam: boolean;
+  controlMode: PaymentControlMode;
+  blockAtZeroWhenPaymentDue: boolean;
+  allowManualUnblock: boolean;
 };
 
 type BooleanKey =
@@ -109,9 +127,37 @@ type BooleanKey =
   | "requireInstructorConfirmation"
   | "requireValidatedEvaluation"
   | "requireTheoryExam";
-type TextKey = Exclude<keyof Values, "lateCancellationPolicy" | BooleanKey>;
+type ControlKey = "blockAtZeroWhenPaymentDue" | "allowManualUnblock";
+type TextKey = Exclude<keyof Values, "lateCancellationPolicy" | "controlMode" | BooleanKey | ControlKey>;
 
 const decimalText = (value: number) => String(value).replace(".", ",");
+
+/** « Comportement actuel »: what the chosen control does, in plain words, as the gérant edits it. */
+function behaviourOf(values: Values): string[] {
+  const threshold = Number(values.lowBalanceThresholdHours.replace(",", "."));
+  const sentences = [
+    values.lowBalanceThresholdHours.trim() !== "" && Number.isFinite(threshold)
+      ? `Le solde passe en alerte, pour l'équipe et pour l'élève, à ${formatHours(threshold)} restante${threshold >= 2 ? "s" : ""} ou moins.`
+      : "Le solde passe en alerte au seuil indiqué ci-dessus.",
+  ];
+  if (values.controlMode === "sans_blocage") {
+    sentences.push("La réservation n'est jamais bloquée : l'élève réserve quel que soit son solde ou son reste à payer.");
+    return sentences;
+  }
+  if (!values.blockAtZeroWhenPaymentDue) {
+    sentences.push("La réservation n'est jamais bloquée : les heures réservées au-delà du crédit apparaissent « à couvrir ».");
+    return sentences;
+  }
+  sentences.push(
+    "La réservation en ligne est bloquée quand le crédit ne couvre plus une heure de conduite, uniquement si un paiement reste dû. Un forfait soldé ne bloque jamais.",
+  );
+  sentences.push(
+    values.allowManualUnblock
+      ? "Le gérant peut débloquer un élève à tout moment, depuis sa fiche."
+      : "Pas de déblocage manuel : l'élève règle ce qu'il doit, ou le secrétariat réserve pour lui.",
+  );
+  return sentences;
+}
 
 /**
  * Booking and cancellation rules of the school (« Réservations et annulations »), plus the
@@ -138,6 +184,9 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
     requireInstructorConfirmation: rules.booking.requireInstructorConfirmation,
     requireValidatedEvaluation: rules.booking.requireValidatedEvaluation,
     requireTheoryExam: rules.booking.requireTheoryExam,
+    controlMode: rules.paymentControl.mode,
+    blockAtZeroWhenPaymentDue: rules.paymentControl.blockAtZeroWhenPaymentDue,
+    allowManualUnblock: rules.paymentControl.allowManualUnblock,
   });
   const errors = state.status === "error" ? state.fieldErrors : undefined;
   const text = (key: TextKey, name: string) => ({
@@ -152,6 +201,15 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
     onChange: (checked: boolean) => setValues((v) => ({ ...v, [key]: checked })),
     error: errors?.[`booking.${key}`],
   });
+  const controlToggle = (key: ControlKey) => ({
+    name: `paymentControl.${key}`,
+    checked: values[key],
+    onChange: (checked: boolean) => setValues((v) => ({ ...v, [key]: checked })),
+    error: errors?.[`paymentControl.${key}`],
+  });
+  const controlModeErrorId = useId();
+  const controlModeError = errors?.["paymentControl.mode"];
+  const behaviour = behaviourOf(values);
   const policyError = errors?.["booking.lateCancellationPolicy"];
   const freeHours = Number(values.freeCancellationHours);
   const deadline = Number.isInteger(freeHours) && values.freeCancellationHours !== "" ? formatHours(freeHours) : "… h";
@@ -293,16 +351,96 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
         />
       </Group>
 
-      <Group title="Seuils" icon={<Gauge className="size-4" aria-hidden />} description="Alertes du solde d'heures et contrôle de la caisse du jour.">
+      <Group
+        title="Contrôle selon les paiements"
+        icon={<WalletCards className="size-4" aria-hidden />}
+        description="Adaptez les heures de conduite que l'élève peut réserver à ce qu'il a réellement payé. L'agence garde la décision finale."
+      >
+        <fieldset className="sm:col-span-2" aria-describedby={controlModeError ? controlModeErrorId : undefined}>
+          <legend className="mb-1.5 text-sm font-semibold text-ink">
+            Réservations de conduite en ligne{" "}
+            <span className="text-danger" aria-hidden>
+              *
+            </span>
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {CONTROL_MODES.map((mode) => (
+              <label
+                key={mode.value}
+                className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-2.5 has-checked:border-brand has-checked:bg-brand-soft"
+              >
+                <input
+                  type="radio"
+                  name="paymentControl.mode"
+                  value={mode.value}
+                  checked={values.controlMode === mode.value}
+                  onChange={() => setValues((v) => ({ ...v, controlMode: mode.value }))}
+                  className="mt-1 size-4 shrink-0 accent-brand"
+                />
+                <span className="min-w-0">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
+                    {PAYMENT_CONTROL_LABELS[mode.value]}
+                    {mode.recommended && (
+                      <Badge tone="brand" icon={Sparkles}>
+                        Recommandé
+                      </Badge>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-ink-muted">{mode.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {controlModeError && (
+            <p id={controlModeErrorId} className="mt-1.5 text-sm font-medium text-danger">
+              {controlModeError}
+            </p>
+          )}
+        </fieldset>
+
+        <FinancedHoursCalculator className="sm:col-span-2" />
+
         <TextField
-          label="Solde bas à partir de (heures)"
+          label="Seuil d'alerte (heures)"
           required
           inputMode="decimal"
           autoComplete="off"
           maxLength={4}
-          hint="Le solde de l'élève passe en orange à ce seuil. Entre 0 et 10 h."
+          hint="L'équipe et l'élève sont alertés (solde en orange) quand le solde est inférieur ou égal à ce seuil. Entre 0 et 10 h."
           {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
         />
+        <RuleToggle
+          label="Bloquer à zéro si un paiement reste dû"
+          hint="Quand le crédit ne couvre plus une heure de conduite et qu'une échéance ou une partie du forfait reste à payer, l'élève ne peut plus demander de leçon en ligne. Forfait soldé : jamais bloqué, les heures en plus apparaissent « à couvrir »."
+          {...controlToggle("blockAtZeroWhenPaymentDue")}
+        />
+        <RuleToggle
+          label="Autoriser le déblocage manuel par le gérant"
+          hint="Depuis la fiche de l'élève, le gérant peut lui permettre de réserver malgré le blocage, même avec un solde négatif."
+          {...controlToggle("allowManualUnblock")}
+        />
+        {values.controlMode === "sans_blocage" && (
+          <p className="text-sm text-ink-muted sm:col-span-2">
+            Ces deux options s&apos;appliquent seulement avec le « Contrôle selon les paiements ». Elles restent enregistrées pour le jour où vous le
+            choisirez.
+          </p>
+        )}
+
+        <section aria-labelledby={`${controlModeErrorId}-comportement`} className="flex gap-3 rounded-2xl border border-info/25 bg-info-soft p-4 sm:col-span-2">
+          <Info className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
+          <div className="min-w-0">
+            <h4 id={`${controlModeErrorId}-comportement`} className="text-sm font-semibold text-ink">
+              Comportement actuel{" "}
+              <span className="font-normal text-ink-muted">· {PAYMENT_CONTROL_LABELS[values.controlMode]}</span>
+            </h4>
+            <p className="mt-1 text-sm text-ink-muted">
+              {behaviour.join(" ")}
+            </p>
+          </div>
+        </section>
+      </Group>
+
+      <Group title="Caisse du jour" icon={<Banknote className="size-4" aria-hidden />} description="Contrôle des encaissements faits à l'agence.">
         <TextField
           label="Validation de la caisse au-delà de (€)"
           required

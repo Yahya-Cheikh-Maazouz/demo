@@ -173,7 +173,8 @@ export class FieldSyncEngine {
         label: describeOperation(item.operation, snapshot),
         message: item.result?.message ?? "Le secrétariat a modifié cette leçon : confirmez vos saisies.",
         lesson: item.officeLesson,
-        canConfirm: item.officeLesson !== null && item.officeLesson.status !== "annule",
+        // Cancelled or taken out of the planning (« À replanifier »): nothing to confirm on it, only « Retirer ».
+        canConfirm: item.officeLesson !== null && item.officeLesson.status !== "annule" && item.officeLesson.status !== "a_replanifier",
       }));
   }
 

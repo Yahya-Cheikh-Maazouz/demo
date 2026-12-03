@@ -7,6 +7,7 @@ import type {
   DocumentStatus,
   HourPack,
   Instructor,
+  MeetingPlace,
   MemberStatus,
   PackageOffer,
   Permission,
@@ -60,16 +61,18 @@ export type Staff = {
   meetingPoints: Record<string, string>;
 };
 
+// Instructors carry their licence categories, their véhicule attitré and the tags of the day view
+// (planning spec of 2 Dec 2026); vehicles their licence category (« B » manual, « B78 » automatic).
 export const STAFF: Record<string, Staff> = {
   dupont: {
     instructors: [
-      { id: "i-sophie", firstName: "Sophie", lastName: "Laurent" },
-      { id: "i-karim", firstName: "Karim", lastName: "Benali" },
+      { id: "i-sophie", firstName: "Sophie", lastName: "Laurent", categories: ["B", "B78"], vehicleId: "v-clio", tags: ["Référente", "AAC"] },
+      { id: "i-karim", firstName: "Karim", lastName: "Benali", categories: ["B", "B78", "A2"], vehicleId: "v-208-paris", tags: ["Examens", "Pédagogie"] },
     ],
     vehicles: [
-      { id: "v-clio", label: "Renault Clio V", plate: "GH-482-TK", gearbox: "manuelle" },
-      { id: "v-208-paris", label: "Peugeot 208", plate: "GB-905-LM", gearbox: "manuelle" },
-      { id: "v-yaris", label: "Toyota Yaris Hybride", plate: "FK-219-PL", gearbox: "automatique" },
+      { id: "v-clio", label: "Renault Clio V", plate: "GH-482-TK", gearbox: "manuelle", category: "B" },
+      { id: "v-208-paris", label: "Peugeot 208", plate: "GB-905-LM", gearbox: "manuelle", category: "B" },
+      { id: "v-yaris", label: "Toyota Yaris Hybride", plate: "FK-219-PL", gearbox: "automatique", category: "B78" },
     ],
     agency: "Agence — 12 place de la République, Paris 11e",
     meetingPoints: {
@@ -79,13 +82,14 @@ export const STAFF: Record<string, Staff> = {
   },
   "conduite-plus": {
     instructors: [
-      { id: "i-lucas", firstName: "Lucas", lastName: "Moreau" },
-      { id: "i-amina", firstName: "Amina", lastName: "Haddad" },
+      { id: "i-lucas", firstName: "Lucas", lastName: "Moreau", categories: ["B", "B78"], vehicleId: "v-208", tags: ["Référent", "Examens"] },
+      // Not qualified for B78 (automatic): the « qualification » finding of the form can be shown.
+      { id: "i-amina", firstName: "Amina", lastName: "Haddad", categories: ["B"], vehicleId: "v-polo", tags: ["AAC", "Pédagogie"] },
     ],
     vehicles: [
-      { id: "v-208", label: "Peugeot 208", plate: "EV-731-RZ", gearbox: "manuelle" },
-      { id: "v-polo", label: "Volkswagen Polo", plate: "FA-442-SN", gearbox: "manuelle" },
-      { id: "v-zoe", label: "Renault Zoe", plate: "FT-058-KA", gearbox: "automatique" },
+      { id: "v-208", label: "Peugeot 208", plate: "EV-731-RZ", gearbox: "manuelle", category: "B" },
+      { id: "v-polo", label: "Volkswagen Polo", plate: "FA-442-SN", gearbox: "manuelle", category: "B" },
+      { id: "v-zoe", label: "Renault Zoe", plate: "FT-058-KA", gearbox: "automatique", category: "B78" },
     ],
     agency: "Agence — 24 cours Lafayette, Lyon 3e",
     meetingPoints: {
@@ -93,6 +97,22 @@ export const STAFF: Record<string, Staff> = {
       "i-amina": "Métro Part-Dieu, sortie Vivier Merle",
     },
   },
+};
+
+/**
+ * Saved meeting places (« lieux de rendez-vous », Réglages): the frequent departures besides the
+ * agency, which is always the default place. Fictitious labels.
+ */
+export const MEETING_PLACES: Record<string, MeetingPlace[]> = {
+  dupont: [
+    { id: "lieu-dupont-oberkampf", label: "Métro Oberkampf, sortie 1", address: "Rue Oberkampf, 75011 Paris", office: null },
+    { id: "lieu-dupont-vincennes", label: "Gare de Vincennes, parvis nord", address: "Avenue du Général de Gaulle, 94300 Vincennes", office: null },
+    { id: "lieu-dupont-mairie", label: "Parking de la mairie du 11e", address: "12 place Léon Blum, 75011 Paris", office: null },
+  ],
+  "conduite-plus": [
+    { id: "lieu-cp-partdieu", label: "Métro Part-Dieu, sortie Vivier Merle", address: "Boulevard Vivier Merle, 69003 Lyon", office: null },
+    { id: "lieu-cp-perrache", label: "Gare de Perrache, dépose-minute", address: "Cours de Verdun, 69002 Lyon", office: null },
+  ],
 };
 
 /** Offices (sites) of each auto-école. */
@@ -141,6 +161,8 @@ export const BOOKING_RULES: BookingRules = {
   maxLessonsPerWeek: 2,
   maxHoursPerWeek: 4,
   lateCancellationCharged: true,
+  // Planning spec of 2 Dec 2026 (R04): 2 h of driving per student and Paris day, every instructor.
+  maxDrivingHoursPerDay: 2,
   restrictedToReferent: false,
   // Client feedback of 18 Nov 2026 (student planning): defaults of a new school.
   requireInstructorConfirmation: true,
@@ -154,6 +176,10 @@ export const DEFAULT_RULES: SchoolRules = {
   booking: BOOKING_RULES,
   lowBalanceThresholdHours: 2,
   cashValidationThreshold: 500,
+  // « Contrôle selon les paiements » (client video of 25 Nov 2026): the hours a student books are the
+  // hours financed by their payments; blocked at 0 h only while a payment is due; the gérant can
+  // unblock a student.
+  paymentControl: { mode: "controle_paiements", blockAtZeroWhenPaymentDue: true, allowManualUnblock: true },
 };
 
 /**
@@ -253,9 +279,22 @@ export const SUBSCRIPTIONS: Record<string, { planId: string; status: Subscriptio
 // ---------------------------------------------------------------------------
 // Accounts and rights
 
-export const ALL_PERMISSIONS: Permission[] = [
+/** The planning rights of the spec of 2 Dec 2026 (PLANNING_PERMISSIONS of src/lib/permissions.ts). */
+const PLANNING_RIGHTS: Permission[] = [
   "planning.voir",
   "planning.gerer",
+  "planning.modifier",
+  "planning.annuler",
+  "planning.supprimer",
+  "planning.presence",
+  "planning.indisponibilites",
+  "planning.exception",
+  "planning.rdvpermis",
+  "planning.exporter",
+];
+
+export const ALL_PERMISSIONS: Permission[] = [
+  ...PLANNING_RIGHTS,
   "planning.forcer",
   "eleves.voir",
   "eleves.gerer",
@@ -270,21 +309,26 @@ export const ALL_PERMISSIONS: Permission[] = [
   "administratif.gerer",
   "identite.gerer",
   "evaluations.reinitialiser",
+  "contrats.gerer",
+  "contrats.signer",
 ];
 
 /** Default rights per role (spec, section 1). The gérant can then adjust them per person. */
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   super_admin: [],
   gerant: ALL_PERMISSIONS,
+  // Same planning rights as the gérant (spec D01, parity); « forcer » stays the gérant's (sync screens).
   assistante: [
-    "planning.voir",
-    "planning.gerer",
+    ...PLANNING_RIGHTS,
     "eleves.voir",
     "eleves.gerer",
     "documents.valider",
     "caisse.encaisser",
     "finances.voir",
     "administratif.gerer",
+    // Prepares the training contracts and collects the student's and the guardian's signatures;
+    // signing for the school ("contrats.signer") stays the gérant's unless opened for her.
+    "contrats.gerer",
   ],
   moniteur: ["planning.voir"],
   eleve: [],
@@ -412,6 +456,29 @@ export const USERS: MockUser[] = [
     twoFactorEnabled: false,
     password: "demo1234",
   },
+  // Théa Marchand (minor, AAC, enrolled two days ago, no contract yet): the 3-signature contract of
+  // the demo (training contract, client feedback of 25–26 Nov 2026). Fictional people.
+  {
+    id: "s-thea",
+    tenantSlug: "dupont",
+    role: "eleve",
+    firstName: "Théa",
+    lastName: "Marchand",
+    email: "thea.marchand@exemple.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+  },
+  // Her father and legal guardian: signs the contract remotely from the parent space.
+  {
+    id: "u-parent-marchand",
+    tenantSlug: "dupont",
+    role: "parent",
+    firstName: "Olivier",
+    lastName: "Marchand",
+    email: "o.marchand@exemple.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+  },
   // Platform support team (super-admin): signs in on admin.<domaine> only, never on a school.
   // Fictional person and address.
   {
@@ -430,6 +497,7 @@ export const USERS: MockUser[] = [
 /** Children of each parent account (student ids of the same auto-école). */
 export const GUARDIANS: Record<string, string[]> = {
   "u-parent-fontaine": ["s-lea"],
+  "u-parent-marchand": ["s-thea"],
 };
 
 // ---------------------------------------------------------------------------
@@ -441,7 +509,12 @@ export type StudentFixture = Pick<
   StudentProfile,
   "id" | "firstName" | "lastName" | "email" | "phone" | "birthDate" | "gender" | "neph" | "address" | "office"
 > &
-  Partial<Pick<StudentProfile, "training" | "gearbox" | "accelerated" | "isMinor" | "legalGuardian" | "restrictedToReferent">> & {
+  Partial<
+    Pick<
+      StudentProfile,
+      "training" | "gearbox" | "accelerated" | "isMinor" | "legalGuardian" | "restrictedToReferent" | "birthPlace" | "nephStatus"
+    >
+  > & {
     /** 0 or 1: index of the referent in Staff.instructors. */
     referent: 0 | 1;
     enrolledDaysAgo: number;
@@ -491,7 +564,14 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       office: PARIS_OFFICE,
       training: "AAC",
       isMinor: true,
-      legalGuardian: { name: "Nathalie Fontaine", phone: "06 61 30 42 88", email: "n.fontaine@exemple.fr" },
+      legalGuardian: {
+        name: "Nathalie Fontaine",
+        phone: "06 61 30 42 88",
+        email: "n.fontaine@exemple.fr",
+        quality: "mere",
+        address: null,
+        sameAddressAsStudent: true,
+      },
       referent: 0,
       enrolledDaysAgo: 60,
       balanceDelta: 4,
@@ -539,6 +619,7 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       birthDate: "2001-11-30T00:00:00.000Z",
       gender: "Homme",
       neph: "190662018345",
+      birthPlace: "Créteil (94)",
       address: { line1: "56 rue de la Roquette", postalCode: "75011", city: "Paris" },
       office: PARIS_OFFICE,
       referent: 1,
@@ -555,6 +636,7 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
       birthDate: "2008-04-17T00:00:00.000Z",
       gender: "Femme",
       neph: "240231870562",
+      birthPlace: "Paris 12e (75)",
       address: { line1: "2 passage Saint-Ambroise", postalCode: "75011", city: "Paris" },
       office: PARIS_OFFICE,
       accelerated: true,
@@ -667,14 +749,16 @@ export const STUDENTS: Record<string, StudentFixture[]> = {
   ],
 };
 
-// More students with a complete file, so the planning and the lists look like a real school.
+// More students with a complete file, so the planning and the lists look like a real school. The
+// optional 4th item sets the training profile (B by default) and the place of birth.
 function extraStudents(
   slug: string,
-  names: Array<[string, string, StudentProfile["gender"]]>,
+  names: Array<[string, string, StudentProfile["gender"], Pick<StudentFixture, "training" | "birthPlace">?]>,
   place: { office: string; postalCode: string; city: string; street: string },
 ): StudentFixture[] {
   const deltas = [3, 5, 2, 6, 1, 4, 8, 3];
-  return names.map(([firstName, lastName, gender], i) => ({
+  return names.map(([firstName, lastName, gender, more], i) => ({
+    ...more,
     id: `s-${slug}-${i + 1}`,
     firstName,
     lastName,
@@ -704,9 +788,11 @@ STUDENTS.dupont.push(
       ["Lucas", "Bonnet", "Homme"],
       ["Emma", "Rousseau", "Femme"],
       ["Rayan", "Morel", "Homme"],
-      ["Zoé", "Fournier", "Femme"],
+      // Adults in conduite accompagnée and supervisée, without a login or a parent: the RdvPermis
+      // demo's candidates of filière CA and CS (rdvpermis.ts seedRdvPermisExams).
+      ["Zoé", "Fournier", "Femme", { training: "AAC", birthPlace: "Saint-Mandé (94)" }],
       ["Nathan", "Gauthier", "Homme"],
-      ["Jade", "Perrin", "Femme"],
+      ["Jade", "Perrin", "Femme", { training: "CS", birthPlace: "Bobigny (93)" }],
     ],
     { office: PARIS_OFFICE, postalCode: "75011", city: "Paris", street: "rue de Charonne" },
   ),
@@ -723,6 +809,46 @@ STUDENTS["conduite-plus"].push(
     { office: LYON_OFFICE, postalCode: "69003", city: "Lyon", street: "rue Moncey" },
   ),
 );
+
+/**
+ * Students enrolled at the very end of the seed, after the generated timetable and the payments,
+ * so the rest of the demo (timetable, invoices) stays the same: no lesson, no payment. Théa
+ * Marchand, minor in conduite accompagnée enrolled two days ago with her father's parent account
+ * (u-parent-marchand), her starting evaluation validated with more hours than the cheapest AAC
+ * formula (evaluation.ts): the demo of « Créer le contrat » with 3 signatures. Fictional.
+ */
+export const NEW_STUDENTS: Record<string, StudentFixture[]> = {
+  dupont: [
+    {
+      id: "s-thea",
+      firstName: "Théa",
+      lastName: "Marchand",
+      email: "thea.marchand@exemple.fr",
+      phone: "06 38 52 70 14",
+      birthDate: "2010-04-09T00:00:00.000Z",
+      birthPlace: "Montreuil (93)",
+      gender: "Femme",
+      neph: null,
+      nephStatus: "demande_en_cours",
+      address: { line1: "15 rue du Chemin Vert", postalCode: "75011", city: "Paris" },
+      office: PARIS_OFFICE,
+      training: "AAC",
+      isMinor: true,
+      legalGuardian: {
+        name: "Olivier Marchand",
+        phone: "06 47 92 15 38",
+        email: "o.marchand@exemple.fr",
+        quality: "pere",
+        address: null,
+        sameAddressAsStudent: true,
+      },
+      referent: 0,
+      enrolledDaysAgo: 2,
+      balanceDelta: 0,
+      documents: { "doc-identite": "valide", "doc-ephoto": "en_verification" },
+    },
+  ],
+};
 
 export const REQUIRED_DOCUMENTS: Array<{
   id: DocumentId;

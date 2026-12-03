@@ -18,7 +18,7 @@ export async function CatalogueSection() {
       <Card>
         <CardHeader
           title={<span id="formules-titre">Catalogue des formules</span>}
-          description="Proposées par « Ajouter une formule » sur les devis et les factures. Montants calculés ligne par ligne, arrondis au centime, puis additionnés."
+          description="Vos forfaits et prestations, proposés sur les devis, les factures et les contrats de formation. Montants calculés ligne par ligne, arrondis au centime, puis additionnés."
           icon={<ListChecks className="size-5" aria-hidden />}
         />
         <CardBody>
@@ -35,10 +35,11 @@ export function CatalogueSectionSkeleton() {
       <LoadingLabel>Chargement du catalogue des formules…</LoadingLabel>
       <Skeleton className="h-6 w-56" />
       <Skeleton className="mt-2 h-4 w-96 max-w-full" />
-      <Skeleton className="mt-6 h-11 w-44 rounded-xl" />
+      <Skeleton className="mt-6 h-16 w-full rounded-2xl sm:max-w-lg" />
+      <Skeleton className="mt-4 h-20 w-full rounded-xl" />
       <div className="mt-4 space-y-3">
         {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+          <Skeleton key={i} className="h-48 w-full rounded-2xl sm:h-40" />
         ))}
       </div>
     </Card>

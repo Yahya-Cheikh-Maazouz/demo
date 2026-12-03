@@ -145,5 +145,6 @@ export async function createStudentAction(prev: NewStudentActionState, formData:
   if (!result.ok) {
     return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, values: kept, attempt };
   }
-  redirect(`/gestion/eleves/${result.data.studentId}`);
+  // The file opens with « Élève inscrit · étape suivante : créer son contrat » (C2).
+  redirect(`/gestion/eleves/${result.data.studentId}?inscrit=1`);
 }

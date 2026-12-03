@@ -16,6 +16,7 @@ import { INITIAL_RESERVATION_STATE, type ReservationActionState } from "./action
 import { cancelReservationAction, reportLessonAction } from "./actions";
 import { atLabel, noticeHoursOf, type CancelMode } from "./model";
 import { checkProof, MAX_PROOF_LABEL, PROOF_ACCEPT, PROOF_COMMENT_MAX, PROOF_REASONS } from "./proof-rules";
+import { instructorLabel, withInstructorLabel } from "@/lib/planning-motifs";
 
 export type CancelIntent = "cancel" | "report";
 
@@ -33,7 +34,7 @@ type CancelDialogProps = {
 
 /** "Conduite, lundi 16 novembre, 17:00 – 18:00, avec Sophie Laurent" */
 function describe(lesson: Lesson): string {
-  return `${LESSON_TYPE_META[lesson.type].label}, ${formatDateLong(lesson.start).toLowerCase()}, ${formatTimeRange(lesson.start, lesson.end)}, avec ${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  return `${LESSON_TYPE_META[lesson.type].label}, ${formatDateLong(lesson.start).toLowerCase()}, ${formatTimeRange(lesson.start, lesson.end)}, ${withInstructorLabel(lesson)}`;
 }
 
 /**
@@ -148,7 +149,7 @@ function ConfirmForm({
 function ReportForm({ lesson, onKeep }: { lesson: Lesson; onKeep: () => void }) {
   const [state, formAction] = useActionState(reportLessonAction, INITIAL_RESERVATION_STATE);
   const errorRef = useFocusOnError(state);
-  const instructor = `${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  const instructor = instructorLabel(lesson);
   return (
     <form action={formAction}>
       <input type="hidden" name="lessonId" value={lesson.id} />

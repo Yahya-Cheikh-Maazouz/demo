@@ -60,6 +60,7 @@ import {
   type Reservation,
 } from "./model";
 import { PROOF_REASON_LABEL } from "./proof-rules";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 type ReservationDrawerProps = {
   /** null: closed. */
@@ -199,15 +200,20 @@ function LessonDetails({
   const { lesson, ended } = item;
   const status = studentStatusMeta(lesson, ended);
   const upcoming = !ended && lesson.status !== "annule" && lesson.status !== "effectue";
-  const instructor = `${lesson.instructor.firstName} ${lesson.instructor.lastName}`;
+  const instructor = instructorLabel(lesson);
 
   return (
     <div className="space-y-5">
-      <Badge tone={status.tone} icon={status.icon}>
-        {status.label}
-      </Badge>
+      <div className="space-y-2">
+        <Badge tone={status.tone} icon={status.icon}>
+          {status.label}
+        </Badge>
+        {status.hint && <p className="text-sm text-ink-muted">{status.hint}</p>}
+      </div>
 
-      {upcoming && isRescheduledPending(lesson) && <RescheduleNotice lesson={lesson} readOnly={readOnly} onDone={onDone} />}
+      {upcoming && lesson.status !== "a_replanifier" && isRescheduledPending(lesson) && (
+        <RescheduleNotice lesson={lesson} readOnly={readOnly} onDone={onDone} />
+      )}
 
       <DetailList>
         <Detail icon={CalendarDays} label="Date">
@@ -347,6 +353,19 @@ function LessonActions({
   const canSayReady = lesson.status === "confirme" || lesson.status === "attente_paiement";
   const notice = formatHours(noticeHoursOf(lesson));
 
+  if (mode === "a_replanifier") {
+    // Its time no longer holds (no .ics, no cancellation online): the school proposes a new one.
+    return (
+      <section aria-label="Actions" className="space-y-3 border-t border-line pt-5">
+        <Alert tone="warning" icon={CalendarClock} title="Leçon à replanifier par l'auto-école" action={<CallAgency phone={agencyPhone} />}>
+          Une indisponibilité de l&apos;auto-école (véhicule, moniteur ou agence) a retiré cette leçon du planning. Elle vous propose
+          bientôt un nouvel horaire ; aucune heure n&apos;est décomptée d&apos;ici là. Pour l&apos;annuler ou en parler, contactez
+          l&apos;agence.
+        </Alert>
+      </section>
+    );
+  }
+
   return (
     <section aria-label="Actions" className="space-y-3 border-t border-line pt-5">
       {canSayReady && !readOnly && (
@@ -472,13 +491,14 @@ function LessonReportCard({ lesson }: { lesson: Lesson }) {
 }
 
 function CancellationSummary({ lesson }: { lesson: Lesson }) {
+  // What the balance counts, from the API (a no-show of a lesson that does not consume the driving
+  // package, Code or an appointment, debits nothing).
   const charged = lesson.chargedHours ?? 0;
   if (lesson.noShow) {
-    const hours = charged || lesson.durationHours;
     return (
       <Alert tone="danger" title="Absence non justifiée">
-        Vous n&apos;êtes pas venu(e) à cette leçon et ne l&apos;aviez pas annulée :{" "}
-        {plural(hours, "a été décomptée", "ont été décomptées")} de votre forfait.
+        Vous n&apos;êtes pas venu(e) à cette leçon et ne l&apos;aviez pas annulée
+        {charged > 0 ? <> : {plural(charged, "a été décomptée", "ont été décomptées")} de votre forfait.</> : <>. Aucune heure n&apos;a été décomptée de votre forfait.</>}
       </Alert>
     );
   }

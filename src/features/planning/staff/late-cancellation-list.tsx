@@ -12,6 +12,7 @@ import type { LateCancellationReview } from "@/lib/types";
 import { LESSON_TYPE_META } from "../lesson-meta";
 import { LateCancellationDecision } from "./late-cancellation-decision";
 import { hoursBetween, JUSTIFICATION_DECISION_META, LATE_CANCELLATION_REASON_LABELS } from "./lesson-outcome";
+import { instructorLabel } from "@/lib/planning-motifs";
 
 const at = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
 
@@ -33,7 +34,7 @@ function LessonLine({ review }: { review: LateCancellationReview }) {
   return (
     <p className="mt-0.5 text-sm text-ink-muted">
       {LESSON_TYPE_META[lesson.type].label} du {formatDateLong(lesson.start).toLowerCase()} · {formatTimeRange(lesson.start, lesson.end)} ·{" "}
-      {lesson.instructor.firstName} {lesson.instructor.lastName}
+      {instructorLabel(lesson)}
     </p>
   );
 }

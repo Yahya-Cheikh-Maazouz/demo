@@ -5,6 +5,7 @@
 // the sync engine).
 
 import {
+  CalendarClock,
   CircleAlert,
   CircleCheck,
   CirclePlay,
@@ -19,7 +20,8 @@ import {
 import type { Tone } from "@/components/ui/tone";
 import { formatHours, formatTime } from "@/lib/format";
 import { parisDateTime, weekdayOf } from "@/lib/paris-time";
-import type { Filiere, LessonLight, LessonStatus, LessonType, RemcCode, StudentBalanceLight } from "@/lib/types";
+import { isDriving } from "@/lib/planning-motifs";
+import type { Filiere, Lesson, LessonLight, LessonStatus, RemcCode, StudentBalanceLight } from "@/lib/types";
 import type { TerrainStudentOption } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -29,11 +31,12 @@ const HALF_HOUR_MS = 1_800_000;
 // Status of a lesson in the Terrain view
 
 /**
- * « À venir », « En cours », « À clôturer », « Clôturée », « Annulée » (or « Absent »), and the
- * students' requests « À confirmer ». Computed with the device clock, so a card turns « En cours »
- * at the lesson's start even offline.
+ * « À venir », « En cours », « À clôturer », « Clôturée », « Annulée » (or « Absent »), the
+ * students' requests « À confirmer », and « À replanifier » (an unavailability rule took the lesson
+ * out of the planning: nothing to start, close nor sign until the office re-plans it). Computed
+ * with the device clock, so a card turns « En cours » at the lesson's start even offline.
  */
-export type TerrainStatus = "a_confirmer" | "a_venir" | "en_cours" | "a_cloturer" | "cloturee" | "annulee" | "absent";
+export type TerrainStatus = "a_confirmer" | "a_venir" | "en_cours" | "a_cloturer" | "cloturee" | "annulee" | "absent" | "a_replanifier";
 
 type Meta = { label: string; tone: Tone; icon: LucideIcon };
 
@@ -45,6 +48,7 @@ export const TERRAIN_STATUS_META: Record<TerrainStatus, Meta> = {
   cloturee: { label: "Clôturée", tone: "success", icon: CircleCheck },
   annulee: { label: "Annulée", tone: "neutral", icon: CircleX },
   absent: { label: "Absent", tone: "danger", icon: UserX },
+  a_replanifier: { label: "À replanifier", tone: "warning", icon: CalendarClock },
 };
 
 type StatusInput = { status: LessonStatus; noShow?: boolean; start: string; end: string; checkedInAt?: string | null };
@@ -54,6 +58,7 @@ export function terrainStatusOf(lesson: StatusInput, now: string): TerrainStatus
   if (lesson.status === "a_confirmer") return "a_confirmer";
   if (lesson.status === "annule") return lesson.noShow ? "absent" : "annulee";
   if (lesson.status === "effectue") return "cloturee";
+  if (lesson.status === "a_replanifier") return "a_replanifier";
   if (now && lesson.end <= now) return "a_cloturer";
   if (lesson.checkedInAt || (now && lesson.start <= now)) return "en_cours";
   return "a_venir";
@@ -62,8 +67,15 @@ export function terrainStatusOf(lesson: StatusInput, now: string): TerrainStatus
 /** A lesson that may still be closed or cancelled from the field. */
 export const isOpenLesson = (status: LessonStatus) => status === "confirme" || status === "attente_paiement";
 
-/** Lesson types that count as « heures de conduite » in the day's header (the code is in a room). */
-export const isDrivingType = (type: LessonType) => type !== "code";
+/**
+ * A lesson whose hours count as « heures de conduite » in the day's header: Conduite or Examen
+ * blanc (with or without Code), the API's rule (planning-motifs isDriving). Code, Évaluation,
+ * Examen, Rendez-vous pédagogique and Administration do not.
+ */
+export const isDrivingLesson = (lesson: Pick<Lesson, "type" | "motifs">) => isDriving(lesson);
+
+/** Out of the day's work: cancelled, absent, or taken out of the planning (« À replanifier »). */
+export const isOffLesson = (status: LessonStatus) => status === "annule" || status === "a_replanifier";
 
 // ---------------------------------------------------------------------------
 // Balance light: a dot, an icon and a word, never hours nor euros (M2)

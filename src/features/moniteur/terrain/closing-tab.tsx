@@ -15,6 +15,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   Ban,
+  CalendarClock,
   CalendarPlus,
   CircleAlert,
   CircleCheck,
@@ -104,6 +105,20 @@ export function ClosingTab({ lesson, student, local, now, instructor, readOnly, 
         <p className="flex items-start gap-2 text-sm text-ink-muted">
           <Hourglass className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
           Demande de l&apos;élève : confirmez-la ou refusez-la en haut de la fiche. Elle se clôture une fois confirmée et passée.
+        </p>
+      </Panel>
+    );
+  }
+
+  if (lesson.status === "a_replanifier") {
+    // Out of the planning (vehicle in maintenance, instructor away, agency closed): nothing to close
+    // nor to sign; the office re-plans it (and the slot it held is free).
+    return (
+      <Panel>
+        <p className="flex items-start gap-2 text-sm text-ink-muted">
+          <CalendarClock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          Le secrétariat a retiré cette leçon du planning (indisponibilité) : elle sera replanifiée. Ne vous rendez pas au rendez-vous ;
+          la clôture, les signatures et l&apos;annulation ne s&apos;y appliquent pas.
         </p>
       </Panel>
     );
