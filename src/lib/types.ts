@@ -39,7 +39,19 @@ export type Permission =
   | "caisse.encaisser"
   /** Validate cash entries above the threshold set by the gérant. */
   | "caisse.valider"
+  /**
+   * Voir le chiffre d'affaires et les encaissements: the dashboard's turnover of the month, pending
+   * collections, 6-month turnover chart and e-invoicing counters. Gérant and assistante by default;
+   * configurable per role (Réglages → Rôles et permissions → Tableau de bord et finances).
+   */
   | "finances.voir"
+  /**
+   * Voir les impayés et relancer les factures en retard: the dashboard's « Impayés » tile, the
+   * « Factures échues » list and the Finance alert. Separate from "finances.voir" so a gérant can hide
+   * the turnover and still leave the overdue invoices to the secretariat (client video of 6 Dec 2026).
+   * Gérant and assistante by default; configurable per role.
+   */
+  | "impayes.voir"
   /** Packages (formules), hourly rate, registration fee, hour packs. */
   | "tarifs.gerer"
   /** Booking and cancellation rules, low-balance and cash-validation thresholds. */
@@ -106,6 +118,11 @@ export type Vehicle = {
   gearbox: "manuelle" | "automatique";
   /** Licence category the vehicle serves (« B » manual, « B78 » automatic). Always set in Planning.vehicles. */
   category?: string;
+  /**
+   * Next contrôle technique, Paris day "YYYY-MM-DD" (no vehicles module yet: set by the seed). The
+   * dashboard alerts « contrôle technique à vérifier » when it is within 30 days or past.
+   */
+  technicalInspectionDue?: string;
 };
 
 /**
@@ -212,7 +229,9 @@ export type LessonHistoryAction =
   | "presence"
   | "absence"
   | "correction"
-  | "exception";
+  | "exception"
+  /** « Résultat de l'examen » recorded or corrected (exam-motif lesson, D16). */
+  | "resultat_examen";
 
 /** One line of a lesson's history: « 2 déc. 10:12 · Claire Dupont · Déplacé du mardi 1 décembre 08:00 au … ». */
 export type LessonHistoryEntry = { at: string; by: string; action: LessonHistoryAction; detail: string };
@@ -344,6 +363,11 @@ export type PlanningLesson = Lesson & {
   student: StudentSummary;
   /** Alerts of this lesson in the displayed period (red « Alerte » on the card). */
   alerts: PlanningAlertKind[];
+  /**
+   * Exam-motif lessons only (absent on the others): the practical exam result recorded on this RDV
+   * (« Résultat de l'examen » of the sheet), or null while none is recorded.
+   */
+  examResult?: ExamResult | null;
 };
 
 /** An instructor as the planning shows it (day view header: initials, name, vehicle · categories · tags). */
@@ -757,15 +781,24 @@ export type LessonSmsReminder = { recipient: string; phone: string | null; text:
 /** « Exporter vers l'agenda »: one .ics file (local time and place of the lesson). */
 export type LessonIcsFile = { fileName: string; content: string };
 
-/** Réglages → Rôles et permissions → Planning (P2): one row per right, a Gérant and an Assistante column. */
+/**
+ * Group of a configurable right in Réglages → Rôles et permissions: « Planning » (P2) or « Tableau
+ * de bord et finances » (finances.voir, impayes.voir; dashboard of 6 Dec 2026).
+ */
+export type RoleRightGroup = "planning" | "finances";
+
+/**
+ * Réglages → Rôles et permissions (P2): one row per configurable right, a Gérant and an Assistante
+ * column. Rows come grouped (`group`), planning first, each group in its documented order.
+ */
 export type PlanningRoleMatrix = {
-  rows: Array<{ key: Permission; label: string; description: string; gerant: boolean; assistante: boolean }>;
+  rows: Array<{ key: Permission; group: RoleRightGroup; label: string; description: string; gerant: boolean; assistante: boolean }>;
   /** Last change: who and when (null: the defaults). */
   updatedBy: string | null;
   updatedAt: string | null;
 };
 
-/** What « Enregistrer » sends: the planning rights granted to each role (the other rights are not changed). */
+/** What « Enregistrer » sends: the configurable rights granted to each role (the other rights are not changed). */
 export type PlanningRoleMatrixInput = { gerant: Permission[]; assistante: Permission[] };
 
 /** A code session as the staff agenda shows it (a busy block of its instructor). */
@@ -2593,6 +2626,12 @@ export type BillingDocument = {
   creditNoteNumber: string | null;
   cancellation: { at: string; by: string; reason: string } | null;
   payment: { at: string; method: PaymentMethod } | null;
+  /**
+   * Invoices of the Administratif module: last instant of the payment due day (« paiement à 30
+   * jours »: the issue day + 30 days, unless set otherwise). An invoice "a_payer" is overdue (Impayés)
+   * once it is past. Null for quotes, credit notes and payment invoices (paid when issued).
+   */
+  dueAt?: string | null;
   issuer: BillingIssuer;
   createdBy: string;
 };
@@ -4282,4 +4321,238 @@ export type ContractDefaultsInput = {
   /** Cents TTC per kind. */
   unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number }>;
   durationMonths: number;
+};
+
+// ---------------------------------------------------------------------------
+// Staff dashboard (« Tableau de bord gérant & secrétaire », client feedback of 6 Dec 2026, D15–D22)
+//
+// One read per block (src/lib/api/tableau-de-bord.ts), each re-checking its right: a read returns
+// null when the person may not see the block (the page hides it), and a nullable part of a payload
+// is null when its own right is missing. Every amount is in euros (TTC), every date an ISO string,
+// `now` is the server time. Nothing is recomputed in the UI.
+
+/** A practical exam result (« Résultat de l'examen »), one per exam attempt of a student (D16). */
+export type ExamResult = {
+  id: string;
+  studentId: string;
+  /** The « Examen » RDV it was recorded on; null for a result recorded without one (older exams of the seed). */
+  lessonId: string | null;
+  kind: "pratique";
+  /** When the exam took place (start of the RDV). */
+  date: string;
+  result: ExamResultValue;
+  /** 1 = premier passage. */
+  attempt: number;
+  recordedAt: string;
+  /** Full name of the staff member who recorded (or last corrected) it. */
+  recordedBy: string;
+};
+
+export type ExamResultValue = "admis" | "ajourne";
+
+/** Header: « Bonjour, {firstName} » · « L'essentiel de votre journée à {schoolName} ». */
+export type DashboardHeader = { now: string; firstName: string; schoolName: string };
+
+/** The six indicators; a part is null when the person lacks its right (D20). */
+export type DashboardKpis = {
+  now: string;
+  /** « Chiffre d'affaires du mois » (finances.voir): invoices issued this Paris month minus the month's credit notes; `invoices`: invoices issued (credit notes not counted). */
+  revenueMonth: { amount: number; invoices: number } | null;
+  /** « Réussite au premier passage » (eleves.voir): whole % of « admis » among the month's first attempts with a result; `rate` null when none. */
+  firstAttempt: { rate: number | null; passed: number; total: number } | null;
+  /** « Remplissage du planning » (planning.voir): this Monday–Sunday, the planning board's occupancy (occupancyOf). */
+  planningFill: { percent: number | null; freeHours: number; availableHours: number; bookedHours: number } | null;
+  /** « Encaissements en attente » (finances.voir): everything left to collect; `files`: student files or clients concerned. */
+  pendingCollections: { amount: number; files: number } | null;
+  /** « Élèves actifs » (eleves.voir): files not archived; `newThisMonth`: enrolled this Paris month. */
+  activeStudents: { count: number; newThisMonth: number } | null;
+  /** « Impayés » (impayes.voir): what is left on overdue instalments and invoices; `invoices`: overdue items. */
+  overdue: { amount: number; invoices: number } | null;
+};
+
+/** One row of « Factures émises ce mois-ci » (a credit note of the month comes with a negative total). */
+export type DashboardMonthInvoice = {
+  id: string;
+  number: string;
+  /** « facture » or « avoir » (the credit note cancelling an invoice). */
+  kind: "facture" | "avoir";
+  client: string;
+  issuedAt: string;
+  totalTtc: number;
+  /** Invoice cancelled since (by a credit note): it still counts in its month. */
+  cancelled: boolean;
+  /** The document in Administratif → Devis / Factures. */
+  href: string;
+};
+
+/** One first attempt of the month with its result (« Réussite au premier passage »). */
+export type DashboardFirstAttempt = {
+  studentId: string;
+  studentName: string;
+  date: string;
+  result: ExamResultValue;
+  /** The RDV on the planning (day view), or the student's file when the result has no RDV. */
+  href: string;
+};
+
+/** One student file (or client) with something left to collect (« Encaissements en attente »). */
+export type DashboardPendingCollection = {
+  /** "eleve:<id>" or "client:<name>". */
+  key: string;
+  /** Student or client name. */
+  label: string;
+  /** Null for a client who is not a student (Administratif invoice typed by hand). */
+  studentId: string | null;
+  /** Total of the payment plan's instalments and of the Administratif invoices concerned. */
+  invoiced: number;
+  /** What was already paid on them (paid instalments). */
+  paid: number;
+  /** invoiced − paid. */
+  left: number;
+  /** Part of `left` that is past due. */
+  overdue: number;
+  /** Next due date still to come among what is left; null when everything left is overdue. */
+  nextDueAt: string | null;
+  /** The student's file, or the invoice for a client. */
+  href: string;
+};
+
+/** One overdue item (« Factures échues »): an unpaid instalment past its due date or an overdue invoice. */
+export type DashboardOverdueInvoice = {
+  /** "echeance:<installmentId>" or "facture:<number>". */
+  key: string;
+  kind: "echeance" | "facture";
+  /** The invoice number, or « CTR-2026-0001 · échéance 3/3 » / the instalment's label. */
+  reference: string;
+  client: string;
+  studentId: string | null;
+  dueAt: string;
+  /** Whole Paris days since the due day (1 the day after). */
+  daysLate: number;
+  /** Left to pay on it. */
+  left: number;
+  href: string;
+};
+
+export type DashboardAlertKind =
+  | "finance"
+  | "eleves"
+  | "vehicules"
+  | "planning"
+  | "examens"
+  | "annulations_tardives"
+  | "annulations_terrain"
+  | "demandes_moniteurs"
+  | "conflits_synchro"
+  | "evaluations"
+  | "absences";
+
+/** A row of « Alertes à traiter »: only present when `count` > 0 and the person may see it. */
+export type DashboardAlert = {
+  kind: DashboardAlertKind;
+  /** Category chip: « Finance », « Élèves », « Véhicules », « Planning », « Examens », « Moniteurs », « Évaluations ». */
+  chip: string;
+  /** « 2 dossiers avec un solde à régulariser ». */
+  label: string;
+  /** Number shown in the label (hours for « planning »). */
+  count: number;
+  /**
+   * Where the arrow goes. A path, or an anchor of the dashboard itself: "#factures-echues" (the
+   * « Factures échues » dialog), "#annulations-tardives", "#annulations-terrain",
+   * "#demandes-moniteurs", "#conflits-synchro", "#evaluations-a-valider", "#absences-recentes" (the
+   * « Demandes à traiter » sections).
+   */
+  href: string;
+  /** Who or what is concerned, for a popover or a tooltip (students, vehicles, files); empty for the « Demandes à traiter » kinds. */
+  details: Array<{ id: string; label: string; detail: string | null; href: string | null }>;
+};
+
+export type DashboardAlerts = {
+  now: string;
+  items: DashboardAlert[];
+  /** « Rendez-vous du jour (N) »: today's RDV not cancelled (planning.voir; null without it). */
+  todayAppointments: number | null;
+  /** The planning's day view of today. */
+  todayHref: string;
+};
+
+/** « Facturation électronique »: an honest placeholder until the SUPER PDP connector exists (D9). */
+export type DashboardEInvoicing = {
+  now: string;
+  /** Invoices issued this month (local data). */
+  issuedThisMonth: number;
+  awaitingResponse: 0;
+  rejected: 0;
+  /** Reception needs the connector: always null (« — »). */
+  received: null;
+  /** Sales of the month to private persons (students) to check before the e-reporting transmission. */
+  eReportingSales: number;
+  /** Invoices to professional clients ready to issue: 0 while the client model has no company flag. */
+  proInvoicesReady: number;
+  connector: "a_connecter";
+};
+
+/** « Examens et places » (RdvPermis simulation, D10). */
+export type DashboardExamsPlaces = {
+  now: string;
+  /** Students ready without a planned exam (same rule as the « Examens » alert). */
+  readyWithoutExam: number;
+  nextExam: { start: string; studentName: string; lessonId: string } | null;
+  /** RdvPermis drafts still to come (local, demo mode). */
+  drafts: number;
+  placesThisWeek: null;
+  averageDelayDays: null;
+  nextOpening: null;
+  canOpenRdvPermis: boolean;
+};
+
+export type DashboardPipelineStatus = "prospect" | "inscrit" | "code" | "conduite" | "examen_planifie";
+
+export type DashboardStudentRef = { id: string; name: string; office: string; href: string };
+
+/** « Élèves en cours par statut »: one status per active file (the highest reached), counts sum to `total`. */
+export type DashboardStudentStatuses = {
+  now: string;
+  total: number;
+  /** Always the five statuses, in this order: prospect, inscrit, code, conduite, examen_planifie. */
+  statuses: Array<{ key: DashboardPipelineStatus; label: string; count: number; students: DashboardStudentRef[] }>;
+  /** « Permis obtenus sur 12 mois »: « admis » results of the last 12 months. */
+  licencesLast12Months: number;
+};
+
+/** « Inscriptions par mois »: January to December of the current Paris year. */
+export type DashboardRegistrations = {
+  now: string;
+  year: number;
+  months: Array<{
+    /** "2026-03". */
+    month: string;
+    /** « mars 2026 ». */
+    label: string;
+    /** « mars » (axis). */
+    shortLabel: string;
+    count: number;
+    /** After the current month: empty, not clickable. */
+    future: boolean;
+    students: Array<{ id: string; name: string; enrolledAt: string; href: string }>;
+  }>;
+};
+
+/** « Chiffre d'affaires · 6 mois »: the current month and the 5 previous ones, oldest first. */
+export type DashboardRevenueMonths = {
+  now: string;
+  months: Array<{
+    /** "2026-12". */
+    month: string;
+    /** « décembre 2026 ». */
+    label: string;
+    /** « déc. » (axis). */
+    shortLabel: string;
+    /** Same rule as the « Chiffre d'affaires du mois » (credit notes deducted). */
+    invoicedTtc: number;
+    /** Payments received that month (by payment date), each counted once. */
+    collected: number;
+    invoices: Array<{ number: string; client: string; issuedAt: string; totalTtc: number; href: string }>;
+    payments: Array<{ label: string; date: string; amount: number; method: PaymentMethod }>;
+  }>;
 };

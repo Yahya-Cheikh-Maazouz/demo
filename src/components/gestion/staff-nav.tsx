@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap, House, Settings, Users, type LucideIcon } from "lucide-react";
+import { Banknote, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap, LayoutDashboard, Settings, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-/** « Accueil » of the gestion space: the « À traiter » tasks. */
+/** « Tableau de bord » of the gestion space (its home, section key « accueil »). */
 const HOME = "/gestion";
 
 export type StaffSection = "accueil" | "planning" | "cours-code" | "eleves" | "evaluations" | "caisse" | "administratif" | "reglages" | "abonnement";
@@ -15,7 +15,7 @@ export type StaffSection = "accueil" | "planning" | "cours-code" | "eleves" | "e
  * of the whole section when `href` opens one of its pages.
  */
 const SECTIONS: Record<StaffSection, { href: string; section?: string; label: string; short?: string; icon: LucideIcon }> = {
-  accueil: { href: HOME, label: "Accueil", icon: House },
+  accueil: { href: HOME, label: "Tableau de bord", icon: LayoutDashboard },
   planning: { href: "/gestion/planning", label: "Planning", icon: CalendarDays },
   "cours-code": { href: "/gestion/cours-code", label: "Cours de code", short: "Code", icon: GraduationCap },
   eleves: { href: "/gestion/eleves", label: "Élèves", icon: Users },
@@ -30,7 +30,7 @@ const SECTIONS: Record<StaffSection, { href: string; section?: string; label: st
 export function StaffNav({ sections, variant }: { sections: StaffSection[]; variant: "sidebar" | "tabbar" }) {
   const pathname = usePathname();
   // The phone tab bar is already full: the home stays one tap away through the logo of the top bar,
-  // and the evaluations through the home's « À traiter » block and each student file.
+  // and the evaluations through the dashboard's « Demandes à traiter » and each student file.
   const items = sections
     .filter((key) => variant === "sidebar" || (key !== "accueil" && key !== "evaluations"))
     .map((key) => ({ key, ...SECTIONS[key] }));

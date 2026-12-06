@@ -1,7 +1,7 @@
 // Permission checks shared by server and client code. The UI hides what a person cannot do;
 // the API checks again on every call.
 
-import type { Permission, User } from "@/lib/types";
+import type { Permission, RoleRightGroup, User } from "@/lib/types";
 
 export function can(user: Pick<User, "permissions">, permission: Permission): boolean {
   return user.permissions.includes(permission);
@@ -66,5 +66,43 @@ export const PLANNING_PERMISSIONS: ReadonlyArray<{ key: Permission; label: strin
   },
 ];
 
-/** Keys of PLANNING_PERMISSIONS: the rights a school configures per role. */
-export const CONFIGURABLE_PLANNING_PERMISSIONS: readonly Permission[] = PLANNING_PERMISSIONS.map((p) => p.key);
+/**
+ * The dashboard's money rights (« Tableau de bord gérant & secrétaire », 6 Dec 2026, D20), the second
+ * group of Réglages → Rôles et permissions (« Tableau de bord et finances »). Gérant and assistante
+ * have both by default; a gérant may hide the turnover from the secretariat and still leave it the
+ * overdue invoices to chase (client video).
+ */
+export const FINANCE_PERMISSIONS: ReadonlyArray<{ key: Permission; label: string; description: string }> = [
+  {
+    key: "finances.voir",
+    label: "Voir le chiffre d'affaires et les encaissements",
+    description: "Lire sur le tableau de bord le chiffre d'affaires du mois et des six derniers mois, les encaissements en attente et la facturation électronique.",
+  },
+  {
+    key: "impayes.voir",
+    label: "Voir les impayés et relancer les factures en retard",
+    description: "Lire le montant des impayés, la liste des factures et échéances en retard et l'alerte des dossiers à régulariser.",
+  },
+];
+
+/** Groups of the role matrix, in display order, with their rights. */
+export const ROLE_RIGHT_GROUPS: ReadonlyArray<{
+  group: RoleRightGroup;
+  title: string;
+  hint: string;
+  rights: ReadonlyArray<{ key: Permission; label: string; description: string }>;
+}> = [
+  { group: "planning", title: "Planning", hint: "Cochez ce que chaque profil peut faire dans le planning.", rights: PLANNING_PERMISSIONS },
+  {
+    group: "finances",
+    title: "Tableau de bord et finances",
+    hint: "Cochez les chiffres que chaque profil voit sur le tableau de bord.",
+    rights: FINANCE_PERMISSIONS,
+  },
+];
+
+/**
+ * The rights a school configures per role (Réglages → Rôles et permissions): the planning rights,
+ * then the dashboard's money rights. Every other right keeps its role default.
+ */
+export const CONFIGURABLE_PLANNING_PERMISSIONS: readonly Permission[] = ROLE_RIGHT_GROUPS.flatMap((g) => g.rights.map((p) => p.key));

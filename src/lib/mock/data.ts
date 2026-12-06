@@ -302,6 +302,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   "caisse.encaisser",
   "caisse.valider",
   "finances.voir",
+  "impayes.voir",
   "tarifs.gerer",
   "regles.gerer",
   "equipe.gerer",
@@ -324,7 +325,9 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "eleves.gerer",
     "documents.valider",
     "caisse.encaisser",
+    // The dashboard's money rights (D20): both by default; the gérant may close them per role or person.
     "finances.voir",
+    "impayes.voir",
     "administratif.gerer",
     // Prepares the training contracts and collects the student's and the guardian's signatures;
     // signing for the school ("contrats.signer") stays the gérant's unless opened for her.
@@ -849,6 +852,80 @@ export const NEW_STUDENTS: Record<string, StudentFixture[]> = {
     },
   ],
 };
+
+/**
+ * Staff dashboard demo (6 Dec 2026, dashboard-seed.ts): an active student who has had no lesson for
+ * five weeks (« Élèves sans leçon depuis 4 semaines »), with a payment plan whose last instalment is
+ * overdue (« Factures échues »). Seeded after the contracts, before the invoice numbering, with
+ * lessons of their own ids: the rest of the demo stays the same. Fictional.
+ */
+export const DASHBOARD_STUDENTS: Record<string, StudentFixture[]> = {
+  dupont: [
+    {
+      id: "s-romain",
+      firstName: "Romain",
+      lastName: "Lemoine",
+      email: "romain.lemoine@exemple.fr",
+      phone: "06 71 24 58 93",
+      birthDate: "2003-09-21T00:00:00.000Z",
+      birthPlace: "Vincennes (94)",
+      gender: "Homme",
+      neph: "210593847216",
+      address: { line1: "31 rue de la Roquette", postalCode: "75011", city: "Paris" },
+      office: PARIS_OFFICE,
+      referent: 1,
+      enrolledDaysAgo: 150,
+      balanceDelta: 0,
+      documents: { "doc-identite": "valide", "doc-domicile": "valide", "doc-ephoto": "valide", "doc-assr": "valide", "doc-jdc": "valide" },
+    },
+  ],
+};
+
+/**
+ * Former students, archived once their licence was obtained (or their training stopped): the
+ * staff dashboard's « Inscriptions par mois » over the year and « Permis obtenus sur 12 mois »
+ * (their exam results: dashboard-seed.ts). Seeded archived right after Clara, without lessons nor
+ * payments (one exam RDV this month for the first one, added by the dashboard demo). Fictional.
+ */
+export const FORMER_STUDENTS: Record<string, StudentFixture[]> = {
+  dupont: [
+    formerStudent("s-leonie", "Léonie", "Caron", "Femme", 330, "2006-02-11", { line1: "8 rue Saint-Maur", postalCode: "75011", city: "Paris" }, PARIS_OFFICE, 0),
+    formerStudent("s-mael", "Maël", "Guérin", "Homme", 300, "2005-07-30", { line1: "22 boulevard Voltaire", postalCode: "75011", city: "Paris" }, PARIS_OFFICE, 1),
+    formerStudent("s-anais", "Anaïs", "Bertrand", "Femme", 270, "2004-11-03", { line1: "3 passage Saint-Pierre Amelot", postalCode: "75011", city: "Paris" }, PARIS_OFFICE, 2),
+    formerStudent("s-yasmine", "Yasmine", "Benoît", "Femme", 240, "2006-05-17", { line1: "47 rue Jean-Pierre Timbaud", postalCode: "75011", city: "Paris" }, PARIS_OFFICE, 3),
+    formerStudent("s-noah", "Noah", "Lemaire", "Homme", 180, "2007-01-25", { line1: "12 rue Ternaux", postalCode: "75011", city: "Paris" }, PARIS_OFFICE, 4),
+  ],
+  "conduite-plus": [formerStudent("s-baptiste", "Baptiste", "Roche", "Homme", 230, "2005-10-08", { line1: "18 rue Paul Bert", postalCode: "69003", city: "Lyon" }, LYON_OFFICE, 0)],
+};
+
+function formerStudent(
+  id: string,
+  firstName: string,
+  lastName: string,
+  gender: StudentProfile["gender"],
+  enrolledDaysAgo: number,
+  birthDate: string,
+  address: StudentFixture["address"],
+  office: string,
+  index: number,
+): StudentFixture {
+  return {
+    id,
+    firstName,
+    lastName,
+    email: `${firstName}.${lastName}`.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "") + "@exemple.fr",
+    phone: `06 ${String(30 + index * 11)} ${String(41 + index * 7).padStart(2, "0")} ${String(52 + index * 3)} ${String(63 + index * 5)}`,
+    birthDate: `${birthDate}T00:00:00.000Z`,
+    gender,
+    neph: String(210600000000 + (index + 1) * 24_681_357),
+    address,
+    office,
+    referent: (index % 2) as 0 | 1,
+    enrolledDaysAgo,
+    balanceDelta: 0,
+    documents: { "doc-identite": "valide", "doc-domicile": "valide", "doc-ephoto": "valide", "doc-assr": "valide", "doc-jdc": "valide" },
+  };
+}
 
 export const REQUIRED_DOCUMENTS: Array<{
   id: DocumentId;

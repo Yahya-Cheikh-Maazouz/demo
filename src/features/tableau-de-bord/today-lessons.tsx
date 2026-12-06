@@ -1,0 +1,36 @@
+import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { DashboardCardHeaderSkeleton, DashboardCardSkeleton } from "./card-header";
+import { readDashboardPlanning } from "./planning-data";
+import { TodayLessonsBoard } from "./today-lessons-board";
+
+/**
+ * « Leçons du jour » (D6) with the planning's lesson sheet and booking form. Needs "planning.voir"
+ * (left out without it). Reads the session: render inside <Suspense>.
+ */
+export async function TodayLessons() {
+  const data = await readDashboardPlanning();
+  if (!data) return null;
+  return <TodayLessonsBoard {...data} />;
+}
+
+/** Header, then the instructors' columns (two or three on a desktop, one and a half on a phone). */
+export function TodayLessonsSkeleton() {
+  return (
+    <DashboardCardSkeleton>
+      <LoadingLabel>Chargement des leçons du jour…</LoadingLabel>
+      <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
+      <div className="flex flex-1 gap-2.5 overflow-hidden px-5 pt-4 pb-5 sm:px-6 sm:pb-6">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="flex min-w-44 flex-1 flex-col gap-2 rounded-2xl border border-line bg-subtle/60 p-2">
+            <div className="flex items-center gap-2 px-1 py-0.5">
+              <Skeleton className="size-8 rounded-full" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <Skeleton className="h-[4.75rem] rounded-xl" />
+            <Skeleton className="h-[4.75rem] rounded-xl" />
+          </div>
+        ))}
+      </div>
+    </DashboardCardSkeleton>
+  );
+}

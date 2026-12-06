@@ -85,6 +85,15 @@ function validUntilOf(issuedAt: string, days: number): string {
   return new Date(parisDateTime(addDays(dayKey(issuedAt), days + 1), 0).getTime() - 1).toISOString();
 }
 
+/** « Paiement à 30 jours »: the default payment term of an Administratif invoice (D15). */
+const PAYMENT_TERM_DAYS = 30;
+
+/** Due date of an invoice: the one stored, or the end of its issue day + 30 days. Null for other documents. */
+function dueAtOf(doc: Pick<DocRecord, "kind" | "issuedAt" | "dueAt">): string | null {
+  if (doc.kind !== "facture") return null;
+  return doc.dueAt ?? validUntilOf(doc.issuedAt, PAYMENT_TERM_DAYS);
+}
+
 function statusOf(doc: DocRecord, now: Date): BillingStatus {
   if (doc.kind === "devis" && doc.stored === "a_signer" && doc.validUntil && Date.parse(doc.validUntil) < now.getTime()) return "expire";
   return doc.stored;
@@ -94,7 +103,7 @@ function publicDoc(doc: DocRecord, now: Date): BillingDocument {
   const { stored, evaluationAttempt, ...rest } = doc;
   void stored;
   void evaluationAttempt;
-  return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now) };
+  return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now), dueAt: dueAtOf(doc) };
 }
 
 function addressOf(s: StudentRecord): string {
@@ -143,6 +152,8 @@ function paymentInvoiceDoc(t: TenantState, inv: TenantState["invoices"][number],
     creditNoteNumber: null,
     cancellation: null,
     payment: payment ? { at: payment.date, method: payment.method } : null,
+    // Paid when issued: no payment term.
+    dueAt: null,
     issuer: issuerOf(identity),
     createdBy: "Paiement",
   };
@@ -414,7 +425,10 @@ export function periodBounds(unit: BillingListQuery["unit"], date: string): { fr
   return { from: parisDateTime(`${year}-01-01`).toISOString(), to: parisDateTime(`${Number(year) + 1}-01-01`).toISOString() };
 }
 
-/** Every document of the school, payment invoices included, latest first. */
+/**
+ * Every document of the school, payment invoices included, latest first (amounts in cents). The
+ * staff dashboard (dashboard.ts) reads it through readAllBillingDocuments.
+ */
 function allDocuments(tenantSlug: string, now: Date): BillingDocument[] {
   const t = tenantState(tenantSlug, now);
   const b = stateOf(tenantSlug, now);
@@ -454,6 +468,11 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
     return normalize(`${d.client.name} ${d.number} ${d.title}`).includes(needle);
   });
   return { now: now.toISOString(), query, from, to, documents };
+}
+
+/** Every quote, invoice and credit note of the school (payment invoices included), latest first. Amounts in cents. */
+export function readAllBillingDocuments(tenantSlug: string, now: Date): BillingDocument[] {
+  return allDocuments(tenantSlug, now);
 }
 
 export function readBillingDocument(tenantSlug: string, number: string, now: Date): BillingDocument | null {

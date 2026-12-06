@@ -100,6 +100,14 @@ export function BillingDocumentView({ doc, schoolName, initials }: DocumentViewP
               </dd>
             </>
           )}
+          {doc.kind === "facture" && doc.dueAt && (
+            <>
+              <dt className="text-ink-muted">Échéance</dt>
+              <dd className="font-semibold">
+                <time dateTime={doc.dueAt}>{formatDateShort(doc.dueAt)}</time>
+              </dd>
+            </>
+          )}
           {doc.quoteNumber && (
             <>
               <dt className="text-ink-muted">Devis accepté</dt>

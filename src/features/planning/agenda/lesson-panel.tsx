@@ -51,13 +51,14 @@ import {
   IN_ROOM_LABEL,
   instructorLabel,
   motifsLabel,
+  motifsOf,
   PLANNING_ALERT_LABELS,
   STAFF_CANCEL_REASON_LABELS,
 } from "@/lib/planning-motifs";
 import type { LessonIcsFile, LessonSmsReminder, PlanningLesson } from "@/lib/types";
 import { LessonCancellationDetails, LessonRescheduleNote } from "../staff/lesson-history";
 import { staffLessonStatus } from "../staff/lesson-outcome";
-import { declarePresenceAction, lessonIcsAction, lessonSmsAction, lessonStatusAction } from "./actions";
+import { declarePresenceAction, lessonIcsAction, lessonSmsAction, lessonStatusAction, recordExamResultAction } from "./actions";
 import { INITIAL_AGENDA_STATE, type AgendaActionState } from "./agenda-state";
 import { CancelLessonDialog, DeleteLessonDialog } from "./cancel-lesson-dialog";
 import type { PlanningPermissions } from "./planning-permissions";
@@ -154,6 +155,95 @@ function saveFile(file: LessonIcsFile, container: HTMLElement | null) {
 }
 
 /**
+ * « Résultat de l'examen » of an « Examen » RDV that took place (D16): « Admis » / « Ajourné »
+ * ("planning.presence"), then the recorded result with « Corriger ». Without the right: the result,
+ * or « Non renseigné ».
+ */
+function ExamResultSection({
+  lesson,
+  canRecord,
+  onDone,
+  onError,
+}: {
+  lesson: PlanningLesson;
+  canRecord: boolean;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [correcting, setCorrecting] = useState(false);
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  const correctRef = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const [, examAction] = useActionState(async (previous: AgendaActionState, formData: FormData) => {
+    const next = await recordExamResultAction(previous, formData);
+    if (next.status === "success") onDone(next.message ?? "Résultat de l'examen enregistré.");
+    else onError(next.message ?? "Le résultat n'a pas pu être enregistré.");
+    return next;
+  }, INITIAL_AGENDA_STATE);
+
+  // The button that was clicked disappears: keep the focus in the section.
+  useEffect(() => {
+    if (!toggled.current) return;
+    if (correcting) hintRef.current?.focus();
+    else correctRef.current?.focus();
+  }, [correcting]);
+  const toggle = (value: boolean) => {
+    toggled.current = true;
+    setCorrecting(value);
+  };
+
+  const result = lesson.examResult ?? null;
+  const passed = result?.result === "admis";
+  return (
+    <section aria-labelledby="sheet-exam-result" className="space-y-3 rounded-2xl border border-line p-4 text-sm">
+      <h3 id="sheet-exam-result" className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">
+        Résultat de l&apos;examen
+      </h3>
+      {result && !correcting ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <Badge tone={passed ? "success" : "danger"} icon={passed ? CircleCheck : CircleX}>
+              {passed ? "Admis" : "Ajourné"}
+            </Badge>
+            <p className="text-ink-muted">
+              {result.attempt === 1 ? "Premier passage" : `${result.attempt}ᵉ passage`} · saisi par {result.recordedBy} le{" "}
+              <time dateTime={result.recordedAt}>{stamp(result.recordedAt)}</time>
+            </p>
+          </div>
+          {canRecord && (
+            <Button ref={correctRef} variant="ghost" icon={<Pencil className="size-4" aria-hidden />} onClick={() => toggle(true)}>
+              Corriger
+            </Button>
+          )}
+        </div>
+      ) : canRecord ? (
+        <form action={examAction} className="space-y-3">
+          <input type="hidden" name="lessonId" value={lesson.id} />
+          <p ref={hintRef} tabIndex={-1} className="rounded-lg text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-brand">
+            {result ? "Choisissez le résultat corrigé : l'historique du rendez-vous garde la correction." : "L'examen a eu lieu : indiquez son résultat."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton name="result" value="admis" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+              Admis
+            </SubmitButton>
+            <SubmitButton name="result" value="ajourne" variant="secondary" icon={<CircleX className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+              Ajourné
+            </SubmitButton>
+            {result && (
+              <Button variant="ghost" onClick={() => toggle(false)}>
+                Annuler
+              </Button>
+            )}
+          </div>
+        </form>
+      ) : (
+        <p className="text-ink-muted">Non renseigné.</p>
+      )}
+    </section>
+  );
+}
+
+/**
  * Lesson sheet in a side drawer, so the planning stays in view (P6, S01–S03): status, student,
  * motif, duration, date; instructor or « En Salle », vehicle, place, credit of hours, progress,
  * payment; then the actions allowed by the lesson's state and the person's rights. Every success
@@ -247,6 +337,8 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
   const done = lesson.status === "effectue";
   const toReplan = lesson.status === "a_replanifier";
   const desk = adminTopicLabel(lesson);
+  // « Résultat de l'examen » (D16): an « Examen » RDV that has started and still takes place.
+  const examOver = motifsOf(lesson).includes("examen") && started && (active || done);
 
   const can = {
     livret: permissions.canSeeLivret,
@@ -434,6 +526,8 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
               ))}
             </ul>
           )}
+
+          {examOver && <ExamResultSection lesson={lesson} canRecord={permissions.canPresence} onDone={finish} onError={fail} />}
 
           {can.review && (
             <form action={reviewAction}>

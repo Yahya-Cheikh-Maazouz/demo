@@ -4,7 +4,7 @@
 // balance pill (R02). Pages go through src/lib/api/*, never this file.
 //
 // Import cycle: store.ts imports unavailability.ts, which imports store.ts; this file imports
-// both and nothing imports it but the API layer.
+// both. Besides the API layer, only dashboard.ts (the staff dashboard) imports it, for occupancyOf.
 
 import { dayKey, formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime, weekdayOf } from "@/lib/paris-time";
@@ -25,6 +25,7 @@ import type {
 } from "@/lib/types";
 import { planningCodeSessions } from "./code-sessions";
 import { fileReferenceOf } from "./contracts";
+import { examResultOfLesson } from "./exam-results";
 import {
   amountDueOf,
   balancePillOf,
@@ -258,26 +259,51 @@ const inRange = (l: Lesson, from: number, to: number) => {
   return start >= from && start < to;
 };
 
-function indicatorsOf(t: TenantState, from: number, to: number, instructorId: string | null, alerts: number, now: Date): PlanningIndicators {
-  let busyAll = 0;
-  let availableAll = 0;
-  let busyOne = 0;
-  let availableOne = 0;
-  for (const i of t.staff.instructors) {
-    const available = availableIntervals(t, i.id, from, to);
-    const busy = intersectLength(busyIntervals(t, i.id, from, to, now), available);
-    busyAll += busy;
-    availableAll += length(available);
-    if (i.id === instructorId) {
-      busyOne = busy;
-      availableOne = length(available);
+/** One instructor over [from, to): available time (opening − unavailabilities) and the part of it occupied, in ms. */
+function instructorOccupancy(t: TenantState, instructorId: string, from: number, to: number, now: Date): { available: number; busy: number } {
+  const available = availableIntervals(t, instructorId, from, to);
+  return { available: length(available), busy: intersectLength(busyIntervals(t, instructorId, from, to, now), available) };
+}
+
+/** Whole % occupied (capped at 100), null when nothing is available. */
+const occupancyPercent = (busy: number, available: number) => (available > 0 ? Math.min(100, Math.round((busy / available) * 100)) : null);
+
+const toHours = (ms: number) => Math.round((ms / (60 * MINUTE_MS)) * 100) / 100;
+
+/**
+ * Occupancy of the whole agency over [fromIso, toIso) (K01, « Remplissage du planning » of the
+ * dashboard, D19), the same figure as the board's indicator: for every instructor, the opening hours
+ * minus their unavailabilities (conditional rules do not reduce it), and the part of that time taken
+ * by lessons (confirmed, waiting for payment, done) and code sessions. Hours rounded to 0.01 h;
+ * `freeHours` = available − booked; `percent` null when nothing is available (no instructor, closed).
+ */
+export function occupancyOf(
+  t: TenantState,
+  fromIso: string,
+  toIso: string,
+  now: Date,
+): { availableHours: number; bookedHours: number; freeHours: number; percent: number | null } {
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  let available = 0;
+  let busy = 0;
+  if (!Number.isNaN(from) && !Number.isNaN(to) && to > from) {
+    for (const i of t.staff.instructors) {
+      const one = instructorOccupancy(t, i.id, from, to, now);
+      available += one.available;
+      busy += one.busy;
     }
   }
-  const percent = (busy: number, available: number) => (available > 0 ? Math.min(100, Math.round((busy / available) * 100)) : null);
+  return { availableHours: toHours(available), bookedHours: toHours(busy), freeHours: toHours(available - busy), percent: occupancyPercent(busy, available) };
+}
+
+function indicatorsOf(t: TenantState, from: number, to: number, instructorId: string | null, alerts: number, now: Date): PlanningIndicators {
+  const agency = occupancyOf(t, new Date(from).toISOString(), new Date(to).toISOString(), now);
   const planned = t.lessons.filter((l) => l.instructor !== null && plannedStatus(l) && inRange(l, from, to));
   const instructor = instructorId ? t.staff.instructors.find((i) => i.id === instructorId) : undefined;
+  const one = instructor ? instructorOccupancy(t, instructor.id, from, to, now) : null;
   return {
-    occupancy: { agency: percent(busyAll, availableAll), instructor: instructor ? percent(busyOne, availableOne) : null },
+    occupancy: { agency: agency.percent, instructor: one ? occupancyPercent(one.busy, one.available) : null },
     plannedHours: {
       agency: planned.reduce((sum, l) => sum + l.durationHours, 0),
       instructor: instructor ? planned.filter((l) => l.instructor?.id === instructor.id).reduce((sum, l) => sum + l.durationHours, 0) : null,
@@ -430,7 +456,13 @@ export function readPlanningBoard(
     }
     return s;
   };
-  const view = (l: Lesson): PlanningLesson => ({ ...structuredClone(l), student: summary(l.studentId), alerts: kindsByLesson.get(l.id) ?? [] });
+  const view = (l: Lesson): PlanningLesson => ({
+    ...structuredClone(l),
+    student: summary(l.studentId),
+    alerts: kindsByLesson.get(l.id) ?? [],
+    // « Résultat de l'examen » of the sheet (D16): exam-motif lessons only.
+    ...(motifsOf(l).includes("examen") ? { examResult: examResultOfLesson(t, l.id) } : {}),
+  });
 
   const lessons = t.lessons
     .filter((l) => overlaps(l, from, to) && t.students.has(l.studentId))

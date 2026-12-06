@@ -86,7 +86,9 @@ import {
   MEETING_PLACES,
   DEFAULT_PRICING,
   DEFAULT_RULES,
+  DASHBOARD_STUDENTS,
   DEFAULT_TENANT_SLUG,
+  FORMER_STUDENTS,
   NEW_STUDENTS,
   OFFICES,
   PLATFORM_PLANS,
@@ -117,6 +119,7 @@ import { readStudentContractSummary, seedContracts } from "./contracts";
 // Unavailability rules (unavailability.ts imports this file too) and the planning demo (planning-seed.ts).
 import { instructorUnavailable, seedRule, unavailabilityIssues, vehicleUnavailable } from "./unavailability";
 import { seedPlanningDemo } from "./planning-seed";
+import { seedDashboardDemo, seedDashboardStudents } from "./dashboard-seed";
 
 export { DEFAULT_TENANT_SLUG };
 
@@ -192,12 +195,13 @@ const createdTenants = (g.__aeCreatedTenants ??= new Map<string, CreatedTenant>(
 for (const { gerant } of createdTenants.values()) if (!USERS.some((u) => u.id === gerant.id)) USERS.push(gerant);
 
 /**
- * Planning rights of the gérant and assistante roles as the school configured them (Réglages →
- * Rôles et permissions → Planning, P2). Null: the defaults of ROLE_PERMISSIONS.
+ * Configurable rights of the gérant and assistante roles as the school configured them (Réglages →
+ * Rôles et permissions: the planning rights, P2, and the dashboard's « finances.voir » /
+ * « impayes.voir », D20). Null: the defaults of ROLE_PERMISSIONS.
  */
 export type RolePermissionSettings = { gerant: Permission[]; assistante: Permission[]; updatedBy: string; updatedAt: string };
 
-/** Defaults of a role in this school: the configurable planning rights come from the school's settings. */
+/** Defaults of a role in this school: the configurable rights (CONFIGURABLE_PLANNING_PERMISSIONS) come from the school's settings. */
 export function roleDefaults(role: MockUser["role"], roleRights: RolePermissionSettings | null = null): Permission[] {
   const defaults = ROLE_PERMISSIONS[role];
   if (!roleRights || (role !== "gerant" && role !== "assistante")) return defaults;
@@ -391,7 +395,7 @@ export type TenantState = {
     offices: string[];
     /** Saved meeting places (Réglages → Lieux de rendez-vous); the agencies are not part of it. */
     meetingPlaces: MeetingPlace[];
-    /** Planning rights per role as the school configured them (null: the defaults). */
+    /** Configurable rights per role (planning, dashboard money rights) as the school set them (null: the defaults). */
     rolePermissions: RolePermissionSettings | null;
   };
   team: Map<string, MemberRecord>;
@@ -1137,6 +1141,8 @@ function seedTenant(slug: string, now: Date): TenantState {
   generateLessons(t, fixtures.filter((f) => !f.scripted), now);
   // A student the instructors no longer see (M2): after the timetable, so it stays the same.
   if (!created) for (const f of fixtureOf(ARCHIVED_STUDENTS, slug) ?? []) seedArchivedStudent(t, f, offer, now);
+  // Former students of the year (staff dashboard: registrations per month, licences obtained), the same way.
+  if (!created) for (const f of fixtureOf(FORMER_STUDENTS, slug) ?? []) seedArchivedStudent(t, f, offer, now);
   // A late cancellation with a proof waiting for the gérant (before the payments, which cover it).
   seedLateCancellations(t, now);
   for (const f of fixtures) seedPayments(t, f, now);
@@ -1162,6 +1168,21 @@ function seedTenant(slug: string, now: Date): TenantState {
   // Training contracts of the demo (contracts.ts): a sealed one with a signed avenant (its schedule
   // replaces the student's payments) and a draft. Before the numbering: their payments get invoices.
   seedContracts(t, now, pay);
+  // The staff dashboard's student without lesson for 4 weeks (dashboard-seed.ts): after the
+  // contracts, before the numbering (their payments get invoices), lessons with their own ids.
+  if (!created) {
+    for (const f of fixtureOf(DASHBOARD_STUDENTS, slug) ?? []) {
+      t.students.set(f.id, {
+        profile: buildProfile(f, staff, now),
+        package: { id: offer.id, name: offer.name, hours: offer.hours, price: offer.price },
+        payments: [],
+        installments: [],
+        requiredDocuments: buildDocuments(f, now),
+        downloadables: buildDownloadables(f, now),
+      });
+    }
+    seedDashboardStudents(t, now, pay);
+  }
 
   // One invoice sequence per school, without gaps, in date order.
   const numbers = new Map<string, string>();
@@ -1213,6 +1234,9 @@ function seedTenant(slug: string, now: Date): TenantState {
   // rules (maintenance, weekly, conditional), a forced overlap, an overdue instalment. Last, so
   // everything above stays the same.
   if (!created) seedPlanningDemo(t, gerantName, now);
+  // The staff dashboard's demo (6 Dec 2026): vehicles' contrôle technique, this month's exams and
+  // their results, the former students' results. Last, for the same reason.
+  if (!created) seedDashboardDemo(t, now);
   return t;
 }
 

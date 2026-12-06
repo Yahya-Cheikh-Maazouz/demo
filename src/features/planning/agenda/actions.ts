@@ -18,6 +18,7 @@ import {
   reviewLessonRequest,
   updateLesson,
 } from "@/lib/api/gestion";
+import { recordExamResult } from "@/lib/api/tableau-de-bord";
 import { dayKey, formatDateLong, formatTime } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import { can } from "@/lib/permissions";
@@ -278,6 +279,31 @@ export async function declarePresenceAction(prev: AgendaActionState, formData: F
     if (!result.ok) return failure(result, attempt);
     refresh();
     return { status: "success", message: result.data.message, chargedHours: result.data.chargedHours, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+const EXAM_RESULTS = ["admis", "ajourne"] as const;
+
+/**
+ * « Résultat de l'examen » of an « Examen » RDV (D16): `result` "admis" or "ajourne" (also to
+ * « Corriger » the recorded one). Needs "planning.presence".
+ */
+export async function recordExamResultAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const lessonId = read(formData, "lessonId");
+  const result = read(formData, "result") as (typeof EXAM_RESULTS)[number];
+  if (!ID.test(lessonId) || !EXAM_RESULTS.includes(result)) {
+    return { status: "error", code: "invalide", message: "Choisissez « Admis » ou « Ajourné ».", attempt };
+  }
+  try {
+    const recorded = await recordExamResult(lessonId, result);
+    if (!recorded.ok) return failure(recorded, attempt);
+    refresh();
+    const label = result === "admis" ? "Admis" : "Ajourné";
+    return { status: "success", message: `Résultat de l'examen enregistré : ${label}.`, attempt };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };

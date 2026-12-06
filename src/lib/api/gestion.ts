@@ -147,6 +147,7 @@ const FORBIDDEN: Record<Permission, string> = {
   "caisse.encaisser": "Vous n'avez pas le droit d'encaisser.",
   "caisse.valider": "Seul le gérant peut valider cet encaissement.",
   "finances.voir": "Vous n'avez pas accès aux chiffres.",
+  "impayes.voir": "Vous n'avez pas accès aux impayés.",
   "tarifs.gerer": "Vous n'avez pas le droit de modifier les tarifs.",
   "regles.gerer": "Vous n'avez pas le droit de modifier les règles de l'auto-école.",
   "equipe.gerer": "Vous n'avez pas le droit de gérer l'équipe.",
@@ -463,13 +464,13 @@ export async function deleteUnavailabilityRule(ruleId: string): Promise<Planning
   return unavailability.writeDeleteUnavailabilityRule(tenant, user, ruleId, now);
 }
 
-/** Réglages → Rôles et permissions → Planning (needs "equipe.gerer"). */
+/** Réglages → Rôles et permissions: planning rights and dashboard money rights, grouped (needs "equipe.gerer"). */
 export async function getRolePermissions(): Promise<PlanningRoleMatrix> {
   const { tenant, now } = await readContext("equipe.gerer");
   return settings.readRolePermissions(tenant, now);
 }
 
-/** « Enregistrer » the planning rights of the Gérant and Assistante roles; audited. Code "invalide". */
+/** « Enregistrer » the configurable rights (planning, dashboard money rights) of the Gérant and Assistante roles; audited. Code "invalide". */
 export async function saveRolePermissions(input: PlanningRoleMatrixInput): Promise<ActionResult<{ matrix: PlanningRoleMatrix; message: string }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "equipe.gerer")) return forbidden("equipe.gerer");

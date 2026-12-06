@@ -29,7 +29,7 @@ import type {
   User,
 } from "@/lib/types";
 import * as platform from "./platform";
-import { CONFIGURABLE_PLANNING_PERMISSIONS, PLANNING_PERMISSIONS } from "@/lib/permissions";
+import { CONFIGURABLE_PLANNING_PERMISSIONS, ROLE_RIGHT_GROUPS } from "@/lib/permissions";
 import { fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
 import { relabelRulePlaces } from "./unavailability";
 
@@ -365,26 +365,30 @@ export function writeResendInvitation(tenantSlug: string, actor: User, memberId:
 }
 
 // ---------------------------------------------------------------------------
-// Planning rights per role (Réglages → Rôles et permissions → Planning, P2)
+// Configurable rights per role (Réglages → Rôles et permissions): « Planning » (P2) and « Tableau de
+// bord et finances » (finances.voir, impayes.voir, D20)
 
-/** One row per configurable planning right, with the Gérant and Assistante columns of this school. */
+/** One row per configurable right, grouped (planning first), with the Gérant and Assistante columns of this school. */
 export function readRolePermissions(tenantSlug: string, now: Date): PlanningRoleMatrix {
   const t = tenantState(tenantSlug, now);
   const roleRights = t.settings.rolePermissions;
   const gerant = roleDefaults("gerant", roleRights);
   const assistante = roleDefaults("assistante", roleRights);
   return {
-    rows: PLANNING_PERMISSIONS.map((p) => ({ ...p, gerant: gerant.includes(p.key), assistante: assistante.includes(p.key) })),
+    rows: ROLE_RIGHT_GROUPS.flatMap(({ group, rights }) =>
+      rights.map((p) => ({ ...p, group, gerant: gerant.includes(p.key), assistante: assistante.includes(p.key) })),
+    ),
     updatedBy: roleRights?.updatedBy ?? null,
     updatedAt: roleRights?.updatedAt ?? null,
   };
 }
 
 /**
- * « Enregistrer »: the planning rights of each role (the other rights are not changed). The gérant
- * always keeps « Consulter » and the right to come back here is not part of it (equipe.gerer).
- * Takes effect at once for everyone of the role (per-person overrides still apply). One audit
- * entry per change (category « equipe »). Code "invalide".
+ * « Enregistrer »: the configurable rights of each role, planning and dashboard money rights (the
+ * other rights are not changed). The gérant always keeps « Consulter » and the right to come back
+ * here is not part of it (equipe.gerer). Takes effect at once for everyone of the role (per-person
+ * overrides still apply). One audit entry per change (category « equipe »). The message names the
+ * groups changed (« Droits du planning enregistrés. » when only planning rights changed). Code "invalide".
  */
 export function writeRolePermissions(
   tenantSlug: string,
@@ -406,6 +410,7 @@ export function writeRolePermissions(
   const before = readRolePermissions(tenantSlug, now);
   const actorName = fullName(actor);
   const changes: string[] = [];
+  const groups = new Set<string>();
   for (const row of before.rows) {
     for (const [role, label, list] of [
       ["gerant", "Gérant", gerant],
@@ -413,13 +418,21 @@ export function writeRolePermissions(
     ] as const) {
       const had = row[role];
       const has = list.includes(row.key);
-      if (had !== has) changes.push(`${label} : droit « ${row.label} » ${has ? "ouvert" : "fermé"}`);
+      if (had !== has) {
+        changes.push(`${label} : droit « ${row.label} » ${has ? "ouvert" : "fermé"}`);
+        groups.add(row.group);
+      }
     }
   }
   if (changes.length === 0) return { ok: true, data: { matrix: before, message: "Aucun changement." } };
   t.settings.rolePermissions = { gerant, assistante, updatedBy: actorName, updatedAt: now.toISOString() };
   for (const change of changes) logAudit(t, actorName, "equipe", change, now);
-  return { ok: true, data: { matrix: readRolePermissions(tenantSlug, now), message: "Droits du planning enregistrés." } };
+  const message = !groups.has("finances")
+    ? "Droits du planning enregistrés."
+    : !groups.has("planning")
+      ? "Droits du tableau de bord enregistrés."
+      : "Droits du planning et du tableau de bord enregistrés.";
+  return { ok: true, data: { matrix: readRolePermissions(tenantSlug, now), message } };
 }
 
 // ---------------------------------------------------------------------------

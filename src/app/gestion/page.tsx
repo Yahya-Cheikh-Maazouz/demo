@@ -1,24 +1,26 @@
-import { Suspense } from "react";
+import type { Metadata } from "next";
+import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { staffSections } from "@/components/gestion/staff-shell";
 import type { StaffSection } from "@/components/gestion/staff-nav";
-import { PageHeader } from "@/components/ui/page-header";
-import {
-  EvaluationsToValidateCard,
-  EvaluationsToValidateCardSkeleton,
-} from "@/features/evaluation/staff/evaluations-to-validate";
-import { SyncConflictsCard, SyncConflictsCardSkeleton } from "@/features/moniteur/staff/conflicts-card";
-import { FieldCancellationsCard, FieldCancellationsCardSkeleton } from "@/features/moniteur/staff/field-cancellations-card";
-import { InstructorRequestsCard, InstructorRequestsCardSkeleton } from "@/features/moniteur/staff/requests-card";
-import {
-  LateCancellationsCard,
-  LateCancellationsCardSkeleton,
-  RecentNoShowsCard,
-  RecentNoShowsCardSkeleton,
-} from "@/features/planning/staff/todo-cards";
+import { cn } from "@/lib/cn";
+import { AlertsCard, AlertsCardSkeleton } from "@/features/tableau-de-bord/alerts-card";
+import { DashboardToastProvider } from "@/features/tableau-de-bord/dashboard-toast";
+import { EInvoicingCard, EInvoicingCardSkeleton } from "@/features/tableau-de-bord/e-invoicing-card";
+import { ExamsPlacesCard, ExamsPlacesCardSkeleton } from "@/features/tableau-de-bord/exams-places-card";
+import { DashboardGreeting, DashboardGreetingSkeleton } from "@/features/tableau-de-bord/header";
+import { KpiTiles, KpiTilesSkeleton } from "@/features/tableau-de-bord/kpi-tiles";
+import { RegistrationsCard, RegistrationsCardSkeleton } from "@/features/tableau-de-bord/registrations-card";
+import { RequestsSection, RequestsSectionSkeleton } from "@/features/tableau-de-bord/requests-section";
+import { RevenueCard, RevenueCardSkeleton } from "@/features/tableau-de-bord/revenue-card";
+import { StudentStatusesCard, StudentStatusesCardSkeleton } from "@/features/tableau-de-bord/student-statuses-card";
+import { TodayLessons, TodayLessonsSkeleton } from "@/features/tableau-de-bord/today-lessons";
+import { UpcomingExams, UpcomingExamsSkeleton } from "@/features/tableau-de-bord/upcoming-exams";
 import { getStaffUser } from "@/lib/api/gestion";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
+
+export const metadata: Metadata = { title: "Tableau de bord" };
 
 const SECTION_PATHS: Record<StaffSection, string> = {
   accueil: "/gestion",
@@ -33,8 +35,24 @@ const SECTION_PATHS: Record<StaffSection, string> = {
 };
 
 /**
- * "/gestion" is the home (« À traiter ») for the people who follow students; the others go
- * straight to the first section they may see. Suspended school: straight to the subscription page.
+ * A row of cards (D13): stacked on a phone, side by side from `lg`. A card the person may not see
+ * renders nothing: its cell collapses (`empty:hidden`) and the others share the row.
+ */
+function CardRow({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("grid items-stretch gap-6 lg:auto-cols-fr lg:grid-flow-col", className)}>{children}</div>;
+}
+
+function Cell({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("min-w-0 empty:hidden", className)}>{children}</div>;
+}
+
+/**
+ * The dashboard of the gérant and the secretariat (« Tableau de bord », 6 Dec 2026, D1–D13): the
+ * greeting, the six indicators, the lessons of the day and the coming exams, the three action
+ * cards, the requests waiting for a decision (the home's cards of before), the students and the
+ * turnover. Every block reads its own data in its own <Suspense> and leaves itself out without its
+ * right. The people who do not follow students go straight to the first section they may see;
+ * a suspended school, to the subscription page.
  */
 async function HomeOrFirstSection() {
   const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
@@ -46,63 +64,101 @@ async function HomeOrFirstSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <Suspense fallback={<LateCancellationsCardSkeleton />}>
-        <LateCancellationsCard />
-      </Suspense>
-      {/* Cancellations and absences reported from the tablets: the slot to free or reschedule. */}
-      <Suspense fallback={<FieldCancellationsCardSkeleton />}>
-        <FieldCancellationsCard />
-      </Suspense>
-      {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Suspense fallback={<InstructorRequestsCardSkeleton />}>
-          <InstructorRequestsCard />
+    <DashboardToastProvider>
+      <div className="space-y-6">
+        <Suspense fallback={<DashboardGreetingSkeleton />}>
+          <DashboardGreeting />
         </Suspense>
-        <Suspense fallback={<SyncConflictsCardSkeleton />}>
-          <SyncConflictsCard />
+
+        <Suspense fallback={<KpiTilesSkeleton />}>
+          <KpiTiles />
+        </Suspense>
+
+        <div className="grid items-stretch gap-6 lg:grid-cols-3">
+          <Cell className="lg:col-span-2">
+            <Suspense fallback={<TodayLessonsSkeleton />}>
+              <TodayLessons />
+            </Suspense>
+          </Cell>
+          <Cell>
+            <Suspense fallback={<UpcomingExamsSkeleton />}>
+              <UpcomingExams />
+            </Suspense>
+          </Cell>
+        </div>
+
+        <CardRow>
+          <Cell>
+            <Suspense fallback={<AlertsCardSkeleton />}>
+              <AlertsCard />
+            </Suspense>
+          </Cell>
+          <Cell>
+            <Suspense fallback={<EInvoicingCardSkeleton />}>
+              <EInvoicingCard />
+            </Suspense>
+          </Cell>
+          <Cell>
+            <Suspense fallback={<ExamsPlacesCardSkeleton />}>
+              <ExamsPlacesCard />
+            </Suspense>
+          </Cell>
+        </CardRow>
+
+        <RequestsSection />
+
+        <CardRow>
+          <Cell>
+            <Suspense fallback={<StudentStatusesCardSkeleton />}>
+              <StudentStatusesCard />
+            </Suspense>
+          </Cell>
+          <Cell>
+            <Suspense fallback={<RegistrationsCardSkeleton />}>
+              <RegistrationsCard />
+            </Suspense>
+          </Cell>
+        </CardRow>
+
+        <Suspense fallback={<RevenueCardSkeleton />}>
+          <RevenueCard />
         </Suspense>
       </div>
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
-          <EvaluationsToValidateCard />
-        </Suspense>
-        <Suspense fallback={<RecentNoShowsCardSkeleton />}>
-          <RecentNoShowsCard />
-        </Suspense>
-      </div>
-    </div>
+    </DashboardToastProvider>
   );
 }
 
+/** The whole page while the person's rights are read: the same blocks, in the same places. */
 function HomeSkeleton() {
   return (
     <div className="space-y-6">
-      <LateCancellationsCardSkeleton />
-      <FieldCancellationsCardSkeleton />
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <InstructorRequestsCardSkeleton />
-        <SyncConflictsCardSkeleton />
+      <DashboardGreetingSkeleton />
+      <KpiTilesSkeleton />
+      <div className="grid items-stretch gap-6 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <TodayLessonsSkeleton />
+        </div>
+        <UpcomingExamsSkeleton />
       </div>
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <EvaluationsToValidateCardSkeleton />
-        <RecentNoShowsCardSkeleton />
-      </div>
+      <CardRow>
+        <AlertsCardSkeleton />
+        <EInvoicingCardSkeleton />
+        <ExamsPlacesCardSkeleton />
+      </CardRow>
+      <RequestsSectionSkeleton />
+      <CardRow>
+        <StudentStatusesCardSkeleton />
+        <RegistrationsCardSkeleton />
+      </CardRow>
+      <RevenueCardSkeleton />
     </div>
   );
 }
 
 export default function GestionPage() {
   return (
-    <>
-      <PageHeader
-        eyebrow="Accueil"
-        title="À traiter"
-        description="Les demandes des élèves et des moniteurs qui attendent une décision de l'agence."
-      />
-      <Suspense fallback={<HomeSkeleton />}>
-        <HomeOrFirstSection />
-      </Suspense>
-    </>
+    <Suspense fallback={<HomeSkeleton />}>
+      <HomeOrFirstSection />
+    </Suspense>
   );
 }
