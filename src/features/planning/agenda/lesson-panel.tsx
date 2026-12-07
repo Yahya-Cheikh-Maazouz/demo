@@ -5,6 +5,7 @@ import { useActionState, useEffect, useRef, useState, useTransition, type ReactN
 import {
   BookOpenCheck,
   CalendarClock,
+  CalendarPlus,
   CalendarSync,
   CarFront,
   CircleAlert,
@@ -152,6 +153,13 @@ function saveFile(file: LessonIcsFile, container: HTMLElement | null) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Google Agenda's « new event » form, prefilled: nothing reaches Google until the person saves it there. */
+function googleCalendarUrl(lesson: PlanningLesson) {
+  const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const text = `${motifsLabel(lesson)} · ${lesson.student.firstName} ${lesson.student.lastName}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(text)}&dates=${stamp(lesson.start)}/${stamp(lesson.end)}`;
 }
 
 /**
@@ -571,13 +579,24 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
                 </Button>
               )}
               {can.ics && (
+                <ButtonLink
+                  href={googleCalendarUrl(lesson)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="secondary"
+                  icon={<CalendarPlus className="size-4" aria-hidden />}
+                >
+                  Ajouter à Google Agenda
+                </ButtonLink>
+              )}
+              {can.ics && (
                 <Button
                   variant="secondary"
                   aria-busy={busy("ics") || undefined}
                   icon={busy("ics") ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
                   onClick={exportIcs}
                 >
-                  Exporter vers l&apos;agenda
+                  Ajouter au calendrier Apple
                 </Button>
               )}
               {can.sms && (
