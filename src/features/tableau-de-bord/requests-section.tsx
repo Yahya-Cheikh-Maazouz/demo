@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   EvaluationsToValidateCard,
   EvaluationsToValidateCardSkeleton,
@@ -51,58 +52,60 @@ function RequestsTitle() {
  */
 export function RequestsSection() {
   return (
-    <section aria-labelledby="demandes-a-traiter" className="space-y-4">
-      <RequestsTitle />
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <Anchor id={REQUEST_ANCHORS.lateCancellations}>
-          <Suspense fallback={<LateCancellationsCardSkeleton />}>
-            <LateCancellationsCard />
-          </Suspense>
-        </Anchor>
-        {/* Cancellations and absences reported from the tablets: the slot to free or reschedule. */}
-        <Anchor id={REQUEST_ANCHORS.fieldCancellations}>
-          <Suspense fallback={<FieldCancellationsCardSkeleton />}>
-            <FieldCancellationsCard />
-          </Suspense>
-        </Anchor>
-        {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
-        <Anchor id={REQUEST_ANCHORS.instructorRequests}>
-          <Suspense fallback={<InstructorRequestsCardSkeleton />}>
-            <InstructorRequestsCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.syncConflicts}>
-          <Suspense fallback={<SyncConflictsCardSkeleton />}>
-            <SyncConflictsCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.evaluations}>
-          <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
-            <EvaluationsToValidateCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.noShows}>
-          <Suspense fallback={<RecentNoShowsCardSkeleton />}>
-            <RecentNoShowsCard />
-          </Suspense>
-        </Anchor>
-      </div>
+    <section aria-labelledby="demandes-a-traiter">
+      {/* Folded by default so the dashboard reads in one screen; an alert's link opens it on its card. */}
+      <details className="group/requests">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl py-2 [&::-webkit-details-marker]:hidden">
+          <RequestsTitle />
+          <span className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-3 text-sm font-bold text-brand hover:bg-brand-soft">
+            <span className="group-open/requests:hidden">Afficher</span>
+            <span className="hidden group-open/requests:inline">Masquer</span>
+            <ChevronDown className="size-4 transition-transform group-open/requests:rotate-180 motion-reduce:transition-none" aria-hidden />
+          </span>
+        </summary>
+        <div className="mt-4 grid items-start gap-6 xl:grid-cols-2">
+            <Anchor id={REQUEST_ANCHORS.lateCancellations}>
+              <Suspense fallback={<LateCancellationsCardSkeleton />}>
+                <LateCancellationsCard />
+              </Suspense>
+            </Anchor>
+            {/* Cancellations and absences reported from the tablets: the slot to free or reschedule. */}
+            <Anchor id={REQUEST_ANCHORS.fieldCancellations}>
+              <Suspense fallback={<FieldCancellationsCardSkeleton />}>
+                <FieldCancellationsCard />
+              </Suspense>
+            </Anchor>
+            {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
+            <Anchor id={REQUEST_ANCHORS.instructorRequests}>
+              <Suspense fallback={<InstructorRequestsCardSkeleton />}>
+                <InstructorRequestsCard />
+              </Suspense>
+            </Anchor>
+            <Anchor id={REQUEST_ANCHORS.syncConflicts}>
+              <Suspense fallback={<SyncConflictsCardSkeleton />}>
+                <SyncConflictsCard />
+              </Suspense>
+            </Anchor>
+            <Anchor id={REQUEST_ANCHORS.evaluations}>
+              <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
+                <EvaluationsToValidateCard />
+              </Suspense>
+            </Anchor>
+            <Anchor id={REQUEST_ANCHORS.noShows}>
+              <Suspense fallback={<RecentNoShowsCardSkeleton />}>
+                <RecentNoShowsCard />
+              </Suspense>
+            </Anchor>
+        </div>
+      </details>
     </section>
   );
 }
 
 export function RequestsSectionSkeleton() {
   return (
-    <div className="space-y-4">
+    <div className="py-2">
       <RequestsTitle />
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <LateCancellationsCardSkeleton />
-        <FieldCancellationsCardSkeleton />
-        <InstructorRequestsCardSkeleton />
-        <SyncConflictsCardSkeleton />
-        <EvaluationsToValidateCardSkeleton />
-        <RecentNoShowsCardSkeleton />
-      </div>
     </div>
   );
 }
