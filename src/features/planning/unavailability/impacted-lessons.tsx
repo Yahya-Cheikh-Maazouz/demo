@@ -1,4 +1,5 @@
 import { CalendarClock } from "lucide-react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { IN_ROOM_LABEL, MOTIF_LABELS } from "@/lib/planning-motifs";
 import type { ImpactedLesson } from "@/lib/types";
@@ -31,6 +32,12 @@ export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLess
               <p className="text-sm text-ink-muted">
                 {lesson.instructorLabel === IN_ROOM_LABEL ? IN_ROOM_LABEL : `Moniteur : ${lesson.instructorLabel}`}
               </p>
+              <Link
+                href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}`}
+                className="mt-1 inline-flex min-h-9 items-center text-xs font-bold text-brand underline-offset-2 hover:underline"
+              >
+                Ouvrir pour changer le moniteur ou replanifier
+              </Link>
             </div>
             <Badge tone="warning" className="mt-0.5 hidden sm:inline-flex">
               À replanifier

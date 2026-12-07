@@ -27,7 +27,7 @@ import { rdvPermisHref } from "../rdvpermis/href";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
 import { UnavailabilityRules } from "../unavailability/unavailability-rules";
-import { moveLessonAction, resizeLessonAction } from "./actions";
+import { findStudentLessonAction, moveLessonAction, resizeLessonAction } from "./actions";
 import { AgendaList } from "./agenda-list";
 import {
   agendaDays,
@@ -217,6 +217,43 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const blocksOn = (day: string) => blocksByDay.get(day) ?? [];
   const filterEmpty = motif !== null && visibleLessons.length === 0 && visibleBlocks.length === 0;
   const periodEmpty = motif === null && instructorLessons.length === 0 && instructorBlocks.length === 0;
+  const searchEmpty = normalizedStudentQuery.length > 0 && visibleLessons.length === 0;
+
+  // A student search is also a navigation aid: when the match is outside the currently visible
+  // slice, bring the next upcoming appointment (or the most recent one) into view.
+  useEffect(() => {
+    if (!normalizedStudentQuery) return;
+    const matches = lessons
+      .filter(
+        (lesson) =>
+          (!selectedInstructor || lesson.instructor?.id === selectedInstructor.id) &&
+          `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery),
+      )
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    let cancelled = false;
+    const showLocalMatch = (lessonId: string) => {
+      const selector = `[data-lesson-id="${CSS.escape(lessonId)}"], [data-lesson-ids~="${CSS.escape(lessonId)}"]`;
+      const target = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => element.getClientRects().length > 0);
+      if (!target) return false;
+      target.scrollIntoView({ block: "center", inline: "nearest" });
+      target.focus({ preventScroll: true });
+      return true;
+    };
+
+    const targetLesson = matches.find((lesson) => Date.parse(lesson.start) >= Date.parse(now)) ?? matches[matches.length - 1];
+    if (targetLesson && showLocalMatch(targetLesson.id)) return () => { cancelled = true; };
+
+    const timer = window.setTimeout(() => {
+      void findStudentLessonAction(studentQuery).then((result) => {
+        if (cancelled || !result) return;
+        router.push(agendaHref({ view: "jour", date: result.date, instructor: filterId, motif: null, rdv: result.lessonId }));
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [normalizedStudentQuery, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, router]);
 
   function setMotif(next: LegendCategory | null) {
     window.history.replaceState(null, "", href({ motif: next, rdv: highlightId }));
@@ -532,7 +569,16 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         {motif ? `Filtre « ${CATEGORY_STYLE[motif].label} » : ${visibleCount} créneau${visibleCount > 1 ? "x" : ""} sur cette période.` : ""}
       </p>
 
-      {filterEmpty && (
+      {searchEmpty && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
+          <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
+          <span className="flex-1">Aucun rendez-vous trouvé pour « {studentQuery.trim()} ».</span>
+          <Button variant="secondary" size="sm" onClick={() => setStudentQuery("")}>
+            Effacer la recherche
+          </Button>
+        </div>
+      )}
+      {filterEmpty && !searchEmpty && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
           <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
           <span className="flex-1">Aucun créneau de cette catégorie sur cette période.</span>

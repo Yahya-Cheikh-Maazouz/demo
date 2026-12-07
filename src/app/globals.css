@@ -219,6 +219,22 @@
   }
 }
 
+/* Desktop density shared by every signed-in space: fewer artificial holes between cards while
+   preserving the larger rhythm on touch/mobile layouts. */
+@media (min-width: 64rem) {
+  [data-premium-layout] .gap-6 {
+    gap: 1rem;
+  }
+
+  [data-premium-layout] .space-y-6 > :not(:first-child) {
+    margin-block-start: 1rem;
+  }
+
+  [data-premium-layout] .space-y-8 > :not(:first-child) {
+    margin-block-start: 1.5rem;
+  }
+}
+
 @keyframes dialog-in {
   from {
     opacity: 0;

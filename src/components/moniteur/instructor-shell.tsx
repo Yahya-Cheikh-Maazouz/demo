@@ -180,6 +180,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
+          data-premium-layout
           className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none xl:pointer-fine:max-w-none has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
         >
           <Suspense fallback={null}>

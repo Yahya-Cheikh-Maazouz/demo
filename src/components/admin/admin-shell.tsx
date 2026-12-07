@@ -107,6 +107,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
+          data-premium-layout
           className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-6 lg:pb-12"
         >
           {children}
