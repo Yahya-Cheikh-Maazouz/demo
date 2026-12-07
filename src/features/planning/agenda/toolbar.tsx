@@ -55,8 +55,8 @@ export function AgendaToolbar({
   const arrow = "flex size-10 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink";
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2 shadow-card lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
+    <div className="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-card">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {/* Greyed out once today is on screen (client's review: an active button that does nothing). */}
         {isCurrentPeriod(query, todayKey) ? (
           <Button variant="secondary" size="sm" disabled>
@@ -73,13 +73,11 @@ export function AgendaToolbar({
         <Link href={href({ date: shiftedDate(query, 1), rdv: null })} aria-label={nextLabel} className={arrow}>
           <ChevronRight className="size-5" aria-hidden />
         </Link>
-        <h2 aria-live="polite" className="ml-1 text-base font-extrabold tracking-[-0.01em] text-ink sm:text-lg">
+        <h2 aria-live="polite" className="ml-1 min-w-0 text-base font-extrabold tracking-[-0.01em] text-ink sm:text-lg">
           {periodLabel(query)}
         </h2>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="relative flex h-10 min-w-48 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-sm focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 sm:flex-none sm:w-56">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="relative flex h-10 min-w-52 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-canvas px-3 text-sm focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 sm:flex-none sm:w-64">
           <Search className="size-4 shrink-0 text-ink-muted" aria-hidden />
           <span className="sr-only">Rechercher un élève</span>
           <input
@@ -89,7 +87,17 @@ export function AgendaToolbar({
             aria-label="Rechercher un élève dans le planning"
             className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-muted"
           />
-        </label>
+          </label>
+          {canCreate && (
+            <Button size="sm" className="px-4" onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
+              Nouveau RDV
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <span className="mr-1 text-xs font-bold tracking-wide text-ink-muted uppercase">Filtres</span>
         <label
           className={cn(
             "relative flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-3 text-sm sm:w-64 sm:flex-none",
@@ -123,14 +131,9 @@ export function AgendaToolbar({
             Indisponibilité
           </Button>
         )}
-        <Button variant={showFreeSlots ? "secondary" : "ghost"} size="sm" onClick={onToggleFreeSlots} aria-pressed={showFreeSlots} icon={<SlidersHorizontal className="size-4" aria-hidden />}>
+        <Button variant={showFreeSlots ? "primary" : "secondary"} size="sm" onClick={onToggleFreeSlots} aria-pressed={showFreeSlots} icon={<SlidersHorizontal className="size-4" aria-hidden />}>
           Créneaux libres
         </Button>
-        {canCreate && (
-          <Button size="sm" onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
-            Nouveau RDV
-          </Button>
-        )}
       </div>
     </div>
   );
