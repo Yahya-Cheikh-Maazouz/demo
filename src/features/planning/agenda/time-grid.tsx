@@ -310,11 +310,11 @@ export function TimeGrid({
       className="relative overflow-clip rounded-2xl border border-line bg-surface shadow-card"
     >
       {/* One vertical scroll, the page's (client's review): the days stay pinned under the top of the
-          screen (under the phone bar below lg); they follow the body's horizontal scroll. Empty corner
+          screen (under the phone bar below lg, under the pinned legend from lg); they follow the body's horizontal scroll. Empty corner
           over the hours: one time zone, the region's name says Paris. */}
       <div
         ref={headerRef}
-        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-0"
+        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-13"
       >
         <div className="grid" style={template}>
           <div className="sticky left-0 z-10 bg-surface" />

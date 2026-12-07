@@ -18,7 +18,13 @@ type LegendProps = {
  */
 export function Legend({ active, onChange }: LegendProps) {
   return (
-    <div role="group" aria-label="Légende : filtrer les créneaux par catégorie" className="flex flex-wrap items-center gap-1.5">
+    // From lg it stays pinned over the grid while the page scrolls, on one line (scrolls sideways if
+    // needed): the days' header is pinned right under it, at its fixed height (lg:top-13 in time-grid).
+    <div
+      role="group"
+      aria-label="Légende : filtrer les créneaux par catégorie"
+      className="flex flex-wrap items-center gap-1.5 lg:sticky lg:top-0 lg:z-30 lg:-mx-1 lg:h-13 lg:flex-nowrap lg:overflow-x-auto lg:bg-canvas lg:px-1"
+    >
       {LEGEND_CATEGORIES.map((category) => {
         const meta = CATEGORY_STYLE[category];
         const pressed = active === category;
