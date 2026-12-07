@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, CalendarOff, Clock3, Inbox, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, CalendarOff, Clock3, Inbox, Monitor, Users, type LucideIcon } from "lucide-react";
+import { useSidebarCollapsed } from "@/components/sidebar-frame";
 import { cn } from "@/lib/cn";
-import { ViewSwitch, viewOfPath, type InstructorView } from "./view-switch";
 
-type NavItem = { href: string; label: string; short: string; icon: LucideIcon; showsCount?: boolean };
+/** `hideInTabBar`: kept out of the tablet's bottom bar, which is full (still in the « Plus » sheet). */
+type NavItem = { href: string; label: string; short: string; icon: LucideIcon; showsCount?: boolean; hideInTabBar?: boolean };
 
 /** Grouped like the student space: the day's work, then the instructor's own organisation. */
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
@@ -15,6 +16,8 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Mon planning",
     items: [
       { href: "/moniteur", label: "Ma journée", short: "Ma journée", icon: CalendarDays },
+      // The PC view (M1): a PC opens it on entry, this link brings it back after « Ma journée ».
+      { href: "/moniteur/bureau", label: "Bureau", short: "Bureau", icon: Monitor, hideInTabBar: true },
       { href: "/moniteur/demandes", label: "Demandes", short: "Demandes", icon: Inbox, showsCount: true },
       // From the tablet's copy: works offline (the Bureau's « Mes élèves » is the full file, online).
       { href: "/moniteur/eleves", label: "Mes élèves", short: "Élèves", icon: Users },
@@ -58,39 +61,37 @@ const countLabel = (count: number) =>
 type Variant = "sidebar" | "sheet";
 
 /**
- * Grouped navigation: the dark sidebar from `lg`, or the content of the mobile "Plus" sheet. The
- * « Vue Bureau / Vue Terrain » switch (M1) comes first.
+ * Grouped navigation: the sidebar from `lg` (labels hidden when it is reduced), or the content of
+ * the mobile "Plus" sheet.
  */
 export function InstructorNav({ variant, pending, onNavigate }: { variant: Variant; pending: number; onNavigate?: () => void }) {
   const pathname = usePathname();
-  return <NavGroups variant={variant} active={activeHrefOf(pathname)} view={viewOfPath(pathname)} pending={pending} onNavigate={onNavigate} />;
+  return <NavGroups variant={variant} active={activeHrefOf(pathname)} pending={pending} onNavigate={onNavigate} />;
 }
 
 /** Same links without the active state, for the static shell while the pathname resolves. */
 export function InstructorNavFallback({ variant }: { variant: Variant }) {
-  return <NavGroups variant={variant} active={null} view={null} pending={0} />;
+  return <NavGroups variant={variant} active={null} pending={0} />;
 }
 
 function NavGroups({
   variant,
   active,
-  view,
   pending,
   onNavigate,
 }: {
   variant: Variant;
   active: string | null;
-  view: InstructorView | null;
   pending: number;
   onNavigate?: () => void;
 }) {
-  const dark = variant === "sidebar";
+  const inSidebar = variant === "sidebar";
+  const collapsed = useSidebarCollapsed();
   return (
     <div className="space-y-5">
-      <ViewSwitch view={view} dark={dark} onNavigate={onNavigate} />
       {NAV_GROUPS.map((group) => (
         <div key={group.label}>
-          <p className={cn("px-3 pb-2 text-[10px] font-bold tracking-[0.16em] uppercase", dark ? "text-white/60" : "text-ink-muted")}>
+          <p className={cn("px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-ink-muted uppercase", collapsed && "sr-only")}>
             {group.label}
           </p>
           <ul className="space-y-0.5">
@@ -104,21 +105,21 @@ function NavGroups({
                     onClick={onNavigate}
                     aria-current={current ? "page" : undefined}
                     aria-label={count > 0 ? `${label}${countLabel(count)}` : undefined}
+                    title={collapsed ? label : undefined}
                     className={cn(
                       "relative flex h-12 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
-                      dark && "focus-visible:outline-brand-bright",
-                      dark
+                      inSidebar
                         ? current
-                          ? "bg-white/[0.09] text-white before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-bright"
-                          : "text-white/75 hover:bg-white/[0.06] hover:text-white"
+                          ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                          : "text-ink-muted hover:bg-brand/10 hover:text-ink"
                         : current
                           ? "bg-brand-soft text-brand"
                           : "text-ink-muted hover:bg-subtle hover:text-ink",
                     )}
                   >
-                    <Icon className={cn("size-[18px] shrink-0", dark && current && "text-brand-bright")} strokeWidth={current ? 2.4 : 2} aria-hidden />
-                    <span className="truncate">{label}</span>
-                    <CountBadge count={count} className="ml-auto" />
+                    <Icon className={cn("size-[18px] shrink-0", current && "text-brand")} strokeWidth={current ? 2.4 : 2} aria-hidden />
+                    <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
+                    <CountBadge count={count} className={collapsed ? "absolute top-0.5 right-0.5" : "ml-auto"} />
                   </Link>
                 </li>
               );
@@ -143,7 +144,7 @@ export function InstructorTabBarFallback({ pending = 0, menu }: { pending?: numb
 function TabBarItems({ active, pending, menu }: { active: string | null; pending: number; menu: ReactNode }) {
   return (
     <ul className="grid grid-cols-6">
-      {ALL_ITEMS.map(({ href, label, short, icon: Icon, showsCount }) => {
+      {ALL_ITEMS.filter((item) => !item.hideInTabBar).map(({ href, label, short, icon: Icon, showsCount }) => {
         const current = href === active;
         const count = showsCount ? pending : 0;
         return (

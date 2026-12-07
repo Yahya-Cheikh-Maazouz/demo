@@ -266,7 +266,8 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2 sm:flex-col sm:items-end">
+        {/* Phones only: from md the header badge shows the last sync and the button. */}
+        <div className="flex items-center gap-2 sm:flex-col sm:items-end md:hidden">
           <SyncLastSync className="text-sm" />
           <SyncNowButton className="min-h-12" />
         </div>

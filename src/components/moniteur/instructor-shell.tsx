@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { CircleHelp, LogOut } from "lucide-react";
+import { SidebarFrame, type SidebarBreakpoint } from "@/components/sidebar-frame";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
@@ -17,7 +18,7 @@ import { ScheduleConflictNotice } from "./sync/schedule-conflict-notice";
 import { SyncBadge } from "./sync/sync-badge";
 import { SyncMount } from "./sync/sync-mount";
 import { TerrainVehicle } from "./sync/terrain-vehicle";
-import { ViewPreference } from "./view-switch";
+import { EntryView } from "./entry-view";
 
 async function SidebarNav() {
   const pending = await getPendingRequestsCount();
@@ -69,20 +70,20 @@ function IdentitySkeleton() {
 async function SidebarUser() {
   const user = await getInstructorUser();
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5">
+    <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
         <Avatar initials={initials(user.firstName, user.lastName)} solid />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-white">
+          <span className="block truncate text-sm font-semibold text-ink">
             {user.firstName} {user.lastName}
           </span>
-          <span className="block truncate text-xs text-white/60">Moniteur</span>
+          <span className="block truncate text-xs text-ink-muted">Moniteur</span>
         </span>
       </div>
       <LogoutButton
         label="Se déconnecter"
         tone="dark"
-        className="flex size-11 items-center justify-center rounded-xl text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-brand-bright"
+        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
       >
         <LogOut className="size-5" aria-hidden />
       </LogoutButton>
@@ -97,11 +98,11 @@ async function AgencyLine() {
   return (
     <a
       href={`tel:${tenant.phone.replace(/\s/g, "")}`}
-      className="flex items-center gap-3 rounded-2xl bg-sidebar-raised p-3 text-white/80 transition-colors hover:text-white focus-visible:outline-brand-bright"
+      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
     >
-      <CircleHelp className="size-5 shrink-0 text-brand-bright" aria-hidden />
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-white">Appeler l&apos;accueil</span>
+      <CircleHelp className="size-5 shrink-0 text-brand" aria-hidden />
+      <span className="min-w-0 group-data-[collapsed]/sidebar:sr-only">
+        <span className="block text-sm font-semibold text-ink">Appeler l&apos;accueil</span>
         <span className="block text-xs tabular-nums">{tenant.phone}</span>
       </span>
     </a>
@@ -110,11 +111,18 @@ async function AgencyLine() {
 
 /**
  * Layout of the instructor PWA, phone first (used in the car): top bar with the school, the
- * instructor and the date, a bottom tab bar with big targets and a "Plus" sheet; a dark grouped
+ * instructor and the date, a bottom tab bar with big targets and a "Plus" sheet; a light grouped
  * sidebar from `xl` (from `lg` in the Bureau view, a PC): a landscape tablet (1024–1279 px) keeps
  * the whole width for the Terrain screens, with the bottom bar like the client's tablet. Content
  * stays in one comfortable column. Registers the service worker.
  */
+/** The Bureau view (marker in its static frame) keeps the sidebar from `lg`, the Terrain view from `xl`. */
+const SIDEBAR_FROM_XL_OR_BUREAU: SidebarBreakpoint = {
+  show: "xl:flex lg:group-has-[[data-bureau]]/shell:flex",
+  pad: "xl:pl-64 lg:group-has-[[data-bureau]]/shell:pl-64",
+  padCollapsed: "xl:pl-18 lg:group-has-[[data-bureau]]/shell:pl-18",
+};
+
 export function InstructorShell({ children }: { children: ReactNode }) {
   // `group/shell` + `has-[[data-bureau]]`: the Bureau view (marker in its static frame) keeps the sidebar from `lg`.
   return (
@@ -126,28 +134,29 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-68 flex-col bg-sidebar xl:flex lg:group-has-[[data-bureau]]/shell:flex">
-        <div className="flex h-20 shrink-0 items-center px-5">
+      <SidebarFrame
+        breakpoint={SIDEBAR_FROM_XL_OR_BUREAU}
+        brand={
           <Suspense fallback={<TenantBrandSkeleton />}>
-            <TenantBrand subtitle="Espace moniteur" href="/moniteur" tone="dark" />
+            <TenantBrand subtitle="Espace moniteur" href="/moniteur" />
           </Suspense>
-        </div>
-        <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 pt-2 pb-4">
+        }
+        nav={
           <Suspense fallback={<InstructorNavFallback variant="sidebar" />}>
             <SidebarNav />
           </Suspense>
-        </nav>
-        <div className="shrink-0 space-y-2 p-3">
-          <Suspense fallback={<div className="h-16 rounded-2xl bg-sidebar-raised" />}>
-            <AgencyLine />
-          </Suspense>
-          <Suspense fallback={<div className="h-14" />}>
-            <SidebarUser />
-          </Suspense>
-        </div>
-      </aside>
-
-      <div className="xl:pl-68 lg:group-has-[[data-bureau]]/shell:pl-68">
+        }
+        user={
+          <div className="space-y-2">
+            <Suspense fallback={<div className="h-16 rounded-2xl bg-surface/60" />}>
+              <AgencyLine />
+            </Suspense>
+            <Suspense fallback={<div className="h-14" />}>
+              <SidebarUser />
+            </Suspense>
+          </div>
+        }
+      >
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           {/* From `md` the header spans the tablet: the sync badge, « Dernière synchro » and « File d'attente (N) » need the room. */}
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 md:max-w-none lg:h-20 lg:px-10">
@@ -173,21 +182,21 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none has-[[data-terrain-wide]]:max-w-5xl has-[[data-bureau]]:max-w-[96rem] sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
+          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none has-[[data-terrain-wide]]:not-has-[[data-bureau]]:max-w-5xl has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />
           </Suspense>
           <InstallInvite />
-          {/* « Vue Bureau / Vue Terrain » (M1): the remembered view on entry, the suggestion on a PC. */}
+          {/* « Vue Bureau / Vue Terrain » (M1): a PC entering the space opens the Bureau. */}
           <Suspense fallback={null}>
-            <ViewPreference />
+            <EntryView />
           </Suspense>
           {/* A lesson the office changed while the tablet was offline: confirm or remove the entries. */}
           <ScheduleConflictNotice />
           {children}
         </main>
-      </div>
+      </SidebarFrame>
 
       <nav
         aria-label="Navigation principale"
