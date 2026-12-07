@@ -185,7 +185,7 @@ export function ParentShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
-          className="w-full px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-8 lg:pt-2 lg:pb-14"
+          className="w-full px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-2 lg:pb-12"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />

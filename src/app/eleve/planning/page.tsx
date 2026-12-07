@@ -69,7 +69,7 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
         <Confirmation searchParams={searchParams} />
       </Suspense>
 
-      <div className="grid items-start gap-6 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-2">
         <div id="reserver" className="scroll-mt-24 xl:col-span-2">
           <Suspense fallback={<BookingSectionSkeleton />}>
             <Booking searchParams={searchParams} />
@@ -92,7 +92,7 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
           </PlanningFeedbackProvider>
         </div>
 
-        <Card className="w-full">
+        <Card className="w-full xl:col-start-2">
           <CalendarFeedHeader />
           <Suspense fallback={<CalendarFeedSkeleton />}>
             <CalendarFeedBody />
