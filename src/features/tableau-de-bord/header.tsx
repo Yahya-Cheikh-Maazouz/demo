@@ -8,7 +8,7 @@ import { can } from "@/lib/permissions";
 import { NewLessonButton } from "./new-lesson-button";
 import { readDashboardPlanning } from "./planning-data";
 
-const FRAME = "flex flex-col gap-4 rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-5 shadow-card sm:p-6 lg:flex-row lg:items-center lg:justify-between";
+const FRAME = "flex flex-col gap-4 rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-4 shadow-card sm:px-6 lg:flex-row lg:items-center lg:justify-between";
 
 /** « Nouveau RDV » with the planning's data; nothing without "planning.gerer" (and eleves.voir). */
 async function NewLessonAction() {
@@ -30,9 +30,8 @@ export async function DashboardGreeting() {
   return (
     <header className={FRAME}>
       <div className="min-w-0">
-        <p className="eyebrow mb-2">Tableau de bord</p>
-        <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Bonjour, {header.firstName}</h1>
-        <p className="mt-1.5 text-base text-ink-muted">
+        <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-3xl">Bonjour, {header.firstName}</h1>
+        <p className="mt-1 text-sm text-ink-muted">
           L&apos;essentiel de votre journée à <span className="font-semibold text-ink">{header.schoolName}</span>
         </p>
       </div>
@@ -59,9 +58,8 @@ export function DashboardGreetingSkeleton() {
     <div className={FRAME}>
       <LoadingLabel>Chargement du tableau de bord…</LoadingLabel>
       <div className="min-w-0 flex-1">
-        <Skeleton className="mb-3 h-3 w-28" />
-        <Skeleton className="h-9 w-64 max-w-full sm:h-10" />
-        <Skeleton className="mt-2.5 h-5 w-80 max-w-full" />
+        <Skeleton className="h-8 w-64 max-w-full sm:h-9" />
+        <Skeleton className="mt-1.5 h-5 w-80 max-w-full" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-11 w-60 rounded-xl" />

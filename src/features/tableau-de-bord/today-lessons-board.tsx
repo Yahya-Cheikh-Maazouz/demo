@@ -27,6 +27,9 @@ type Column = {
   away: string | null;
 };
 
+/** Beyond it, a column links to the planning: the board stays one screen high (client's review). */
+const MAX_LESSONS = 3;
+
 const sumHours = (lessons: PlanningLesson[]) => lessons.reduce((total, l) => total + l.durationHours, 0);
 
 /**
@@ -115,13 +118,22 @@ export function TodayLessonsBoard(props: LessonSheetData) {
                     {column.lessons.length === 0 ? (
                       <p className="px-1.5 py-2 text-sm text-ink-muted">{column.away ?? "Aucune leçon aujourd'hui."}</p>
                     ) : (
-                      <ol className="space-y-2" aria-label={`Leçons de ${column.name}`}>
-                        {column.lessons.map((lesson) => (
-                          <li key={lesson.id}>
-                            <LessonButton lesson={lesson} selected={sheet.selectedId === lesson.id} onOpen={() => sheet.openLesson(lesson.id)} />
-                          </li>
-                        ))}
-                      </ol>
+                      <>
+                        <ol className="space-y-2" aria-label={`Leçons de ${column.name}`}>
+                          {column.lessons.slice(0, MAX_LESSONS).map((lesson) => (
+                            <li key={lesson.id}>
+                              <LessonButton lesson={lesson} selected={sheet.selectedId === lesson.id} onOpen={() => sheet.openLesson(lesson.id)} />
+                            </li>
+                          ))}
+                        </ol>
+                        {column.lessons.length > MAX_LESSONS && (
+                          <Link href={dayHref} className="mt-1 flex min-h-11 items-center gap-1 rounded-xl px-1.5 text-sm font-bold text-brand hover:bg-brand-soft">
+                            +{countOf(column.lessons.length - MAX_LESSONS, "autre leçon", "autres leçons")}
+                            <span className="sr-only"> de {column.name} dans le planning</span>
+                            <ArrowRight className="size-4 shrink-0" aria-hidden />
+                          </Link>
+                        )}
+                      </>
                     )}
                   </div>
                 </li>
@@ -176,11 +188,9 @@ function LessonButton({ lesson, selected, onOpen }: { lesson: PlanningLesson; se
         <span className="block text-sm leading-snug font-bold break-words text-ink">
           {lesson.student.firstName} {lesson.student.lastName}
         </span>
-        <span className="mt-0.5 flex items-start gap-1 text-xs leading-snug text-ink-muted">
-          <meta.icon className={cn("mt-px size-3.5 shrink-0", meta.text)} aria-hidden />
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs leading-snug text-ink-muted">
+          <meta.icon className={cn("size-3.5 shrink-0", meta.text)} aria-hidden />
           <span className="min-w-0 break-words">{details}</span>
-        </span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <StatusPill lesson={lesson} />
           <AlertMark lesson={lesson} />
         </span>
