@@ -1,10 +1,10 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Banknote, CalendarDays, CalendarPlus, ChevronLeft, FileCheck, ReceiptText, WalletCards } from "lucide-react";
+import { Banknote, CalendarDays, CalendarPlus, FileCheck, ReceiptText, WalletCards } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -222,13 +222,7 @@ function StudentFileSkeleton() {
 export default function GestionStudentFilePage({ params, searchParams }: Props) {
   return (
     <>
-      <Link
-        href="/gestion/eleves"
-        className="-ml-2 mb-3 inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-ink-muted hover:bg-subtle hover:text-ink"
-      >
-        <ChevronLeft className="size-4" aria-hidden />
-        Élèves
-      </Link>
+      <BackLink href="/gestion/eleves">Élèves</BackLink>
       <Suspense fallback={<StudentFileSkeleton />}>
         <StudentFileContent params={params} searchParams={searchParams} />
       </Suspense>

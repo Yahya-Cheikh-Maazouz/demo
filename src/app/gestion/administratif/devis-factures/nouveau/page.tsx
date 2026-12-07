@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DocumentForm } from "@/features/administratif/devis/document-form";
@@ -73,13 +72,7 @@ function FormSkeleton() {
 export default function NewDocumentPage({ searchParams }: PageProps<"/gestion/administratif/devis-factures/nouveau">) {
   return (
     <>
-      <Link
-        href={LIST_PATH}
-        className="-ml-2 mb-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Devis et factures
-      </Link>
+      <BackLink href={LIST_PATH}>Devis et factures</BackLink>
       <PageHeader
         eyebrow="Administratif"
         title={

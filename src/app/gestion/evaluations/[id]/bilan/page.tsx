@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { BackLink } from "@/components/ui/back-link";
 import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BilanDocument, BilanDocumentSkeleton } from "@/features/evaluation/bilan-document";
@@ -28,18 +27,12 @@ body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bil
 body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
 }`;
 
-const backClass =
-  "-ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink print:hidden";
-
 type Params = PageProps<"/gestion/evaluations/[id]/bilan">["params"];
 
-async function BackLink({ params }: { params: Params }) {
+async function EvaluationBackLink({ params }: { params: Params }) {
   const { id } = await params;
   return (
-    <Link href={ID.test(id) ? studentEvaluationHref(id) : "/gestion/evaluations"} className={backClass}>
-      <ArrowLeft className="size-4" aria-hidden />
-      {ID.test(id) ? "Dossier de l'élève" : "Évaluations de départ"}
-    </Link>
+    <BackLink href={ID.test(id) ? studentEvaluationHref(id) : "/gestion/evaluations"}>{ID.test(id) ? "Dossier de l'élève" : "Évaluations de départ"}</BackLink>
   );
 }
 
@@ -80,7 +73,7 @@ export default function StaffEvaluationBilanPage({ params }: PageProps<"/gestion
     <div data-evaluation-bilan className="w-full">
       <style>{PRINT_CSS}</style>
       <Suspense fallback={<Skeleton className="mb-4 h-11 w-48" />}>
-        <BackLink params={params} />
+        <EvaluationBackLink params={params} />
       </Suspense>
       <Suspense
         fallback={

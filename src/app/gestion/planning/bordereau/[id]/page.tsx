@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, FlaskConical, Settings } from "lucide-react";
+import { FlaskConical, Settings } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { BackLink } from "@/components/ui/back-link";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
@@ -88,13 +89,7 @@ export default function BordereauPrintPage({ params }: PageProps<"/gestion/plann
   return (
     <BordereauPage>
       <div className="print:hidden">
-        <Link
-          href={rdvPermisHref("bordereaux")}
-          className="-ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          Bordereaux
-        </Link>
+        <BackLink href={rdvPermisHref("bordereaux")}>Bordereaux</BackLink>
         <p className="eyebrow mb-2">Planning · RdvPermis</p>
         <h1 className="mb-2 text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Bordereau de convocation</h1>
       </div>

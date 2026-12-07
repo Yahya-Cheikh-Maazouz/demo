@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ChevronLeft } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { NewStudentForm } from "@/features/eleves/new-student-form";
@@ -34,13 +33,7 @@ function NewStudentSkeleton() {
 export default function NewStudentPage() {
   return (
     <div className="w-full">
-      <Link
-        href="/gestion/eleves"
-        className="-ml-2 mb-3 inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-ink-muted hover:bg-subtle hover:text-ink"
-      >
-        <ChevronLeft className="size-4" aria-hidden />
-        Élèves
-      </Link>
+      <BackLink href="/gestion/eleves">Élèves</BackLink>
       <PageHeader
         eyebrow="Inscription"
         title="Nouvel élève"
