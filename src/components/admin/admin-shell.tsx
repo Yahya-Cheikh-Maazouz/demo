@@ -5,19 +5,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { logout } from "@/features/auth/logout";
 import { getSuperAdmin } from "@/lib/api/admin";
 import { initials } from "@/lib/format";
+import { SidebarFrame } from "@/components/sidebar-frame";
 import { AdminNav, AdminNavFallback } from "./admin-nav";
 import { PlatformBrand } from "./platform-brand";
 
-function LogoutButton({ tone }: { tone: "dark" | "light" }) {
+function LogoutButton() {
   return (
     <form action={logout}>
       <button
         type="submit"
-        className={
-          tone === "dark"
-            ? "flex size-11 items-center justify-center rounded-xl text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-brand-bright"
-            : "flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
-        }
+        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
         aria-label="Se déconnecter"
         title="Se déconnecter"
       >
@@ -30,17 +27,17 @@ function LogoutButton({ tone }: { tone: "dark" | "light" }) {
 async function SidebarUser() {
   const user = await getSuperAdmin();
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5">
+    <div className="flex items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
         <Avatar initials={initials(user.firstName, user.lastName)} solid />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-white">
+          <span className="block truncate text-sm font-semibold text-ink">
             {user.firstName} {user.lastName}
           </span>
-          <span className="block truncate text-xs text-white/60">Super-admin</span>
+          <span className="block truncate text-xs text-ink-muted">Super-admin</span>
         </span>
       </div>
-      <LogoutButton tone="dark" />
+      <LogoutButton />
     </div>
   );
 }
@@ -56,14 +53,14 @@ async function HeaderUser() {
         <span className="block text-xs text-ink-subtle">Super-admin</span>
       </span>
       <Avatar initials={initials(user.firstName, user.lastName)} size="sm" solid className="ml-2" />
-      <LogoutButton tone="light" />
+      <LogoutButton />
     </div>
   );
 }
 
 /**
- * Layout of the platform back-office (super-admin), after the client's reference prototype: dark
- * sidebar labelled "Plateforme" from `lg`, a top bar and a bottom tab bar on a phone. Desktop
+ * Layout of the platform back-office (super-admin), after the client's reference prototype: light
+ * sidebar labelled "Plateforme" from `lg` (« ☰ » reduces it to its icons), a top bar and a bottom tab bar on a phone. Desktop
  * first (tables), but every page stays usable at 390 px.
  */
 export function AdminShell({ children }: { children: ReactNode }) {
@@ -76,32 +73,28 @@ export function AdminShell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-68 flex-col bg-sidebar lg:flex">
-        <div className="flex h-20 shrink-0 items-center px-5">
-          <PlatformBrand subtitle="Back-office" href="/admin" tone="dark" />
-        </div>
-        <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 pt-2 pb-4">
+      <SidebarFrame
+        brand={<PlatformBrand subtitle="Back-office" href="/admin" />}
+        nav={
           <Suspense fallback={<AdminNavFallback variant="sidebar" />}>
             <AdminNav variant="sidebar" />
           </Suspense>
-        </nav>
-        <div className="shrink-0 space-y-3 p-3">
-          <p className="flex gap-3 rounded-2xl bg-sidebar-raised p-3 text-xs text-white/70">
-            <ShieldCheck className="size-5 shrink-0 text-brand-bright" aria-hidden />
-            <span>
-              Chiffres d&apos;usage uniquement : le contenu des auto-écoles (élèves, paiements) n&apos;est jamais
-              visible ici.
-            </span>
-          </p>
-          <div className="border-t border-white/10 pt-3">
-            <Suspense fallback={<div className="h-13 w-full rounded-xl bg-white/5" />}>
+        }
+        user={
+          <div className="space-y-3">
+            <p className="flex gap-3 rounded-2xl bg-surface/70 p-3 text-xs text-ink-muted group-data-[collapsed]/sidebar:hidden">
+              <ShieldCheck className="size-5 shrink-0 text-brand" aria-hidden />
+              <span>
+                Chiffres d&apos;usage uniquement : le contenu des auto-écoles (élèves, paiements) n&apos;est jamais
+                visible ici.
+              </span>
+            </p>
+            <Suspense fallback={<div className="h-13 w-full rounded-xl bg-surface/60" />}>
               <SidebarUser />
             </Suspense>
           </div>
-        </div>
-      </aside>
-
-      <div className="lg:pl-68">
+        }
+      >
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/85 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
             <PlatformBrand href="/admin" subtitle="Back-office" />
@@ -114,11 +107,11 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-10 lg:pt-10 lg:pb-14"
+          className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-14"
         >
           {children}
         </main>
-      </div>
+      </SidebarFrame>
 
       <nav
         aria-label="Navigation principale"

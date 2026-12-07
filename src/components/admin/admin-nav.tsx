@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Building2, CirclePlus, type LucideIcon } from "lucide-react";
+import { useSidebarCollapsed } from "@/components/sidebar-frame";
 import { cn } from "@/lib/cn";
 
 type NavItem = { href: string; label: string; short: string; icon: LucideIcon };
@@ -32,9 +33,10 @@ export function AdminNavFallback({ variant }: { variant: Variant }) {
 }
 
 function SidebarItems({ active }: { active: string | null }) {
+  const collapsed = useSidebarCollapsed();
   return (
     <div>
-      <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-white/45 uppercase">Plateforme</p>
+      <p className={cn("px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-ink-subtle uppercase", collapsed && "sr-only")}>Plateforme</p>
       <ul className="space-y-0.5">
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const current = href === active;
@@ -43,15 +45,16 @@ function SidebarItems({ active }: { active: string | null }) {
               <Link
                 href={href}
                 aria-current={current ? "page" : undefined}
+                title={collapsed ? label : undefined}
                 className={cn(
-                  "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-brand-bright",
+                  "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
                   current
-                    ? "bg-white/[0.09] text-white before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-bright"
-                    : "text-white/75 hover:bg-white/[0.06] hover:text-white",
+                    ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                    : "text-ink-muted hover:bg-brand/10 hover:text-ink",
                 )}
               >
-                <Icon className={cn("size-[18px] shrink-0", current && "text-brand-bright")} strokeWidth={current ? 2.4 : 2} aria-hidden />
-                <span className="truncate">{label}</span>
+                <Icon className={cn("size-[18px] shrink-0", current && "text-brand")} strokeWidth={current ? 2.4 : 2} aria-hidden />
+                <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
               </Link>
             </li>
           );

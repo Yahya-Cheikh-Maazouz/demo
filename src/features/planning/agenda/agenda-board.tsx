@@ -403,7 +403,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const visibleCount = visibleLessons.length + visibleBlocks.length;
 
   return (
-    <div data-full-width className="space-y-4" aria-busy={isNavigating || isMoving || undefined}>
+    <div className="space-y-4" aria-busy={isNavigating || isMoving || undefined}>
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-3">
           <div>

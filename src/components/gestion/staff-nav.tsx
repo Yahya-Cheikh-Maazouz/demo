@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Banknote, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap, LayoutDashboard, Settings, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { useSidebarCollapsed } from "./sidebar-frame";
+import { useSidebarCollapsed } from "@/components/sidebar-frame";
 
 /** « Tableau de bord » of the gestion space (its home, section key « accueil »). */
 const HOME = "/gestion";

@@ -116,21 +116,21 @@ export function FollowedChildCard({
   }
 
   return (
-    <div className="rounded-2xl bg-sidebar-raised p-3">
-      <p className="text-[10px] font-bold tracking-[0.16em] text-white/45 uppercase">Vous suivez</p>
+    <div className="rounded-2xl bg-surface p-3 shadow-card">
+      <p className="text-[10px] font-bold tracking-[0.16em] text-ink-subtle uppercase">Vous suivez</p>
       <div className="mt-2 flex items-center gap-3">
         {child ? (
           <Avatar initials={initials(child.firstName, child.lastName)} size="md" solid />
         ) : (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/70">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle text-ink-subtle">
             <UserRoundSearch className="size-5" aria-hidden />
           </span>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-white">
+          <p className="truncate text-sm font-semibold text-ink">
             {child ? `${child.firstName} ${child.lastName}` : "Aucun dossier choisi"}
           </p>
-          <p className="line-clamp-2 text-xs text-white/65">{child ? describe(child) : "Choisissez un enfant"}</p>
+          <p className="line-clamp-2 text-xs text-ink-muted">{child ? describe(child) : "Choisissez un enfant"}</p>
         </div>
       </div>
       {onSwitch && (
@@ -138,7 +138,7 @@ export function FollowedChildCard({
           type="button"
           onClick={onSwitch}
           aria-haspopup="dialog"
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white/[0.08] text-sm font-semibold text-white transition-colors hover:bg-white/[0.14] focus-visible:outline-brand-bright"
+          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-soft text-sm font-semibold text-brand transition-colors hover:bg-brand/15"
         >
           <ArrowLeftRight className="size-4" aria-hidden />
           Changer d&apos;enfant

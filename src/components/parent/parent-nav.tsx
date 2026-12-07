@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CHILD_PARAM, withChild } from "@/features/parent/query";
+import { useSidebarCollapsed } from "@/components/sidebar-frame";
 import { cn } from "@/lib/cn";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -69,7 +70,7 @@ function useLocation(linked: string[]) {
 
 type Variant = "sidebar" | "sheet";
 
-/** Grouped navigation: the dark sidebar on desktop, or the content of the mobile "Menu" sheet. */
+/** Grouped navigation: the sidebar on desktop (labels hidden when it is reduced), or the content of the mobile "Menu" sheet. */
 export function ParentNav({
   variant,
   linked,
@@ -100,15 +101,16 @@ function NavGroups({
   child: string | null;
   onNavigate?: () => void;
 }) {
-  const dark = variant === "sidebar";
+  const inSidebar = variant === "sidebar";
+  const collapsed = useSidebarCollapsed();
   return (
     <div className="space-y-5">
       {PARENT_NAV_GROUPS.map((group) => (
         <div key={group.label}>
           <p
             className={cn(
-              "px-3 pb-2 text-[10px] font-bold tracking-[0.16em] uppercase",
-              dark ? "text-white/60" : "text-ink-subtle",
+              "px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-ink-subtle uppercase",
+              collapsed && "sr-only",
             )}
           >
             {group.label}
@@ -122,24 +124,24 @@ function NavGroups({
                     href={withChild(href, child)}
                     onClick={onNavigate}
                     aria-current={current ? "page" : undefined}
+                    title={collapsed ? label : undefined}
                     className={cn(
                       "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
-                      dark && "focus-visible:outline-brand-bright",
-                      dark
+                      inSidebar
                         ? current
-                          ? "bg-white/[0.09] text-white before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-bright"
-                          : "text-white/75 hover:bg-white/[0.06] hover:text-white"
+                          ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                          : "text-ink-muted hover:bg-brand/10 hover:text-ink"
                         : current
                           ? "bg-brand-soft text-brand"
                           : "text-ink-muted hover:bg-subtle hover:text-ink",
                     )}
                   >
                     <Icon
-                      className={cn("size-[18px] shrink-0", dark && current && "text-brand-bright")}
+                      className={cn("size-[18px] shrink-0", current && "text-brand")}
                       strokeWidth={current ? 2.4 : 2}
                       aria-hidden
                     />
-                    <span className="truncate">{label}</span>
+                    <span className={cn("truncate", collapsed && "sr-only")}>{label}</span>
                   </Link>
                 </li>
               );

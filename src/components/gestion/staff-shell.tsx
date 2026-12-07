@@ -12,7 +12,7 @@ import { getSubscriptionStatus } from "@/lib/api/subscription-status";
 import { initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { Permission, Role, SubscriptionStatus, User } from "@/lib/types";
-import { SidebarFrame } from "./sidebar-frame";
+import { SidebarFrame } from "@/components/sidebar-frame";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
 const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante" };
@@ -135,7 +135,7 @@ async function HeaderUser() {
 /**
  * Layout of the gérant / assistante space: sidebar from `lg` (« ☰ » reduces it to its icons), top
  * bar + bottom tab bar below. Desktop first (the planning needs width), but every page stays usable
- * on a phone. A page holding `data-full-width` (the planning) drops the reading width cap.
+ * on a phone. The page takes the whole width beside the sidebar, up to a 23-inch screen.
  */
 export function StaffShell({ children }: { children: ReactNode }) {
   return (
@@ -178,7 +178,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none has-[[data-full-width]]:max-w-none group-data-[collapsed]/sidebar:max-w-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-12"
+          className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-12"
         >
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
