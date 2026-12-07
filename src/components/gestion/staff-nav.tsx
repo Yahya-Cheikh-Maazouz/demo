@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Banknote, CalendarDays, ClipboardCheck, CreditCard, FileText, GraduationCap, LayoutDashboard, Settings, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { useSidebarCollapsed } from "./sidebar-frame";
 
 /** « Tableau de bord » of the gestion space (its home, section key « accueil »). */
 const HOME = "/gestion";
@@ -29,6 +30,7 @@ const SECTIONS: Record<StaffSection, { href: string; section?: string; label: st
 /** Staff navigation, limited to the sections the person has the right to see. */
 export function StaffNav({ sections, variant }: { sections: StaffSection[]; variant: "sidebar" | "tabbar" }) {
   const pathname = usePathname();
+  const collapsed = useSidebarCollapsed();
   // The phone tab bar is already full: the home stays one tap away through the logo of the top bar,
   // and the evaluations through the dashboard's « Demandes à traiter » and each student file.
   const items = sections
@@ -80,15 +82,16 @@ export function StaffNav({ sections, variant }: { sections: StaffSection[]; vari
             <Link
               href={href}
               aria-current={active ? "page" : undefined}
+              title={collapsed ? label : undefined}
               className={cn(
-                "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-brand-bright",
+                "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
                 active
-                  ? "bg-white/[0.09] text-white before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand-bright"
-                  : "text-white/75 hover:bg-white/[0.06] hover:text-white",
+                  ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+                  : "text-ink-muted hover:bg-brand/10 hover:text-ink",
               )}
             >
-              <Icon className={cn("size-5 shrink-0", active && "text-brand-bright")} strokeWidth={active ? 2.4 : 2} aria-hidden />
-              {label}
+              <Icon className={cn("size-5 shrink-0", active && "text-brand")} strokeWidth={active ? 2.4 : 2} aria-hidden />
+              <span className="truncate group-data-[collapsed]/sidebar:sr-only">{label}</span>
             </Link>
           </li>
         );

@@ -77,7 +77,7 @@ async function PlanningContent({ params }: { params: Params }) {
 /** The size of the board: header with the four indicators, toolbar, legend, then the hour grid. */
 function PlanningSkeleton() {
   return (
-    <div className="space-y-4">
+    <div data-full-width className="space-y-4">
       <LoadingLabel>Chargement du planning…</LoadingLabel>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="space-y-3">
