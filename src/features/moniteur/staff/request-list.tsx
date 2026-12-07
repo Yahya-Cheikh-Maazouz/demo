@@ -86,16 +86,16 @@ export function RequestList({ pending, decided, now, decide, canForce, readOnly 
       )}
 
       {decided.length > 0 && (
-        <section aria-labelledby="demandes-moniteurs-traitees" className="border-t border-line pt-4">
-          <h3 id="demandes-moniteurs-traitees" className="eyebrow mb-3">
+        <details className="border-t border-line pt-2">
+          <summary id="demandes-moniteurs-traitees" className="min-h-11 rounded-lg px-2 py-3 text-sm leading-5 font-semibold text-ink-muted hover:bg-subtle">
             Traitées récemment
-          </h3>
-          <ul className="divide-y divide-line">
+          </summary>
+          <ul className="mt-2 divide-y divide-line">
             {decided.map((request) => (
               <DecidedRequest key={request.id} request={request} />
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

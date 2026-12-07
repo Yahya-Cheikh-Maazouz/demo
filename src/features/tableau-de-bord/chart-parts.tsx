@@ -9,6 +9,14 @@ import { percentOf } from "./chart-scale";
 /** Height of the plotting area: the y-axis and the columns share it. */
 export const PLOT_HEIGHT = "h-44";
 
+export function ChartViewport({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-1 overflow-x-auto px-1">
+      <div className="grid min-w-min pt-2 pb-1">{children}</div>
+    </div>
+  );
+}
+
 export function YAxis({ ticks, format, className }: { ticks: number[]; format: (value: number) => string; className?: string }) {
   const top = ticks[ticks.length - 1];
   return (
@@ -41,7 +49,7 @@ export function Gridlines({ ticks }: { ticks: number[] }) {
   );
 }
 
-/** Shown above a column on hover and keyboard focus (`group` on the column's button). */
+/** Shown at the top of the bar on hover and keyboard focus. */
 export function ColumnTooltip({ bottom, align, children }: { bottom: number; align: "start" | "center" | "end"; children: ReactNode }) {
   return (
     <span
@@ -51,7 +59,7 @@ export function ColumnTooltip({ bottom, align, children }: { bottom: number; ali
         "group-hover:opacity-100 group-focus-visible:opacity-100",
         align === "start" ? "left-0" : align === "end" ? "right-0" : "left-1/2 -translate-x-1/2",
       )}
-      style={{ bottom: `calc(${bottom}% + 0.5rem)` }}
+      style={bottom > 60 ? { top: `calc(${100 - bottom}% + 0.5rem)` } : { bottom: `calc(${bottom}% + 0.5rem)` }}
     >
       {children}
     </span>

@@ -47,13 +47,13 @@ function RequestsTitle() {
 
 /**
  * « Demandes à traiter » (D2): the decisions the agency owes, the home's cards of before, unchanged
- * inside and in the same order and grids, each in its own <Suspense> and under its anchor.
+ * inside and in the same order, each in its own <Suspense> and under its anchor.
  */
 export function RequestsSection() {
   return (
     <section aria-labelledby="demandes-a-traiter" className="space-y-4">
       <RequestsTitle />
-      <div className="space-y-6">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
         <Anchor id={REQUEST_ANCHORS.lateCancellations}>
           <Suspense fallback={<LateCancellationsCardSkeleton />}>
             <LateCancellationsCard />
@@ -66,30 +66,26 @@ export function RequestsSection() {
           </Suspense>
         </Anchor>
         {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <Anchor id={REQUEST_ANCHORS.instructorRequests}>
-            <Suspense fallback={<InstructorRequestsCardSkeleton />}>
-              <InstructorRequestsCard />
-            </Suspense>
-          </Anchor>
-          <Anchor id={REQUEST_ANCHORS.syncConflicts}>
-            <Suspense fallback={<SyncConflictsCardSkeleton />}>
-              <SyncConflictsCard />
-            </Suspense>
-          </Anchor>
-        </div>
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <Anchor id={REQUEST_ANCHORS.evaluations}>
-            <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
-              <EvaluationsToValidateCard />
-            </Suspense>
-          </Anchor>
-          <Anchor id={REQUEST_ANCHORS.noShows}>
-            <Suspense fallback={<RecentNoShowsCardSkeleton />}>
-              <RecentNoShowsCard />
-            </Suspense>
-          </Anchor>
-        </div>
+        <Anchor id={REQUEST_ANCHORS.instructorRequests}>
+          <Suspense fallback={<InstructorRequestsCardSkeleton />}>
+            <InstructorRequestsCard />
+          </Suspense>
+        </Anchor>
+        <Anchor id={REQUEST_ANCHORS.syncConflicts}>
+          <Suspense fallback={<SyncConflictsCardSkeleton />}>
+            <SyncConflictsCard />
+          </Suspense>
+        </Anchor>
+        <Anchor id={REQUEST_ANCHORS.evaluations}>
+          <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
+            <EvaluationsToValidateCard />
+          </Suspense>
+        </Anchor>
+        <Anchor id={REQUEST_ANCHORS.noShows}>
+          <Suspense fallback={<RecentNoShowsCardSkeleton />}>
+            <RecentNoShowsCard />
+          </Suspense>
+        </Anchor>
       </div>
     </section>
   );
@@ -99,17 +95,13 @@ export function RequestsSectionSkeleton() {
   return (
     <div className="space-y-4">
       <RequestsTitle />
-      <div className="space-y-6">
+      <div className="grid items-start gap-6 xl:grid-cols-2">
         <LateCancellationsCardSkeleton />
         <FieldCancellationsCardSkeleton />
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <InstructorRequestsCardSkeleton />
-          <SyncConflictsCardSkeleton />
-        </div>
-        <div className="grid items-start gap-6 xl:grid-cols-2">
-          <EvaluationsToValidateCardSkeleton />
-          <RecentNoShowsCardSkeleton />
-        </div>
+        <InstructorRequestsCardSkeleton />
+        <SyncConflictsCardSkeleton />
+        <EvaluationsToValidateCardSkeleton />
+        <RecentNoShowsCardSkeleton />
       </div>
     </div>
   );

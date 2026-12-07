@@ -49,8 +49,8 @@ function Cell({ children, className }: { children: ReactNode; className?: string
 /**
  * The dashboard of the gérant and the secretariat (« Tableau de bord », 6 Dec 2026, D1–D13): the
  * greeting, the six indicators, the lessons of the day and the coming exams, the three action
- * cards, the requests waiting for a decision (the home's cards of before), the students and the
- * turnover. Every block reads its own data in its own <Suspense> and leaves itself out without its
+ * cards, the students and turnover, then the requests waiting for a decision.
+ * Every block reads its own data in its own <Suspense> and leaves itself out without its
  * right. The people who do not follow students go straight to the first section they may see;
  * a suspended school, to the subscription page.
  */
@@ -105,9 +105,7 @@ async function HomeOrFirstSection() {
           </Cell>
         </CardRow>
 
-        <RequestsSection />
-
-        <CardRow>
+        <CardRow className="lg:max-xl:grid-flow-row">
           <Cell>
             <Suspense fallback={<StudentStatusesCardSkeleton />}>
               <StudentStatusesCard />
@@ -118,11 +116,14 @@ async function HomeOrFirstSection() {
               <RegistrationsCard />
             </Suspense>
           </Cell>
+          <Cell>
+            <Suspense fallback={<RevenueCardSkeleton />}>
+              <RevenueCard />
+            </Suspense>
+          </Cell>
         </CardRow>
 
-        <Suspense fallback={<RevenueCardSkeleton />}>
-          <RevenueCard />
-        </Suspense>
+        <RequestsSection />
       </div>
     </DashboardToastProvider>
   );
@@ -145,12 +146,12 @@ function HomeSkeleton() {
         <EInvoicingCardSkeleton />
         <ExamsPlacesCardSkeleton />
       </CardRow>
-      <RequestsSectionSkeleton />
-      <CardRow>
+      <CardRow className="lg:max-xl:grid-flow-row">
         <StudentStatusesCardSkeleton />
         <RegistrationsCardSkeleton />
+        <RevenueCardSkeleton />
       </CardRow>
-      <RevenueCardSkeleton />
+      <RequestsSectionSkeleton />
     </div>
   );
 }

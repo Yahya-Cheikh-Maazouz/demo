@@ -83,11 +83,11 @@ export function FieldCancellationList({ open, handled, now, canHandle, handleRig
       )}
 
       {handled.length > 0 && (
-        <section aria-labelledby="annulations-traitees" className="border-t border-line pt-4">
-          <h3 id="annulations-traitees" className="eyebrow mb-3">
+        <details className="border-t border-line pt-2">
+          <summary id="annulations-traitees" className="min-h-11 rounded-lg px-2 py-3 text-sm leading-5 font-semibold text-ink-muted hover:bg-subtle">
             Traitées récemment
-          </h3>
-          <ul className="divide-y divide-line">
+          </summary>
+          <ul className="mt-2 divide-y divide-line">
             {handled.map((notice) => (
               <li key={notice.lessonId} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0">
                 <div className="min-w-0">
@@ -106,7 +106,7 @@ export function FieldCancellationList({ open, handled, now, canHandle, handleRig
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

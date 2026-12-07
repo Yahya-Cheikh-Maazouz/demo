@@ -49,6 +49,7 @@ const DETAILS: Partial<Record<DashboardAlertKind, { description: string; srActio
 };
 
 const hasDialog = (item: DashboardAlert) => item.details.length > 0 && DETAILS[item.kind] !== undefined;
+const VISIBLE_ALERTS = 5;
 
 /**
  * Rows of « Alertes à traiter »: a link to the page or to the « Demandes à traiter » card it is
@@ -70,10 +71,10 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
     );
   }
 
-  return (
-    <>
+  function renderRows(rows: DashboardAlert[]) {
+    return (
       <ul className="mt-3 mb-2 divide-y divide-line">
-        {items.map((item) => {
+        {rows.map((item) => {
           const content = (
             <>
               <span
@@ -111,6 +112,22 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
           );
         })}
       </ul>
+    );
+  }
+
+  const remaining = items.length - VISIBLE_ALERTS;
+  return (
+    <>
+      {renderRows(items.slice(0, VISIBLE_ALERTS))}
+      {remaining > 0 && (
+        <details className="group mb-2">
+          <summary className="mx-2 min-h-11 rounded-xl px-3 py-3 text-sm leading-5 font-semibold text-brand hover:bg-brand-soft sm:mx-3">
+            <span className="group-open:hidden">{remaining === 1 ? "Voir l’autre alerte" : `Voir les ${remaining} autres`}</span>
+            <span className="hidden group-open:inline">Voir moins</span>
+          </summary>
+          {renderRows(items.slice(VISIBLE_ALERTS))}
+        </details>
+      )}
 
       <Dialog
         open={open !== null}

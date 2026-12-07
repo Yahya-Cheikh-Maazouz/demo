@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort } from "@/lib/format";
 import type { DashboardRevenueMonths } from "@/lib/types";
 import { PAYMENT_METHOD_META } from "../paiements/payment-meta";
-import { ColumnTooltip, Gridlines, PLOT_HEIGHT, YAxis } from "./chart-parts";
+import { ChartViewport, ColumnTooltip, Gridlines, PLOT_HEIGHT, YAxis } from "./chart-parts";
 import { axisTicks, percentOf, tooltipAlign } from "./chart-scale";
 import { DialogFooter, DialogRow, DialogRowList } from "./dialog-rows";
 
@@ -39,51 +39,54 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
 
   return (
     <div className="px-5 pt-5 pb-5 sm:px-6">
-      <div className="flex gap-2">
-        <YAxis ticks={ticks} format={money} className="w-14 sm:w-16" />
-        <div className={cn("relative flex-1", PLOT_HEIGHT)}>
-          <Gridlines ticks={ticks} />
-          <div role="group" aria-label="Chiffre d'affaires des six derniers mois" className="absolute inset-0 grid grid-cols-6">
-            {months.map((m, index) => {
-              const invoiced = percentOf(m.invoicedTtc, top);
-              const collected = percentOf(m.collected, top);
-              return (
-                <button
-                  key={m.month}
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-label={`${m.label} : facturé ${formatCurrency(m.invoicedTtc)} TTC, encaissé ${formatCurrency(m.collected)}, voir les factures et les règlements`}
-                  onClick={() => setOpenMonth(m.month)}
-                  className="group relative flex h-full items-end justify-center gap-0.5 rounded-md transition-colors hover:bg-subtle/60"
-                >
-                  <span
-                    aria-hidden
-                    className={cn("w-[30%] max-w-6 rounded-t-[4px]", REVENUE_SERIES.invoiced.swatch)}
-                    style={{ height: `${invoiced}%` }}
-                  />
-                  <span
-                    aria-hidden
-                    className={cn("w-[30%] max-w-6 rounded-t-[4px]", REVENUE_SERIES.collected.swatch)}
-                    style={{ height: `${collected}%` }}
-                  />
-                  <ColumnTooltip bottom={Math.max(invoiced, collected)} align={tooltipAlign(index, months.length)}>
-                    <span className="block font-bold">{m.label}</span>
-                    <SeriesLine swatch={REVENUE_SERIES.invoiced.swatch} value={formatCurrency(m.invoicedTtc)} label={REVENUE_SERIES.invoiced.label} />
-                    <SeriesLine swatch={REVENUE_SERIES.collected.swatch} value={formatCurrency(m.collected)} label={REVENUE_SERIES.collected.label} />
-                  </ColumnTooltip>
-                </button>
-              );
-            })}
+      <ChartViewport>
+        <div className="flex gap-2">
+          <YAxis ticks={ticks} format={money} className="w-14 sm:w-16" />
+          <div className={cn("relative min-w-66 flex-1", PLOT_HEIGHT)}>
+            <Gridlines ticks={ticks} />
+            <div role="group" aria-label="Chiffre d'affaires des six derniers mois" className="absolute inset-0 grid grid-cols-6">
+              {months.map((m, index) => {
+                const invoiced = percentOf(m.invoicedTtc, top);
+                const collected = percentOf(m.collected, top);
+                return (
+                  <button
+                    key={m.month}
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={`${m.label} : facturé ${formatCurrency(m.invoicedTtc)} TTC, encaissé ${formatCurrency(m.collected)}, voir les factures et les règlements`}
+                    onClick={() => setOpenMonth(m.month)}
+                    className="group relative flex h-full items-end justify-center gap-0.5 rounded-md transition-colors hover:bg-subtle/60"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn("w-[30%] max-w-6 rounded-t-[4px]", REVENUE_SERIES.invoiced.swatch)}
+                      style={{ height: `${invoiced}%` }}
+                    />
+                    <span
+                      aria-hidden
+                      className={cn("w-[30%] max-w-6 rounded-t-[4px]", REVENUE_SERIES.collected.swatch)}
+                      style={{ height: `${collected}%` }}
+                    />
+                    <ColumnTooltip bottom={Math.max(invoiced, collected)} align={tooltipAlign(index, months.length)}>
+                      <span className="block font-bold">{m.label}</span>
+                      <SeriesLine swatch={REVENUE_SERIES.invoiced.swatch} value={formatCurrency(m.invoicedTtc)} label={REVENUE_SERIES.invoiced.label} />
+                      <SeriesLine swatch={REVENUE_SERIES.collected.swatch} value={formatCurrency(m.collected)} label={REVENUE_SERIES.collected.label} />
+                    </ColumnTooltip>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
-      <div aria-hidden className="ml-16 grid grid-cols-6 pt-2 text-center text-[11px] leading-none sm:ml-18">
-        {months.map((m) => (
-          <span key={m.month} className={m.month === current ? "font-bold text-ink" : "text-ink-subtle"}>
-            {m.shortLabel}
-          </span>
-        ))}
-      </div>
+        <div aria-hidden className="ml-16 grid grid-cols-6 pt-2 text-center text-[11px] leading-none sm:ml-18">
+          {months.map((m) => (
+            <span key={m.month} className={m.month === current ? "font-bold text-ink" : "text-ink-subtle"}>
+              {m.shortLabel}
+            </span>
+          ))}
+        </div>
+      </ChartViewport>
+
       <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold text-ink-muted" aria-label="Légende">
         {Object.values(REVENUE_SERIES).map((series) => (
           <li key={series.label} className="flex items-center gap-1.5">
