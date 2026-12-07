@@ -308,9 +308,9 @@ export async function Shortcuts() {
         <li key={item.href}>
           <Link
             href={item.href}
-            className="flex h-full flex-col gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/30 hover:bg-brand-soft/30"
+            className="flex h-full flex-col gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/30 hover:bg-brand-soft/30 2xl:flex-row 2xl:items-center 2xl:py-3"
           >
-            <span className={cn("flex size-9 items-center justify-center rounded-xl", item.tone)}>
+            <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", item.tone)}>
               <item.icon className="size-4.5" aria-hidden />
             </span>
             <span>
@@ -328,7 +328,7 @@ export function ShortcutsSkeleton() {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
       {[0, 1, 2, 3, 4].map((i) => (
-        <Skeleton key={i} className="h-[6.75rem] rounded-2xl" />
+        <Skeleton key={i} className="h-[6.75rem] rounded-2xl 2xl:h-[3.875rem]" />
       ))}
     </div>
   );

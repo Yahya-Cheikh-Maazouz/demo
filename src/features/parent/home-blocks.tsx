@@ -57,14 +57,16 @@ export async function HomeContent({ child }: { child: string | null }) {
   const href = (path: string) => withChild(path, child);
 
   return (
-    <div className="space-y-6">
-      <section aria-label="Prochaine leçon">
-        <NextLesson overview={overview} planningHref={href("/parent/planning")} />
-      </section>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <ProgressCard overview={overview} href={href("/parent/progression")} />
-        <BalanceCard overview={overview} href={href("/parent/paiements")} />
+    <div className="space-y-4">
+      {/* From xl the next lesson and the two summaries share one row: the home reads with less scrolling. */}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <section aria-label="Prochaine leçon" className="min-w-0 xl:col-span-2 xl:*:h-full">
+          <NextLesson overview={overview} planningHref={href("/parent/planning")} />
+        </section>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+          <ProgressCard overview={overview} href={href("/parent/progression")} />
+          <BalanceCard overview={overview} href={href("/parent/paiements")} />
+        </div>
       </div>
 
       <section aria-labelledby="accueil-a-faire">

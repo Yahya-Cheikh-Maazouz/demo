@@ -30,7 +30,8 @@ export const metadata: Metadata = {
 
 /**
  * Student home (after the client's reference prototype): the next lesson first, then progress and
- * credit, shortcuts to every section, a free slot, the progress path and the news, the file.
+ * credit, shortcuts to every section, a free slot and the file, the progress path and the news. On a
+ * wide screen the blocks share rows, so the home reads with little scrolling.
  * Every data block streams in its own Suspense boundary.
  */
 export default function StudentHomePage() {
@@ -54,20 +55,22 @@ export default function StudentHomePage() {
         description="Prêt(e) pour la prochaine étape ?"
       />
 
-      <div className="space-y-6">
-        <section aria-label="Prochaine leçon">
-          <Suspense fallback={<NextLessonHeroSkeleton />}>
-            <NextLessonHero />
-          </Suspense>
-        </section>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Suspense fallback={<SummaryCardSkeleton />}>
-            <ProgressCard />
-          </Suspense>
-          <Suspense fallback={<SummaryCardSkeleton />}>
-            <CreditCard />
-          </Suspense>
+      <div className="space-y-4">
+        {/* From xl the next lesson and the two summaries share one row. */}
+        <div className="grid gap-4 xl:grid-cols-3">
+          <section aria-label="Prochaine leçon" className="min-w-0 xl:col-span-2 xl:*:h-full">
+            <Suspense fallback={<NextLessonHeroSkeleton />}>
+              <NextLessonHero />
+            </Suspense>
+          </section>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+            <Suspense fallback={<SummaryCardSkeleton />}>
+              <ProgressCard />
+            </Suspense>
+            <Suspense fallback={<SummaryCardSkeleton />}>
+              <CreditCard />
+            </Suspense>
+          </div>
         </div>
 
         <Card className="p-5 sm:p-6">
@@ -78,11 +81,17 @@ export default function StudentHomePage() {
           </Suspense>
         </Card>
 
-        <Suspense fallback={<BannerSkeleton />}>
-          <FreeSlotBanner />
-        </Suspense>
+        {/* Either banner may be absent: the other then takes the whole row. */}
+        <div className="flex flex-col gap-4 2xl:flex-row 2xl:*:min-w-0 2xl:*:flex-1">
+          <Suspense fallback={<BannerSkeleton />}>
+            <FreeSlotBanner />
+          </Suspense>
+          <Suspense fallback={<BannerSkeleton />}>
+            <DossierBanner />
+          </Suspense>
+        </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           <Suspense fallback={<HalfCardSkeleton />}>
             <ParcoursCard />
           </Suspense>
@@ -91,11 +100,7 @@ export default function StudentHomePage() {
           </Suspense>
         </div>
 
-        <Suspense fallback={<BannerSkeleton />}>
-          <DossierBanner />
-        </Suspense>
-
-        <div className="grid gap-6 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <HomeSection id="accueil-echeance" title="Prochaine échéance" className="flex min-w-0 flex-col">
             <Card className="flex-1">
               <Suspense fallback={<InstallmentCardSkeleton />}>
