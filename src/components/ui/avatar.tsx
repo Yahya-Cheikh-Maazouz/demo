@@ -1,6 +1,6 @@
 import { cn } from "@/lib/cn";
 
-const SIZES = { sm: "size-8 text-xs", md: "size-10 text-sm", lg: "size-16 text-xl" };
+const SIZES = { xs: "size-5 text-[11px]", sm: "size-8 text-xs", md: "size-10 text-sm", lg: "size-16 text-xl" };
 
 /** Initials avatar. Decorative: the person's name must be written next to it. */
 export function Avatar({

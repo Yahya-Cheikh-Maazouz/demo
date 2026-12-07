@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
-import { ALL_INSTRUCTORS, CURRENT_PERIOD_LABEL, periodLabel, shiftedDate, type AgendaQuery, type AgendaView } from "./agenda-range";
+import { ALL_INSTRUCTORS, isCurrentPeriod, periodLabel, shiftedDate, type AgendaQuery, type AgendaView } from "./agenda-range";
 
 const STEP_LABELS: Record<AgendaView, [string, string]> = {
   semaine: ["Semaine précédente", "Semaine suivante"],
@@ -49,9 +49,16 @@ export function AgendaToolbar({
   return (
     <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2 shadow-card lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 flex-wrap items-center gap-1">
-        <ButtonLink href={href({ date: todayKey, rdv: null })} variant="secondary" size="sm">
-          {CURRENT_PERIOD_LABEL[query.view]}
-        </ButtonLink>
+        {/* Greyed out once today is on screen (client's review: an active button that does nothing). */}
+        {isCurrentPeriod(query, todayKey) ? (
+          <Button variant="secondary" size="sm" disabled>
+            Aujourd&apos;hui
+          </Button>
+        ) : (
+          <ButtonLink href={href({ date: todayKey, rdv: null })} variant="secondary" size="sm">
+            Aujourd&apos;hui
+          </ButtonLink>
+        )}
         <Link href={href({ date: shiftedDate(query, -1), rdv: null })} aria-label={previousLabel} className={arrow}>
           <ChevronLeft className="size-5" aria-hidden />
         </Link>

@@ -29,24 +29,27 @@
   --color-info-soft: #eff6ff;
 
   /*
-   * Motif families of the staff planning (legend, cards; spec U01 of 2 Dec 2026). The strong value
-   * draws the left border, the icon and the legend swatch (≥ 3:1 on white); the soft value is the
-   * light tint behind the card text, which always stays `ink` for contrast (V-11: light tints).
+   * Motif families of the staff planning (legend, cards; spec U01, palette of the client's review):
+   * yellow, blue, green, purple, pink, orange, brown, grey. Teal stays the interface's own colour
+   * (brand), and the green of « Code » is kept apart from the success green of the statuses. The
+   * strong value draws the left border, the icon and the legend pictogram (≥ 3:1 on white and on its
+   * tint); the soft value is the light tint behind the card text, which always stays `ink` for
+   * contrast (V-11: light tints).
    */
-  --color-motif-evaluation: #b26a00;
-  --color-motif-evaluation-soft: #fff6e0;
+  --color-motif-evaluation: #a87b00;
+  --color-motif-evaluation-soft: #fdf6d8;
   --color-motif-conduite: #2563eb;
   --color-motif-conduite-soft: #edf3ff;
-  --color-motif-code: #0b7f96;
-  --color-motif-code-soft: #e8f7fa;
-  --color-motif-examen: #5b2bb5;
-  --color-motif-examen-soft: #f1ebfc;
-  --color-motif-examen-blanc: #8b62e0;
-  --color-motif-examen-blanc-soft: #f7f3ff;
-  --color-motif-rdv-pedagogique: #0b8a68;
-  --color-motif-rdv-pedagogique-soft: #e6f7f0;
-  --color-motif-administration: #8a5a3b;
-  --color-motif-administration-soft: #f7efe8;
+  --color-motif-code: #5b8c1a;
+  --color-motif-code-soft: #eef7e6;
+  --color-motif-examen: #6b2fc4;
+  --color-motif-examen-soft: #f2ecfc;
+  --color-motif-examen-blanc: #d02a6b;
+  --color-motif-examen-blanc-soft: #fdedf3;
+  --color-motif-rdv-pedagogique: #e8590c;
+  --color-motif-rdv-pedagogique-soft: #fff0e8;
+  --color-motif-administration: #7f5539;
+  --color-motif-administration-soft: #f6eee8;
   --color-motif-indisponibilite: #6b7773;
   --color-motif-indisponibilite-soft: #f1f3f2;
 
@@ -81,18 +84,18 @@
  * data-theme="dark" on <html>, with the rest of the palette.
  */
 :root[data-theme="dark"] {
-  --color-motif-evaluation: #f0b54a;
-  --color-motif-evaluation-soft: #3a2c10;
+  --color-motif-evaluation: #e8c34a;
+  --color-motif-evaluation-soft: #3a3110;
   --color-motif-conduite: #7aa7ff;
   --color-motif-conduite-soft: #18264a;
-  --color-motif-code: #5cc8dc;
-  --color-motif-code-soft: #0f3038;
+  --color-motif-code: #a3d46a;
+  --color-motif-code-soft: #1e3214;
   --color-motif-examen: #b59af0;
   --color-motif-examen-soft: #2a1c4a;
-  --color-motif-examen-blanc: #cdb8ff;
-  --color-motif-examen-blanc-soft: #2b2540;
-  --color-motif-rdv-pedagogique: #4fd1a8;
-  --color-motif-rdv-pedagogique-soft: #0f3429;
+  --color-motif-examen-blanc: #f58ab0;
+  --color-motif-examen-blanc-soft: #401a2a;
+  --color-motif-rdv-pedagogique: #ff9b5e;
+  --color-motif-rdv-pedagogique-soft: #40220f;
   --color-motif-administration: #d6a787;
   --color-motif-administration-soft: #33251c;
   --color-motif-indisponibilite: #a3aeaa;

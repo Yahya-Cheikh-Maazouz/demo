@@ -53,7 +53,7 @@ type BlockProps = {
   /** Position on the hour grid (top, height, left, width). */
   style: CSSProperties;
   heightPx: number;
-  /** Narrow side band next to the lessons that overlap it (week view): lock and motif written vertically. */
+  /** Narrow side band (week view: next to the lessons that overlap it, or any instructor's or vehicle's under « Tous les moniteurs »). */
   band?: boolean;
   onOpen: (occurrence: PlanningUnavailability) => void;
 };
@@ -63,7 +63,7 @@ type BlockProps = {
  * its own lane beside the lessons that overlap it. Its card at the top (lock, « Indisponible »,
  * range, motif, vehicle, instructor or agency, « Sous conditions ») is a button that opens the rule.
  * The hatched area lets clicks through to the free half-hours underneath. In a narrow week column
- * shared with lessons, the block is a side band: the lock, then the motif and the range written
+ * shared with lessons (or under « Tous les moniteurs »), the block is a side band: the lock, then who, the motif and the range written
  * from top to bottom over the whole band (the full text is in its name and tooltip).
  */
 export function UnavailabilityBlock({ occurrence, lines, range, style, heightPx, band = false, onOpen }: BlockProps) {
@@ -86,9 +86,10 @@ export function UnavailabilityBlock({ occurrence, lines, range, style, heightPx,
         >
           <Lock className="size-3.5 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
           <span className="min-h-0 flex-1 overflow-hidden rounded-sm bg-motif-indisponibilite-soft/95 px-px text-start text-[11px] leading-[14px] text-ellipsis whitespace-nowrap [writing-mode:vertical-rl]">
-            <span className="font-bold">{lines.motif}</span>
+            {/* Who (or which car) first: under « Tous les moniteurs » it is what the band must say before it is cut. */}
+            {(lines.who ?? lines.vehicle) && <span className="font-bold">{lines.who ?? lines.vehicle} · </span>}
+            <span className={lines.who ?? lines.vehicle ? "font-semibold" : "font-bold"}>{lines.motif}</span>
             <span className="text-ink-muted"> · {range}</span>
-            {lines.who && <span className="text-ink-muted"> · {lines.who}</span>}
           </span>
         </button>
       </div>

@@ -1,7 +1,8 @@
 "use client";
 
 import type { CSSProperties, DragEvent } from "react";
-import { TriangleAlert, UserRound } from "lucide-react";
+import { Clock, TriangleAlert, UserRound, X } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/cn";
 import { formatDateLong, formatDayOfMonth, formatMonthShort, formatTime, formatWeekdayShort, initials } from "@/lib/format";
 import { IN_ROOM_LABEL, instructorLabel, motifsLabel, PLANNING_ALERT_LABELS } from "@/lib/planning-motifs";
@@ -41,7 +42,7 @@ export function StatusPill({ lesson, className, wrap = false }: { lesson: Planni
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 px-1.5 text-[10px] font-bold",
+        "inline-flex max-w-full items-center gap-1 px-1.5 text-[11px] font-bold",
         wrap ? "min-h-[18px] rounded-[9px] py-[3px] leading-3" : "h-[18px] rounded-full leading-none whitespace-nowrap",
         status.className,
         className,
@@ -57,7 +58,7 @@ export function StatusPill({ lesson, className, wrap = false }: { lesson: Planni
 export function AlertMark({ lesson }: { lesson: PlanningLesson }) {
   if (lesson.alerts.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-0.5 text-[10px] leading-none font-bold text-danger">
+    <span className="inline-flex items-center gap-0.5 text-[11px] leading-none font-bold text-danger">
       <TriangleAlert className="size-3 shrink-0" aria-hidden strokeWidth={2.5} />
       Alerte
     </span>
@@ -73,10 +74,10 @@ export type CardDensity = "mini" | "compact" | "regular";
  */
 export const HIGHLIGHT_CLASS = "planning-highlight";
 
-/** Variant by the card's height on the grid: 30 min, 1 h (compact, U01), longer. */
-export function densityFor(heightPx: number): CardDensity {
-  if (heightPx < 52) return "mini";
-  if (heightPx < 100) return "compact";
+/** Variant by the minutes shown on the grid: one line under 45 min (client's review), compact under 1 h, full card. */
+export function densityFor(minutes: number): CardDensity {
+  if (minutes < 45) return "mini";
+  if (minutes < 60) return "compact";
   return "regular";
 }
 
@@ -101,14 +102,16 @@ type LessonCardProps = {
 };
 
 /**
- * A lesson on the hour grid (U01): zone 1 motif icon, student, « 08:00–09:00 · Conduite » (the
- * motif goes under the time when the line is too short, never cut, except on 30-minute cards); a
- * separator; zone 2 « Moniteur : Prénom Nom » (the name alone in a narrow lane) or « En Salle », the
- * status and a red « Alerte ».
- * The 1-hour variant (compact) keeps the student, the time and the motif first: zone 2 is one row,
- * status with the instructor's initials (none when the column already names him), the alert
- * pictogram next to the student. A button: click or Enter opens the sheet; its accessible name
- * carries every detail.
+ * A lesson on the hour grid (U01, client's review of the card). Two equal halves on each side of a
+ * thin separator: zone 1 (who, when, what) motif icon and student, then « 🕘 08:00–09:00 · Conduite »
+ * (the motif goes under the time when the line is too short, never cut); zone 2 (metadata)
+ * « Moniteur : Prénom Nom » on one line (the name alone, then the initials, as the card narrows) or
+ * « En Salle », the status and a red « Alerte ». A half grows past the middle only when its content
+ * needs it.
+ * Under 1 hour (compact), zone 2 is one row: initials and status. Under 45 minutes (mini), one line
+ * « 11:30 Emma Rousseau »: the motif by the card's colour, red marks for an alert or an absence, the
+ * rest in the tooltip. A button: click or Enter opens the sheet; its accessible name carries every
+ * detail.
  */
 export function LessonCard({
   lesson,
@@ -139,109 +142,88 @@ export function LessonCard({
       onClick={() => onSelect(lesson.id)}
       aria-label={lessonAccessibleName(lesson)}
       aria-haspopup="dialog"
+      title={density === "mini" ? lessonAccessibleName(lesson) : undefined}
       style={style}
       className={cn(
         "group/card @container/card flex min-w-0 flex-col overflow-hidden rounded-lg border border-l-[3px] text-left",
-        // Compact: a zone 2 that no longer fits under a long motif wraps into a second column, beyond
-        // the padding (gap) and out of sight, instead of being cut in half (student, time and motif
-        // come first, U01).
-        density === "compact" && "flex-wrap gap-x-4 *:w-full",
         cancelled ? "text-ink-muted" : "text-ink",
         "transition-[box-shadow,transform] duration-150",
         cardFrame(lesson),
         inRoom && "border-dashed",
-        density === "mini" ? "px-1.5 py-0.5" : density === "compact" ? "px-2 py-1" : "px-2.5 py-1.5",
+        density === "mini" ? "justify-center px-1.5" : "px-2 py-1",
         draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
-        highlighted ? cn(HIGHLIGHT_CLASS, "z-20") : cn("z-10 shadow-sm hover:z-20 hover:shadow-raised", selected && "ring-2 ring-brand/70"),
+        highlighted
+          ? cn(HIGHLIGHT_CLASS, "z-20")
+          : cn("z-10 hover:z-20 hover:shadow-raised", !cancelled && "shadow-sm", selected && "ring-2 ring-brand/70"),
         className,
       )}
     >
-      {/* Zone 1: motif icon, student, time and motif (one box: it never wraps away). */}
-      <span className="flex min-w-0 flex-col">
-        <span className="flex min-w-0 items-center gap-1">
-          <meta.icon className={cn("size-3.5 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} aria-hidden strokeWidth={2.25} />
-          <span className={cn("truncate text-xs leading-4 font-bold", cancelled && "line-through")}>{student}</span>
-          {density === "mini" && (
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              <MiniStatus lesson={lesson} />
-            </span>
-          )}
-          {density === "compact" && lesson.alerts.length > 0 && (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[10px] leading-none font-bold text-danger">
-              <TriangleAlert className="size-3 shrink-0" aria-hidden strokeWidth={2.5} />
-              <span className="hidden @min-[13rem]/card:inline">Alerte</span>
-            </span>
-          )}
+      {density === "mini" ? (
+        <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", cancelled && "line-through")}>
+          <span className="shrink-0 tabular-nums">{formatTime(lesson.start)}</span>
+          <span className="truncate font-bold">{student}</span>
+          <MiniMarks lesson={lesson} />
         </span>
-        {/* The time may break after its dash in a narrow lane; the motif wraps under it rather than being cut (U01). */}
-        <span
-          className={cn(
-            "flex min-w-0 gap-x-1 text-[11px] leading-[14px] text-ink-muted",
-            density === "mini" ? "whitespace-nowrap" : "flex-wrap",
-            cancelled && "line-through",
-          )}
-        >
-          {/* The separator stays at the end of the time (no-break space), never alone on a line. */}
-          <span className={cn("tabular-nums", density === "mini" && "shrink-0")}>
-            {formatTime(lesson.start)}–<wbr />
-            {formatTime(lesson.end)}
-            {"\u00a0·"}
-          </span>
-          <span
-            className={cn(
-              "font-semibold",
-              cancelled ? "text-ink-muted" : "text-ink",
-              density === "mini" ? "truncate" : density === "compact" && "line-clamp-2",
-            )}
-          >
-            {motif}
-          </span>
-        </span>
-      </span>
-
-      {density === "compact" && (
-        // Zone 2 in one row, with its separator (they leave together): « En Salle » or the instructor's
-        // initials (when the column does not name him and they fit beside the status), then the status.
-        <span className="flex min-w-0 flex-col">
-          <span aria-hidden className="my-px block border-t border-ink/10" />
-          <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px]">
-            {inRoom ? (
-              <span className="shrink-0 font-bold text-ink">{IN_ROOM_LABEL}</span>
-            ) : (
-              !instructorInColumn &&
-              lesson.instructor && (
-                <InstructorShort
-                  firstName={lesson.instructor.firstName}
-                  lastName={lesson.instructor.lastName}
-                  visibility={initialsVisibility(cardStatus(lesson).label)}
-                />
-              )
-            )}
-            <StatusPill lesson={lesson} wrap className="min-w-0" />
-          </span>
-        </span>
-      )}
-
-      {density === "regular" && (
+      ) : (
         <>
-          <span aria-hidden className="my-1 block border-t border-ink/10" />
-          {/* Zone 2: instructor or « En Salle » (the name goes on a second line in a narrow card), status, alert. */}
-          <span className="flex min-w-0 items-start gap-1 text-[11px] leading-[14px] text-ink-muted">
-            {inRoom ? (
-              <span className="truncate font-bold text-ink">{IN_ROOM_LABEL}</span>
+          {/* Zone 1: who, when, what. */}
+          <span className="flex min-w-0 flex-1 flex-col pb-0.5">
+            <span className="flex min-w-0 items-center gap-1">
+              <meta.icon className={cn("size-3.5 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} aria-hidden strokeWidth={2.25} />
+              <span className={cn("truncate text-xs leading-4 font-bold", cancelled && "line-through")}>{student}</span>
+              {density === "compact" && lesson.alerts.length > 0 && (
+                <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[11px] leading-none font-bold text-danger">
+                  <TriangleAlert className="size-3 shrink-0" aria-hidden strokeWidth={2.5} />
+                  <span className="hidden @min-[13rem]/card:inline">Alerte</span>
+                </span>
+              )}
+            </span>
+            {/* The time may break after its dash in a narrow lane; the motif wraps under it rather than being cut (U01). */}
+            <span className={cn("flex min-w-0 flex-wrap items-center gap-x-1 text-[11px] leading-[14px]", cancelled && "line-through")}>
+              {/* The separator stays at the end of the time (no-break space), never alone on a line; a narrow lane drops the clock. */}
+              <span className="tabular-nums">
+                <Clock className="mr-1 hidden size-3 align-[-2px] @min-[6.5rem]/card:inline-block" aria-hidden strokeWidth={1.75} />
+                {formatTime(lesson.start)}–<wbr />
+                {formatTime(lesson.end)}
+                {" ·"}
+              </span>
+              <span className="font-semibold">{motif}</span>
+            </span>
+          </span>
+          <span aria-hidden className="block border-t border-ink/10" />
+          {/* Zone 2: instructor or « En Salle », status, alert. */}
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+            {density === "compact" ? (
+              <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px]">
+                {inRoom ? (
+                  <span className="shrink-0 font-bold text-ink">{IN_ROOM_LABEL}</span>
+                ) : (
+                  !instructorInColumn &&
+                  lesson.instructor && (
+                    <InstructorShort
+                      firstName={lesson.instructor.firstName}
+                      lastName={lesson.instructor.lastName}
+                      visibility={initialsVisibility(cardStatus(lesson).label)}
+                    />
+                  )
+                )}
+                <StatusPill lesson={lesson} wrap className="min-w-0" />
+              </span>
             ) : (
               <>
-                <UserRound className="mt-px size-3 shrink-0" aria-hidden />
-                <span className="line-clamp-2 min-w-0">
-                  <span className="hidden @min-[6rem]/card:inline">Moniteur : </span>
-                  <span className="font-semibold text-ink">{instructorLabel(lesson)}</span>
+                <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px] text-ink-muted">
+                  {lesson.instructor ? (
+                    <InstructorLine firstName={lesson.instructor.firstName} lastName={lesson.instructor.lastName} />
+                  ) : (
+                    <span className="truncate font-bold text-ink">{IN_ROOM_LABEL}</span>
+                  )}
+                </span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <StatusPill lesson={lesson} wrap />
+                  <AlertMark lesson={lesson} />
                 </span>
               </>
             )}
-          </span>
-          <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <StatusPill lesson={lesson} wrap />
-            <AlertMark lesson={lesson} />
           </span>
         </>
       )}
@@ -250,41 +232,58 @@ export function LessonCard({
 }
 
 /**
- * Smallest card (content box) where the instructor's initials (≈ 34 px with the gap) fit beside this
+ * Smallest card (content box) where the instructor's avatar (20 px and the gap) fits beside this
  * status pill: the status comes first. Written out in full so Tailwind finds the classes.
  */
 function initialsVisibility(statusLabel: string): string {
   if (statusLabel.length <= 8) return "@min-[6.75rem]/card:flex"; // Confirmé, Effectué, Annulé, Absent
   if (statusLabel.length <= 13) return "@min-[7.75rem]/card:flex"; // À confirmer, À replanifier
-  if (statusLabel.length <= 16) return "@min-[8.75rem]/card:flex"; // Effectué · signé
+  if (statusLabel.length <= 16) return "@min-[8.75rem]/card:flex"; // Effectué · signé, Absent · facturé
   return "@min-[11rem]/card:flex"; // En attente de paiement
 }
 
 /**
- * Compact zone 2: « KB », the full name once the card is wide enough, nothing in a card too narrow
- * for it and the status (the name stays in the card's accessible name and in the tooltip).
+ * Compact zone 2: the instructor's initials avatar, the full name once the card is wide enough,
+ * nothing in a card too narrow for it and the status (the name stays in the card's accessible name
+ * and in the tooltip).
  */
 function InstructorShort({ firstName, lastName, visibility }: { firstName: string; lastName: string; visibility: string }) {
   const full = `${firstName} ${lastName}`;
   return (
-    <span className={cn("hidden shrink-0 items-center gap-0.5 font-semibold text-ink", visibility)} title={`Moniteur : ${full}`}>
-      <UserRound className="size-3 shrink-0 text-ink-muted" aria-hidden />
-      <span className="@min-[13rem]/card:hidden">{initials(firstName, lastName)}</span>
+    <span className={cn("hidden shrink-0 items-center gap-1 font-semibold text-ink", visibility)} title={`Moniteur : ${full}`}>
+      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25" />
       <span className="hidden @min-[13rem]/card:inline">{full}</span>
     </span>
   );
 }
 
-/** 30-minute cards: the status icon and the alert pictogram only (the full text is in the accessible name). */
-function MiniStatus({ lesson }: { lesson: PlanningLesson }) {
-  const status = cardStatus(lesson);
+/**
+ * « Moniteur : Prénom Nom » on one line, never two (client's review): the label goes first as the
+ * card narrows, then the name gives way to the initials avatar (full name in the tooltip).
+ */
+function InstructorLine({ firstName, lastName }: { firstName: string; lastName: string }) {
+  const full = `${firstName} ${lastName}`;
   return (
-    <>
-      {lesson.alerts.length > 0 && <TriangleAlert className="size-3 text-danger" aria-hidden strokeWidth={2.5} />}
-      <span className={cn("inline-flex size-4 items-center justify-center rounded-full", status.className)}>
-        <status.icon className="size-2.5" aria-hidden strokeWidth={2.75} />
+    <span className="flex min-w-0 items-center gap-1" title={`Moniteur : ${full}`}>
+      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25 @min-[6.5rem]/card:hidden" />
+      <UserRound className="hidden size-3 shrink-0 @min-[6.5rem]/card:block" aria-hidden />
+      <span className="hidden min-w-0 truncate @min-[6.5rem]/card:block">
+        <span className="hidden @min-[10rem]/card:inline">Moniteur : </span>
+        <span className="font-semibold text-ink">{full}</span>
       </span>
-    </>
+    </span>
+  );
+}
+
+/** Cards under 45 minutes: only what needs attention stays visible, in red (absence, alert); the status is in the tooltip. */
+function MiniMarks({ lesson }: { lesson: PlanningLesson }) {
+  const absent = lesson.status === "annule" && lesson.noShow;
+  if (!absent && lesson.alerts.length === 0) return null;
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-0.5 text-danger">
+      {absent && <X className="size-3" aria-hidden strokeWidth={2.75} />}
+      {lesson.alerts.length > 0 && <TriangleAlert className="size-3" aria-hidden strokeWidth={2.5} />}
+    </span>
   );
 }
 
@@ -292,38 +291,36 @@ type ClusterCardProps = {
   lessons: PlanningLesson[];
   start: string;
   end: string;
+  /** Height on the grid: how many lesson lines fit. */
+  heightPx: number;
   style?: CSSProperties;
+  className?: string;
   highlighted?: boolean;
   onOpen: () => void;
 };
 
-/** Chips shown in a « N RDV » card; the others are counted (« +2 »). */
-const CLUSTER_CHIPS = 6;
-
-/** « 1 annulé · 2 absents »: the lessons of a cluster that no longer take place, in words. */
-function offLabel(lessons: PlanningLesson[]): string | null {
-  const cancelled = lessons.filter((l) => isCancelled(l) && !l.noShow).length;
-  const absent = lessons.filter((l) => isCancelled(l) && l.noShow).length;
-  const parts = [
-    cancelled > 0 ? `${cancelled} annulé${cancelled > 1 ? "s" : ""}` : null,
-    absent > 0 ? `${absent} absent${absent > 1 ? "s" : ""}` : null,
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : null;
-}
+/** One lesson line of a « N RDV » card: 16 px + 2 px gap. Frame (padding + borders): 10 px; header line: 18 px. */
+const CLUSTER_ROW_PX = 18;
+const CLUSTER_FRAME_PX = 10;
+const CLUSTER_HEADER_PX = 18;
+const linesIn = (px: number) => Math.floor((px + 2) / CLUSTER_ROW_PX);
 
 /**
- * Week view with « Tous les moniteurs »: overlapping lessons of a day merged into one block
- * « 3 RDV · 09:00–10:30 » (F-9), one chip per lesson with its motif icon (hollow and struck through
- * when cancelled or absent, also counted in words). A click opens the day view of that day, one
- * column per instructor.
+ * Week view with « Tous les moniteurs »: overlapping lessons of a day merged into one block (F-9),
+ * one line per lesson (« C. Robert · SL ») on its motif colour with its status, so who, what and
+ * which status read without a click (client's review). The header « 3 RDV · 09:00–10:30 » shows
+ * when every line fits under it; a card too short for all lines ends with « +2 autres ». A click
+ * opens the day view of that day, one column per instructor.
  */
-export function ClusterCard({ lessons, start, end, style, highlighted, onOpen }: ClusterCardProps) {
+export function ClusterCard({ lessons, start, end, heightPx, style, className, highlighted, onOpen }: ClusterCardProps) {
   const alerts = lessons.some((l) => l.alerts.length > 0);
   const names = lessons.map(
     (l) => `${l.student.firstName} ${l.student.lastName} (${motifsLabel(l)}, ${instructorLine(l)}, ${cardStatus(l).label.toLowerCase()})`,
   );
-  const off = offLabel(lessons);
-  const more = lessons.length - CLUSTER_CHIPS;
+  const header = lessons.length <= linesIn(heightPx - CLUSTER_FRAME_PX - CLUSTER_HEADER_PX);
+  const fit = header ? lessons.length : linesIn(heightPx - CLUSTER_FRAME_PX);
+  const shown = lessons.length <= fit ? lessons : lessons.slice(0, Math.max(fit - 1, 0));
+  const more = lessons.length - shown.length;
   return (
     <button
       type="button"
@@ -332,50 +329,56 @@ export function ClusterCard({ lessons, start, end, style, highlighted, onOpen }:
       aria-label={`${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${names.join(" ; ")}${alerts ? ". Alerte" : ""}. Voir la journée`}
       style={style}
       className={cn(
-        "flex min-w-0 flex-col overflow-hidden rounded-lg border border-l-[3px] border-brand/30 border-l-brand bg-brand-soft px-2.5 py-1.5 text-left text-ink",
-        "transition-shadow duration-150",
+        "flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-line-strong bg-surface p-1 text-left text-ink",
+        "transition-[box-shadow,filter] duration-150",
         highlighted ? cn(HIGHLIGHT_CLASS, "z-20") : "z-10 shadow-sm hover:z-20 hover:shadow-raised",
+        className,
       )}
     >
-      <span className="text-sm leading-5 font-extrabold">{lessons.length} RDV</span>
-      <span className="text-[11px] leading-[14px] font-semibold text-ink-muted tabular-nums">
-        {formatTime(start)}–<wbr />
-        {formatTime(end)}
-      </span>
-      <span aria-hidden className="mt-1 flex flex-wrap items-center gap-1">
-        {lessons.slice(0, CLUSTER_CHIPS).map((l) => (
-          <MotifChip key={l.id} lesson={l} />
-        ))}
-        {more > 0 && <span className="text-[10px] font-bold text-ink-muted">+{more}</span>}
-        {alerts && (
-          <span className="ml-0.5 inline-flex items-center gap-0.5 text-[10px] font-bold text-danger">
-            <TriangleAlert className="size-3" strokeWidth={2.5} />
-            Alerte
+      {header && (
+        <span className="flex h-4 shrink-0 items-baseline gap-1 truncate px-0.5 text-[11px] leading-4">
+          <span className="font-extrabold">{lessons.length} RDV</span>
+          <span className="font-semibold text-ink-muted tabular-nums">
+            {formatTime(start)}–{formatTime(end)}
           </span>
-        )}
-      </span>
-      {off && (
-        <span aria-hidden className="mt-0.5 text-[10px] leading-3 font-semibold text-ink-muted">
-          {off}
+        </span>
+      )}
+      {shown.map((l) => (
+        <ClusterLine key={l.id} lesson={l} />
+      ))}
+      {more > 0 && (
+        <span aria-hidden className="h-4 shrink-0 px-0.5 text-[11px] leading-4 font-bold text-ink-muted">
+          {shown.length > 0 ? `+${more} autre${more > 1 ? "s" : ""}` : `${more} RDV`}
         </span>
       )}
     </button>
   );
 }
 
-/** One lesson of a « N RDV » card: its motif icon on the motif colour; hollow, grey and struck through once cancelled or absent. */
-function MotifChip({ lesson }: { lesson: PlanningLesson }) {
+/** « 🚗 C. Robert · SL ✓ »: the motif icon and tint, the student, the instructor's initials (« Salle » in room), the status icon. */
+function ClusterLine({ lesson }: { lesson: PlanningLesson }) {
   const meta = CATEGORY_STYLE[lesson.type];
-  const off = isCancelled(lesson);
+  const status = cardStatus(lesson);
+  const cancelled = isCancelled(lesson);
+  const who = lesson.instructor ? initials(lesson.instructor.firstName, lesson.instructor.lastName) : "Salle";
   return (
     <span
-      className={cn(
-        "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full",
-        off ? "border border-dashed border-ink-subtle bg-surface text-ink-subtle" : cn(meta.swatch, "text-surface"),
-      )}
+      aria-hidden
+      title={lessonAccessibleName(lesson)}
+      className={cn("flex h-4 min-w-0 shrink-0 items-center gap-1 rounded-sm border-l-[3px] pl-1 text-[11px] leading-4", cardFrame(lesson))}
     >
-      <meta.icon className="size-2.5" strokeWidth={2.5} />
-      {off && <span className="absolute inset-x-px top-1/2 h-px -rotate-45 bg-ink-muted" />}
+      <meta.icon className={cn("size-3 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} strokeWidth={2.25} />
+      {/* The student's name gives way first: the instructor's initials always show. */}
+      <span className={cn("min-w-0 truncate font-semibold", cancelled && "line-through")}>
+        {lesson.student.firstName.charAt(0)}. {lesson.student.lastName}
+      </span>
+      <span className={cn("shrink-0 text-ink-muted", cancelled && "line-through")}>· {who}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1">
+        {lesson.alerts.length > 0 && <TriangleAlert className="size-3 text-danger" strokeWidth={2.5} />}
+        <span className={cn("inline-flex size-4 items-center justify-center rounded-full", status.className)}>
+          <status.icon className="size-2.5" strokeWidth={2.5} />
+        </span>
+      </span>
     </span>
   );
 }

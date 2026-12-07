@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useRef, useState, type DragEvent, type ReactNode, type UIEvent } from "react";
 import { BookOpen, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { dayKey } from "@/lib/format";
@@ -11,8 +11,11 @@ import { ClusterCard, densityFor, LessonCard } from "./lesson-card";
 import { HATCH_STYLE } from "./motif-meta";
 import { UnavailabilityBlock, type UnavailabilityLines } from "./unavailability-card";
 
-/** Height of one hour (A04). A 1-hour card gets the compact variant (U01). */
-export const HOUR_PX = 80;
+/**
+ * Height of one hour (A04). A 1-hour card holds both halves of the full card (student, time and
+ * motif; instructor and status), and a half-hour stays a target of at least 44 px.
+ */
+export const HOUR_PX = 96;
 const HALF_PX = HOUR_PX / 2;
 const SNAP_MINUTES = 30;
 const DAY_MINUTES = 24 * 60;
@@ -174,9 +177,11 @@ type Placement = { left: string; width: string; lanes: number; band: boolean };
  * Side-by-side lanes inside each chain of overlapping items. Equal lanes by default (day view: wide
  * columns, a block keeps its card beside the lessons). With `bands` (week view: narrow columns), a
  * lane holding only unavailabilities next to lessons shrinks to a side band (lock and motif written
- * vertically), so the lesson cards keep a readable width.
+ * vertically), so the lesson cards keep a readable width. With `shared` (« Tous les moniteurs »), an
+ * instructor's or vehicle's unavailability is always a band: a hatched column would read « agence
+ * fermée » (client's review); only an agency closure still covers the column.
  */
-function placeItems(items: GridItem[], bands: boolean): Map<string, Placement> {
+function placeItems(items: GridItem[], bands: boolean, shared: boolean): Map<string, Placement> {
   const result = new Map<string, Placement>();
   for (const cluster of clustersOf(items)) {
     const laneEnds: number[] = [];
@@ -195,7 +200,10 @@ function placeItems(items: GridItem[], bands: boolean): Map<string, Placement> {
       laneOf.set(item.id, index);
     }
     const hasLessons = cluster.some((item) => item.kind !== "block");
-    const isBand = laneItems.map((list) => bands && hasLessons && list.every((item) => item.kind === "block"));
+    const isBand = laneItems.map(
+      (list) =>
+        bands && list.every((item) => item.kind === "block" && (hasLessons || (shared && item.occurrence.resource !== "agence"))),
+    );
     const bandCount = isBand.filter(Boolean).length;
     const fullCount = laneItems.length - bandCount;
     const rest = `(100% - ${bandCount * BAND_PX}px)`;
@@ -203,7 +211,8 @@ function placeItems(items: GridItem[], bands: boolean): Map<string, Placement> {
       const lane = laneOf.get(item.id)!;
       const bandsBefore = isBand.slice(0, lane).filter(Boolean).length;
       const fullBefore = lane - bandsBefore;
-      const left = `calc(${bandsBefore * BAND_PX}px + ${rest} * ${fullBefore} / ${fullCount} + ${GUTTER_PX}px)`;
+      const share = fullCount > 0 ? ` + ${rest} * ${fullBefore} / ${fullCount}` : "";
+      const left = `calc(${bandsBefore * BAND_PX}px${share} + ${GUTTER_PX}px)`;
       const width = isBand[lane] ? `${BAND_PX - 2 * GUTTER_PX}px` : `calc(${rest} / ${fullCount} - ${2 * GUTTER_PX}px)`;
       result.set(item.id, { left, width, lanes: fullCount, band: isBand[lane] });
     }
@@ -239,7 +248,7 @@ function columnItems(column: GridColumn, opening: MinuteRange, mergeOverlaps: bo
 
 /**
  * Hour grid of the week and day views (A04): Europe/Paris hours, solid full-hour lines, dashed
- * half-hours, sticky header, vertical scroll inside, red « now » line. A click on a free half-hour
+ * half-hours, days pinned to the top of the page (one vertical scroll), red « now » line. A click on a free half-hour
  * creates there (mouse shortcut; « + Nouveau RDV » is the keyboard way); a movable card can be
  * dragged to another half-hour, day or instructor column (the sheet's « Modifier le rendez-vous »
  * is the keyboard way).
@@ -269,8 +278,16 @@ export function TimeGrid({
   const height = ((range.end - range.start) / 60) * HOUR_PX;
   const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
   const nowMinutes = parisMinutes(now);
+  const nowMs = Date.parse(now);
   const nowDay = dayKey(now);
-  const template = { gridTemplateColumns: `4rem repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))` };
+  const template = {
+    gridTemplateColumns: `4rem repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))`,
+    minWidth: `calc(4rem + ${columns.length} * ${minColumnWidth})`,
+  };
+  const headerRef = useRef<HTMLDivElement>(null);
+  const followScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (headerRef.current) headerRef.current.scrollLeft = event.currentTarget.scrollLeft;
+  };
   const halfHours = Array.from({ length: (range.end - range.start) / 30 }, (_, i) => range.start + i * 30);
   const hours = Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, i) => range.start + i * 60);
 
@@ -290,23 +307,27 @@ export function TimeGrid({
     <div
       role="region"
       aria-label="Grille horaire (heure de Paris)"
-      className="relative h-[clamp(30rem,calc(100dvh-14rem),58rem)] overflow-auto overscroll-contain rounded-2xl border border-line bg-surface shadow-card"
+      className="relative overflow-clip rounded-2xl border border-line bg-surface shadow-card"
     >
-      <div style={{ minWidth: `calc(4rem + ${columns.length} * ${minColumnWidth})` }}>
-        {/* Sticky header: « PARIS » corner, days or instructors. */}
-        <div className="sticky top-0 z-30 grid border-b border-line bg-surface" style={template}>
-          <div className="sticky left-0 z-10 flex items-end justify-center bg-surface pb-2.5">
-            <span className="text-[10px] font-bold tracking-[0.14em] text-ink-subtle uppercase">
-              Paris<span className="sr-only"> : heures de Paris</span>
-            </span>
-          </div>
+      {/* One vertical scroll, the page's (client's review): the days stay pinned under the top of the
+          screen (under the phone bar below lg); they follow the body's horizontal scroll. Empty corner
+          over the hours: one time zone, the region's name says Paris. */}
+      <div
+        ref={headerRef}
+        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-0"
+      >
+        <div className="grid" style={template}>
+          <div className="sticky left-0 z-10 bg-surface" />
           {columns.map((column) => (
             <div key={column.key} className={cn("min-w-0 border-l border-line", column.isToday && "bg-brand-soft/50")}>
               {column.header}
             </div>
           ))}
         </div>
+      </div>
 
+      {/* Horizontal scroll only (narrow screens, many instructors): the wheel scrolls the page. */}
+      <div onScroll={followScroll} className="overflow-x-auto overflow-y-hidden overscroll-x-contain">
         <div className="relative grid" style={template}>
           {/* Hour lines (solid) and half-hour lines (dashed), behind everything. */}
           <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 left-16">
@@ -337,7 +358,7 @@ export function TimeGrid({
 
           {columns.map((column) => {
             const items = columnItems(column, defaultRange, mergeOverlaps);
-            const placements = placeItems(items, blockBands);
+            const placements = placeItems(items, blockBands, mergeOverlaps);
             const placeOf = (item: GridItem): Placement =>
               placements.get(item.id) ?? { left: `${GUTTER_PX}px`, width: `calc(100% - ${2 * GUTTER_PX}px)`, lanes: 1, band: false };
             // DOM order = time order (an unavailability before the lessons of the same range): Tab reads the column from top to bottom.
@@ -433,7 +454,7 @@ export function TimeGrid({
                   const position = { left: place.left, width: place.width };
                   const top = toPx(item.start);
 
-                  // Unavailabilities: grey hatched blocks (I02), in a lane of their own when a lesson overlaps them.
+                  // Unavailabilities: grey hatched blocks (I02), in a lane of their own when a lesson overlaps them, a side band under « Tous les moniteurs ».
                   if (item.kind === "block") {
                     const blockHeight = Math.max(toPx(item.end) - top, HALF_PX);
                     return (
@@ -454,15 +475,18 @@ export function TimeGrid({
                     const group = item.spans;
                     const first = group.reduce((a, b) => (a.lesson.start <= b.lesson.start ? a : b)).lesson;
                     const last = group.reduce((a, b) => (a.lesson.end >= b.lesson.end ? a : b)).lesson;
+                    const clusterHeight = Math.max(toPx(item.end) - top - 2, 34);
                     return (
                       <ClusterCard
                         key={item.id}
                         lessons={group.map((s) => s.lesson)}
                         start={first.start}
                         end={last.end}
+                        heightPx={clusterHeight}
                         highlighted={highlightId !== null && group.some((s) => s.id === highlightId)}
                         onOpen={() => onOpenDay(column.dayKey)}
-                        style={{ position: "absolute", top: top + 1, height: Math.max(toPx(item.end) - top - 2, 34), ...position }}
+                        className={Date.parse(last.end) <= nowMs ? "saturate-50 hover:saturate-100" : undefined}
+                        style={{ position: "absolute", top: top + 1, height: clusterHeight, ...position }}
                       />
                     );
                   }
@@ -471,12 +495,17 @@ export function TimeGrid({
                   const lesson = span.lesson;
                   const cardHeight = Math.max(toPx(span.end) - top - 2, 34);
                   const movable = isMovable(lesson);
+                  const minutes = span.end - span.start;
+                  // Half a narrow (week) column: under 1 h 30 the full card's zone 2 no longer fits, the compact one does.
+                  const narrowLane = blockBands && place.lanes === 2 && minutes >= 45 && minutes < 90;
                   return (
                     <LessonCard
                       key={item.id}
                       lesson={lesson}
-                      density={place.lanes > 2 ? "mini" : densityFor(cardHeight)}
+                      density={place.lanes > 2 ? "mini" : narrowLane ? "compact" : densityFor(minutes)}
                       instructorInColumn={column.namesInstructor}
+                      // Past slots step back: muted colours, full colours again under the pointer.
+                      className={Date.parse(lesson.end) <= nowMs ? "saturate-50 hover:saturate-100" : undefined}
                       highlighted={lesson.id === highlightId}
                       selected={lesson.id === selectedId}
                       draggable={movable}

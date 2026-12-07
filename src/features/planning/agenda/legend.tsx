@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { LEGEND_CATEGORIES, type LegendCategory } from "./agenda-range";
-import { CATEGORY_STYLE, HATCH_STYLE } from "./motif-meta";
+import { CATEGORY_STYLE } from "./motif-meta";
 
 type LegendProps = {
   active: LegendCategory | null;
@@ -12,9 +12,9 @@ type LegendProps = {
 
 /**
  * The legend is the category filter (A03): one category at a time, a second click on the active
- * one or « Afficher tout » releases it (V-12). Colours match the cards; the pressed state shows a
- * check, a border, a tint and bold text (never colour alone), and the other buttons keep their full
- * contrast (they still switch the filter).
+ * one or « Afficher tout » releases it (V-12). Each category shows the pictogram and colour of its
+ * cards; the pressed state shows a check, a border, a tint and bold text (never colour alone), and
+ * the other buttons keep their full contrast (they still switch the filter).
  */
 export function Legend({ active, onChange }: LegendProps) {
   return (
@@ -39,11 +39,7 @@ export function Legend({ active, onChange }: LegendProps) {
             {pressed ? (
               <Check className={cn("size-3.5", meta.text)} aria-hidden strokeWidth={3} />
             ) : (
-              <span
-                aria-hidden
-                className={cn("size-3 rounded-[4px]", category === "indisponibilite" ? "border border-motif-indisponibilite bg-motif-indisponibilite-soft" : meta.swatch)}
-                style={category === "indisponibilite" ? HATCH_STYLE : undefined}
-              />
+              <meta.icon className={cn("size-4 shrink-0", meta.text)} aria-hidden strokeWidth={2.25} />
             )}
             {meta.label}
           </button>

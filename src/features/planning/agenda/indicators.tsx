@@ -8,7 +8,7 @@ import type { PlanningIndicators as Indicators } from "@/lib/types";
 
 type PlanningIndicatorsProps = {
   indicators: Indicators;
-  /** « Du 30 nov. au 6 déc. »: the period the figures cover (K01). */
+  /** « Semaine 49 · 30 nov. – 6 déc. 2026 »: the period the figures cover (K01). */
   period: string;
   alertsOpen: boolean;
   alertsPanelId: string;

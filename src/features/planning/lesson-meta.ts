@@ -5,6 +5,7 @@ import {
   CalendarX,
   Car,
   CircleCheck,
+  CircleMinus,
   CircleX,
   ClipboardCheck,
   Clock,
@@ -12,7 +13,7 @@ import {
   FileClock,
   FileText,
   FileX,
-  Gauge,
+  Flag,
   GraduationCap,
   Hourglass,
   MessagesSquare,
@@ -27,9 +28,9 @@ import type { Lesson, LessonStatus, LessonType, StudentCodeSession } from "@/lib
 export const LESSON_TYPE_META: Record<LessonType, { label: string; icon: LucideIcon }> = {
   conduite: { label: "Leçon de conduite", icon: Car },
   code: { label: "Leçon de code", icon: BookOpen },
-  examen_blanc: { label: "Examen blanc", icon: ClipboardCheck },
+  examen_blanc: { label: "Examen blanc", icon: Flag },
   examen: { label: "Examen", icon: GraduationCap },
-  evaluation: { label: "Évaluation", icon: Gauge },
+  evaluation: { label: "Évaluation", icon: ClipboardCheck },
   rdv_pedagogique: { label: "Rendez-vous pédagogique", icon: MessagesSquare },
   administration: { label: "Rendez-vous administratif", icon: FileText },
 };
@@ -39,7 +40,7 @@ export const LESSON_STATUS_META: Record<LessonStatus, { label: string; tone: Ton
   a_confirmer: { label: "À confirmer", tone: "brand", icon: Hourglass },
   confirme: { label: "Confirmé", tone: "info", icon: CalendarCheck },
   effectue: { label: "Effectué", tone: "success", icon: CircleCheck },
-  annule: { label: "Annulé", tone: "neutral", icon: CircleX },
+  annule: { label: "Annulé", tone: "neutral", icon: CircleMinus },
   attente_paiement: { label: "En attente de paiement", tone: "warning", icon: Clock },
   a_replanifier: { label: "À replanifier", tone: "warning", icon: CalendarClock },
 };

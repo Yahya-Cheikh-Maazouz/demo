@@ -3,21 +3,21 @@
 
 import {
   BookOpen,
+  CalendarCheck,
   CalendarClock,
   Car,
   Check,
-  CircleCheck,
-  CircleDot,
-  CircleX,
+  CircleMinus,
   ClipboardCheck,
-  ClipboardList,
   Clock,
   FileText,
-  Gauge,
+  Flag,
   GraduationCap,
   Hourglass,
   Lock,
-  UserX,
+  MessagesSquare,
+  Signature,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { MOTIF_LABELS, motifsOf, staffStatusLabel } from "@/lib/planning-motifs";
@@ -44,7 +44,7 @@ export type MotifStyle = {
 export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   evaluation: {
     label: MOTIF_LABELS.evaluation,
-    icon: Gauge,
+    icon: ClipboardCheck,
     swatch: "bg-motif-evaluation",
     text: "text-motif-evaluation",
     card: "bg-motif-evaluation-soft border-motif-evaluation/35 border-l-motif-evaluation",
@@ -76,7 +76,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   examen_blanc: {
     label: MOTIF_LABELS.examen_blanc,
-    icon: ClipboardCheck,
+    icon: Flag,
     swatch: "bg-motif-examen-blanc",
     text: "text-motif-examen-blanc",
     card: "bg-motif-examen-blanc-soft border-motif-examen-blanc/40 border-l-motif-examen-blanc",
@@ -84,7 +84,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   rdv_pedagogique: {
     label: MOTIF_LABELS.rdv_pedagogique,
-    icon: ClipboardList,
+    icon: MessagesSquare,
     swatch: "bg-motif-rdv-pedagogique",
     text: "text-motif-rdv-pedagogique",
     card: "bg-motif-rdv-pedagogique-soft border-motif-rdv-pedagogique/35 border-l-motif-rdv-pedagogique",
@@ -124,29 +124,34 @@ export function lessonMatches(lesson: Pick<Lesson, "type" | "motifs">, category:
 /** Code alone, without an instructor: « En Salle », dashed card. */
 export const isInRoom = (lesson: Pick<Lesson, "instructor">) => lesson.instructor === null;
 
-/** Cancelled or absent lessons stay on the grid, greyed and struck through (V-3). */
-export const isCancelled = (lesson: Pick<Lesson, "status">) => lesson.status === "annule";
+/**
+ * Cancelled lesson: its slot is free again, so it stays on the grid as a struck-through ghost. A
+ * no-show (`noShow`, also "annule") is not one: the slot was used, the card stays normal with its
+ * red « Absent » status.
+ */
+export const isCancelled = (lesson: Pick<Lesson, "status" | "noShow">) => lesson.status === "annule" && !lesson.noShow;
 
 export type CardStatus = { label: string; icon: LucideIcon; className: string };
 
 /**
  * Status pill of a card (U02): « Confirmé » green outline, « Effectué · signé » green with a check,
- * « Absent » red, « À replanifier » amber, « À confirmer », « En attente de paiement », « Annulé ».
+ * « Absent » red with a cross (« Absent · facturé » once hours were charged), « À replanifier » amber,
+ * « À confirmer », « En attente de paiement », « Annulé » grey with a minus.
  * Every pill has its own background, so its text never sits on the motif tint (contrast ≥ 4.5:1).
  */
-export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence">): CardStatus {
-  const label = staffStatusLabel(lesson);
+export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence" | "chargedHours">): CardStatus {
+  const label = lesson.status === "annule" && lesson.noShow && lesson.chargedHours ? "Absent · facturé" : staffStatusLabel(lesson);
   switch (lesson.status) {
     case "confirme":
-      return { label, icon: CircleDot, className: "border border-success/60 bg-surface text-success" };
+      return { label, icon: CalendarCheck, className: "border border-success/60 bg-surface text-success" };
     case "effectue":
       return lesson.presence
-        ? { label, icon: CircleCheck, className: "bg-surface text-success" }
+        ? { label, icon: Signature, className: "bg-surface text-success" }
         : { label, icon: Check, className: "bg-success-soft text-success" };
     case "annule":
       return lesson.noShow
-        ? { label, icon: UserX, className: "border border-danger/40 bg-danger-soft text-danger" }
-        : { label, icon: CircleX, className: "bg-subtle text-ink-muted" };
+        ? { label, icon: X, className: "border border-danger/40 bg-danger-soft text-danger" }
+        : { label, icon: CircleMinus, className: "bg-subtle text-ink-muted" };
     case "a_replanifier":
       return { label, icon: CalendarClock, className: "border border-warning/50 bg-warning-soft text-warning" };
     case "a_confirmer":
@@ -156,9 +161,12 @@ export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence"
   }
 }
 
-/** Card frame by state: motif tint, amber for « À replanifier », grey for a cancelled lesson, dashed for « En Salle ». */
-export function cardFrame(lesson: Pick<Lesson, "type" | "status" | "instructor">): string {
+/**
+ * Card frame by state: motif tint, amber for « À replanifier », dashed for « En Salle ». A cancelled
+ * lesson is a ghost: no background (the free slot shows through) and a grey dashed outline.
+ */
+export function cardFrame(lesson: Pick<Lesson, "type" | "status" | "noShow" | "instructor">): string {
   if (lesson.status === "a_replanifier") return "bg-warning-soft border-warning/50 border-l-warning";
-  if (isCancelled(lesson)) return "bg-subtle border-line border-l-line-strong";
+  if (isCancelled(lesson)) return "bg-transparent border-dashed border-line-strong";
   return CATEGORY_STYLE[lesson.type].card;
 }

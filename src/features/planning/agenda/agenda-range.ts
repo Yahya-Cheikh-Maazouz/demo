@@ -2,7 +2,7 @@
 // (/gestion/planning?vue=semaine&date=2026-11-02&moniteur=i-sophie&motif=conduite&rdv=l-12).
 // Pure: client and server.
 
-import { formatDateMediumWithWeekday, formatDayMonthShort, formatDayMonthShortYear, formatMonthLong, formatMonthYear } from "@/lib/format";
+import { formatDateMediumWithWeekday, formatDayMonthShort, formatDayMonthShortYear, formatMonthYear } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime } from "@/lib/paris-time";
 import type { LessonType } from "@/lib/types";
 
@@ -15,7 +15,7 @@ export const AGENDA_TABS: ReadonlyArray<{ tab: AgendaTab; label: string }> = [
   { tab: "semaine", label: "Semaine" },
   { tab: "jour", label: "Journée" },
   { tab: "mois", label: "Mois" },
-  { tab: "rdvpermis", label: "RdvPermis" },
+  { tab: "rdvpermis", label: "RDV permis" },
 ];
 
 const VIEWS: readonly AgendaView[] = ["semaine", "jour", "mois"];
@@ -132,13 +132,6 @@ export function shiftedDate(query: Pick<AgendaQuery, "view" | "date">, direction
   return shiftMonth(query.date, direction);
 }
 
-/** Label of the « back to now » button (A01). */
-export const CURRENT_PERIOD_LABEL: Record<AgendaView, string> = {
-  semaine: "Semaine en cours",
-  jour: "Aujourd'hui",
-  mois: "Ce mois-ci",
-};
-
 /** An instant inside the day (noon), to feed the format.ts helpers. */
 export const noonOf = (key: string) => parisDateTime(key, 12).toISOString();
 
@@ -146,22 +139,34 @@ export const noonOf = (key: string) => parisDateTime(key, 12).toISOString();
 export const hhmm = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+/** ISO 8601 week number of a Monday (« Semaine 49 »): a week belongs to the year of its Thursday. */
+export function isoWeek(monday: string): number {
+  const thursday = addDays(monday, 3);
+  const dayOfYear = (Date.parse(`${thursday}T00:00:00Z`) - Date.parse(`${thursday.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000;
+  return Math.floor(dayOfYear / 7) + 1;
+}
+
 /**
- * Period of the toolbar: « Mardi 1 déc. 2026 », « Du 7 au 13 décembre », « Du 30 nov. au 6 déc. »,
- * « Du 28 déc. 2026 au 3 janv. 2027 », « Décembre 2026 ». A day key is not an instant: the
- * format.ts helpers read noon of that day.
+ * Period of the toolbar, always with its year (client's review): « Mardi 1 déc. 2026 »,
+ * « Semaine 50 · 7 – 13 déc. 2026 », « Semaine 49 · 30 nov. – 6 déc. 2026 »,
+ * « Semaine 53 · 28 déc. 2026 – 3 janv. 2027 », « Décembre 2026 ». A day key is not an instant:
+ * the format.ts helpers read noon of that day.
  */
 export function periodLabel(query: Pick<AgendaQuery, "view" | "date">): string {
   if (query.view === "jour") return formatDateMediumWithWeekday(noonOf(query.date));
   if (query.view === "mois") return formatMonthYear(noonOf(query.date));
   const days = weekDays(query.date);
   const first = noonOf(days[0]);
-  const last = noonOf(days[6]);
-  if (days[0].slice(0, 7) === days[6].slice(0, 7)) {
-    return `Du ${Number(days[0].slice(8))} au ${Number(days[6].slice(8))} ${formatMonthLong(last)}`;
-  }
-  if (days[0].slice(0, 4) !== days[6].slice(0, 4)) {
-    return `Du ${formatDayMonthShortYear(first)} au ${formatDayMonthShortYear(last)}`;
-  }
-  return `Du ${formatDayMonthShort(first)} au ${formatDayMonthShort(last)}`;
+  const last = formatDayMonthShortYear(noonOf(days[6]));
+  const from =
+    days[0].slice(0, 7) === days[6].slice(0, 7)
+      ? String(Number(days[0].slice(8)))
+      : days[0].slice(0, 4) === days[6].slice(0, 4)
+        ? formatDayMonthShort(first)
+        : formatDayMonthShortYear(first);
+  return `Semaine ${isoWeek(days[0])} · ${from} – ${last}`;
 }
+
+/** The displayed period holds today: « Aujourd'hui » would change nothing. */
+export const isCurrentPeriod = (query: Pick<AgendaQuery, "view" | "date">, todayKey: string) =>
+  periodLabel(query) === periodLabel({ view: query.view, date: todayKey });
