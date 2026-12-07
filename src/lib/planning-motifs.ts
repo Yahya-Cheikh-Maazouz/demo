@@ -193,7 +193,7 @@ export const UNAVAILABILITY_MOTIF_LABELS: Record<UnavailabilityMotif, string> = 
   examens: "Accompagnement aux examens",
   entretien: "Entretien courant",
   controle_technique: "Contrôle technique",
-  reparation: "Réparation",
+  reparation: "Atelier mécanique",
   fermeture: "Fermeture de l'agence",
   autre: "Autre",
 };
