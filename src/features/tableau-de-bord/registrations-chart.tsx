@@ -70,23 +70,26 @@ export function RegistrationsChart({ year, months }: { year: number; months: Mon
         ))}
       </div>
 
-      <table className="sr-only">
-        <caption>Inscriptions par mois en {year}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Mois</th>
-            <th scope="col">Inscriptions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.month}>
-              <th scope="row">{m.label}</th>
-              <td>{m.future ? "à venir" : m.count}</td>
+      {/* A table ignores the 1 px width of sr-only: its wrapper clips it (no page overflow on a phone). */}
+      <div className="sr-only">
+        <table>
+          <caption>Inscriptions par mois en {year}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Mois</th>
+              <th scope="col">Inscriptions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{m.label}</th>
+                <td>{m.future ? "à venir" : m.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <Dialog
         open={open !== null}

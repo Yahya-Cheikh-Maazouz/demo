@@ -93,25 +93,28 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
         ))}
       </ul>
 
-      <table className="sr-only">
-        <caption>Chiffre d&apos;affaires des six derniers mois, en euros</caption>
-        <thead>
-          <tr>
-            <th scope="col">Mois</th>
-            <th scope="col">Facturé TTC</th>
-            <th scope="col">Encaissé</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((m) => (
-            <tr key={m.month}>
-              <th scope="row">{m.label}</th>
-              <td>{formatCurrency(m.invoicedTtc)}</td>
-              <td>{formatCurrency(m.collected)}</td>
+      {/* A table ignores the 1 px width of sr-only: its wrapper clips it (no page overflow on a phone). */}
+      <div className="sr-only">
+        <table>
+          <caption>Chiffre d&apos;affaires des six derniers mois, en euros</caption>
+          <thead>
+            <tr>
+              <th scope="col">Mois</th>
+              <th scope="col">Facturé TTC</th>
+              <th scope="col">Encaissé</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((m) => (
+              <tr key={m.month}>
+                <th scope="row">{m.label}</th>
+                <td>{formatCurrency(m.invoicedTtc)}</td>
+                <td>{formatCurrency(m.collected)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <Dialog
         open={open !== null}

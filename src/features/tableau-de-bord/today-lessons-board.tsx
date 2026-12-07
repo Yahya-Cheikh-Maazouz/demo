@@ -104,7 +104,8 @@ export function TodayLessonsBoard(props: LessonSheetData) {
             role="region"
             aria-label="Leçons du jour par moniteur"
             tabIndex={0}
-            className="-mx-1 overflow-x-auto rounded-2xl px-1 pb-1 focus-visible:outline-offset-0"
+            // `relative`: the sr-only texts (absolute) stay inside the scroller instead of widening the page.
+            className="relative -mx-1 overflow-x-auto rounded-2xl px-1 pb-1 focus-visible:outline-offset-0"
           >
             <ul className="grid auto-cols-[minmax(11rem,1fr)] grid-flow-col gap-2.5">
               {columns.map((column) => (
