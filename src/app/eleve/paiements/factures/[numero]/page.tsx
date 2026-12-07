@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackLink } from "@/components/ui/back-link";
 import {
   InvoiceDocument,
   InvoiceDocumentSkeleton,
@@ -34,13 +34,7 @@ export default function InvoicePage({ params }: Props) {
       <style>{PRINT_CSS}</style>
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <Link
-          href="/eleve/paiements/factures"
-          className="-ml-2 inline-flex h-11 items-center gap-1.5 self-start rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          Factures et reçus
-        </Link>
+        <BackLink href="/eleve/paiements/factures" className="self-start">Factures et reçus</BackLink>
         <Suspense fallback={<Skeleton className="h-11 w-full rounded-xl sm:w-48" />}>
           <InvoicePrintAction number={number} />
         </Suspense>

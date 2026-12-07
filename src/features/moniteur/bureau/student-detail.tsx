@@ -4,7 +4,8 @@
 // « Rédiger un examen blanc » (tab 3, student preselected).
 
 import Link from "next/link";
-import { ArrowLeft, CalendarPlus, ClipboardCheck, ClipboardList, Phone, Shapes, ShieldUser, UserRoundX } from "lucide-react";
+import { CalendarPlus, ClipboardCheck, ClipboardList, Phone, Shapes, ShieldUser, UserRoundX } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink, buttonStyles } from "@/components/ui/button";
@@ -68,14 +69,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
   const [detail, readOnly] = await Promise.all([getAssignedStudent(studentId), isReadOnly()]);
 
   const back = (
-    <Link
-      href={backHref}
-      scroll={false}
-      className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-brand hover:bg-brand-soft xl:hidden"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      Retour à mes élèves
-    </Link>
+    <BackLink href={backHref} scroll={false} className="xl:hidden">Retour à mes élèves</BackLink>
   );
 
   if (!detail) {

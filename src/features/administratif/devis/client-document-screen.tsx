@@ -1,8 +1,7 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PrintButton } from "@/components/ui/print-button";
+import { BackLink as SharedBackLink } from "@/components/ui/back-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getTenant } from "@/lib/tenant";
 import type { ClientBillingDocument } from "@/lib/types";
@@ -42,16 +41,8 @@ async function Content({ load }: { load: ClientDocumentLoad }) {
  * "Télécharger en PDF" and, for a quote to sign, the signature panel. The API only returns the
  * client's own documents: anything else is a 404.
  */
-const backClass =
-  "-ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink print:hidden";
-
-async function BackLink({ href, label }: { href: Promise<string>; label: string }) {
-  return (
-    <Link href={await href} className={backClass}>
-      <ArrowLeft className="size-4" aria-hidden />
-      {label}
-    </Link>
-  );
+async function AsyncBackLink({ href, label }: { href: Promise<string>; label: string }) {
+  return <SharedBackLink href={await href}>{label}</SharedBackLink>;
 }
 
 export function ClientDocumentScreen({
@@ -68,13 +59,10 @@ export function ClientDocumentScreen({
     <div data-billing-page className="mx-auto w-full max-w-4xl">
       <style>{PRINT_CSS}</style>
       {typeof backHref === "string" ? (
-        <Link href={backHref} className={backClass}>
-          <ArrowLeft className="size-4" aria-hidden />
-          {backLabel}
-        </Link>
+        <SharedBackLink href={backHref}>{backLabel}</SharedBackLink>
       ) : (
         <Suspense fallback={<Skeleton className="mb-4 h-11 w-32 rounded-lg" />}>
-          <BackLink href={backHref} label={backLabel} />
+          <AsyncBackLink href={backHref} label={backLabel} />
         </Suspense>
       )}
       <Suspense

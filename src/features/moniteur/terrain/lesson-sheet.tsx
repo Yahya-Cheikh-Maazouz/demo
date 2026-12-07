@@ -13,7 +13,8 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpenCheck, CalendarClock, ClipboardCheck, Hourglass, PenLine, Shapes } from "lucide-react";
+import { BookOpenCheck, CalendarClock, ClipboardCheck, Hourglass, PenLine, Shapes } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
 import { Alert } from "@/components/ui/alert";
 import { useFieldLesson, useFieldSnapshot, useFieldStudent, useLessonOverlay, useLocalProof, useSync } from "@/components/moniteur/sync/use-sync";
 import { STAFF_STATUS_META } from "@/features/evaluation/staff/meta";
@@ -167,13 +168,9 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
   return (
     <InstructorFeedbackProvider>
       <div data-terrain="" className="@container">
-        <Link
-          href={dayHref(lessonDay, today)}
-          className="-ml-2 mb-2 inline-flex min-h-12 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
+        <BackLink href={dayHref(lessonDay, today)}>
           {lessonDay === today ? "Ma journée" : `Journée du ${formatDateLong(lesson.start).toLowerCase()}`}
-        </Link>
+        </BackLink>
         {/* « Séances du jour »: from one student to the next without leaving the sheet (offline too). */}
         <DayStrip lessonId={lesson.id} day={lessonDay} now={now} />
 

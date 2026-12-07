@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { CreateSchoolForm } from "@/features/admin/create-school-form";
@@ -28,9 +27,7 @@ function FormSkeleton() {
 export default function NewSchoolPage() {
   return (
     <div className="w-full">
-      <ButtonLink href="/admin" variant="ghost" className="-ml-3 mb-2" icon={<ArrowLeft className="size-4" aria-hidden />}>
-        Auto-écoles
-      </ButtonLink>
+      <BackLink href="/admin">Auto-écoles</BackLink>
       <PageHeader
         eyebrow="Plateforme"
         title="Nouvelle auto-école"

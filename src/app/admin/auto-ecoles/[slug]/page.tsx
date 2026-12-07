@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, CalendarClock, ExternalLink, Gauge, History, Landmark, ShieldCheck, UsersRound } from "lucide-react";
+import { CalendarClock, ExternalLink, Gauge, History, Landmark, ShieldCheck, UsersRound } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -221,9 +222,7 @@ function SchoolSkeleton() {
 export default function AdminSchoolPage({ params }: PageProps<"/admin/auto-ecoles/[slug]">) {
   return (
     <>
-      <ButtonLink href="/admin" variant="ghost" className="-ml-3 mb-2" icon={<ArrowLeft className="size-4" aria-hidden />}>
-        Auto-écoles
-      </ButtonLink>
+      <BackLink href="/admin">Auto-écoles</BackLink>
       <Suspense
         fallback={
           <div className="mb-6 space-y-3 sm:mb-8">

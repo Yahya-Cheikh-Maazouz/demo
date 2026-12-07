@@ -3,7 +3,8 @@
 // the REMC C1–C4 levels and the last field schema to prepare it.
 
 import Link from "next/link";
-import { ArrowLeft, CalendarX2, ChevronRight, Clock3, MapPin, Shapes, TabletSmartphone } from "lucide-react";
+import { CalendarX2, ChevronRight, Clock3, MapPin, Shapes, TabletSmartphone } from "lucide-react";
+import { BackLink } from "@/components/ui/back-link";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
@@ -28,14 +29,7 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
   const [detail, readOnly] = await Promise.all([getLessonPreparation(lessonId), isReadOnly()]);
 
   const back = (
-    <Link
-      href={backHref}
-      scroll={false}
-      className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-brand hover:bg-brand-soft xl:hidden"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      Retour à la semaine
-    </Link>
+    <BackLink href={backHref} scroll={false} className="xl:hidden">Retour à la semaine</BackLink>
   );
 
   if (!detail) {

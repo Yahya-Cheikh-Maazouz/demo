@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BackLink } from "@/components/ui/back-link";
 import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
@@ -22,9 +21,6 @@ body:has([data-evaluation-bilan]){background:none}
 body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bilan] *){display:none!important}
 body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
 }`;
-
-const backClass =
-  "-ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink print:hidden";
 
 type Props = PageProps<"/eleve/evaluation/bilan">;
 
@@ -56,10 +52,7 @@ export default function EvaluationBilanPage({ searchParams }: Props) {
   return (
     <div data-evaluation-bilan className="w-full">
       <style>{PRINT_CSS}</style>
-      <Link href="/eleve/evaluation" className={backClass}>
-        <ArrowLeft className="size-4" aria-hidden />
-        Évaluation de départ
-      </Link>
+      <BackLink href="/eleve/evaluation">Évaluation de départ</BackLink>
       <Suspense
         fallback={
           <>

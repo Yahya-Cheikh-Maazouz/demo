@@ -2,9 +2,8 @@
 // shell hidden on paper) and the back link. Server-safe.
 
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { BackLink } from "@/components/ui/back-link";
 import { CONTRACT_PRINT_CSS } from "./meta";
 
 export function ContractPage({ children, className }: { children: ReactNode; className?: string }) {
@@ -17,13 +16,5 @@ export function ContractPage({ children, className }: { children: ReactNode; cla
 }
 
 export function ContractBackLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link
-      href={href}
-      className="-ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink print:hidden"
-    >
-      <ArrowLeft className="size-4" aria-hidden />
-      {children}
-    </Link>
-  );
+  return <BackLink href={href}>{children}</BackLink>;
 }
