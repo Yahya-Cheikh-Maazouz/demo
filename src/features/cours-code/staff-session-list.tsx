@@ -86,7 +86,7 @@ export function StaffSessionList({
 }) {
   if (sessions.length === 0) return <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />;
   return (
-    <ul className="space-y-3">
+    <ul className="grid gap-3 2xl:grid-cols-2">
       {sessions.map((session) => {
         const started = session.start <= now;
         const inProgress = started && session.end > now;
@@ -100,7 +100,7 @@ export function StaffSessionList({
               <span className="text-xl leading-none font-extrabold tabular-nums">{formatDayOfMonth(session.start)}</span>
               <span className="text-[0.6875rem] font-semibold">{formatMonthShort(session.start)}</span>
             </span>
-            <div className="grid min-w-0 flex-1 gap-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+            <div className="grid min-w-0 flex-1 gap-2 xl:max-2xl:grid-cols-[minmax(0,1fr)_auto] xl:max-2xl:items-center">
               <div className="min-w-0">
                 <p className="font-bold text-ink">
                   <Link
@@ -118,7 +118,7 @@ export function StaffSessionList({
                   {session.room} · {session.office}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+              <div className="flex flex-wrap items-center gap-2 xl:max-2xl:justify-end">
                 {inProgress && (
                   <Badge tone="info" icon={Radio}>
                     En cours

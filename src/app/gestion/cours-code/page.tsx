@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CalendarClock, CalendarPlus, ClipboardList, GraduationCap, History, Users, type LucideIcon } from "lucide-react";
@@ -69,20 +70,22 @@ async function CodeSessionsContent() {
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Séances passées"
-          description="Les plus récentes d'abord, avec leur feuille d'émargement"
-          icon={<History className="size-5" aria-hidden />}
-        />
-        <CardBody>
-          <StaffSessionList
-            sessions={admin.past}
-            now={admin.now}
-            empty={{ icon: History, title: "Aucune séance passée", description: "Les séances terminées et leur émargement apparaîtront ici." }}
+      <Disclosure title={`Séances passées (${admin.past.length})`}>
+        <Card>
+          <CardHeader
+            title="Séances passées"
+            description="Les plus récentes d'abord, avec leur feuille d'émargement"
+            icon={<History className="size-5" aria-hidden />}
           />
-        </CardBody>
-      </Card>
+          <CardBody>
+            <StaffSessionList
+              sessions={admin.past}
+              now={admin.now}
+              empty={{ icon: History, title: "Aucune séance passée", description: "Les séances terminées et leur émargement apparaîtront ici." }}
+            />
+          </CardBody>
+        </Card>
+      </Disclosure>
     </div>
   );
 

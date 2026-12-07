@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -105,23 +106,25 @@ async function HomeOrFirstSection() {
           </Cell>
         </CardRow>
 
-        <CardRow className="lg:max-xl:grid-flow-row">
-          <Cell>
-            <Suspense fallback={<StudentStatusesCardSkeleton />}>
-              <StudentStatusesCard />
-            </Suspense>
-          </Cell>
-          <Cell>
-            <Suspense fallback={<RegistrationsCardSkeleton />}>
-              <RegistrationsCard />
-            </Suspense>
-          </Cell>
-          <Cell>
-            <Suspense fallback={<RevenueCardSkeleton />}>
-              <RevenueCard />
-            </Suspense>
-          </Cell>
-        </CardRow>
+        <Disclosure title="Statistiques des élèves et chiffre d’affaires">
+          <CardRow className="lg:max-xl:grid-flow-row">
+            <Cell>
+              <Suspense fallback={<StudentStatusesCardSkeleton />}>
+                <StudentStatusesCard />
+              </Suspense>
+            </Cell>
+            <Cell>
+              <Suspense fallback={<RegistrationsCardSkeleton />}>
+                <RegistrationsCard />
+              </Suspense>
+            </Cell>
+            <Cell>
+              <Suspense fallback={<RevenueCardSkeleton />}>
+                <RevenueCard />
+              </Suspense>
+            </Cell>
+          </CardRow>
+        </Disclosure>
 
         <RequestsSection />
       </div>

@@ -103,9 +103,9 @@ async function SessionSheet({ params }: { params: PageProps<"/gestion/cours-code
                 description="Les élèves s'inscrivent depuis la section « Cours de code en salle » de leur planning."
               />
             ) : (
-              <ul className="divide-y divide-line rounded-2xl border border-line">
+              <ul className="grid gap-2 xl:grid-cols-2">
                 {session.attendees.map((a) => (
-                  <li key={a.studentId} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <li key={a.studentId} className="flex flex-col gap-3 rounded-2xl border border-line p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
                         <UserRound className="size-5" aria-hidden />

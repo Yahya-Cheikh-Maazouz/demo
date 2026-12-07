@@ -180,9 +180,9 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
   }
 
   return (
-    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="space-y-6">
+    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="grid items-start gap-6 xl:grid-cols-2">
       {state.status === "error" && (
-        <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
+        <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none xl:col-span-full">
           <Alert key={state.attempt} tone="danger" role="alert" title="L'élève n'a pas été inscrit">
             {state.message}
             {state.code === "quota_atteint" && (
@@ -348,7 +348,7 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
         </Section>
       )}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="xl:col-span-full flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <ButtonLink href="/gestion/eleves" variant="secondary" size="lg">
           Annuler
         </ButtonLink>

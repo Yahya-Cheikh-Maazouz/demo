@@ -1,10 +1,10 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, FilePlus2, FileText, Info, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getEvaluationsOverview } from "@/lib/api/evaluation";
@@ -70,52 +70,25 @@ export async function EvaluationsOverviewContent() {
   for (const row of overview.rows) groups[row.status].push(row);
 
   return (
-    <div className="space-y-8">
-      <nav aria-label="Sections de la page" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {ORDER.map((status) => {
-          const section = SECTIONS[status];
-          return (
-            <a
-              key={status}
-              href={`#${section.id}`}
-              className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle"
-            >
-              <section.icon className="size-4 text-ink-subtle" aria-hidden />
-              {section.title}
-              <span className="rounded-full bg-subtle px-2 py-0.5 text-xs tabular-nums">{groups[status].length}</span>
-            </a>
-          );
-        })}
-        <a
-          href={`#${LIBRARY_ID}`}
-          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle"
-        >
-          <FileText className="size-4 text-ink-subtle" aria-hidden />
-          Modèles
-          <span className="rounded-full bg-subtle px-2 py-0.5 text-xs tabular-nums">{overview.templates.length}</span>
-        </a>
-      </nav>
-
+    <div className="grid items-start gap-4 xl:grid-cols-2">
       {ORDER.map((status) => (
         <StatusSection key={status} status={status} rows={groups[status]} canQuote={canQuote} canValidate={canValidate} />
       ))}
 
-      <section id={LIBRARY_ID} aria-labelledby={`${LIBRARY_ID}-titre`} className="scroll-mt-24 space-y-4">
-        <div>
-          <p className="eyebrow mb-1">Bibliothèque</p>
-          <h2 id={`${LIBRARY_ID}-titre`} className="text-2xl font-extrabold tracking-[-0.02em] text-ink">
-            Modèles par catégorie de permis
-          </h2>
-        </div>
-        <Alert tone="info" icon={Info} title="Le questionnaire est choisi automatiquement">
-          D&apos;après la catégorie de permis et la boîte de vitesses indiquées à l&apos;inscription de l&apos;élève : 28 critères
-          d&apos;auto-évaluation en 4 dimensions, chacun noté de 0 à 3 points. Les élèves en conduite accompagnée (AAC) ou supervisée
-          (CS) répondent en plus à l&apos;étape « Cadre de l&apos;accompagnement », qui ne compte ni dans le score ni dans les heures. Le
-          minimum légal n&apos;est jamais proposé tel quel. Les critères moto et remorque / poids lourds sont provisoires, en attente
-          des questions définitives. Lecture seule.
-        </Alert>
-        <TemplateLibrary templates={overview.templates} />
-      </section>
+      <div className="xl:col-span-full">
+        <Disclosure title={`Modèles par catégorie de permis (${overview.templates.length})`}>
+          <section id={LIBRARY_ID} aria-label="Modèles par catégorie de permis" className="scroll-mt-24 space-y-4">
+            <Alert tone="info" icon={Info} title="Le questionnaire est choisi automatiquement">
+              D&apos;après la catégorie de permis et la boîte de vitesses indiquées à l&apos;inscription de l&apos;élève : 28 critères
+              d&apos;auto-évaluation en 4 dimensions, chacun noté de 0 à 3 points. Les élèves en conduite accompagnée (AAC) ou supervisée
+              (CS) répondent en plus à l&apos;étape « Cadre de l&apos;accompagnement », qui ne compte ni dans le score ni dans les heures. Le
+              minimum légal n&apos;est jamais proposé tel quel. Les critères moto et remorque / poids lourds sont provisoires, en attente
+              des questions définitives. Lecture seule.
+            </Alert>
+            <TemplateLibrary templates={overview.templates} />
+          </section>
+        </Disclosure>
+      </div>
     </div>
   );
 }
@@ -125,17 +98,12 @@ type RowRights = { canQuote: boolean; canValidate: boolean };
 function StatusSection({ status, rows, canQuote, canValidate }: { status: EvaluationStatus; rows: Row[] } & RowRights) {
   const section = SECTIONS[status];
   return (
-    <section id={section.id} aria-labelledby={`${section.id}-titre`} className="scroll-mt-24">
-      <Card className="overflow-hidden">
-        <CardHeader
-          title={
-            <span id={`${section.id}-titre`}>
-              {section.title} <span className="font-semibold text-ink-muted tabular-nums">({rows.length})</span>
-            </span>
-          }
-          description={section.description}
-          icon={<section.icon className="size-5" aria-hidden />}
-        />
+    <Disclosure
+      title={<><section.icon aria-hidden className="size-5 text-brand" />{section.title} ({rows.length})</>}
+      open={status === "signee" && rows.length > 0}
+    >
+      <section id={section.id} aria-label={section.title} className="scroll-mt-24">
+        <p className="text-sm text-ink-muted">{section.description}</p>
         {rows.length === 0 ? (
           <EmptyState icon={section.icon} title={section.empty} />
         ) : (
@@ -145,22 +113,21 @@ function StatusSection({ status, rows, canQuote, canValidate }: { status: Evalua
             ))}
           </ul>
         )}
-      </Card>
-    </section>
+      </section>
+    </Disclosure>
   );
 }
 
 function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
   const name = `${row.firstName} ${row.lastName}`;
-  const meta = STAFF_STATUS_META[row.status];
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
       <div className="min-w-0 flex-1 basis-56">
         <Link href={studentEvaluationHref(row.studentId)} className="font-semibold text-ink underline-offset-4 hover:underline">
           {name}
         </Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
-          <span title={row.templateLabel}>{TEMPLATE_SHORT[row.templateId]}</span>
+          <span title={row.templateLabel}>Permis : {TEMPLATE_SHORT[row.templateId]}</span>
           {row.withAccompaniment && <Badge tone="info">{ACCOMPANIMENT_LABEL}</Badge>}
           {canQuote && row.quoteToPrepare && (
             <Badge tone="warning" icon={FilePlus2}>
@@ -177,11 +144,6 @@ function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
       <div className="min-w-0 basis-48 text-sm sm:text-right">
         <RowFacts row={row} />
       </div>
-      <span className="hidden shrink-0 lg:block">
-        <Badge tone={meta.tone} icon={meta.icon}>
-          {meta.label}
-        </Badge>
-      </span>
       <RowActions row={row} name={name} canQuote={canQuote} canValidate={canValidate} />
     </li>
   );
@@ -191,7 +153,7 @@ function RowFacts({ row }: { row: Row }) {
   const estimate =
     row.percent !== null && row.range ? (
       <p className="font-semibold text-ink tabular-nums">
-        {formatPercent(row.percent)} · {rangeLabel(row.range)}
+        Score : {formatPercent(row.percent)} · {rangeLabel(row.range)}
         {row.packageHours !== null && <span className="font-normal text-ink-muted"> · forfait {formatHours(row.packageHours)}</span>}
       </p>
     ) : null;
@@ -202,14 +164,14 @@ function RowFacts({ row }: { row: Row }) {
       return (
         <>
           {estimate}
-          {row.submittedAt && <p className="text-ink-muted">Terminée le {formatDate(row.submittedAt)}</p>}
+          {row.submittedAt && <p className="text-ink-muted">Terminée : {formatDate(row.submittedAt)}</p>}
         </>
       );
     case "signee":
       return (
         <>
           {estimate}
-          {row.signedAt && <p className="text-ink-muted">Signée par l&apos;élève le {formatDate(row.signedAt)}</p>}
+          {row.signedAt && <p className="text-ink-muted">Signature : {formatDate(row.signedAt)}</p>}
         </>
       );
     case "validee":
@@ -219,7 +181,7 @@ function RowFacts({ row }: { row: Row }) {
             {row.finalHours !== null ? `${formatHours(row.finalHours)} retenues` : "—"}
             {row.range && <span className="font-normal text-ink-muted"> (estimées {rangeLabel(row.range)})</span>}
           </p>
-          {row.validatedAt && <p className="text-ink-muted">Validée le {formatDate(row.validatedAt)}</p>}
+          {row.validatedAt && <p className="text-ink-muted">Validation : {formatDate(row.validatedAt)}</p>}
         </>
       );
   }
@@ -281,39 +243,10 @@ function RowActions({ row, name, canQuote, canValidate }: { row: Row; name: stri
 
 export function EvaluationsOverviewSkeleton() {
   return (
-    <div className="space-y-8">
+    <div className="grid gap-4 xl:grid-cols-2">
       <LoadingLabel>Chargement des évaluations…</LoadingLabel>
-      <div className="flex gap-2 overflow-hidden">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <Skeleton key={i} className="h-11 w-40 shrink-0 rounded-full" />
-        ))}
-      </div>
-      {[5, 1, 1, 1].map((count, i) => (
-        <Card key={i} className="pb-2">
-          <div className="flex gap-3 px-5 pt-5">
-            <Skeleton className="size-9 shrink-0 rounded-xl" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-5 w-52" />
-              <Skeleton className="h-4 w-96 max-w-full" />
-            </div>
-          </div>
-          <div className="mt-4 border-t border-line">
-            {Array.from({ length: count }, (_, j) => (
-              <div key={j} className="flex items-center gap-4 px-5 py-3">
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-4 w-44" />
-                  <Skeleton className="h-4 w-28" />
-                </div>
-                <Skeleton className="h-11 w-28 rounded-xl" />
-              </div>
-            ))}
-          </div>
-        </Card>
-      ))}
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Skeleton className="h-160 rounded-3xl" />
-        <Skeleton className="h-160 rounded-3xl" />
-      </div>
+      {ORDER.map((status) => <Skeleton key={status} className="h-12 rounded-2xl" />)}
+      <Skeleton className="h-12 rounded-2xl xl:col-span-full" />
     </div>
   );
 }

@@ -30,13 +30,14 @@ export const TRAINING_FILTERS: Array<{ key: TrainingFilter; label: string; title
   { key: "CS", label: "CS", title: "Conduite supervisée (CS)" },
 ];
 
-export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; q: string };
+export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; page?: number; q: string };
 
 export function parseStudentQuery(params: Record<string, string | string[] | undefined>): StudentQuery {
   const filter = STUDENT_FILTERS.some((f) => f.key === params.filtre) ? (params.filtre as StudentFilter) : "tous";
   const training = TRAINING_FILTERS.some((f) => f.key === params.formation) ? (params.formation as TrainingFilter) : "toutes";
   const q = typeof params.q === "string" ? params.q.slice(0, 80) : "";
-  return { filter, training, q };
+  const page = Number(params.page);
+  return { filter, training, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
 }
 
 export function studentsHref(query: StudentQuery): string {
@@ -44,6 +45,7 @@ export function studentsHref(query: StudentQuery): string {
   if (query.filter !== "tous") params.set("filtre", query.filter);
   if (query.training !== "toutes") params.set("formation", query.training);
   if (query.q.trim()) params.set("q", query.q.trim());
+  if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
   return search ? `/gestion/eleves?${search}` : "/gestion/eleves";
 }

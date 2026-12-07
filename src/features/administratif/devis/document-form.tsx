@@ -198,10 +198,11 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
       <input type="hidden" name="clientRef" value={client ? client.id : ""} />
       {isQuote && evaluationPrefill && <input type="hidden" name="source" value="evaluation" />}
 
-      <div className="min-w-0 space-y-6">
+      <div className="grid min-w-0 items-start gap-6 2xl:grid-cols-2">
         {blocked && (
           <Alert
             tone="warning"
+            className="2xl:col-span-full"
             title="L'identité de l'auto-école est incomplète"
             action={
               canEditIdentity ? (
@@ -219,14 +220,14 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
           </Alert>
         )}
         {fixedError && (
-          <div ref={alertRef} tabIndex={-1} className="outline-none">
+          <div ref={alertRef} tabIndex={-1} className="outline-none 2xl:col-span-full">
             <Alert tone="danger" role="alert">
               {state.message}
             </Alert>
           </div>
         )}
         {state.status === "error" && state.code === "champs" && (
-          <Alert tone="danger" role="alert">
+          <Alert tone="danger" role="alert" className="2xl:col-span-full">
             {state.message}
           </Alert>
         )}

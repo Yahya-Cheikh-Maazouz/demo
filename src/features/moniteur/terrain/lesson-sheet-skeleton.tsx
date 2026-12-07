@@ -3,10 +3,10 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 /** Skeleton of the lesson sheet: back link, student card, goal, the 4 tabs and a panel. */
 export function LessonSheetSkeleton() {
   return (
-    <div data-terrain="" data-terrain-wide="" className="@container">
+    <div data-terrain="" className="@container">
       <LoadingLabel>Chargement de la fiche de séance…</LoadingLabel>
       <Skeleton className="mb-2 h-12 w-36" />
-      <div className="space-y-4 sm:space-y-5">
+      <div className="grid items-start gap-4 sm:gap-5 xl:pointer-fine:grid-cols-2">
         <div className="rounded-3xl border border-line/80 bg-surface p-4 sm:p-5">
           <div className="flex items-start gap-3.5">
             <Skeleton className="size-16 shrink-0 rounded-full" />
@@ -24,12 +24,12 @@ export function LessonSheetSkeleton() {
           </div>
         </div>
         <Skeleton className="h-28 rounded-3xl" />
-        <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4 xl:col-span-full">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-16 rounded-2xl" />
           ))}
         </div>
-        <Skeleton className="h-96 rounded-3xl" />
+        <Skeleton className="h-96 rounded-3xl xl:col-span-full" />
       </div>
     </div>
   );

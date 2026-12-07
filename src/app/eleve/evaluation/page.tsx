@@ -14,7 +14,7 @@ export const metadata: Metadata = {
  */
 export default function EvaluationPage() {
   return (
-    <div className="mx-auto max-w-5xl pt-2 lg:pt-4">
+    <div className="w-full pt-2 lg:pt-4">
       <Suspense fallback={<EvaluationSectionSkeleton />}>
         <EvaluationSection />
       </Suspense>

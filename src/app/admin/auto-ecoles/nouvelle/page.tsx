@@ -27,7 +27,7 @@ function FormSkeleton() {
 
 export default function NewSchoolPage() {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <ButtonLink href="/admin" variant="ghost" className="-ml-3 mb-2" icon={<ArrowLeft className="size-4" aria-hidden />}>
         Auto-écoles
       </ButtonLink>

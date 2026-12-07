@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, FileWarning, Search, SearchX, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { inputStyles } from "@/components/ui/field";
@@ -75,6 +75,10 @@ function NewBadge() {
 /** Staff student list: search, filters, a table on desktop and cards on a phone. */
 export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: string; query: StudentQuery }) {
   const visible = filterStudents(rows, query);
+  const perPage = 8;
+  const lastPage = Math.max(1, Math.ceil(visible.length / perPage));
+  const page = Math.min(query.page ?? 1, lastPage);
+  const pageRows = visible.slice((page - 1) * perPage, page * perPage);
   const counts = countByFilter(rows, query.training);
   const trainingCounts = countByTraining(rows, query.filter);
 
@@ -109,7 +113,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
             return (
               <li key={key}>
                 <Link
-                  href={studentsHref({ ...query, filter: key })}
+                  href={studentsHref({ ...query, page: 1, filter: key })}
                   aria-current={active ? "true" : undefined}
                   className={chip(active)}
                 >
@@ -132,7 +136,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
             return (
               <li key={key}>
                 <Link
-                  href={studentsHref({ ...query, training: key })}
+                  href={studentsHref({ ...query, page: 1, training: key })}
                   aria-current={active ? "true" : undefined}
                   aria-label={`${title} (${trainingCounts[key]})`}
                   title={title}
@@ -164,7 +168,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
         </Card>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface shadow-card md:block">
+          <div className="relative hidden overflow-x-auto rounded-2xl border border-line bg-surface shadow-card md:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Élèves de l&apos;auto-école</caption>
               <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-subtle uppercase">
@@ -182,7 +186,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {visible.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.id} className="relative transition-colors hover:bg-subtle">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
@@ -242,7 +246,7 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
           </div>
 
           <ul className="space-y-3 md:hidden">
-            {visible.map((row) => (
+            {pageRows.map((row) => (
               <li key={row.id}>
                 <Link
                   href={`/gestion/eleves/${row.id}`}
@@ -275,6 +279,13 @@ export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: str
               </li>
             ))}
           </ul>
+          {lastPage > 1 && (
+            <nav aria-label="Pages des élèves" className="flex flex-wrap items-center justify-end gap-3 text-sm">
+              {page > 1 && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page - 1 })}>Précédente</ButtonLink>}
+              <span>Page {page} sur {lastPage}</span>
+              {page < lastPage && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page + 1 })}>Suivante</ButtonLink>}
+            </nav>
+          )}
         </>
       )}
     </div>

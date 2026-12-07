@@ -77,7 +77,7 @@ async function BilanContent({ params }: { params: Params }) {
  */
 export default function StaffEvaluationBilanPage({ params }: PageProps<"/gestion/evaluations/[id]/bilan">) {
   return (
-    <div data-evaluation-bilan className="mx-auto w-full max-w-4xl">
+    <div data-evaluation-bilan className="w-full">
       <style>{PRINT_CSS}</style>
       <Suspense fallback={<Skeleton className="mb-4 h-11 w-48" />}>
         <BackLink params={params} />

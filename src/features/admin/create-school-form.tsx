@@ -94,9 +94,9 @@ function SchoolForm({
   const values = state.values ?? {};
 
   return (
-    <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="space-y-6">
+    <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="grid items-start gap-6 xl:grid-cols-2">
       {state.status === "error" && state.message && (
-        <div ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none">
+        <div ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none xl:col-span-full">
           <Alert tone="danger" role="alert" title="L'auto-école n'a pas été créée">
             {state.message}
           </Alert>
@@ -257,7 +257,7 @@ function SchoolForm({
         </fieldset>
       </Card>
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+      <div className="xl:col-span-full flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
         <ButtonLink href="/admin" variant="ghost" size="lg">
           Annuler
         </ButtonLink>

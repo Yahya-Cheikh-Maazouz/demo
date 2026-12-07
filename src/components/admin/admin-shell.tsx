@@ -96,7 +96,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         }
       >
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/85 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6">
             <PlatformBrand href="/admin" subtitle="Back-office" />
             <Suspense fallback={<Skeleton className="size-11 rounded-full sm:w-48 sm:rounded-2xl" />}>
               <HeaderUser />

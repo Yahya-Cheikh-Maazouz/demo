@@ -54,7 +54,7 @@ async function BilanContent({ print }: { print: Promise<boolean> }) {
 export default function EvaluationBilanPage({ searchParams }: Props) {
   const print = searchParams.then((s) => s.imprimer === "1");
   return (
-    <div data-evaluation-bilan className="mx-auto w-full max-w-4xl">
+    <div data-evaluation-bilan className="w-full">
       <style>{PRINT_CSS}</style>
       <Link href="/eleve/evaluation" className={backClass}>
         <ArrowLeft className="size-4" aria-hidden />

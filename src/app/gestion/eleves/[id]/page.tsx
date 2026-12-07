@@ -1,3 +1,4 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -105,25 +106,31 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
 
           {/* Training profile (B / AAC / CS): code, minimum hours, AFFI, accompagnateurs. */}
           {training && (
-            <StaffTraining
-              studentId={profile.id}
-              firstName={profile.firstName}
-              track={training.track}
-              readiness={training.readiness}
-              canManage={canManage && !profile.archived}
-              relationships={relationships}
-            />
+            <Disclosure title="Parcours de formation">
+              <StaffTraining
+                studentId={profile.id}
+                firstName={profile.firstName}
+                track={training.track}
+                readiness={training.readiness}
+                canManage={canManage && !profile.archived}
+                relationships={relationships}
+              />
+            </Disclosure>
           )}
 
           {/* « Suivi terrain » (M14): REMC sub-grid, schemas, observations, mock exams, signed closings. */}
-          <Suspense fallback={<FieldRecordCardSkeleton />}>
-            <FieldRecordCard studentId={profile.id} />
-          </Suspense>
+          <Disclosure title="Suivi terrain">
+            <Suspense fallback={<FieldRecordCardSkeleton />}>
+              <FieldRecordCard studentId={profile.id} />
+            </Suspense>
+          </Disclosure>
 
           {/* Code sessions in the classroom: official themes followed, missed or not covered yet. */}
-          <Suspense fallback={<TheoryHistoryCardSkeleton />}>
-            <TheoryHistoryCard studentId={profile.id} />
-          </Suspense>
+          <Disclosure title="Formation théorique">
+            <Suspense fallback={<TheoryHistoryCardSkeleton />}>
+              <TheoryHistoryCard studentId={profile.id} />
+            </Suspense>
+          </Disclosure>
 
           {/* Minor: the legal guardian's authorisations, given in the parent space. */}
           {profile.isMinor && (
@@ -163,19 +170,23 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
             </CardBody>
           </Card>
 
-          <Card>
-            <CardHeader title="Leçons" description="À venir, puis les plus récentes" icon={<CalendarDays className="size-5" aria-hidden />} />
-            <CardBody>
-              <StudentLessons upcoming={file.upcoming} history={file.history} />
-            </CardBody>
-          </Card>
+          <Disclosure title="Leçons">
+            <Card>
+              <CardHeader title="Leçons" description="À venir, puis les plus récentes" icon={<CalendarDays className="size-5" aria-hidden />} />
+              <CardBody>
+                <StudentLessons upcoming={file.upcoming} history={file.history} />
+              </CardBody>
+            </Card>
+          </Disclosure>
 
-          <Card>
-            <CardHeader title="Paiements" icon={<ReceiptText className="size-5" aria-hidden />} />
-            <CardBody>
-              <StudentPayments payments={file.payments} />
-            </CardBody>
-          </Card>
+          <Disclosure title="Paiements">
+            <Card>
+              <CardHeader title="Paiements" icon={<ReceiptText className="size-5" aria-hidden />} />
+              <CardBody>
+                <StudentPayments payments={file.payments} />
+              </CardBody>
+            </Card>
+          </Disclosure>
         </div>
 
         <aside aria-label="Informations générales" className="min-w-0 xl:sticky xl:top-8 xl:self-start">

@@ -14,23 +14,22 @@ export const metadata: Metadata = {
 /**
  * Weekly availabilities, after the client's prototype: next lesson reminder, then the grid of
  * preferred periods. Students who would rather not fill it in can ask the agency by message.
- * One column, 56rem wide at most so the grid keeps compact cells on large screens.
  */
 export default function AvailabilitiesPage() {
   return (
-    <div className="max-w-4xl">
+    <div className="w-full">
       <PageHeader
         eyebrow="Mes informations"
         title="Mes disponibilités"
         description="Indiquez les moments où vous préférez planifier vos leçons de conduite."
       />
 
-      <div className="flex flex-col gap-5 sm:gap-6">
+      <div className="grid items-start gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:content-start">
         <Suspense fallback={<NextLessonReminderSkeleton />}>
           <NextLessonReminder />
         </Suspense>
 
-        <Card>
+        <Card className="xl:col-start-2 xl:row-start-1 xl:row-span-2">
           <Suspense fallback={<AvailabilitySectionSkeleton />}>
             <AvailabilitySection />
           </Suspense>

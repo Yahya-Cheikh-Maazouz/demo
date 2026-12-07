@@ -116,7 +116,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
           description={query.q ? "Aucun document ne correspond à cette recherche. Essayez une autre période ou effacez la recherche." : "Changez de période, ou créez un devis ou une facture."}
         />
       ) : (
-        <ul className="divide-y divide-line px-5 pb-2" aria-label="Documents de la période, du plus récent au plus ancien">
+        <ul className="grid gap-2 p-3 xl:grid-cols-2" aria-label="Documents de la période, du plus récent au plus ancien">
           {documents.map((doc) => {
             const status = STATUS_META[doc.status];
             const cancelled = doc.status === "annulee";
@@ -124,7 +124,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
               <li
                 key={doc.id}
                 data-document={doc.number}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4"
               >
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">

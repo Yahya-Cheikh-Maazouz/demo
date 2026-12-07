@@ -33,7 +33,7 @@ function NewStudentSkeleton() {
 /** Enrolment of a student: the training profile (B, AAC or CS) is chosen here (client's PDF, 4.A). */
 export default function NewStudentPage() {
   return (
-    <div className="max-w-4xl">
+    <div className="w-full">
       <Link
         href="/gestion/eleves"
         className="-ml-2 mb-3 inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-ink-muted hover:bg-subtle hover:text-ink"

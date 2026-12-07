@@ -247,8 +247,7 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
   const sideCell = cn(cell, "border border-line-strong bg-surface text-ink hover:bg-subtle");
 
   return (
-    // data-terrain-wide: the shell gives the Terrain screens the width of a tablet.
-    <div data-terrain="" data-terrain-wide="">
+    <div data-terrain="">
       <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="eyebrow mb-2">Vue Terrain · Ma journée</p>
@@ -404,7 +403,7 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
           />
         </Card>
       ) : (
-        <ol aria-label={`Leçons du ${formatDateLong(middayOf(date)).toLowerCase()}`} className="space-y-4">
+        <ol aria-label={`Leçons du ${formatDateLong(middayOf(date)).toLowerCase()}`} className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
           {entries.map((entry) =>
             entry.kind === "lesson" ? (
               <li key={entry.item.id}>
@@ -459,7 +458,7 @@ function DayListSkeleton() {
   return (
     <div>
       <LoadingLabel>Chargement de la copie de votre journée…</LoadingLabel>
-      <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
         {[0, 1].map((i) => (
           <Skeleton key={i} className="h-64 rounded-3xl" />
         ))}
@@ -471,7 +470,7 @@ function DayListSkeleton() {
 /** Skeleton of the whole route (server render), the size of the header, the day bar and two cards. */
 export function TerrainDaySkeleton() {
   return (
-    <div data-terrain="" data-terrain-wide="">
+    <div data-terrain="">
       <LoadingLabel>Chargement de votre journée…</LoadingLabel>
       <Skeleton className="mb-2 h-3 w-40" />
       <Skeleton className="h-9 w-64 max-w-full" />
@@ -484,7 +483,7 @@ export function TerrainDaySkeleton() {
         </div>
         <Skeleton className="h-14 rounded-xl sm:w-44" />
       </div>
-      <div className="space-y-4">
+      <div className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
         {[0, 1].map((i) => (
           <Skeleton key={i} className="h-64 rounded-3xl" />
         ))}

@@ -403,9 +403,9 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const visibleCount = visibleLessons.length + visibleBlocks.length;
 
   return (
-    <div className="space-y-4" aria-busy={isNavigating || isMoving || undefined}>
+    <div className="space-y-4 xl:space-y-2" aria-busy={isNavigating || isMoving || undefined}>
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3 2xl:flex 2xl:items-center 2xl:gap-6 2xl:space-y-0">
           <div>
             <p className="eyebrow mb-2">Agenda de l&apos;auto-école</p>
             <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Planning</h1>

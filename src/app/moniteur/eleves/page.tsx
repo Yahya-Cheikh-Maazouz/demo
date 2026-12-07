@@ -15,8 +15,7 @@ export const metadata: Metadata = {
  */
 export default function InstructorTerrainStudentsPage() {
   return (
-    // data-terrain-wide: the shell gives the Terrain screens the width of a tablet.
-    <div data-terrain="" data-terrain-wide="" className="@container">
+    <div data-terrain="" className="@container">
       <PageHeader
         eyebrow="Vue Terrain"
         title="Mes élèves"

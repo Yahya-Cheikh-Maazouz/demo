@@ -32,7 +32,7 @@ export default function SchoolDocumentPage({ params }: Props) {
   const id = params.then((p) => p.id);
 
   return (
-    <div data-school-document className="mx-auto w-full max-w-3xl">
+    <div data-school-document className="w-full">
       <style>{PRINT_CSS}</style>
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">

@@ -36,7 +36,7 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
   return (
     <article
       aria-labelledby="fiche-titre"
-      className="rounded-3xl border border-line bg-surface p-5 text-ink shadow-card sm:p-10 print:rounded-none print:border-0 print:p-0 print:text-[12px] print:shadow-none"
+      className="xl:grid xl:grid-cols-2 xl:items-start xl:gap-x-8 xl:[&>header]:col-span-full xl:[&>div]:col-span-full xl:[&>footer]:col-span-full xl:[&>p]:col-span-full print:block rounded-3xl border border-line bg-surface p-5 text-ink shadow-card sm:p-10 print:rounded-none print:border-0 print:p-0 print:text-[12px] print:shadow-none"
     >
       <header className="flex flex-col-reverse gap-6 sm:flex-row sm:items-start sm:justify-between print:flex-row">
         <div className="min-w-0">

@@ -166,9 +166,7 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
 
   return (
     <InstructorFeedbackProvider>
-      {/* data-terrain-wide: the shell gives the Terrain screens the width of a tablet. A lesson the
-          office changed while offline is announced by the shell's ScheduleConflictNotice, above. */}
-      <div data-terrain="" data-terrain-wide="" className="@container">
+      <div data-terrain="" className="@container">
         <Link
           href={dayHref(lessonDay, today)}
           className="-ml-2 mb-2 inline-flex min-h-12 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
@@ -192,7 +190,7 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
         {/* Confirmations of the online actions (request, AFFI, émargement): it brings its own margin. */}
         <InstructorFeedbackRegion />
 
-        <div className="space-y-4 sm:space-y-5">
+        <div className="grid items-start gap-4 sm:gap-5 xl:pointer-fine:grid-cols-2 xl:[&>[role=tabpanel]]:col-span-full">
           <StudentCard
             lesson={lesson}
             student={student}
@@ -221,7 +219,9 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
             </section>
           )}
 
-          <SheetTabs items={items} active={tab} onSelect={select} idPrefix={TABS_PREFIX} label="Fiche de séance" />
+          <div className="min-w-0 xl:col-span-full">
+            <SheetTabs items={items} active={tab} onSelect={select} idPrefix={TABS_PREFIX} label="Fiche de séance" />
+          </div>
 
           {panel(
             "livret",

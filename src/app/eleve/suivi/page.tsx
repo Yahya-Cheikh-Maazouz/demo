@@ -17,24 +17,26 @@ export const metadata: Metadata = {
  */
 export default function SuiviPage() {
   return (
-    <div className="max-w-5xl">
+    <div className="w-full">
       <PageHeader
         eyebrow="Suivi pédagogique"
         title="Mon livret de compétences"
         description="Comprenez votre niveau actuel et le prochain objectif à travailler."
       />
-      <Suspense fallback={<LivretOverviewSkeleton />}>
-        <LivretOverview />
-      </Suspense>
-      <div className="mt-8">
-        <Suspense fallback={<FieldFollowUpSkeleton />}>
-          <FieldFollowUp />
-        </Suspense>
-      </div>
-      <div className="mt-8">
-        <Suspense fallback={<TrainingProgressCardsSkeleton />}>
-          <TrainingProgressCards />
-        </Suspense>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <div className="min-w-0">
+          <Suspense fallback={<LivretOverviewSkeleton />}>
+            <LivretOverview />
+          </Suspense>
+        </div>
+        <div className="min-w-0 space-y-6">
+          <Suspense fallback={<FieldFollowUpSkeleton />}>
+            <FieldFollowUp />
+          </Suspense>
+          <Suspense fallback={<TrainingProgressCardsSkeleton />}>
+            <TrainingProgressCards />
+          </Suspense>
+        </div>
       </div>
     </div>
   );

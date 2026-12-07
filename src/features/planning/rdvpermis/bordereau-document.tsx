@@ -34,7 +34,7 @@ body:has([data-bordereau-page]) nextjs-portal{display:none!important}
 /** Frame of the print page: width and paper rules. */
 export function BordereauPage({ children }: { children: ReactNode }) {
   return (
-    <div data-bordereau-page className="mx-auto w-full max-w-[210mm]">
+    <div data-bordereau-page className="w-full print:mx-auto print:max-w-[210mm]">
       <style>{BORDEREAU_PRINT_CSS}</style>
       {children}
     </div>

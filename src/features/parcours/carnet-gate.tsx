@@ -18,7 +18,7 @@ export async function CarnetGate({ children }: { children: ReactNode }) {
   if (!access.unlocked && access.reason === "profil") notFound();
   if (!access.unlocked) {
     return (
-      <Card className="mx-auto max-w-xl">
+      <Card className="w-full">
         <EmptyState
           icon={Lock}
           title={CARNET_LOCKED_TEXT}
@@ -57,7 +57,7 @@ export function CarnetSkeleton() {
   return (
     <div>
       <LoadingLabel>Chargement du carnet de bord…</LoadingLabel>
-      <Skeleton className="mx-auto h-72 max-w-xl rounded-3xl" />
+      <Skeleton className="h-72 w-full rounded-3xl" />
     </div>
   );
 }

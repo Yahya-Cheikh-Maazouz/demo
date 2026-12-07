@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
@@ -73,7 +73,7 @@ export function AgendaToolbar({
       <div className="flex flex-wrap items-center gap-2">
         <label
           className={cn(
-            "flex h-10 min-w-0 items-center gap-1.5 rounded-xl border border-line-strong bg-surface pl-3 text-sm",
+            "relative flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-3 text-sm sm:w-64 sm:flex-none",
             "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
           )}
         >
@@ -81,7 +81,8 @@ export function AgendaToolbar({
           <select
             value={instructorId}
             onChange={(event) => onInstructorChange(event.target.value)}
-            className="h-full min-w-0 cursor-pointer truncate rounded-r-xl bg-transparent pr-2 font-medium text-ink focus:outline-none"
+            aria-label="Filtrer par moniteur"
+            className="h-full min-w-0 flex-1 cursor-pointer appearance-none truncate rounded-r-lg bg-transparent pr-7 font-medium text-ink focus:outline-none"
           >
             <option value={ALL_INSTRUCTORS}>Tous les moniteurs</option>
             {instructors.map((instructor) => (
@@ -90,6 +91,7 @@ export function AgendaToolbar({
               </option>
             ))}
           </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-ink-muted" aria-hidden />
         </label>
         {canUnavailability && (
           <Button

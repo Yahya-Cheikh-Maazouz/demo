@@ -1,6 +1,6 @@
+import { Disclosure } from "@/components/ui/disclosure";
 import { MapPin } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getAgencyPlaces, getMeetingPlaces, getStaffUser } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
 import { MeetingPlacesForm } from "./lieux-form";
@@ -16,28 +16,19 @@ export async function MeetingPlacesSection() {
   const [places, agencies] = await Promise.all([getMeetingPlaces(), getAgencyPlaces()]);
 
   return (
-    <section id="lieux" aria-labelledby="lieux-titre" className="scroll-mt-24">
-      <Card>
-        <CardHeader
-          title={<span id="lieux-titre">Lieux de rendez-vous</span>}
-          description="L'agence reste le lieu par défaut. Les lieux enregistrés servent aux départs fréquents."
-          icon={<MapPin className="size-5" aria-hidden />}
-        />
-        <CardBody>
-          <MeetingPlacesForm places={places} agencies={agencies} />
-        </CardBody>
-      </Card>
-    </section>
-  );
-}
-
-export function MeetingPlacesSectionSkeleton() {
-  return (
-    <Card className="p-5">
-      <LoadingLabel>Chargement des lieux de rendez-vous…</LoadingLabel>
-      <Skeleton className="h-6 w-52" />
-      <Skeleton className="mt-2 h-4 w-[28rem] max-w-full" />
-      <Skeleton className="mt-6 h-[92rem] w-full rounded-2xl lg:h-[43rem]" />
-    </Card>
+    <Disclosure title="Lieux de rendez-vous">
+      <section id="lieux" aria-labelledby="lieux-titre" className="scroll-mt-24">
+        <Card>
+          <CardHeader
+            title={<span id="lieux-titre">Lieux de rendez-vous</span>}
+            description="L'agence reste le lieu par défaut. Les lieux enregistrés servent aux départs fréquents."
+            icon={<MapPin className="size-5" aria-hidden />}
+          />
+          <CardBody>
+            <MeetingPlacesForm places={places} agencies={agencies} />
+          </CardBody>
+        </Card>
+      </section>
+    </Disclosure>
   );
 }

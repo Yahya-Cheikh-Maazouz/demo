@@ -1,16 +1,17 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { SETTINGS_PERMISSIONS } from "@/components/gestion/staff-shell";
 import { PageHeader } from "@/components/ui/page-header";
-import { CatalogueSection, CatalogueSectionSkeleton } from "@/features/administratif/catalogue/catalogue-section";
-import { ComplianceSection, ComplianceSectionSkeleton } from "@/features/reglages/conformite-section";
-import { IdentitySection, IdentitySectionSkeleton } from "@/features/reglages/identite-section";
-import { MeetingPlacesSection, MeetingPlacesSectionSkeleton } from "@/features/reglages/lieux-section";
-import { PermissionsSection, PermissionsSectionSkeleton } from "@/features/reglages/permissions-section";
-import { RulesSection, RulesSectionSkeleton } from "@/features/reglages/regles-section";
+import { CatalogueSection } from "@/features/administratif/catalogue/catalogue-section";
+import { ComplianceSection } from "@/features/reglages/conformite-section";
+import { IdentitySection } from "@/features/reglages/identite-section";
+import { MeetingPlacesSection } from "@/features/reglages/lieux-section";
+import { PermissionsSection } from "@/features/reglages/permissions-section";
+import { RulesSection } from "@/features/reglages/regles-section";
 import { SettingsSummary, SettingsSummarySkeleton } from "@/features/reglages/settings-summary";
-import { ContractDefaultsSection, ContractDefaultsSectionSkeleton } from "@/features/reglages/tarifs-section";
+import { ContractDefaultsSection } from "@/features/reglages/tarifs-section";
 import { getStaffUser } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
 
@@ -36,34 +37,36 @@ export default function SettingsPage() {
         title="Réglages"
         description="Ce que vous saisissez ici une fois est repris partout : réservations, devis, factures et contrats de formation."
       />
-      <div className="space-y-8">
+      <div className="space-y-4">
         <Suspense fallback={null}>
           <NoSettingsAccess />
         </Suspense>
         <Suspense fallback={<SettingsSummarySkeleton />}>
           <SettingsSummary />
         </Suspense>
-        <Suspense fallback={<RulesSectionSkeleton />}>
-          <RulesSection />
-        </Suspense>
-        <Suspense fallback={<MeetingPlacesSectionSkeleton />}>
-          <MeetingPlacesSection />
-        </Suspense>
-        <Suspense fallback={<IdentitySectionSkeleton />}>
-          <IdentitySection />
-        </Suspense>
-        <Suspense fallback={<ComplianceSectionSkeleton />}>
-          <ComplianceSection />
-        </Suspense>
-        <Suspense fallback={<ContractDefaultsSectionSkeleton />}>
-          <ContractDefaultsSection />
-        </Suspense>
-        <Suspense fallback={<CatalogueSectionSkeleton />}>
-          <CatalogueSection />
-        </Suspense>
-        <Suspense fallback={<PermissionsSectionSkeleton />}>
-          <PermissionsSection />
-        </Suspense>
+        <div className="grid items-start gap-3 xl:grid-cols-2 xl:[&>details[open]]:col-span-full">
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <RulesSection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <MeetingPlacesSection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <IdentitySection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <ComplianceSection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <ContractDefaultsSection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <CatalogueSection />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-12 rounded-2xl" />}>
+            <PermissionsSection />
+          </Suspense>
+        </div>
       </div>
     </>
   );

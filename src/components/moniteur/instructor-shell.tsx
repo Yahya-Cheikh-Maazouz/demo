@@ -159,7 +159,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
       >
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           {/* From `md` the header spans the tablet: the sync badge, « Dernière synchro » and « File d'attente (N) » need the room. */}
-          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 md:max-w-none lg:h-20 lg:px-10">
+          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 xl:pointer-fine:max-w-none lg:group-has-[[data-bureau]]/shell:max-w-none lg:h-20 lg:px-10">
             <div className="min-w-0 xl:hidden lg:group-has-[[data-bureau]]/shell:hidden">
               <Suspense fallback={<TenantBrandSkeleton />}>
                 <TenantBrand href="/moniteur" />
@@ -177,12 +177,10 @@ export function InstructorShell({ children }: { children: ReactNode }) {
           <OfflineBanner />
         </header>
 
-        {/* One narrow column by default; the Terrain day and lesson sheet (data-terrain-wide) use the width of a tablet
-            (768–1180 px), the Bureau view (data-bureau) the width of a PC. */}
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none has-[[data-terrain-wide]]:not-has-[[data-bureau]]:max-w-5xl has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
+          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none xl:pointer-fine:max-w-none has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />
