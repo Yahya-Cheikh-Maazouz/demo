@@ -178,7 +178,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
         <main
           id="contenu"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none has-[[data-full-width]]:max-w-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-12"
+          className="mx-auto w-full max-w-7xl px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none has-[[data-full-width]]:max-w-none group-data-[collapsed]/sidebar:max-w-none sm:px-6 lg:px-8 lg:pt-8 lg:pb-12"
         >
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
