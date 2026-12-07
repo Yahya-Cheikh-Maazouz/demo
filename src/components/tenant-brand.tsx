@@ -40,7 +40,7 @@ export async function TenantBrand({ subtitle, href, size = "md", tone = "light",
           {tenant.name}
         </span>
         {subtitle && (
-          <span className={cn("block truncate text-xs font-medium", tone === "dark" ? "text-white/60" : "text-ink-subtle")}>
+          <span className={cn("block truncate text-xs font-medium", tone === "dark" ? "text-white/60" : "text-ink-muted")}>
             {subtitle}
           </span>
         )}
