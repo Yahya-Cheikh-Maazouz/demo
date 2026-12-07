@@ -184,7 +184,7 @@ function PendingRequest({
   const past = Date.parse(request.start) <= Date.parse(now);
 
   return (
-    <li className="py-5 first:pt-0 last:pb-0">
+    <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <Avatar initials={initials(request.instructor.firstName, request.instructor.lastName)} />
@@ -198,7 +198,7 @@ function PendingRequest({
         </Badge>
       </div>
 
-      <dl className="mt-4 grid gap-x-6 gap-y-3 rounded-2xl bg-subtle/60 p-4 text-sm sm:grid-cols-2">
+      <dl className="mt-3 grid gap-y-1.5 rounded-xl bg-subtle/60 px-3.5 py-3 text-sm sm:*:flex sm:*:items-baseline sm:*:gap-3 sm:[&_dt]:w-32 sm:[&_dt]:shrink-0">
         <Fact label="Quand">
           <span className="font-semibold tabular-nums">{whenLabel(request)}</span>
         </Fact>
@@ -215,7 +215,7 @@ function PendingRequest({
           </Fact>
         )}
         {request.details && (
-          <Fact label="Précisions du moniteur" className="sm:col-span-2">
+          <Fact label="Précisions du moniteur">
             <span className="whitespace-pre-line">« {request.details} »</span>
           </Fact>
         )}

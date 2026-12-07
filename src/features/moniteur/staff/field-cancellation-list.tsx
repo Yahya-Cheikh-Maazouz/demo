@@ -63,12 +63,12 @@ export function FieldCancellationList({ open, handled, now, canHandle, handleRig
       ) : (
         <ul className="divide-y divide-line">
           {open.map((notice) => (
-            <li key={notice.lessonId} className="py-5 first:pt-0 last:pb-0">
+            <li key={notice.lessonId} className="py-4 first:pt-0 last:pb-0">
               <NoticeBody notice={notice} now={now} />
               {readOnly ? (
                 <ReadOnlyNotice className="mt-3">L&apos;abonnement de l&apos;auto-école est impayé : rien ne peut être modifié pour le moment.</ReadOnlyNotice>
               ) : canHandle ? (
-                <form action={formAction} className="mt-3">
+                <form action={formAction} className="mt-1">
                   <input type="hidden" name="lessonId" value={notice.lessonId} />
                   <SubmitButton variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Marquer comme traitée<span className="sr-only"> : {fullName(notice.student)}</span>
@@ -136,7 +136,7 @@ function NoticeBody({ notice, now }: { notice: FieldCancellationNotice; now: str
         </Badge>
       </div>
       {notice.comment && (
-        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-subtle/60 px-3.5 py-3 text-sm text-ink">
+        <p className="mt-2 flex items-start gap-2 rounded-xl bg-subtle/60 px-3.5 py-2 text-sm text-ink">
           <MessageSquareQuote className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
           <span>
             <span className="sr-only">Commentaire du moniteur : </span>« {notice.comment} »

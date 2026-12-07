@@ -47,7 +47,7 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
   const hours = lesson.chargedHours ?? lesson.durationHours;
 
   return (
-    <li className="py-5 first:pt-0 last:pb-0">
+    <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <Avatar initials={initials(review.student.firstName, review.student.lastName)} />
@@ -61,7 +61,8 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
         </Badge>
       </div>
 
-      <dl className="mt-4 grid gap-x-6 gap-y-3 rounded-2xl bg-subtle/60 p-4 text-sm sm:grid-cols-2">
+      {/* One « label : value » line each from sm: half as tall as the two-column grid in a half-width card. */}
+      <dl className="mt-3 grid gap-y-1.5 rounded-xl bg-subtle/60 px-3.5 py-3 text-sm sm:*:flex sm:*:items-baseline sm:*:gap-3 sm:[&_dt]:w-32 sm:[&_dt]:shrink-0">
         <div>
           <dt className="text-xs font-medium text-ink-subtle">Motif</dt>
           <dd className="font-semibold text-ink">{LATE_CANCELLATION_REASON_LABELS[justification.reason]}</dd>
@@ -74,7 +75,7 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
           </dd>
         </div>
         {justification.comment && (
-          <div className="sm:col-span-2">
+          <div>
             <dt className="text-xs font-medium text-ink-subtle">Commentaire de l&apos;élève</dt>
             <dd className="whitespace-pre-line text-ink">« {justification.comment} »</dd>
           </div>
@@ -94,12 +95,12 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
         </div>
       </dl>
 
-      <p className="mt-3 text-sm text-ink-muted">
+      <p className="mt-2 text-sm text-ink-muted">
         En attendant votre décision, {formatHours(hours)} {hours > 1 ? "restent décomptées" : "reste décomptée"} du solde de l&apos;élève.
       </p>
       {canDecide ? (
         <LateCancellationDecision
-          className="mt-3"
+          className="mt-2"
           lessonId={review.lessonId}
           studentName={`${review.student.firstName} ${review.student.lastName}`.trim()}
           hours={hours}
@@ -173,16 +174,16 @@ export function LateCancellationList({
       )}
 
       {decided.length > 0 && (
-        <section aria-labelledby="justificatifs-traites" className="border-t border-line pt-4">
-          <h3 id="justificatifs-traites" className="eyebrow mb-3">
+        <details className="border-t border-line pt-2">
+          <summary className="min-h-11 rounded-lg px-2 py-3 text-sm leading-5 font-semibold text-ink-muted hover:bg-subtle">
             Traités récemment
-          </h3>
-          <ul className="divide-y divide-line">
+          </summary>
+          <ul className="mt-2 divide-y divide-line">
             {decided.map((review) => (
               <DecidedReview key={review.lessonId} review={review} />
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </div>
   );

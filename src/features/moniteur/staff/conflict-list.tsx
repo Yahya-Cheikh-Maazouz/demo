@@ -133,7 +133,7 @@ function OpenConflict({
   const lessonStatus = conflict.lesson ? LESSON_STATUS_META[conflict.lesson.status] : null;
 
   return (
-    <li className="py-5 first:pt-0 last:pb-0">
+    <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold text-ink">
