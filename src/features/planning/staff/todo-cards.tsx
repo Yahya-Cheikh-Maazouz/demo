@@ -43,7 +43,7 @@ export async function LateCancellationsCard() {
           ) : undefined
         }
       />
-      <CardBody compact>
+      <CardBody compact disclosure="Examiner les justificatifs">
         <LateCancellationList pending={pending} decided={decided} canDecide={can(user, "eleves.gerer")} />
       </CardBody>
     </Card>

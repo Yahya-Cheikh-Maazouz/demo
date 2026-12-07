@@ -70,7 +70,7 @@ export async function EvaluationsOverviewContent() {
   for (const row of overview.rows) groups[row.status].push(row);
 
   return (
-    <div className="grid items-start gap-3 xl:gap-4 xl:grid-cols-2">
+    <div className="grid items-start gap-3 xl:gap-4 xl:grid-cols-2 xl:[&>details[open]]:col-span-full">
       {ORDER.map((status) => (
         <StatusSection key={status} status={status} rows={groups[status]} canQuote={canQuote} canValidate={canValidate} />
       ))}

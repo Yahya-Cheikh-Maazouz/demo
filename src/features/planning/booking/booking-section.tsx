@@ -189,18 +189,15 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
         <CreditPill credit={booking.credit} />
       </div>
 
-      <div className="@container mt-5 rounded-2xl border border-line bg-canvas/50 p-3 sm:p-5">
+      <div className="@container mt-4 border-t border-line pt-4">
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-xs font-bold text-brand tabular-nums">
-            01
-          </span>
           <div className="min-w-0">
             <h3 className="text-lg font-bold tracking-[-0.01em] text-ink">Sélectionnez la date et l&apos;heure</h3>
             <p className="text-sm text-ink-muted">Seuls les créneaux libres de {instructorName} sont proposés.</p>
           </div>
         </div>
 
-        <div className="mt-5 grid gap-5 rounded-2xl border border-line bg-surface p-2 sm:p-4 @3xl:grid-cols-[minmax(0,1fr)_17rem] @3xl:gap-0 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="mt-3 grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="min-w-0 @3xl:pr-5">
             <MonthCalendar booking={booking} query={query} />
           </div>

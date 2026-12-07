@@ -83,21 +83,20 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
         </div>
 
         {/* One block, so the empty feedback region adds no gap. #mes-rendez-vous is on the section's card and skeleton. */}
-        <div>
+        <div className="min-w-0 space-y-4">
           <PlanningFeedbackProvider>
             <PlanningFeedbackRegion />
             <Suspense fallback={<ReservationsSectionSkeleton />}>
               <Reservations searchParams={searchParams} />
             </Suspense>
           </PlanningFeedbackProvider>
-        </div>
-
-        <Card className="w-full xl:col-start-1">
+        <Card className="w-full">
           <CalendarFeedHeader />
           <Suspense fallback={<CalendarFeedSkeleton />}>
             <CalendarFeedBody />
           </Suspense>
         </Card>
+        </div>
       </div>
     </>
   );

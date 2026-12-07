@@ -38,7 +38,7 @@ export async function FieldCancellationsCard() {
           ) : undefined
         }
       />
-      <CardBody compact>
+      <CardBody compact disclosure="Consulter et traiter les annulations">
         <FieldCancellationList open={open} handled={handled} now={now} canHandle={can(user, FIELD_CANCELLATION_RIGHT)} handleRight={FIELD_CANCELLATION_RIGHT} readOnly={readOnly} />
       </CardBody>
     </Card>

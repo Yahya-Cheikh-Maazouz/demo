@@ -41,7 +41,7 @@ export async function InstructorRequestsCard() {
           ) : undefined
         }
       />
-      <CardBody compact>
+      <CardBody compact disclosure="Consulter et traiter les demandes">
         <RequestList
           pending={pending}
           decided={decided}

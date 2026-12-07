@@ -73,8 +73,8 @@ export async function ReservationsSection({ view, highlightId, tabHrefs }: Reser
 
   return (
     <Card id="mes-rendez-vous" className="scroll-mt-24 p-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <SectionHeading />
           <nav aria-label="Affichage des réservations">
             <ul className="inline-grid grid-cols-2 gap-1 rounded-2xl bg-subtle p-1">
@@ -88,7 +88,7 @@ export async function ReservationsSection({ view, highlightId, tabHrefs }: Reser
                       scroll={false}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors",
+                        "flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition-colors",
                         active ? "bg-surface text-brand shadow-card" : "text-ink-muted hover:text-ink",
                       )}
                     >

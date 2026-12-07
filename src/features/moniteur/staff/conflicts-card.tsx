@@ -41,7 +41,7 @@ export async function SyncConflictsCard() {
           ) : undefined
         }
       />
-      <CardBody compact>
+      <CardBody compact disclosure="Comparer les versions et décider">
         <ConflictList
           open={open}
           resolved={resolved}

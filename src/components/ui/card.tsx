@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-3xl border border-line/80 bg-surface shadow-card", className)} {...props} />;
+  return <div className={cn("min-w-0 rounded-3xl border border-line/80 bg-surface shadow-card", className)} {...props} />;
 }
 
 type CardHeaderProps = {
@@ -18,8 +18,8 @@ type CardHeaderProps = {
 
 export function CardHeader({ title, description, action, as: Heading = "h2", icon, className, compact = false }: CardHeaderProps) {
   return (
-    <div className={cn("flex items-start justify-between gap-4", compact ? "px-4 pt-3" : "px-5 pt-5", className)}>
-      <div className="flex min-w-0 items-start gap-3">
+    <div className={cn("flex flex-wrap items-start justify-between gap-3", compact ? "px-4 pt-3" : "px-5 pt-5", className)}>
+      <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
         {icon && (
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
             {icon}
@@ -35,6 +35,16 @@ export function CardHeader({ title, description, action, as: Heading = "h2", ico
   );
 }
 
-export function CardBody({ className, compact = false, ...props }: ComponentProps<"div"> & { compact?: boolean }) {
-  return <div className={cn(compact ? "px-4 py-3" : "px-5 py-5", className)} {...props} />;
+export function CardBody({ className, compact = false, disclosure, children, ...props }: ComponentProps<"div"> & { compact?: boolean; disclosure?: string }) {
+  if (disclosure) return (
+    <div className={cn("px-4 py-3", className)} {...props}>
+      <details data-card-details className="group/card-details">
+        <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-semibold text-brand focus-visible:outline-2 focus-visible:outline-brand">
+          {disclosure}
+        </summary>
+        <div className="min-w-0 border-t border-line pt-3">{children}</div>
+      </details>
+    </div>
+  );
+  return <div className={cn(compact ? "px-4 py-3" : "px-5 py-5", className)} {...props}>{children}</div>;
 }

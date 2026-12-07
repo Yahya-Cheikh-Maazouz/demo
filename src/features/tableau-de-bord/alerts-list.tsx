@@ -100,7 +100,11 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
                 </button>
               ) : item.href.startsWith("#") ? (
                 // An anchor of this page (a « Demandes à traiter » card): the browser scrolls to it.
-                <a href={item.href} className={rowClass} onClick={() => document.getElementById(item.href.slice(1))?.closest("details")?.setAttribute("open", "")}>
+                <a href={item.href} className={rowClass} onClick={() => {
+                  const target = document.getElementById(item.href.slice(1));
+                  target?.closest("details")?.setAttribute("open", "");
+                  target?.querySelector("details[data-card-details]")?.setAttribute("open", "");
+                }}>
                   {content}
                 </a>
               ) : (
