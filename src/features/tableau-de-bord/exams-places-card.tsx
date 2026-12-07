@@ -23,7 +23,7 @@ export async function ExamsPlacesCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={CalendarCheck} title="Examens et places" />
-      <dl className="mt-3 divide-y divide-line px-5 sm:px-6">
+      <dl className="mt-3 divide-y divide-line px-5">
         <Row term="Élèves prêts sans examen planifié">{data.readyWithoutExam}</Row>
         <Row term="Prochain examen au planning">
           {next ? (
@@ -50,7 +50,7 @@ export async function ExamsPlacesCard() {
           <NotAvailable />
         </Row>
       </dl>
-      <p className="flex items-start gap-2 px-5 pt-2 pb-4 text-sm text-ink-muted sm:px-6">
+      <p className="flex items-start gap-2 px-5 pt-2 pb-4 text-sm text-ink-muted">
         <Info className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
         Les chiffres officiels de réservation sont indisponibles : RdvPermis fonctionne en démonstration, sans connexion.
       </p>
@@ -73,7 +73,7 @@ export function ExamsPlacesCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des examens et places…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-44" />
-      <div className="mt-3 divide-y divide-line px-5 sm:px-6">
+      <div className="mt-3 divide-y divide-line px-5">
         {[0, 1, 2, 3, 4].map((row) => (
           <div key={row} className="flex min-h-11 items-center justify-between gap-3 py-2">
             <Skeleton className="h-4 w-48 max-w-[70%]" />
@@ -82,7 +82,7 @@ export function ExamsPlacesCardSkeleton() {
         ))}
       </div>
       <Skeleton className="mx-5 mt-2 mb-4 h-8 sm:mx-6" />
-      <div className="mt-auto border-t border-line px-5 py-4 sm:px-6">
+      <div className="mt-auto border-t border-line px-5 py-4">
         <Skeleton className="h-4 w-36" />
       </div>
     </DashboardCardSkeleton>

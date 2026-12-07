@@ -140,7 +140,7 @@ function MockExamReport({ exam }: { exam: MockExam }) {
   const verdict = verdictOf(exam.favorable);
   const titleId = `examen-blanc-${exam.id}`;
   return (
-    <Card className="flex w-full flex-col p-5 sm:p-6">
+    <Card className="flex w-full flex-col p-5">
       <article aria-labelledby={titleId} className="flex flex-1 flex-col">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -203,7 +203,7 @@ export function FieldFollowUpSkeleton() {
       <LoadingLabel>Chargement de vos examens blancs, schémas et retours…</LoadingLabel>
       <div>
         <Skeleton className="mb-3 h-7 w-56" />
-        <Card className="p-5 sm:p-6">
+        <Card className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-2">
               <Skeleton className="h-3 w-40" />

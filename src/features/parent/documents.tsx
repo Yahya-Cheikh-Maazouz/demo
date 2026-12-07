@@ -67,7 +67,7 @@ function DocumentItem({ document }: { document: RequiredDocument }) {
   const meta = DOCUMENT_STATUS_META[document.status];
   const FileIcon = meta.fileIcon;
   return (
-    <li className="px-5 py-5 sm:px-6">
+    <li className="px-5 py-5">
       <div className="flex gap-4">
         <span aria-hidden className={cn("hidden size-11 shrink-0 items-center justify-center rounded-xl sm:flex", TONE_SOFT[meta.tone])}>
           <FileIcon className="size-5" />
@@ -111,7 +111,7 @@ export function DocumentsContentSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement du dossier…</LoadingLabel>
-      <div className="p-5 sm:p-6">
+      <div className="p-5">
         <Skeleton className="h-6 w-64 max-w-full" />
         <Skeleton className="mt-2 h-4 w-80 max-w-full" />
         <Skeleton className="mt-6 h-9 w-48" />
@@ -119,7 +119,7 @@ export function DocumentsContentSkeleton() {
       </div>
       <div className="divide-y divide-line border-t border-line">
         {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="space-y-2 px-5 py-5 sm:px-6">
+          <div key={i} className="space-y-2 px-5 py-5">
             <div className="flex justify-between gap-3">
               <Skeleton className="h-5 w-48" />
               <Skeleton className="h-6 w-24 rounded-full" />

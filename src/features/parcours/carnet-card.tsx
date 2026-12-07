@@ -17,7 +17,7 @@ export const CARNET_HREF = "/eleve/parcours/carnet";
  */
 export function CarnetCard({ unlocked, affi }: { unlocked: boolean; affi: AffiRecord | null }) {
   return (
-    <Card className="flex h-full flex-col p-5 sm:p-6">
+    <Card className="flex h-full flex-col p-5">
       <div className="flex items-start justify-between gap-3">
         <span
           className={

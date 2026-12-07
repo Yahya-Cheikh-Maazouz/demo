@@ -100,7 +100,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       <div
         ref={bodyRef}
         className={cn(
-          "max-h-[85dvh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6",
+          "max-h-[85dvh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
           variant === "drawer" && "lg:h-full lg:max-h-none",
         )}
       >

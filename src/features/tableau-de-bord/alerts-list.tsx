@@ -62,7 +62,7 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center sm:px-6">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 py-8 text-center">
         <span className="flex size-10 items-center justify-center rounded-full bg-success-soft text-success">
           <CircleCheck className="size-5" aria-hidden />
         </span>
@@ -90,7 +90,7 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
               <ArrowRight className="size-4 shrink-0 text-ink-subtle transition-colors group-hover:text-ink" aria-hidden />
             </>
           );
-          const rowClass = "group flex min-h-12 w-full items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-subtle sm:px-6";
+          const rowClass = "group flex min-h-12 w-full items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-subtle";
           return (
             <li key={item.kind}>
               {hasDialog(item) ? (

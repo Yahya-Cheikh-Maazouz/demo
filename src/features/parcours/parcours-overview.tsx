@@ -214,7 +214,7 @@ export function ParcoursOverviewSkeleton() {
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="p-5 sm:p-6 lg:col-span-2">
+        <Card className="p-5 lg:col-span-2">
           <Skeleton className="h-5 w-72 max-w-full" />
           <Skeleton className="mt-2 h-4 w-80 max-w-full" />
           <div className="mt-6 space-y-6">

@@ -108,7 +108,7 @@ function Sheet({ slip, candidates, firstIndex, copy, copyIndex, part }: {
       data-bordereau-sheet
       aria-labelledby={titleId}
       className={cn(
-        "overflow-x-auto rounded-2xl border border-line bg-surface p-4 text-[11px] leading-normal text-ink shadow-card [print-color-adjust:exact] sm:p-6 sm:text-[12px]",
+        "overflow-x-auto rounded-2xl border border-line bg-surface p-4 text-[11px] leading-normal text-ink shadow-card [print-color-adjust:exact] sm:p-5 sm:text-[12px]",
         "print:overflow-visible print:rounded-none print:border-0 print:p-0 print:text-[9pt] print:shadow-none",
       )}
     >

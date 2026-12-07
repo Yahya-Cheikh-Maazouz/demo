@@ -29,7 +29,7 @@ export function StepFrame({
   const number = CONTRACT_STEPS.findIndex((s) => s.id === step) + 1;
   return (
     <section aria-labelledby={STEP_TITLE_ID} className="rounded-3xl border border-line/80 bg-surface shadow-card">
-      <header className="border-b border-line px-5 pt-5 pb-5 sm:px-7 sm:pt-6">
+      <header className="border-b border-line px-5 pt-5 pb-5 sm:px-7">
         <p className="eyebrow">
           {eyebrow} · Étape {number} sur {CONTRACT_STEPS.length}
         </p>

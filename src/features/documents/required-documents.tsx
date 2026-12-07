@@ -56,7 +56,7 @@ function RequiredDocumentItem({ document }: { document: RequiredDocument }) {
   const refused = document.status === "refuse";
 
   return (
-    <li className="px-5 py-5 sm:px-6">
+    <li className="px-5 py-5">
       <div className="flex gap-4">
         <span
           aria-hidden
@@ -141,7 +141,7 @@ export function RequiredDocumentListSkeleton() {
     <div className="mt-5 divide-y divide-line border-t border-line">
       <LoadingLabel>Chargement des pièces à fournir…</LoadingLabel>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex gap-4 px-5 py-5 sm:px-6">
+        <div key={row} className="flex gap-4 px-5 py-5">
           <Skeleton className="hidden size-11 shrink-0 rounded-xl sm:block" />
           <div className="min-w-0 flex-1">
             <div className="flex justify-between gap-3">

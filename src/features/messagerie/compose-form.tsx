@@ -117,7 +117,7 @@ export function ComposeForm({ recipients, draft, onEdit, state, action, showSucc
             aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
             placeholder="Écrivez votre message…"
-            // min-h wins over the 48px height of inputStyles whatever the class order.
+            // min-h wins over the 44px height of inputStyles whatever the class order.
             className={cn(inputStyles, "min-h-40 resize-y py-3 leading-relaxed")}
             value={draft.body}
             onChange={(event) => onEdit({ body: event.target.value })}

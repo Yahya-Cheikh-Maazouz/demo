@@ -72,7 +72,7 @@ export function SheetSignatureCard({ signature, acknowledgementText, contract, v
           Signature enregistrée. Mise à jour de votre fiche…
         </p>
       ) : (
-        <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-warning/30 bg-warning-soft p-5 sm:p-6">
+        <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-warning/30 bg-warning-soft p-5">
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:gap-8">
             <div className="flex min-w-0 items-start gap-3 sm:gap-4">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-warning shadow-card">
@@ -170,7 +170,7 @@ type SignedCardProps = {
 
 function SignedCard({ signature, validation, contractMeta, headingRef }: SignedCardProps) {
   return (
-    <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-brand/25 bg-brand-soft/70 p-5 sm:p-6">
+    <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-brand/25 bg-brand-soft/70 p-5">
       <div className="flex items-start gap-3 sm:gap-4">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-brand shadow-card">
           <Check className="size-5" strokeWidth={2.5} aria-hidden />

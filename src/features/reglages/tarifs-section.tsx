@@ -48,7 +48,7 @@ export async function ContractDefaultsSection() {
 
 export function ContractDefaultsSectionSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des tarifs hors forfait…</LoadingLabel>
       <Skeleton className="h-6 w-64 max-w-full" />
       <Skeleton className="mt-2 h-4 w-96 max-w-full" />

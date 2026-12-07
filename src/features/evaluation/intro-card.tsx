@@ -104,7 +104,7 @@ export function IntroCard({ evaluation, headingRef, onStart, readOnly = false }:
             </span>
           </p>
 
-          <div className="relative flex items-center gap-5 overflow-hidden rounded-2xl bg-sidebar p-5 text-white sm:p-6 lg:col-start-2 lg:row-start-1 lg:flex-col lg:items-stretch lg:justify-between">
+          <div className="relative flex items-center gap-5 overflow-hidden rounded-2xl bg-sidebar p-5 text-white lg:col-start-2 lg:row-start-1 lg:flex-col lg:items-stretch lg:justify-between">
             <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-brand/40 blur-3xl" />
             <p className="relative shrink-0">
               <span className="block text-5xl leading-none font-extrabold tracking-[-0.04em] tabular-nums lg:text-6xl">{criteria}</span>
@@ -142,7 +142,7 @@ export function IntroCard({ evaluation, headingRef, onStart, readOnly = false }:
         </ol>
       </section>
 
-      <section aria-labelledby="evaluation-statut-dossier" className="flex items-start gap-4 rounded-3xl border border-warning/30 bg-warning-soft p-5 sm:p-6">
+      <section aria-labelledby="evaluation-statut-dossier" className="flex items-start gap-4 rounded-3xl border border-warning/30 bg-warning-soft p-5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-warning shadow-card">
           <ContractIcon className="size-5" aria-hidden />
         </span>

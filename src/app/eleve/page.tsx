@@ -73,7 +73,7 @@ export default function StudentHomePage() {
           </div>
         </div>
 
-        <Card className="p-5 sm:p-6">
+        <Card className="p-5">
           <h2 className="font-bold text-ink">Mes raccourcis</h2>
           <p className="mb-4 text-sm text-ink-muted">Tout mon espace en un coup d&apos;œil.</p>
           <Suspense fallback={<ShortcutsSkeleton />}>

@@ -169,7 +169,7 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
   ];
 
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className="p-4 sm:p-5">
       <p className="eyebrow">Mon planning</p>
       <h2 className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-2xl">
         <span className="text-brand">1.</span> Réserver une leçon
@@ -227,7 +227,7 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
 /** Same footprint as BookingSection: title, selects and credit, calendar and slots. */
 export function BookingSectionSkeleton() {
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className="p-4 sm:p-5">
       <LoadingLabel>Chargement des créneaux disponibles…</LoadingLabel>
       <Skeleton className="h-3 w-28" />
       <Skeleton className="mt-3 h-8 w-64 max-w-full" />

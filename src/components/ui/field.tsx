@@ -2,9 +2,12 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-/** 48px high and 16px text so iOS does not zoom on focus. */
+/**
+ * 44px high (touch target); 16px text on phones so iOS does not zoom on focus, 14px from `sm`. At most
+ * 42rem wide: the pages take a 23-inch screen's width, a field stays at a reading width.
+ */
 export const inputStyles = cn(
-  "block h-12 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-base text-ink",
+  "block h-11 w-full max-w-2xl rounded-xl border border-line-strong bg-surface px-3.5 text-base text-ink sm:text-sm",
   "placeholder:text-ink-subtle transition-[border-color,box-shadow] duration-150",
   "focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15",
   "disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-subtle",

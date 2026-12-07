@@ -26,7 +26,7 @@ async function SchoolPhone() {
  */
 export function SchoolContactNote({ lead }: { lead: ReactNode }) {
   return (
-    <div className="flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted sm:px-6">
+    <div className="flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted">
       <Info className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
       <p>
         {lead} contactez votre auto-école

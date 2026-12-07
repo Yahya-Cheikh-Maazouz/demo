@@ -31,7 +31,7 @@ export function MessageList({ view, onViewChange, mailbox, highlightId, onOpen }
   return (
     <>
       <h2 className="sr-only">Mes messages</h2>
-      <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="px-5 pt-5">
         <FolderSwitch
           view={view}
           onChange={onViewChange}
@@ -163,7 +163,7 @@ function MessageRow({
       onClick={onOpen}
       aria-haspopup="dialog"
       className={cn(
-        "relative flex w-full items-start gap-3 px-5 py-4 text-left transition-colors focus-visible:-outline-offset-2 sm:px-6",
+        "relative flex w-full items-start gap-3 px-5 py-4 text-left transition-colors focus-visible:-outline-offset-2",
         // Lighter than the avatar's tint, with a brand edge, so the avatar stays visible.
         highlighted
           ? "bg-brand-soft/50 before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-brand hover:bg-brand-soft/70"

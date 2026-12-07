@@ -96,7 +96,7 @@ export function TodayLessonsBoard(props: LessonSheetData) {
           </Link>
         }
       />
-      <div className="flex-1 px-5 pt-4 pb-5 sm:px-6 sm:pb-6">
+      <div className="flex-1 px-5 pt-4 pb-5">
         {columns.length === 0 ? (
           <p className="flex items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-6 text-sm text-ink-muted">
             <Users className="size-5 shrink-0 text-ink-subtle" aria-hidden />

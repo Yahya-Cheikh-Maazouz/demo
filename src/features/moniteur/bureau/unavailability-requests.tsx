@@ -79,7 +79,7 @@ export async function UnavailabilityRequests() {
 export function UnavailabilityRequestsSkeleton() {
   return (
     <div className="space-y-8">
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <LoadingLabel>Chargement de vos demandes…</LoadingLabel>
         <Skeleton className="h-6 w-64" />
         <Skeleton className="mt-2 h-4 w-full" />

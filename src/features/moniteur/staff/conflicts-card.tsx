@@ -54,7 +54,7 @@ export async function SyncConflictsCard() {
 
 export function SyncConflictsCardSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des conflits de synchronisation…</LoadingLabel>
       <div className="flex items-start gap-3">
         <Skeleton className="size-9 rounded-xl" />

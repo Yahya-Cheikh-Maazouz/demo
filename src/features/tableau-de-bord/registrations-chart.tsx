@@ -29,7 +29,7 @@ export function RegistrationsChart({ year, months }: { year: number; months: Mon
   const current = months.findLast((m) => !m.future)?.month;
 
   return (
-    <div className="px-5 pt-5 pb-5 sm:px-6">
+    <div className="px-5 pt-5 pb-5">
       <ChartViewport>
         <div className="flex gap-2">
           <YAxis ticks={ticks} format={String} className="w-4" />

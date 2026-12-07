@@ -660,7 +660,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
             </details>
           )}
 
-          <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-line bg-surface px-5 pt-4 pb-1 sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+          <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-line bg-surface px-5 pt-4 pb-1 sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-1">
               {can.cancel && <SensitiveAction label="Annuler la séance" subtitle="Conserve l'historique" onClick={() => setDialog("cancel")} />}
               {can.delete && <SensitiveAction label="Supprimer" subtitle="Erreur de saisie" onClick={() => setDialog("delete")} />}

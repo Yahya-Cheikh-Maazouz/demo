@@ -72,7 +72,7 @@ export async function ReservationsSection({ view, highlightId, tabHrefs }: Reser
   const items = view === "history" ? split.history : split.upcoming;
 
   return (
-    <Card id="mes-rendez-vous" className="scroll-mt-24 p-5 sm:p-6">
+    <Card id="mes-rendez-vous" className="scroll-mt-24 p-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
           <SectionHeading />
@@ -145,7 +145,7 @@ export async function ReservationsSection({ view, highlightId, tabHrefs }: Reser
 /** Same frame as the loaded section: heading, tabs, button, then four 76px rows. */
 export function ReservationsSectionSkeleton() {
   return (
-    <Card id="mes-rendez-vous" className="scroll-mt-24 p-5 sm:p-6">
+    <Card id="mes-rendez-vous" className="scroll-mt-24 p-5">
       <LoadingLabel>Chargement de vos réservations…</LoadingLabel>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">

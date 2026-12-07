@@ -121,7 +121,7 @@ function NextLesson({ overview, planningHref }: { overview: ChildOverview; plann
   const instructor = withInstructorLabel(lesson);
 
   return (
-    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised sm:p-6">
+    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
       <p className="eyebrow flex items-center gap-2">
         <span aria-hidden className="size-2 rounded-full bg-brand" />
         Prochaine leçon de {child.firstName}
@@ -403,7 +403,7 @@ export function HomeContentSkeleton() {
   return (
     <div className="space-y-6">
       <LoadingLabel>Chargement du parcours…</LoadingLabel>
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <Skeleton className="h-4 w-48" />
         <div className="mt-4 flex gap-4">
           <Skeleton className="h-[4.5rem] w-16 rounded-2xl" />

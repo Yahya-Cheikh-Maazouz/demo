@@ -103,7 +103,7 @@ function SchoolForm({
         </div>
       )}
 
-      <Card className="space-y-5 p-5 sm:p-6">
+      <Card className="space-y-5 p-5">
         <h2 className="text-base font-bold tracking-[-0.01em] text-ink">Identité de l&apos;auto-école</h2>
         <TextField
           label="Nom de l'auto-école"
@@ -188,7 +188,7 @@ function SchoolForm({
         </Field>
       </Card>
 
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <fieldset aria-describedby={errors.planId ? planErrorId : undefined}>
           <legend className="text-base font-bold tracking-[-0.01em] text-ink">
             Formule d&apos;abonnement <span className="text-danger" aria-hidden>*</span>
@@ -275,7 +275,7 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
 
   return (
     <Card className="overflow-hidden">
-      <div role="status" className="border-b border-success/20 bg-success-soft px-5 py-5 sm:px-6">
+      <div role="status" className="border-b border-success/20 bg-success-soft px-5 py-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-success">
           <CircleCheck className="size-5" aria-hidden />
           Auto-école créée
@@ -286,7 +286,7 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
         <p className="mt-1 text-sm text-ink-muted">Réglages par défaut appliqués. Le gérant est le seul compte de l&apos;auto-école.</p>
       </div>
 
-      <dl className="divide-y divide-line px-5 sm:px-6">
+      <dl className="divide-y divide-line px-5">
         <div className="py-4">
           <dt className="text-sm font-semibold text-ink-muted">Adresse de l&apos;espace</dt>
           <dd className="mt-1">
@@ -320,7 +320,7 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
         </div>
       </dl>
 
-      <div className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">
+      <div className="space-y-4 px-5 pb-5">
         <Alert tone="warning" title="Affiché une seule fois">
           Notez-le maintenant : il ne sera plus visible. En démonstration, aucun e-mail n&apos;est envoyé : transmettez-le au
           gérant par un canal sûr.

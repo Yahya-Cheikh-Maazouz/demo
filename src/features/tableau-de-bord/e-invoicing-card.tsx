@@ -29,7 +29,7 @@ export async function EInvoicingCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={ReceiptEuro} title="Facturation électronique" action={<EInvoicingHelp />} />
-      <div className="grid grid-cols-2 gap-2 px-5 pt-4 sm:px-6">
+      <div className="grid grid-cols-2 gap-2 px-5 pt-4">
         <Counter value={data.issuedThisMonth} label="émises ce mois" href={monthInvoices} srAction="ouvrir les factures du mois" />
         <Counter value={data.awaitingResponse} label="en attente de réponse" />
         <Counter value={data.rejected} label="rejetées ou refusées" />
@@ -38,14 +38,14 @@ export async function EInvoicingCard() {
           label="reçues à traiter"
         />
       </div>
-      <div className="px-5 pt-2 sm:px-6">
+      <div className="px-5 pt-2">
         <EReporting sales={data.eReportingSales} href={monthInvoices} />
       </div>
-      <p className="flex items-start gap-2 px-5 pt-3 pb-4 text-sm text-ink-muted sm:px-6">
+      <p className="flex items-start gap-2 px-5 pt-3 pb-4 text-sm text-ink-muted">
         <Building2 className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
         {plural(data.proInvoicesReady, "facture professionnelle prête à émettre", "factures professionnelles prêtes à émettre")}
       </p>
-      <p className="mt-auto flex items-center gap-2 border-t border-line px-5 py-3.5 text-sm text-ink-muted sm:px-6">
+      <p className="mt-auto flex items-center gap-2 border-t border-line px-5 py-3.5 text-sm text-ink-muted">
         <PlugZap className="size-4 shrink-0 text-ink-subtle" aria-hidden />
         <span>
           <span className="font-semibold text-ink">SUPER PDP à connecter</span> · suivi local
@@ -106,14 +106,14 @@ export function EInvoicingCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement de la facturation électronique…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-52" />
-      <div className="grid grid-cols-2 gap-2 px-5 pt-4 sm:px-6">
+      <div className="grid grid-cols-2 gap-2 px-5 pt-4">
         {[0, 1, 2, 3].map((counter) => (
           <Skeleton key={counter} className="h-[4.5rem] rounded-2xl" />
         ))}
       </div>
       <Skeleton className="mx-5 mt-2 h-11 rounded-2xl sm:mx-6" />
       <Skeleton className="mx-5 mt-3 mb-4 h-4 w-60 max-w-full sm:mx-6" />
-      <div className="mt-auto border-t border-line px-5 py-4 sm:px-6">
+      <div className="mt-auto border-t border-line px-5 py-4">
         <Skeleton className="h-4 w-52" />
       </div>
     </DashboardCardSkeleton>

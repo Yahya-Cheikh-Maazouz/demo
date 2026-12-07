@@ -38,7 +38,7 @@ const euros = (cents: number) => formatCurrency(cents / 100);
 function Panel({ eyebrow, title, description, children, aside }: { eyebrow: string; title: ReactNode; description?: ReactNode; children: ReactNode; aside?: ReactNode }) {
   return (
     <section aria-labelledby="avenant-panneau-titre" className="rounded-3xl border border-line/80 bg-surface shadow-card">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 pt-5 pb-5 sm:px-7 sm:pt-6">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 pt-5 pb-5 sm:px-7">
         <div className="min-w-0">
           <p className="eyebrow">{eyebrow}</p>
           <h2 id="avenant-panneau-titre" className="mt-2 text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">

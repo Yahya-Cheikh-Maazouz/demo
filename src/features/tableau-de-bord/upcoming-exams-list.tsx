@@ -41,7 +41,7 @@ export function UpcomingExamsList(props: LessonSheetData) {
   return (
     <DashboardCard labelledBy="examens-a-venir">
       <DashboardCardHeader id="examens-a-venir" icon={GraduationCap} title="Examens à venir" chip={`${EXAM_WINDOW_DAYS} jours`} chipLabel="à venir" />
-      <div className="flex-1 px-5 pt-3 pb-4 sm:px-6">
+      <div className="flex-1 px-5 pt-3 pb-4">
         <p className="flex items-baseline gap-2 text-ink-muted">
           <span className="text-3xl leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">{exams.length}</span>
           <span className="text-sm font-medium">{exams.length > 1 ? "examens au planning" : "examen au planning"}</span>

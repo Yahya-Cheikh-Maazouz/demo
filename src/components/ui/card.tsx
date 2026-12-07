@@ -17,7 +17,7 @@ type CardHeaderProps = {
 
 export function CardHeader({ title, description, action, as: Heading = "h2", icon, className }: CardHeaderProps) {
   return (
-    <div className={cn("flex items-start justify-between gap-4 px-5 pt-5 sm:px-6 sm:pt-6", className)}>
+    <div className={cn("flex items-start justify-between gap-4 px-5 pt-5", className)}>
       <div className="flex min-w-0 items-start gap-3">
         {icon && (
           <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
@@ -35,5 +35,5 @@ export function CardHeader({ title, description, action, as: Heading = "h2", ico
 }
 
 export function CardBody({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("px-5 py-5 sm:px-6", className)} {...props} />;
+  return <div className={cn("px-5 py-5", className)} {...props} />;
 }

@@ -51,7 +51,7 @@ export async function LateCancellationsCard() {
 
 export function LateCancellationsCardSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des justificatifs d&apos;annulation…</LoadingLabel>
       <div className="flex items-start gap-3">
         <Skeleton className="size-9 rounded-xl" />
@@ -124,7 +124,7 @@ export async function RecentNoShowsCard() {
 
 export function RecentNoShowsCardSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des absences…</LoadingLabel>
       <div className="flex items-start gap-3">
         <Skeleton className="size-9 rounded-xl" />

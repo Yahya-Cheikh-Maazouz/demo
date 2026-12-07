@@ -67,12 +67,12 @@ export function AuthorisationsContentSkeleton() {
   return (
     <div className="space-y-6">
       <LoadingLabel>Chargement des autorisations…</LoadingLabel>
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <Skeleton className="h-6 w-32" />
         <Skeleton className="mt-2 h-4 w-80 max-w-full" />
         <Skeleton className="mt-6 h-36 w-full rounded-2xl" />
       </Card>
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <Skeleton className="h-6 w-40" />
         <Skeleton className="mt-2 h-4 w-96 max-w-full" />
         <div className="mt-6 space-y-6">

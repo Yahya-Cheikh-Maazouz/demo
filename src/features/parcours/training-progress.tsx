@@ -36,7 +36,7 @@ export function MinimumHoursCard({
   const met = minimumHoursMet(hours);
   const openRoadMet = hours.requiredOpenRoad === null || (hours.openRoad ?? 0) >= hours.requiredOpenRoad;
   return (
-    <Card className={cn("flex flex-col p-5 sm:p-6", className)}>
+    <Card className={cn("flex flex-col p-5", className)}>
       <div className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
           <Gauge className="size-5" aria-hidden />
@@ -103,7 +103,7 @@ export function CodeStatusCard({
   className?: string;
 }) {
   return (
-    <Card className={cn("flex flex-col p-5 sm:p-6", className)}>
+    <Card className={cn("flex flex-col p-5", className)}>
       <div className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
           <GraduationCap className="size-5" aria-hidden />

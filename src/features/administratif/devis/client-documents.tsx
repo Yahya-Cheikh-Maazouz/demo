@@ -123,7 +123,7 @@ export function ClientDocumentsCard({
 
 export function ClientDocumentsSkeleton({ className }: { className?: string }) {
   return (
-    <Card className={`p-5 sm:p-6 ${className ?? ""}`}>
+    <Card className={`p-5 ${className ?? ""}`}>
       <LoadingLabel>Chargement des devis et factures…</LoadingLabel>
       <Skeleton className="h-6 w-64" />
       <Skeleton className="mt-2 h-4 w-80 max-w-full" />

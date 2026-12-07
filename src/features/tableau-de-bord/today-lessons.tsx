@@ -19,7 +19,7 @@ export function TodayLessonsSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des leçons du jour…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
-      <div className="flex flex-1 gap-2.5 overflow-hidden px-5 pt-4 pb-5 sm:px-6 sm:pb-6">
+      <div className="flex flex-1 gap-2.5 overflow-hidden px-5 pt-4 pb-5">
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className="flex min-w-44 flex-1 flex-col gap-2 rounded-2xl border border-line bg-subtle/60 p-2">
             <div className="flex items-center gap-2 px-1 py-0.5">

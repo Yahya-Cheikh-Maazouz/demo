@@ -26,7 +26,7 @@ function TemplateCard({ template }: { template: EvaluationTemplate }) {
   const maxPoints = template.criteria.length * Math.max(0, ...template.levels.map((l) => l.points));
   return (
     <Card className="min-w-0">
-      <article aria-labelledby={headingId} className="space-y-5 p-5 sm:p-6">
+      <article aria-labelledby={headingId} className="space-y-5 p-5">
         <header>
           <h3 id={headingId} className="text-lg font-extrabold tracking-[-0.01em] text-ink">
             {template.label}

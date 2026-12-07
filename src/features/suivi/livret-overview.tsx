@@ -105,7 +105,7 @@ function LivretHero({ livret }: { livret: Livret }) {
 function CompetenceCard({ competence, number }: { competence: Competence; number: number }) {
   const status = COMPETENCE_STATUS_META[competence.status];
   return (
-    <Card className="flex w-full flex-col p-5 sm:p-6">
+    <Card className="flex w-full flex-col p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-bold text-ink-subtle tabular-nums">
           <span aria-hidden>{String(number).padStart(2, "0")}</span>
@@ -147,7 +147,7 @@ function InstructorNote({ note }: { note: Livret["instructorNote"] }) {
   return (
     <section
       aria-labelledby="livret-note"
-      className="flex flex-col gap-4 rounded-3xl border border-brand/15 bg-brand-soft/50 p-5 shadow-card sm:flex-row sm:items-center sm:gap-5 sm:p-6"
+      className="flex flex-col gap-4 rounded-3xl border border-brand/15 bg-brand-soft/50 p-5 shadow-card sm:flex-row sm:items-center sm:gap-5"
     >
       <div className="flex min-w-0 flex-1 items-start gap-4">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-surface text-brand shadow-card">
@@ -203,7 +203,7 @@ export function LivretOverviewSkeleton() {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
-          <Card key={i} className="p-5 sm:p-6">
+          <Card key={i} className="p-5">
             <div className="flex items-center justify-between">
               <Skeleton className="h-4 w-6" />
               <Skeleton className="h-6 w-28 rounded-full" />

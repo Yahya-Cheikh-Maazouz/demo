@@ -24,7 +24,7 @@ async function TwoFactorStatus() {
 /** Password and two-factor authentication. Render inside a <Card>. */
 export function SecuritySettings() {
   return (
-    <div className="divide-y divide-line px-5 sm:px-6">
+    <div className="divide-y divide-line px-5">
       <div className="py-5">
         <h3 className="font-semibold text-ink">Mot de passe</h3>
         <p className="mt-1 text-sm text-ink-muted">

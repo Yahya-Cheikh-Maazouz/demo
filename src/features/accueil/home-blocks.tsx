@@ -100,7 +100,7 @@ export async function NextLessonHero() {
   const statusText = lesson.status === "confirme" && !isRescheduledPending(lesson) ? `${status.label} par votre moniteur` : status.label;
 
   return (
-    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised sm:p-6">
+    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
       <div className="flex items-center justify-between gap-3">
         <p className="eyebrow flex items-center gap-2">
           <span aria-hidden className="size-2 rounded-full bg-brand" />
@@ -157,7 +157,7 @@ export async function NextLessonHero() {
 
 export function NextLessonHeroSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement de votre prochaine leçon…</LoadingLabel>
       <Skeleton className="h-4 w-32" />
       <div className="mt-4 flex gap-4">

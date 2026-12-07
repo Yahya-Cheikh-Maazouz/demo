@@ -154,7 +154,7 @@ function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
   const name = `${row.firstName} ${row.lastName}`;
   const meta = STAFF_STATUS_META[row.status];
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 sm:px-6">
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
       <div className="min-w-0 flex-1 basis-56">
         <Link href={studentEvaluationHref(row.studentId)} className="font-semibold text-ink underline-offset-4 hover:underline">
           {name}
@@ -290,7 +290,7 @@ export function EvaluationsOverviewSkeleton() {
       </div>
       {[5, 1, 1, 1].map((count, i) => (
         <Card key={i} className="pb-2">
-          <div className="flex gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
+          <div className="flex gap-3 px-5 pt-5">
             <Skeleton className="size-9 shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-5 w-52" />
@@ -299,7 +299,7 @@ export function EvaluationsOverviewSkeleton() {
           </div>
           <div className="mt-4 border-t border-line">
             {Array.from({ length: count }, (_, j) => (
-              <div key={j} className="flex items-center gap-4 px-5 py-3 sm:px-6">
+              <div key={j} className="flex items-center gap-4 px-5 py-3">
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-4 w-44" />
                   <Skeleton className="h-4 w-28" />

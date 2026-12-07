@@ -77,7 +77,7 @@ export async function LinkedChildren() {
         <li key={child.id}>
           <Link
             href={several ? withChild("/parent", child.id) : "/parent"}
-            className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-subtle/60 sm:px-6"
+            className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-subtle/60"
           >
             <Avatar initials={initials(child.firstName, child.lastName)} />
             <span className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ export async function LinkedChildren() {
 
 export function LinkedChildrenSkeleton() {
   return (
-    <div className="mt-3 border-t border-line px-5 py-4 sm:px-6">
+    <div className="mt-3 border-t border-line px-5 py-4">
       <div className="flex items-center gap-4">
         <Skeleton className="size-10 rounded-full" />
         <div className="flex-1 space-y-2">

@@ -78,7 +78,7 @@ export async function ComplianceSection() {
 
 export function ComplianceSectionSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement de la conformité…</LoadingLabel>
       <Skeleton className="h-6 w-40" />
       <Skeleton className="mt-2 h-4 w-96 max-w-full" />

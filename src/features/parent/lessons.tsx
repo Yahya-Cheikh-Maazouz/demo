@@ -68,7 +68,7 @@ function LessonRow({ lesson, upcoming, paymentsHref }: { lesson: Lesson; upcomin
   const type = LESSON_TYPE_META[lesson.type];
   const status = studentStatusMeta(lesson);
   return (
-    <li className="px-5 py-4 sm:px-6">
+    <li className="px-5 py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
         <p className="flex shrink-0 items-center gap-2 font-semibold text-ink sm:w-36">
           <CalendarDays className="size-4 text-ink-subtle" aria-hidden />
@@ -194,7 +194,7 @@ export function PlanningContentSkeleton() {
         ))}
       </div>
       {[0, 1].map((card) => (
-        <Card key={card} className="p-5 sm:p-6">
+        <Card key={card} className="p-5">
           <Skeleton className="h-6 w-40" />
           <Skeleton className="mt-2 h-4 w-72 max-w-full" />
           <div className="mt-6 space-y-5">

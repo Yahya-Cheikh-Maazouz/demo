@@ -183,14 +183,14 @@ export function StudentContractCardSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement du contrat…</LoadingLabel>
-      <div className="flex items-start gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="flex items-start gap-3 px-5 pt-5">
         <Skeleton className="size-9 rounded-xl" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-5 w-44" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
       </div>
-      <div className="space-y-3 px-5 py-5 sm:px-6">
+      <div className="space-y-3 px-5 py-5">
         <Skeleton className="h-16 rounded-2xl" />
         <Skeleton className="h-11 w-48 rounded-xl" />
       </div>

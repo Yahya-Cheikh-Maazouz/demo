@@ -54,7 +54,7 @@ export function ValidationItem({ childId, validation }: { childId: string; valid
   }
 
   return (
-    <li className="px-5 py-5 sm:px-6" data-validation={validation.id}>
+    <li className="px-5 py-5" data-validation={validation.id}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
         <h3 className="min-w-0 font-semibold text-ink">{validation.title}</h3>
         <Badge tone={status.tone} icon={status.icon}>

@@ -102,7 +102,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
   return (
     <DetailPanel focus={focus} labelledBy={PANEL_TITLE_ID}>
       {back}
-      <Card className="p-4 sm:p-6">
+      <Card className="p-4 sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <p className="eyebrow">Dossier pédagogique</p>
@@ -365,7 +365,7 @@ function ObservationHistory({ observations }: { observations: FieldObservation[]
 
 export function StudentDetailSkeleton() {
   return (
-    <Card className="p-4 sm:p-6">
+    <Card className="p-4 sm:p-5">
       <LoadingLabel>Chargement du dossier de l&apos;élève…</LoadingLabel>
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
         <div className="space-y-2">

@@ -177,14 +177,14 @@ export function TheoryHistoryCardSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement de la formation théorique…</LoadingLabel>
-      <div className="flex items-start gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="flex items-start gap-3 px-5 pt-5">
         <Skeleton className="size-9 rounded-xl" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-5 w-48" />
           <Skeleton className="h-4 w-72 max-w-full" />
         </div>
       </div>
-      <div className="space-y-4 px-5 py-5 sm:px-6">
+      <div className="space-y-4 px-5 py-5">
         <Skeleton className="h-2 w-full rounded-full" />
         <Skeleton className="h-4 w-80 max-w-full" />
         <Skeleton className="h-[30rem] rounded-2xl" />

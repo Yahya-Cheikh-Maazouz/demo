@@ -48,7 +48,7 @@ export async function EvaluationsToValidateCard() {
 
       {toValidate.length > 0 && (
         <section aria-labelledby="accueil-evaluations-a-valider" className="mt-3 border-t border-line">
-          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink sm:px-6">
+          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink">
             <FileSignature className="size-4 text-warning" aria-hidden />
             Évaluations à valider
             <span className="font-semibold text-ink-muted tabular-nums">({toValidate.length})</span>
@@ -72,7 +72,7 @@ export async function EvaluationsToValidateCard() {
 
       {toQuote.length > 0 && (
         <section aria-labelledby="accueil-devis-a-preparer" className="mt-3 border-t border-line">
-          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink sm:px-6">
+          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink">
             <FilePlus2 className="size-4 text-brand" aria-hidden />
             Devis à préparer
             <span className="font-semibold text-ink-muted tabular-nums">({toQuote.length})</span>
@@ -117,7 +117,7 @@ function RowLink({
 }) {
   const name = `${row.firstName} ${row.lastName}`;
   return (
-    <Link href={href} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-subtle sm:px-6">
+    <Link href={href} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-subtle">
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-ink">{name}</span>
         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
@@ -143,7 +143,7 @@ export function EvaluationsToValidateCardSkeleton() {
   return (
     <Card className="pb-2">
       <LoadingLabel>Chargement des évaluations de départ…</LoadingLabel>
-      <div className="flex gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="flex gap-3 px-5 pt-5">
         <Skeleton className="size-9 shrink-0 rounded-xl" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-5 w-52 max-w-full" />
@@ -153,7 +153,7 @@ export function EvaluationsToValidateCardSkeleton() {
       {[0, 1].map((group) => (
         <div key={group} className="mt-3 border-t border-line">
           <Skeleton className="mx-5 mt-3 h-4 w-40 sm:mx-6" />
-          <div className="flex items-center gap-3 px-5 py-3 sm:px-6">
+          <div className="flex items-center gap-3 px-5 py-3">
             <div className="flex-1 space-y-1.5">
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-56 max-w-full" />

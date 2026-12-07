@@ -33,7 +33,7 @@ export async function MeetingPlacesSection() {
 
 export function MeetingPlacesSectionSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des lieux de rendez-vous…</LoadingLabel>
       <Skeleton className="h-6 w-52" />
       <Skeleton className="mt-2 h-4 w-[28rem] max-w-full" />

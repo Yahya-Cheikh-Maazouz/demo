@@ -57,7 +57,7 @@ export function AvailabilityGrid({ saved }: { saved: CellKey[] }) {
 
   return (
     <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 sm:px-6 sm:pt-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
             <Clock3 className="size-5" aria-hidden />
@@ -141,7 +141,7 @@ export function AvailabilityGrid({ saved }: { saved: CellKey[] }) {
       </div>
 
       {(state.status === "error" && state.message) || showSuccess ? (
-        <div className="px-5 pb-4 sm:px-6">
+        <div className="px-5 pb-4">
           {state.status === "error" && state.message && (
             <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
               <Alert key={state.attempt} tone="danger" role="alert" title="L'enregistrement n'a pas abouti">
@@ -159,7 +159,7 @@ export function AvailabilityGrid({ saved }: { saved: CellKey[] }) {
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-4 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-4 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3 text-sm">
           <Info className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
           <p className="text-ink-muted">

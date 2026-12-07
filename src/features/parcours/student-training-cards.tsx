@@ -25,7 +25,7 @@ export function TrainingProgressCardsSkeleton() {
       <LoadingLabel>Chargement du code et des heures…</LoadingLabel>
       <Skeleton className="h-7 w-72 max-w-full md:col-span-2" />
       {[0, 1].map((i) => (
-        <Card key={i} className="p-5 sm:p-6">
+        <Card key={i} className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <Skeleton className="size-10 rounded-2xl" />

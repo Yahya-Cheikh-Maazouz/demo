@@ -31,7 +31,7 @@ export async function CatalogueSection() {
 
 export function CatalogueSectionSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement du catalogue des formules…</LoadingLabel>
       <Skeleton className="h-6 w-56" />
       <Skeleton className="mt-2 h-4 w-96 max-w-full" />

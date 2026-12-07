@@ -103,7 +103,7 @@ export async function DossierProgress() {
 
 function SecurityNote() {
   return (
-    <div className="flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted sm:px-6">
+    <div className="flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
       <p>
         Chaque fichier est analysé par un antivirus. Vos pièces d&apos;identité ne sont visibles que par le gérant et
@@ -132,7 +132,7 @@ export function DossierProgressSkeleton() {
         </div>
         <Skeleton className="h-10 w-full" />
       </CardBody>
-      <div className="border-t border-line px-5 py-4 sm:px-6">
+      <div className="border-t border-line px-5 py-4">
         <Skeleton className="h-15 w-full" />
       </div>
     </>

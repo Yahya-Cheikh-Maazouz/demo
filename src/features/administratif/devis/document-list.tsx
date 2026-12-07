@@ -87,14 +87,14 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
 
   return (
     <Card>
-      <div className="space-y-5 border-b border-line p-5 sm:p-6">
+      <div className="space-y-5 border-b border-line p-5">
         <PeriodNav query={query} today={today} />
         <div key={listSearch(query)}>
           <ListFilters query={query} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
         <p role="status" className="text-sm font-semibold text-ink-muted">
           {count === 0 ? `Aucun ${query.type === "devis" ? "devis" : "document"} trouvé` : `${count} ${word} trouvé${count > 1 && query.type !== "devis" ? "s" : ""}`}
         </p>
@@ -116,7 +116,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
           description={query.q ? "Aucun document ne correspond à cette recherche. Essayez une autre période ou effacez la recherche." : "Changez de période, ou créez un devis ou une facture."}
         />
       ) : (
-        <ul className="divide-y divide-line px-5 pb-2 sm:px-6" aria-label="Documents de la période, du plus récent au plus ancien">
+        <ul className="divide-y divide-line px-5 pb-2" aria-label="Documents de la période, du plus récent au plus ancien">
           {documents.map((doc) => {
             const status = STATUS_META[doc.status];
             const cancelled = doc.status === "annulee";
@@ -173,18 +173,18 @@ export function DocumentListSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement des devis et factures…</LoadingLabel>
-      <div className="space-y-5 border-b border-line p-5 sm:p-6">
+      <div className="space-y-5 border-b border-line p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:justify-between">
           <Skeleton className="h-11 w-full max-w-72 rounded-xl" />
           <Skeleton className="h-11 w-full max-w-md rounded-xl" />
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
-      <div className="flex justify-between px-5 pt-4 sm:px-6">
+      <div className="flex justify-between px-5 pt-4">
         <Skeleton className="h-5 w-40" />
         <Skeleton className="h-11 w-28 rounded-xl" />
       </div>
-      <div className="divide-y divide-line px-5 sm:px-6">
+      <div className="divide-y divide-line px-5">
         {[0, 1, 2, 3, 4].map((i) => (
           <div key={i} className="flex items-center gap-4 py-4">
             <div className="flex-1 space-y-2">

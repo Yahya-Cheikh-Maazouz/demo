@@ -38,7 +38,7 @@ export async function GuardianDecisionsCard({ studentId }: { studentId: string }
       />
 
       {withdrawn && (
-        <div className="px-5 pt-4 sm:px-6">
+        <div className="px-5 pt-4">
           <Alert tone="danger" icon={ShieldOff} title="Formation suspendue">
             {withdrawn.decidedBy ?? "Le représentant légal"} a retiré le consentement RGPD le{" "}
             <time dateTime={withdrawn.decidedAt ?? undefined}>{withdrawn.decidedAt && formatDate(withdrawn.decidedAt)}</time>{" "}
@@ -54,7 +54,7 @@ export async function GuardianDecisionsCard({ studentId }: { studentId: string }
           // A required one only blocks once it is withdrawn (the alert above says it).
           const note = !consent.granted && !consent.required ? meta.withoutIt(firstName) : null;
           return (
-            <li key={consent.key} className="px-5 py-3.5 sm:px-6" data-consent={consent.key}>
+            <li key={consent.key} className="px-5 py-3.5" data-consent={consent.key}>
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
                 <p className="min-w-0 text-sm font-semibold text-ink">{meta.label}</p>
                 <Badge tone={status.tone} icon={status.icon}>
@@ -82,7 +82,7 @@ export async function GuardianDecisionsCard({ studentId }: { studentId: string }
       </ul>
 
       {validations.length > 0 && (
-        <section aria-labelledby="propositions-representant" className="border-t border-line px-5 py-4 sm:px-6">
+        <section aria-labelledby="propositions-representant" className="border-t border-line px-5 py-4">
           <h3 id="propositions-representant" className="text-xs font-bold tracking-wide text-ink-subtle uppercase">
             Propositions envoyées
           </h3>
@@ -121,7 +121,7 @@ export async function GuardianDecisionsCard({ studentId }: { studentId: string }
 
 export function GuardianDecisionsSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des autorisations…</LoadingLabel>
       <div className="flex gap-3">
         <Skeleton className="size-9 shrink-0 rounded-xl" />

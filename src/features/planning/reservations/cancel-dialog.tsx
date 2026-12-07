@@ -277,7 +277,7 @@ function ProofForm({ lesson, onKeep, onDone }: { lesson: Lesson; onKeep: () => v
             aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
             placeholder="Par exemple : rendez-vous médical imprévu"
-            // min-h wins over the 48px height of inputStyles whatever the class order.
+            // min-h wins over the 44px height of inputStyles whatever the class order.
             className={cn(inputStyles, "min-h-24 resize-y py-3 leading-relaxed")}
             value={comment}
             onChange={(event) => setComment(event.target.value)}

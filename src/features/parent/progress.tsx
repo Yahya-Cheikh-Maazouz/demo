@@ -64,7 +64,7 @@ export async function ProgressContent({ child }: { child: string | null }) {
         ) : (
           <ol className="mt-3 divide-y divide-line border-t border-line">
             {livret.feedback.map((entry) => (
-              <li key={`${entry.at}-${entry.author}`} className="px-5 py-4 sm:px-6">
+              <li key={`${entry.at}-${entry.author}`} className="px-5 py-4">
                 <figure>
                   <blockquote className="text-base font-medium text-ink">« {entry.text} »</blockquote>
                   <figcaption className="mt-1.5 text-sm text-ink-muted">
@@ -145,7 +145,7 @@ function ProgressHero({ livret, firstName }: { livret: Livret; firstName: string
 function CompetenceCard({ competence, number }: { competence: Competence; number: number }) {
   const status = COMPETENCE_STATUS_META[competence.status];
   return (
-    <Card className="flex w-full flex-col p-5 sm:p-6">
+    <Card className="flex w-full flex-col p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-bold text-ink-subtle tabular-nums">
           <span aria-hidden>{String(number).padStart(2, "0")}</span>

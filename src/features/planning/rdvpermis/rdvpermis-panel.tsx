@@ -36,7 +36,7 @@ function TabSkeleton({ tab }: { tab: RdvPermisTab }) {
 /** The panel while the page reads the session: its frame, sub-tabs, banner and the tab's own skeleton. */
 export function RdvPermisPanelSkeleton({ tab }: { tab: RdvPermisTab }) {
   return (
-    <div className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-6">
+    <div className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
       <div className="flex gap-1 border-b border-line pb-2">
         {RDVPERMIS_TABS.map((t) => (
           <Skeleton key={t.tab} className="h-9 w-28 rounded-lg" />
@@ -53,7 +53,7 @@ export async function RdvPermisPanel({ tab, searchParams = {} }: Props) {
   if (!can(user, "planning.rdvpermis")) return <AccessDenied what="aux fonctions RdvPermis" />;
 
   return (
-    <section aria-labelledby="rdvpermis-titre" className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-6">
+    <section aria-labelledby="rdvpermis-titre" className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
       <h2 id="rdvpermis-titre" className="sr-only">
         RdvPermis
       </h2>

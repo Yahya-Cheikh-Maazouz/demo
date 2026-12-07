@@ -17,12 +17,12 @@ export async function StudentStatusesCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={UsersRound} title="Élèves en cours par statut" />
-      <p className="flex items-baseline gap-2 px-5 pt-4 sm:px-6">
+      <p className="flex items-baseline gap-2 px-5 pt-4">
         <span className="text-4xl leading-none font-extrabold tracking-[-0.03em] text-ink">{data.total}</span>
         <span className="text-sm text-ink-muted">{data.total > 1 ? "élèves et prospects" : "élève ou prospect"}</span>
       </p>
       <StudentStatusesBreakdown statuses={data.statuses} total={data.total} />
-      <p className="mt-auto flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-sm sm:px-6">
+      <p className="mt-auto flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-sm">
         <span className="text-ink-muted">Permis obtenus sur 12 mois</span>
         <span className="font-bold text-ink tabular-nums">{data.licencesLast12Months}</span>
       </p>
@@ -35,7 +35,7 @@ export function StudentStatusesCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des élèves par statut…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-56" />
-      <div className="px-5 pt-4 sm:px-6">
+      <div className="px-5 pt-4">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="mt-3 h-2 w-full rounded-full" />
         <div className="mt-4 grid gap-x-6 sm:grid-cols-2">
@@ -48,7 +48,7 @@ export function StudentStatusesCardSkeleton() {
           ))}
         </div>
       </div>
-      <div className="mt-auto border-t border-line px-5 py-4 sm:px-6">
+      <div className="mt-auto border-t border-line px-5 py-4">
         <Skeleton className="h-4 w-48" />
       </div>
     </DashboardCardSkeleton>

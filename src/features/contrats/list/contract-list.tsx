@@ -101,7 +101,7 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
 
   return (
     <Card>
-      <div className="space-y-5 border-b border-line p-5 sm:p-6">
+      <div className="space-y-5 border-b border-line p-5">
         <nav aria-label="Statut des contrats" className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
           <ul className="flex w-max gap-2">
             {STATUS_FILTERS.map(({ key, label }) => {
@@ -124,7 +124,7 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
         <PeriodNav list={list} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
         <p role="status" className="text-sm font-semibold text-ink-muted">
           {rows.length === 0 ? "Aucun contrat trouvé" : `${rows.length} contrat${rows.length > 1 ? "s" : ""}`}
         </p>
@@ -160,7 +160,7 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
           />
         )
       ) : (
-        <ul className="divide-y divide-line px-5 pb-2 sm:px-6" aria-label="Contrats, du plus récent au plus ancien">
+        <ul className="divide-y divide-line px-5 pb-2" aria-label="Contrats, du plus récent au plus ancien">
           {rows.map((row) => {
             const status = CONTRACT_STATUS_META[row.status];
             return (
@@ -215,7 +215,7 @@ export function ContractListSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement des contrats…</LoadingLabel>
-      <div className="space-y-5 border-b border-line p-5 sm:p-6">
+      <div className="space-y-5 border-b border-line p-5">
         <div className="flex gap-2">
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-11 w-24 rounded-xl" />
@@ -223,11 +223,11 @@ export function ContractListSkeleton() {
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
-      <div className="flex justify-between px-5 pt-4 sm:px-6">
+      <div className="flex justify-between px-5 pt-4">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-11 w-28 rounded-xl" />
       </div>
-      <div className="divide-y divide-line px-5 sm:px-6">
+      <div className="divide-y divide-line px-5">
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center gap-4 py-4">
             <div className="flex-1 space-y-2">

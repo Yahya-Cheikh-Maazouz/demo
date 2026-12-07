@@ -78,7 +78,7 @@ export function EnrolledBanner({ studentId, firstName, canCreate, className }: {
   return (
     <section
       aria-labelledby="eleve-inscrit-titre"
-      className={cn("mb-6 flex flex-col gap-4 rounded-3xl border border-brand/25 bg-brand-soft p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6", className)}
+      className={cn("mb-6 flex flex-col gap-4 rounded-3xl border border-brand/25 bg-brand-soft p-5 sm:flex-row sm:items-center sm:justify-between", className)}
     >
       <div className="flex items-start gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-on-brand">

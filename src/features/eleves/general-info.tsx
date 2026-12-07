@@ -15,7 +15,7 @@ import { ArchiveButton } from "./archive-button";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-line px-5 py-4 sm:px-6">
+    <section className="border-t border-line px-5 py-4">
       <h3 className="mb-3 text-xs font-bold tracking-wide text-ink-subtle uppercase">{title}</h3>
       {children}
     </section>

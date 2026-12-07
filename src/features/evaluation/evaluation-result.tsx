@@ -10,7 +10,7 @@ import { SheetSignatureCard } from "./sheet-signature";
 
 const RESULT_TITLE_ID = "evaluation-resultat";
 
-const card = "rounded-3xl border border-line/80 bg-surface p-5 shadow-card sm:p-6";
+const card = "rounded-3xl border border-line/80 bg-surface p-5 shadow-card";
 const cardTitle = "mt-2 text-lg leading-snug font-bold tracking-[-0.02em] text-ink";
 
 const hoursWord = (hours: number) => (hours > 1 ? "heures" : "heure");

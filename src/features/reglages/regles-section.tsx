@@ -67,7 +67,7 @@ export function RulesSectionSkeleton() {
   return (
     <div className="space-y-6">
       <LoadingLabel>Chargement des règles de réservation…</LoadingLabel>
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <Skeleton className="h-6 w-72 max-w-full" />
         <Skeleton className="mt-2 h-4 w-96 max-w-full" />
         <Skeleton className="mt-6 h-[250rem] w-full rounded-2xl lg:h-[160rem]" />

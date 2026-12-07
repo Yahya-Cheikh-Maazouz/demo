@@ -45,7 +45,7 @@ export function ConsentRow({ childId, firstName, consent }: { childId: string; f
   }, [state.status, state.attempt, decided]);
 
   return (
-    <li className="px-5 py-5 sm:px-6" data-consent={consent.key}>
+    <li className="px-5 py-5" data-consent={consent.key}>
       <form ref={formRef} action={formAction}>
         <input type="hidden" name="childId" value={childId} />
         <input type="hidden" name="key" value={consent.key} />

@@ -64,7 +64,7 @@ export function RevenueCardSkeleton() {
       <LoadingLabel>Chargement du chiffre d&apos;affaires…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-60" />
       <Skeleton className="mx-5 mt-2 h-4 w-72 max-w-[calc(100%-2.5rem)] sm:ml-18" />
-      <div className="px-5 pt-5 pb-5 sm:px-6">
+      <div className="px-5 pt-5 pb-5">
         <Skeleton className={`${PLOT_HEIGHT} w-full rounded-xl`} />
         <Skeleton className="mt-2 h-3 w-full" />
         <Skeleton className="mt-4 h-4 w-48" />

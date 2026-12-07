@@ -25,12 +25,12 @@ export function MessagingSkeleton() {
     <div className={GRID_CLASS}>
       <LoadingLabel>Chargement de vos messages…</LoadingLabel>
       <Card className={LIST_CARD_CLASS}>
-        <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+        <div className="px-5 pt-5">
           <Skeleton className="h-[52px] w-full rounded-2xl sm:w-80" />
         </div>
         <ul className="mt-4 divide-y divide-line border-t border-line">
           {[0, 1, 2].map((i) => (
-            <li key={i} className="flex items-start gap-3 px-5 py-4 sm:px-6">
+            <li key={i} className="flex items-start gap-3 px-5 py-4">
               <Skeleton className="size-10 rounded-full" />
               {/* Same line boxes as a loaded row: 16px eyebrow, 24px subject, 20px preview. */}
               <div className="min-w-0 flex-1">

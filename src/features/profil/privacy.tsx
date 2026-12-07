@@ -11,7 +11,7 @@ async function AccountDeletionSection() {
 /** RGPD rights: data export and account deletion. Render inside a <Card>. */
 export function PrivacySettings() {
   return (
-    <div className="divide-y divide-line px-5 sm:px-6">
+    <div className="divide-y divide-line px-5">
       <div className="py-5">
         <h3 className="font-semibold text-ink">Copie de vos données</h3>
         <p className="mt-1 mb-4 text-sm text-ink-muted">

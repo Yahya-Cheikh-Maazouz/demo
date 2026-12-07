@@ -47,7 +47,7 @@ type DashboardCardHeaderProps = {
 
 export function DashboardCardHeader({ id, icon: Icon, title, chip, chipLabel, action, as: Heading = "h2", className }: DashboardCardHeaderProps) {
   return (
-    <div className={cn("flex items-center gap-3 px-5 pt-5 sm:px-6", className)}>
+    <div className={cn("flex items-center gap-3 px-5 pt-5", className)}>
       <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
         <Icon className="size-4.5" strokeWidth={2.25} />
       </span>
@@ -70,7 +70,7 @@ export function DashboardCardHeader({ id, icon: Icon, title, chip, chipLabel, ac
 /** Same size as DashboardCardHeader. */
 export function DashboardCardHeaderSkeleton({ titleWidth = "w-44", chip = false }: { titleWidth?: string; chip?: boolean }) {
   return (
-    <div className="flex items-center gap-3 px-5 pt-5 sm:px-6">
+    <div className="flex items-center gap-3 px-5 pt-5">
       <Skeleton className="size-9 shrink-0 rounded-xl" />
       <Skeleton className={cn("h-6 max-w-full", titleWidth)} />
       {chip && <Skeleton className="h-5 w-9 rounded-full" />}

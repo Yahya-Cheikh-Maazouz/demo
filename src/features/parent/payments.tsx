@@ -66,7 +66,7 @@ export async function PaymentsContent({ child }: { child: string | null }) {
             message={balanceAdvice(balance, kid.firstName)}
           />
         </CardBody>
-        <div className="mt-auto flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted sm:px-6">
+        <div className="mt-auto flex items-start gap-3 border-t border-line px-5 py-4 text-sm text-ink-muted">
           <Store className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
           <p>
             <span className="font-semibold text-ink">Vous préférez payer à l&apos;agence ?</span> Espèces, chèque, carte ou
@@ -188,14 +188,14 @@ export function PaymentsContentSkeleton() {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <LoadingLabel>Chargement des paiements…</LoadingLabel>
-      <Card className="p-5 sm:p-6 lg:col-span-2">
+      <Card className="p-5 lg:col-span-2">
         <Skeleton className="h-6 w-56" />
         <Skeleton className="mt-2 h-4 w-48" />
         <Skeleton className="mt-6 h-12 w-40" />
         <Skeleton className="mt-4 h-3 w-full rounded-full" />
         <Skeleton className="mt-4 h-32 w-full rounded-xl" />
       </Card>
-      <Card className="p-5 sm:p-6">
+      <Card className="p-5">
         <Skeleton className="h-6 w-32" />
         <div className="mt-6 space-y-5">
           {[0, 1, 2].map((i) => (
@@ -210,7 +210,7 @@ export function PaymentsContentSkeleton() {
         </div>
         <Skeleton className="mt-5 h-11 w-full rounded-xl" />
       </Card>
-      <Card className="p-5 sm:p-6 lg:col-span-3">
+      <Card className="p-5 lg:col-span-3">
         <Skeleton className="h-6 w-32" />
         <div className="mt-6 space-y-4">
           {[0, 1, 2, 3].map((i) => (

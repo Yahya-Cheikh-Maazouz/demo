@@ -94,7 +94,7 @@ export async function CodeSessionsSection() {
   }));
 
   return (
-    <Card id="cours-code" className="scroll-mt-24 p-5 sm:p-6">
+    <Card id="cours-code" className="scroll-mt-24 p-5">
       <SectionHeading />
 
       {readOnly && (
@@ -186,7 +186,7 @@ export async function CodeSessionsSection() {
 
 export function CodeSessionsSectionSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement des cours de code…</LoadingLabel>
       <Skeleton className="h-3 w-36" />
       <Skeleton className="mt-3 h-7 w-72 max-w-full" />

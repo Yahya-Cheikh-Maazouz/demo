@@ -515,7 +515,7 @@ function CancelledAttempts({ attempts }: { attempts: EvaluationResetAttempt[] })
 
 export function StudentEvaluationCardSkeleton() {
   return (
-    <Card className="p-5 sm:p-6">
+    <Card className="p-5">
       <LoadingLabel>Chargement de l&apos;évaluation de départ…</LoadingLabel>
       <div className="flex gap-3">
         <Skeleton className="size-9 shrink-0 rounded-xl" />

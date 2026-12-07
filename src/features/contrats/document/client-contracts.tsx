@@ -201,7 +201,7 @@ export function ContractEntriesSkeleton() {
 export function ChildContractsCardSkeleton() {
   return (
     <Card className="mb-6">
-      <div className="p-5 sm:p-6">
+      <div className="p-5">
         <Skeleton className="h-6 w-64 max-w-full" />
         <Skeleton className="mt-2 h-4 w-80 max-w-full" />
       </div>
