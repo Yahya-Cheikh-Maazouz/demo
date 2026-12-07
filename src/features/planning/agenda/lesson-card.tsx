@@ -182,7 +182,7 @@ export function LessonCard({
             <span className={cn("flex min-w-0 flex-wrap items-center gap-x-1 text-[11px] leading-[14px]", cancelled && "line-through")}>
               {/* The separator stays at the end of the time (no-break space), never alone on a line; a narrow lane drops the clock. */}
               <span className="tabular-nums">
-                <Clock className="mr-1 hidden size-3 align-[-2px] @min-[6.5rem]/card:inline-block" aria-hidden strokeWidth={1.75} />
+                <Clock className="mr-1 hidden size-3 align-[-2px] @min-[5.75rem]/card:inline-block" aria-hidden strokeWidth={1.75} />
                 {formatTime(lesson.start)}–<wbr />
                 {formatTime(lesson.end)}
                 {" ·"}
@@ -265,9 +265,9 @@ function InstructorLine({ firstName, lastName }: { firstName: string; lastName: 
   const full = `${firstName} ${lastName}`;
   return (
     <span className="flex min-w-0 items-center gap-1" title={`Moniteur : ${full}`}>
-      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25 @min-[6.5rem]/card:hidden" />
+      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25 @min-[5.75rem]/card:hidden" />
       <UserRound className="hidden size-3 shrink-0 @min-[6.5rem]/card:block" aria-hidden />
-      <span className="hidden min-w-0 truncate @min-[6.5rem]/card:block">
+      <span className="hidden min-w-0 truncate @min-[5.75rem]/card:block">
         <span className="hidden @min-[10rem]/card:inline">Moniteur : </span>
         <span className="font-semibold text-ink">{full}</span>
       </span>
