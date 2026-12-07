@@ -29,6 +29,7 @@ export async function FieldCancellationsCard() {
         title="Annulations terrain"
         description="Annulations et absences signalées depuis les tablettes des moniteurs : libérez ou reprogrammez le créneau."
         icon={<Ban className="size-5" aria-hidden />}
+        compact
         action={
           open.length > 0 ? (
             <Badge tone="warning" icon={Hourglass}>
@@ -37,7 +38,7 @@ export async function FieldCancellationsCard() {
           ) : undefined
         }
       />
-      <CardBody>
+      <CardBody compact>
         <FieldCancellationList open={open} handled={handled} now={now} canHandle={can(user, FIELD_CANCELLATION_RIGHT)} handleRight={FIELD_CANCELLATION_RIGHT} readOnly={readOnly} />
       </CardBody>
     </Card>

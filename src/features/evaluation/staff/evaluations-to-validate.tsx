@@ -36,6 +36,7 @@ export async function EvaluationsToValidateCard() {
         title="Évaluations de départ"
         description={parts.join(" · ")}
         icon={<ClipboardCheck className="size-5" aria-hidden />}
+        compact
         action={
           <Link
             href="/gestion/evaluations"
@@ -48,7 +49,7 @@ export async function EvaluationsToValidateCard() {
 
       {toValidate.length > 0 && (
         <section aria-labelledby="accueil-evaluations-a-valider" className="mt-3 border-t border-line">
-          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink">
+          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-2 px-4 pt-2.5 text-sm font-bold text-ink">
             <FileSignature className="size-4 text-warning" aria-hidden />
             Évaluations à valider
             <span className="font-semibold text-ink-muted tabular-nums">({toValidate.length})</span>
@@ -72,7 +73,7 @@ export async function EvaluationsToValidateCard() {
 
       {toQuote.length > 0 && (
         <section aria-labelledby="accueil-devis-a-preparer" className="mt-3 border-t border-line">
-          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-2 px-5 pt-3 text-sm font-bold text-ink">
+          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-2 px-4 pt-2.5 text-sm font-bold text-ink">
             <FilePlus2 className="size-4 text-brand" aria-hidden />
             Devis à préparer
             <span className="font-semibold text-ink-muted tabular-nums">({toQuote.length})</span>

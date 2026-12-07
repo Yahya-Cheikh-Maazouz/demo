@@ -34,6 +34,7 @@ export async function LateCancellationsCard() {
         title="Justificatifs d'annulation tardive"
         description="L'heure reste due tant que vous n'avez pas accepté le justificatif de l'élève."
         icon={<FileClock className="size-5" aria-hidden />}
+        compact
         action={
           pending.length > 0 ? (
             <Badge tone="warning" icon={Hourglass}>
@@ -42,7 +43,7 @@ export async function LateCancellationsCard() {
           ) : undefined
         }
       />
-      <CardBody>
+      <CardBody compact>
         <LateCancellationList pending={pending} decided={decided} canDecide={can(user, "eleves.gerer")} />
       </CardBody>
     </Card>
@@ -80,6 +81,7 @@ export async function RecentNoShowsCard() {
         title="Absences non justifiées"
         description="Les 7 derniers jours. L'heure est décomptée du solde de l'élève."
         icon={<UserX className="size-5" aria-hidden />}
+        compact
         action={
           noShows.length > 0 ? (
             <Badge tone="danger" icon={UserX}>
@@ -88,7 +90,7 @@ export async function RecentNoShowsCard() {
           ) : undefined
         }
       />
-      <CardBody>
+      <CardBody compact>
         {noShows.length === 0 ? (
           <EmptyState icon={UserCheck} title="Aucune absence cette semaine" description="Les élèves absents sans prévenir apparaîtront ici." className="py-6" />
         ) : (

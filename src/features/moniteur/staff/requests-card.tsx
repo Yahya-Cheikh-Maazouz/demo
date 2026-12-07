@@ -32,6 +32,7 @@ export async function InstructorRequestsCard() {
         title="Demandes des moniteurs"
         description="Créneaux de rattrapage proposés pour un élève et indisponibilités déclarées depuis la vue Bureau."
         icon={<MessageSquareShare className="size-5" aria-hidden />}
+        compact
         action={
           pending.length > 0 ? (
             <Badge tone="warning" icon={Hourglass}>
@@ -40,7 +41,7 @@ export async function InstructorRequestsCard() {
           ) : undefined
         }
       />
-      <CardBody>
+      <CardBody compact>
         <RequestList
           pending={pending}
           decided={decided}

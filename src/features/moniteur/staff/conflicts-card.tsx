@@ -32,6 +32,7 @@ export async function SyncConflictsCard() {
         title="Conflits de synchronisation"
         description="Saisies des tablettes des moniteurs sur des leçons déjà traitées au bureau. Rien n'est écrasé sans votre décision."
         icon={<RefreshCcwDot className="size-5" aria-hidden />}
+        compact
         action={
           toDecide > 0 ? (
             <Badge tone="warning" icon={Scale}>
@@ -40,7 +41,7 @@ export async function SyncConflictsCard() {
           ) : undefined
         }
       />
-      <CardBody>
+      <CardBody compact>
         <ConflictList
           open={open}
           resolved={resolved}
