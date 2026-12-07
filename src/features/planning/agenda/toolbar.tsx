@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
@@ -25,6 +25,10 @@ type AgendaToolbarProps = {
   canCreate: boolean;
   onNewUnavailability: () => void;
   onNewLesson: () => void;
+  studentQuery: string;
+  onStudentQueryChange: (value: string) => void;
+  showFreeSlots: boolean;
+  onToggleFreeSlots: () => void;
 };
 
 /**
@@ -42,6 +46,10 @@ export function AgendaToolbar({
   canCreate,
   onNewUnavailability,
   onNewLesson,
+  studentQuery,
+  onStudentQueryChange,
+  showFreeSlots,
+  onToggleFreeSlots,
 }: AgendaToolbarProps) {
   const [previousLabel, nextLabel] = STEP_LABELS[query.view];
   const arrow = "flex size-10 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink";
@@ -71,6 +79,17 @@ export function AgendaToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <label className="relative flex h-10 min-w-48 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-surface px-3 text-sm focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 sm:flex-none sm:w-56">
+          <Search className="size-4 shrink-0 text-ink-muted" aria-hidden />
+          <span className="sr-only">Rechercher un élève</span>
+          <input
+            value={studentQuery}
+            onChange={(event) => onStudentQueryChange(event.target.value)}
+            placeholder="Rechercher un élève"
+            aria-label="Rechercher un élève dans le planning"
+            className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-muted"
+          />
+        </label>
         <label
           className={cn(
             "relative flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-3 text-sm sm:w-64 sm:flex-none",
@@ -104,6 +123,9 @@ export function AgendaToolbar({
             Indisponibilité
           </Button>
         )}
+        <Button variant={showFreeSlots ? "secondary" : "ghost"} size="sm" onClick={onToggleFreeSlots} aria-pressed={showFreeSlots} icon={<SlidersHorizontal className="size-4" aria-hidden />}>
+          Créneaux libres
+        </Button>
         {canCreate && (
           <Button size="sm" onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
             Nouveau RDV

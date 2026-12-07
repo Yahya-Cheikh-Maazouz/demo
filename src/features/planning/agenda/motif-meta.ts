@@ -6,7 +6,6 @@ import {
   CalendarCheck,
   CalendarClock,
   Car,
-  Check,
   CircleMinus,
   ClipboardCheck,
   Clock,
@@ -79,7 +78,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
     icon: Flag,
     swatch: "bg-motif-examen-blanc",
     text: "text-motif-examen-blanc",
-    card: "bg-motif-examen-blanc-soft border-motif-examen-blanc/40 border-l-motif-examen-blanc",
+    card: "bg-motif-examen-blanc-soft border-motif-examen-blanc/40 border-l-motif-examen-blanc border-dotted",
     pressed: "bg-motif-examen-blanc-soft border-motif-examen-blanc ring-motif-examen-blanc/30",
   },
   rdv_pedagogique: {
@@ -147,7 +146,7 @@ export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence"
     case "effectue":
       return lesson.presence
         ? { label, icon: Signature, className: "bg-surface text-success" }
-        : { label, icon: Check, className: "bg-success-soft text-success" };
+        : { label, icon: Clock, className: "bg-warning-soft text-warning" };
     case "annule":
       return lesson.noShow
         ? { label, icon: X, className: "border border-danger/40 bg-danger-soft text-danger" }

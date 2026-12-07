@@ -94,7 +94,7 @@ export function sheetStatus(lesson: PlanningLesson): StatusMeta {
     case "effectue":
       return lesson.presence?.kind === "signee"
         ? { label: "Effectué · signé", tone: "success", icon: CircleCheck }
-        : { label: "Effectué", tone: "success", icon: CircleCheck };
+        : { label: "Effectué · signature en attente", tone: "warning", icon: Hourglass };
     case "annule": {
       if (lesson.noShow) return { label: "Absent", tone: "danger", icon: UserX };
       const staffReason = lesson.cancellation?.staffReason;

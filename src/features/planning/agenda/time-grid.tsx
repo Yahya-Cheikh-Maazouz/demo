@@ -63,6 +63,7 @@ type TimeGridProps = {
   highlightId: string | null;
   selectedId: string | null;
   canCreate: boolean;
+  showFreeSlots: boolean;
   isMovable: (lesson: PlanningLesson) => boolean;
   describeUnavailability: (occurrence: PlanningUnavailability) => UnavailabilityLines;
   onSelectLesson: (lessonId: string) => void;
@@ -70,6 +71,7 @@ type TimeGridProps = {
   onSelectUnavailability: (occurrence: PlanningUnavailability) => void;
   onCreateAt: (target: GridTarget) => void;
   onMove: (lesson: PlanningLesson, target: GridTarget) => void;
+  onResize: (lesson: PlanningLesson, durationMinutes: number) => void;
 };
 
 // ---------------------------------------------------------------------------
@@ -264,6 +266,7 @@ export function TimeGrid({
   highlightId,
   selectedId,
   canCreate,
+  showFreeSlots,
   isMovable,
   describeUnavailability,
   onSelectLesson,
@@ -271,9 +274,10 @@ export function TimeGrid({
   onSelectUnavailability,
   onCreateAt,
   onMove,
+  onResize,
 }: TimeGridProps) {
-  const dragging = useRef<{ lesson: PlanningLesson; duration: number; grabOffset: number } | null>(null);
-  const [preview, setPreview] = useState<{ column: string; minutes: number; duration: number } | null>(null);
+  const dragging = useRef<{ lesson: PlanningLesson; duration: number; grabOffset: number; mode: "move" | "resize"; column: string } | null>(null);
+  const [preview, setPreview] = useState<{ column: string; minutes: number; duration: number; valid: boolean } | null>(null);
 
   const height = ((range.end - range.start) / 60) * HOUR_PX;
   const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
@@ -299,7 +303,9 @@ export function TimeGrid({
   function dropMinutes(event: DragEvent<HTMLDivElement>): number | null {
     const drag = dragging.current;
     if (!drag) return null;
-    const minutes = Math.round((minutesAt(event) - drag.grabOffset) / SNAP_MINUTES) * SNAP_MINUTES;
+    const raw = drag.mode === "resize" ? minutesAt(event) : minutesAt(event) - drag.grabOffset;
+    const minutes = Math.round(raw / SNAP_MINUTES) * SNAP_MINUTES;
+    if (drag.mode === "resize") return Math.min(Math.max(minutes, parisMinutes(drag.lesson.start) + SNAP_MINUTES), range.end);
     return Math.min(Math.max(minutes, range.start), range.end - drag.duration);
   }
 
@@ -375,10 +381,20 @@ export function TimeGrid({
                 onDragOver={(event) => {
                   const drag = dragging.current;
                   const minutes = dropMinutes(event);
-                  if (!drag || minutes === null || !column.accepts(drag.lesson)) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  setPreview({ column: column.key, minutes, duration: drag.duration });
+                  if (!drag || minutes === null) return;
+                  const valid = column.accepts(drag.lesson) && (drag.mode === "move" || drag.column === column.key);
+                  if (valid) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                  } else {
+                    event.dataTransfer.dropEffect = "none";
+                  }
+                  setPreview({
+                    column: column.key,
+                    minutes: drag.mode === "resize" ? parisMinutes(drag.lesson.start) : minutes,
+                    duration: drag.mode === "resize" ? minutes - parisMinutes(drag.lesson.start) : drag.duration,
+                    valid,
+                  });
                 }}
                 onDragLeave={(event) => {
                   if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -390,12 +406,16 @@ export function TimeGrid({
                   const minutes = dropMinutes(event);
                   dragging.current = null;
                   setPreview(null);
-                  if (!drag || minutes === null || !column.accepts(drag.lesson)) return;
-                  onMove(drag.lesson, { dayKey: column.dayKey, minutes, instructorId: column.instructorId });
+                  if (!drag || minutes === null || !column.accepts(drag.lesson) || (drag.mode === "resize" && drag.column !== column.key)) return;
+                  if (drag.mode === "resize") {
+                    onResize(drag.lesson, Math.max(SNAP_MINUTES, minutes - parisMinutes(drag.lesson.start)));
+                  } else {
+                    onMove(drag.lesson, { dayKey: column.dayKey, minutes, instructorId: column.instructorId });
+                  }
                 }}
               >
                 {/* Free half-hours: a click creates there (prefilled day, time and instructor column, V-4). */}
-                {canCreate &&
+                {canCreate && showFreeSlots &&
                   halfHours.map((minutes) => (
                     <div
                       key={minutes}
@@ -442,7 +462,10 @@ export function TimeGrid({
                 {preview?.column === column.key && (
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-1 z-[15] flex items-start rounded-lg border-2 border-dashed border-brand bg-brand-soft/70 px-2 pt-1 text-[11px] font-bold text-brand"
+                    className={cn(
+                      "pointer-events-none absolute inset-x-1 z-[15] flex items-start rounded-lg border-2 border-dashed px-2 pt-1 text-[11px] font-bold",
+                      preview.valid ? "border-brand bg-brand-soft/70 text-brand" : "border-danger bg-danger-soft/80 text-danger",
+                    )}
                     style={{ top: toPx(preview.minutes), height: (preview.duration / 60) * HOUR_PX }}
                   >
                     {hhmm(preview.minutes)}
@@ -516,9 +539,23 @@ export function TimeGrid({
                           lesson,
                           duration: span.end - span.start,
                           grabOffset: Math.round(((event.clientY - rect.top) / HOUR_PX) * 60),
+                          mode: "move",
+                          column: column.key,
                         };
                         event.dataTransfer.effectAllowed = "move";
                         event.dataTransfer.setData("text/plain", lesson.id);
+                      }}
+                      onResizeStart={(event) => {
+                        event.stopPropagation();
+                        dragging.current = {
+                          lesson,
+                          duration: span.end - span.start,
+                          grabOffset: 0,
+                          mode: "resize",
+                          column: column.key,
+                        };
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", `${lesson.id}:resize`);
                       }}
                       onDragEnd={() => {
                         dragging.current = null;

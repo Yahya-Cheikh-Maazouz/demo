@@ -151,6 +151,7 @@ export const STAFF_STATUS_LABELS: Record<LessonStatus, string> = {
 export function staffStatusLabel(lesson: Pick<Lesson, "status" | "noShow" | "presence">): string {
   if (lesson.status === "annule" && lesson.noShow) return "Absent";
   if (lesson.status === "effectue" && lesson.presence?.kind === "signee") return "Effectué · signé";
+  if (lesson.status === "effectue") return "Effectué · signature en attente";
   return STAFF_STATUS_LABELS[lesson.status];
 }
 

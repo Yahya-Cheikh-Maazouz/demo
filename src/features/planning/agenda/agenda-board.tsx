@@ -18,6 +18,7 @@ import type {
   PlanningInstructor,
   PlanningLesson,
   PlanningStudent,
+  LessonDraft,
   PlanningUnavailability,
   SavedLessons,
   UnavailabilityRule,
@@ -26,7 +27,7 @@ import { rdvPermisHref } from "../rdvpermis/href";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
 import { UnavailabilityRules } from "../unavailability/unavailability-rules";
-import { moveLessonAction } from "./actions";
+import { moveLessonAction, resizeLessonAction } from "./actions";
 import { AgendaList } from "./agenda-list";
 import {
   agendaDays,
@@ -68,7 +69,7 @@ type Feedback = {
   tone: "success" | "danger" | "info";
   message: string;
   detail?: string;
-  action?: { label: string; href: string };
+  action?: { label: string; href?: string; onClick?: () => void };
   /** Take the focus: the element that had it is gone (a deleted lesson's card). */
   focus?: boolean;
   id: number;
@@ -130,6 +131,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
   const [ruleDialog, setRuleDialog] = useState<{ occurrence: PlanningUnavailability; open: boolean } | null>(null);
   const [moveRefusal, setMoveRefusal] = useState<{ lessonId: string; start: string; reasons: string[] } | null>(null);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [showFreeSlots, setShowFreeSlots] = useState(false);
 
   function show(next: Omit<Feedback, "id">) {
     setFeedback((previous) => ({ ...next, id: (previous?.id ?? 0) + 1 }));
@@ -200,7 +203,10 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     u.instructorId === selectedInstructor.id ||
     (u.vehicleId !== null && u.vehicleId === selectedInstructor.vehicleId) ||
     u.resource === "agence";
-  const instructorLessons = lessons.filter(lessonOfInstructor);
+  const normalizedStudentQuery = studentQuery.trim().toLocaleLowerCase("fr");
+  const matchesStudent = (lesson: PlanningLesson) =>
+    !normalizedStudentQuery || `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery);
+  const instructorLessons = lessons.filter((lesson) => lessonOfInstructor(lesson) && matchesStudent(lesson));
   const instructorBlocks = unavailabilities.filter(blockOfInstructor);
   const visibleLessons = instructorLessons.filter((l) => lessonMatches(l, motif));
   const visibleBlocks = motif === null || motif === "indisponibilite" ? instructorBlocks : [];
@@ -341,11 +347,24 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     const instructorId = target.instructorId;
     const sameInstructor = instructorId === undefined || instructorId === (lesson.instructor?.id ?? null);
     if (start === lesson.start && sameInstructor) return;
+    const previous = { lessonId: lesson.id, start: lesson.start, instructorId: lesson.instructor?.id ?? null };
     startMove(async () => {
       const result = await moveLessonAction(lesson.id, start, sameInstructor ? undefined : instructorId);
       if (result.status === "success") {
         setMoveRefusal(null);
-        show({ tone: "success", message: result.message ?? "RDV déplacé." });
+        show({
+          tone: "success",
+          message: result.message ?? "RDV déplacé.",
+          action: {
+            label: "Annuler",
+            onClick: () => {
+              startMove(async () => {
+                const undone = await moveLessonAction(previous.lessonId, previous.start, previous.instructorId);
+                show({ tone: undone.status === "success" ? "success" : "danger", message: undone.message ?? (undone.status === "success" ? "Déplacement annulé." : "Annulation impossible.") });
+              });
+            },
+          },
+        });
         return;
       }
       const reasons = result.issues?.filter((issue) => issue.blocking).map((issue) => issue.message) ?? result.conflicts ?? [];
@@ -354,6 +373,31 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       } else {
         show({ tone: "danger", message: result.message ?? "Ce déplacement n'est pas possible." });
       }
+    });
+  }
+
+  function handleResize(lesson: PlanningLesson, durationMinutes: number) {
+    const draft: LessonDraft = {
+      studentId: lesson.studentId,
+      motifs: lesson.motifs ?? [lesson.type],
+      adminTopic: lesson.adminTopic ?? null,
+      date: dayKey(lesson.start),
+      startTime: formatTime(lesson.start),
+      durationMinutes,
+      status: lesson.status === "a_confirmer" ? "a_confirmer" : "confirme",
+      instructorId: lesson.instructor?.id ?? null,
+      vehicle: lesson.vehicle?.id ?? null,
+      meetingPoint: lesson.meetingPoint,
+      office: lesson.office ?? lesson.student.office,
+      licence: lesson.licence ?? "",
+      gearbox: lesson.vehicle?.gearbox ?? null,
+      series: null,
+      financialException: false,
+    };
+    startMove(async () => {
+      const result = await resizeLessonAction(lesson.id, draft);
+      if (result.status === "success") show({ tone: "success", message: result.message ?? "Rendez-vous redimensionné." });
+      else show({ tone: "danger", message: result.message ?? "Ce redimensionnement n'est pas possible." });
     });
   }
 
@@ -447,6 +491,10 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         canCreate={permissions.canCreate}
         onNewUnavailability={() => openUnavailability()}
         onNewLesson={() => openCreate()}
+        studentQuery={studentQuery}
+        onStudentQueryChange={setStudentQuery}
+        showFreeSlots={showFreeSlots}
+        onToggleFreeSlots={() => setShowFreeSlots((value) => !value)}
       />
 
       <div aria-live="polite" className="empty:hidden">
@@ -458,11 +506,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
               title={feedback.message}
               action={
                 <>
-                  {feedback.action && (
-                    <Link href={feedback.action.href} className={buttonStyles({ variant: "secondary", size: "sm" })}>
-                      {feedback.action.label}
-                    </Link>
-                  )}
+                  {feedback.action?.href && <Link href={feedback.action.href} className={buttonStyles({ variant: "secondary", size: "sm" })}>{feedback.action.label}</Link>}
+                  {feedback.action?.onClick && <Button variant="secondary" size="sm" onClick={feedback.action.onClick}>{feedback.action.label}</Button>}
                   <Button variant="ghost" size="sm" onClick={() => setFeedback(null)} icon={<X className="size-4" aria-hidden />}>
                     Fermer<span className="sr-only"> le message</span>
                   </Button>
@@ -559,6 +604,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
                 highlightId={highlightId}
                 selectedId={selectedId}
                 canCreate={permissions.canCreate}
+                showFreeSlots={showFreeSlots}
                 isMovable={isMovable}
                 describeUnavailability={describe}
                 onSelectLesson={openPanel}
@@ -566,6 +612,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
                 onSelectUnavailability={(occurrence) => setRuleDialog({ occurrence, open: true })}
                 onCreateAt={(target) => openCreate(target)}
                 onMove={handleMove}
+                onResize={handleResize}
               />
             )}
             {permissions.canEdit && (

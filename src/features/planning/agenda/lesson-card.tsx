@@ -98,6 +98,7 @@ type LessonCardProps = {
   draggable?: boolean;
   onSelect: (lessonId: string) => void;
   onDragStart?: (event: DragEvent<HTMLButtonElement>) => void;
+  onResizeStart?: (event: DragEvent<HTMLSpanElement>) => void;
   onDragEnd?: () => void;
 };
 
@@ -124,6 +125,7 @@ export function LessonCard({
   draggable,
   onSelect,
   onDragStart,
+  onResizeStart,
   onDragEnd,
 }: LessonCardProps) {
   const meta = CATEGORY_STYLE[lesson.type];
@@ -227,6 +229,17 @@ export function LessonCard({
           </span>
         </>
       )}
+      {draggable && density !== "mini" && (
+        <span
+          draggable
+          role="img"
+          aria-label="Poignée de redimensionnement"
+          title="Faire glisser pour redimensionner"
+          onDragStart={onResizeStart}
+          onClick={(event) => event.stopPropagation()}
+          className="mx-auto mt-0.5 h-1 w-8 shrink-0 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
+        />
+      )}
     </button>
   );
 }
@@ -242,6 +255,17 @@ function initialsVisibility(statusLabel: string): string {
   return "@min-[11rem]/card:flex"; // En attente de paiement
 }
 
+function instructorAvatarTone(firstName: string, lastName: string): string {
+  const key = `${firstName}${lastName}`.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
+  return [
+    "bg-blue-100 text-blue-700 ring-blue-300/60",
+    "bg-violet-100 text-violet-700 ring-violet-300/60",
+    "bg-amber-100 text-amber-700 ring-amber-300/60",
+    "bg-emerald-100 text-emerald-700 ring-emerald-300/60",
+    "bg-rose-100 text-rose-700 ring-rose-300/60",
+  ][key];
+}
+
 /**
  * Compact zone 2: the instructor's initials avatar, the full name once the card is wide enough,
  * nothing in a card too narrow for it and the status (the name stays in the card's accessible name
@@ -251,7 +275,7 @@ function InstructorShort({ firstName, lastName, visibility }: { firstName: strin
   const full = `${firstName} ${lastName}`;
   return (
     <span className={cn("hidden shrink-0 items-center gap-1 font-semibold text-ink", visibility)} title={`Moniteur : ${full}`}>
-      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25" />
+      <Avatar initials={initials(firstName, lastName)} size="xs" className={cn("ring-1", instructorAvatarTone(firstName, lastName))} />
       <span className="hidden @min-[13rem]/card:inline">{full}</span>
     </span>
   );
@@ -265,7 +289,7 @@ function InstructorLine({ firstName, lastName }: { firstName: string; lastName: 
   const full = `${firstName} ${lastName}`;
   return (
     <span className="flex min-w-0 items-center gap-1" title={`Moniteur : ${full}`}>
-      <Avatar initials={initials(firstName, lastName)} size="xs" className="ring-1 ring-brand/25 @min-[5.75rem]/card:hidden" />
+      <Avatar initials={initials(firstName, lastName)} size="xs" className={cn("ring-1 @min-[5.75rem]/card:hidden", instructorAvatarTone(firstName, lastName))} />
       <UserRound className="hidden size-3 shrink-0 @min-[6.5rem]/card:block" aria-hidden />
       <span className="hidden min-w-0 truncate @min-[5.75rem]/card:block">
         <span className="hidden @min-[10rem]/card:inline">Moniteur : </span>

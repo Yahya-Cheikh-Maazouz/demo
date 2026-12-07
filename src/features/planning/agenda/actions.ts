@@ -181,6 +181,22 @@ export async function moveLessonAction(lessonId: string, start: string, instruct
   }
 }
 
+/** Redimensionne rapidement un rendez-vous depuis sa poignée de grille. */
+export async function resizeLessonAction(lessonId: string, draft: LessonDraft): Promise<AgendaActionState> {
+  if (!ID.test(lessonId) || !isDraft(draft) || !Number.isInteger(draft.durationMinutes)) {
+    return { status: "error", code: "invalide", message: "Ce redimensionnement n'est pas possible." };
+  }
+  try {
+    const result = await updateLesson(lessonId, draft);
+    if (!result.ok) return failure(result, 1);
+    refresh();
+    return { status: "success", message: result.data.message };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR };
+  }
+}
+
 /**
  * « Vérifier la disponibilité »: a read the booking form calls on every change (nothing is
  * written; the page is only refreshed when a right was withdrawn, D03). `lessonId`: the lesson
