@@ -70,7 +70,7 @@ export async function EvaluationsOverviewContent() {
   for (const row of overview.rows) groups[row.status].push(row);
 
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid items-start gap-3 xl:gap-4 xl:grid-cols-2">
       {ORDER.map((status) => (
         <StatusSection key={status} status={status} rows={groups[status]} canQuote={canQuote} canValidate={canValidate} />
       ))}
@@ -101,13 +101,14 @@ function StatusSection({ status, rows, canQuote, canValidate }: { status: Evalua
     <Disclosure
       title={<><section.icon aria-hidden className="size-5 text-brand" />{section.title} ({rows.length})</>}
       open={status === "signee" && rows.length > 0}
+      compact
     >
       <section id={section.id} aria-label={section.title} className="scroll-mt-24">
-        <p className="text-sm text-ink-muted">{section.description}</p>
+        <p className="max-w-3xl text-xs leading-5 text-ink-muted">{section.description}</p>
         {rows.length === 0 ? (
           <EmptyState icon={section.icon} title={section.empty} />
         ) : (
-          <ul className="mt-4 divide-y divide-line border-t border-line">
+          <ul className="mt-3 divide-y divide-line border-t border-line">
             {rows.map((row) => (
               <StudentRow key={row.studentId} row={row} canQuote={canQuote} canValidate={canValidate} />
             ))}
@@ -121,7 +122,7 @@ function StatusSection({ status, rows, canQuote, canValidate }: { status: Evalua
 function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
   const name = `${row.firstName} ${row.lastName}`;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5">
       <div className="min-w-0 flex-1 basis-56">
         <Link href={studentEvaluationHref(row.studentId)} className="font-semibold text-ink underline-offset-4 hover:underline">
           {name}
@@ -197,7 +198,7 @@ function RowActions({ row, name, canQuote, canValidate }: { row: Row; name: stri
   switch (row.status) {
     case "signee":
       return (
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           {quote}
           {canValidate ? (
             <ButtonLink href={studentEvaluationHref(row.studentId)} icon={<BadgeCheck className="size-4" aria-hidden />} className="w-full sm:w-auto">
