@@ -167,7 +167,7 @@ export function LessonCard({
       ) : (
         <>
           {/* Zone 1: who, when, what. */}
-          <span className="flex min-w-0 flex-1 flex-col pb-0.5">
+          <span className="flex min-w-0 flex-1 flex-col justify-center-safe pb-0.5">
             <span className="flex min-w-0 items-center gap-1">
               <meta.icon className={cn("size-3.5 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} aria-hidden strokeWidth={2.25} />
               <span className={cn("truncate text-xs leading-4 font-bold", cancelled && "line-through")}>{student}</span>
@@ -192,7 +192,7 @@ export function LessonCard({
           </span>
           <span aria-hidden className="block border-t border-ink/10" />
           {/* Zone 2: instructor or « En Salle », status, alert. */}
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+          <span className="flex min-w-0 flex-1 flex-col justify-center-safe gap-0.5 pt-0.5">
             {density === "compact" ? (
               <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px]">
                 {inRoom ? (
