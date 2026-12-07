@@ -92,7 +92,7 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
           </PlanningFeedbackProvider>
         </div>
 
-        <Card className="w-full xl:col-start-2">
+        <Card className="w-full xl:col-start-1">
           <CalendarFeedHeader />
           <Suspense fallback={<CalendarFeedSkeleton />}>
             <CalendarFeedBody />
