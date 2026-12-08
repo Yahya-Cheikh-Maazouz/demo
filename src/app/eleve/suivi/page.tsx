@@ -24,19 +24,21 @@ export default function SuiviPage() {
         description="Comprenez votre niveau actuel et le prochain objectif à travailler."
       />
       <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-2">
-        <div className="min-w-0 xl:h-full xl:[&>*]:h-full">
-          <Suspense fallback={<LivretOverviewSkeleton />}>
-            <LivretOverview />
-          </Suspense>
+        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+          <div className="order-1 min-w-0">
+            <Suspense fallback={<LivretOverviewSkeleton />}>
+              <LivretOverview />
+            </Suspense>
+          </div>
+          <div className="order-3 min-w-0 xl:order-2">
+            <Suspense fallback={<TrainingProgressCardsSkeleton columns="one" />}>
+              <TrainingProgressCards columns="one" />
+            </Suspense>
+          </div>
         </div>
-        <div className="min-w-0 xl:h-full xl:[&>*]:h-full">
+        <div className="order-2 min-w-0 xl:order-none">
           <Suspense fallback={<FieldFollowUpSkeleton />}>
             <FieldFollowUp />
-          </Suspense>
-        </div>
-        <div className="min-w-0 xl:col-span-2">
-          <Suspense fallback={<TrainingProgressCardsSkeleton />}>
-            <TrainingProgressCards />
           </Suspense>
         </div>
       </div>

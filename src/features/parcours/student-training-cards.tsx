@@ -4,14 +4,14 @@ import { getTrainingTrack } from "@/lib/api/eleve";
 import { CodeStatusCard, MinimumHoursCard } from "./training-progress";
 
 /** /eleve/suivi, every profile: the code (ETG) and the minimum hours. Render inside <Suspense>. */
-export async function TrainingProgressCards() {
+export async function TrainingProgressCards({ columns = "two" }: { columns?: "one" | "two" }) {
   const track = await getTrainingTrack();
   return (
     <section aria-labelledby="suivi-code-heures">
       <h2 id="suivi-code-heures" className="mb-3 text-xl font-extrabold tracking-[-0.02em] text-ink">
         Code et heures obligatoires
       </h2>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className={columns === "one" ? "grid gap-4" : "grid gap-4 md:grid-cols-2"}>
         <CodeStatusCard codeObtainedAt={track.codeObtainedAt} profile={track.profile} headingLevel="h3" />
         <MinimumHoursCard hours={track.hours} gearbox={track.gearbox} headingLevel="h3" />
       </div>
@@ -19,9 +19,9 @@ export async function TrainingProgressCards() {
   );
 }
 
-export function TrainingProgressCardsSkeleton() {
+export function TrainingProgressCardsSkeleton({ columns = "two" }: { columns?: "one" | "two" }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className={columns === "one" ? "grid gap-4" : "grid gap-4 md:grid-cols-2"}>
       <LoadingLabel>Chargement du code et des heures…</LoadingLabel>
       <Skeleton className="h-7 w-72 max-w-full md:col-span-2" />
       {[0, 1].map((i) => (
