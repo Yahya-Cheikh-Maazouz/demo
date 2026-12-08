@@ -59,12 +59,12 @@ export function PaymentMethodFieldset({
               aria-labelledby={`${id}-${method}-title`}
               aria-describedby={cn(`${id}-${method}-description`, error && errorId)}
               invalid={Boolean(error)}
-              className="items-center"
+            className="items-center p-3"
             >
               <span className="flex min-w-0 flex-1 items-center gap-3">
                 <span
                   aria-hidden
-                  className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-subtle text-ink-muted group-has-checked:bg-surface group-has-checked:text-brand"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-subtle text-ink-muted group-has-checked:bg-surface group-has-checked:text-brand"
                 >
                   <Icon className="size-5" />
                 </span>

@@ -55,12 +55,12 @@ export function PurchaseForm({ packs }: { packs: HourPack[] }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {state.status === "success" && state.receipt && (
         <PaymentSuccess key={state.receipt.invoiceNumber} receipt={state.receipt} />
       )}
 
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-6">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-5">
         <fieldset>
           <legend className="text-sm font-semibold text-ink">Choisissez vos heures</legend>
           {packError && (
@@ -69,7 +69,7 @@ export function PurchaseForm({ packs }: { packs: HourPack[] }) {
               {packError}
             </p>
           )}
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
             {packs.map((p) => (
               <RadioCard
                 key={p.id}
@@ -87,7 +87,7 @@ export function PurchaseForm({ packs }: { packs: HourPack[] }) {
                   packError && packErrorId,
                 )}
                 invalid={Boolean(packError)}
-                className={cn("sm:flex-col sm:gap-2.5", p.highlighted && "mt-2 sm:mt-0")}
+                className={cn("p-3 sm:min-h-0 sm:flex-col sm:gap-2 sm:p-3.5", p.highlighted && "mt-2 sm:mt-0")}
               >
                 {p.highlighted && (
                   <span id={`${id}-${p.id}-badge`} className="absolute -top-3 right-3">
@@ -97,7 +97,7 @@ export function PurchaseForm({ packs }: { packs: HourPack[] }) {
                   </span>
                 )}
                 <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 sm:w-full sm:grid-cols-1">
-                  <span id={`${id}-${p.id}-label`} className="font-semibold text-ink sm:min-h-12">
+                  <span id={`${id}-${p.id}-label`} className="font-semibold text-ink sm:min-h-10">
                     {p.label}
                   </span>
                   <span

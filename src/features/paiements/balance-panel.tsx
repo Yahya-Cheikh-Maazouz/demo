@@ -29,7 +29,7 @@ export async function BalancePanel() {
   const needsPayment = balance.state !== "ok";
 
   return (
-    <CardBody className="flex flex-1 flex-col gap-5">
+    <CardBody className="flex flex-1 flex-col gap-4">
       <BalanceSummary balance={balance} />
 
       <dl className="grid grid-cols-2 gap-3">
