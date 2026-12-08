@@ -504,6 +504,19 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     rdvpermis: rdvPermisHref("reserver"),
   };
   const refusedLesson = moveRefusal ? findLesson(moveRefusal.lessonId) : null;
+  columns = columns.map((column) => {
+    const instructorId = column.instructorId === undefined ? selectedInstructor?.id : column.instructorId;
+    const instructor = instructors.find((i) => i.id === instructorId);
+    return {
+      ...column,
+      occupancy: {
+        lessons: lessons.filter((l) => dayKey(l.start) <= column.dayKey && dayKey(l.end) >= column.dayKey && (instructorId === undefined || l.instructor?.id === instructorId || (instructorId === null && l.instructor === null))),
+        unavailabilities: unavailabilities.filter((u) => dayKey(u.start) === column.dayKey && (instructorId === undefined || u.resource === "agence" || u.instructorId === instructorId || (u.vehicleId !== null && u.vehicleId === instructor?.vehicleId))),
+        codeSessions: planning.codeSessions.filter((session) => dayKey(session.start) === column.dayKey && (instructorId === undefined || session.instructorId === instructorId)),
+      },
+    };
+  });
+
   const selectedId = panel?.open ? panel.lessonId : null;
   const visibleCount = visibleLessons.length + visibleBlocks.length;
 

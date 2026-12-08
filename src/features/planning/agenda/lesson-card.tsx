@@ -12,10 +12,21 @@ import { CATEGORY_STYLE, cardFrame, cardStatus, isCancelled, isInRoom } from "./
 
 export const UnavailabilityConflictContext = createContext<(ruleId: string) => void>(() => {});
 
-export function UnavailablePill({ lesson }: { lesson: PlanningLesson }) {
+export function UnavailablePill({ lesson, iconOnly = false }: { lesson: PlanningLesson; iconOnly?: boolean }) {
   const open = useContext(UnavailabilityConflictContext);
   const ruleId = lesson.unavailableRuleIds?.[0];
   if (!ruleId) return null;
+  if (iconOnly) {
+    return (
+      <button type="button" onClick={(event) => { event.stopPropagation(); open(ruleId); }}
+        aria-haspopup="dialog"
+        aria-label="Moniteur indisponible : voir les rendez-vous concernés"
+        title="Moniteur indisponible : voir les rendez-vous concernés"
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
+        <TriangleAlert className="size-3" aria-hidden strokeWidth={2.5} />
+      </button>
+    );
+  }
   return (
     <button type="button" onClick={(event) => { event.stopPropagation(); open(ruleId); }}
       aria-haspopup="dialog" aria-label={`Moniteur indisponible : voir les rendez-vous concernés, ${lesson.student.firstName} ${lesson.student.lastName}`}
@@ -367,11 +378,38 @@ const linesIn = (px: number) => Math.floor((px + 2) / CLUSTER_ROW_PX);
  * when every line fits under it; a card too short for all lines ends with « +2 autres ». A click
  * opens the day view of that day, one column per instructor.
  */
+function ClusterHeading({ count, start, end }: { count: number; start: string; end: string }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-1 text-[11px] leading-4">
+      <span className="shrink-0 whitespace-nowrap font-extrabold">{count} RDV</span>
+      <span className="shrink-0 whitespace-nowrap font-semibold text-ink-muted tabular-nums">{shortRange(start, end)}</span>
+    </span>
+  );
+}
+
 export function ClusterCard({ lessons, start, end, heightPx, style, className, highlighted, onOpen }: ClusterCardProps) {
   const alerts = lessons.some((l) => l.alerts.length > 0);
   const names = lessons.map(
     (l) => `${l.student.firstName} ${l.student.lastName} (${motifsLabel(l)}, ${instructorLine(l)}, ${cardStatus(l).label.toLowerCase()})`,
   );
+  if (lessons.some((lesson) => lesson.unavailableRuleIds?.length)) {
+    return (
+      <div style={style} className={cn(
+        "flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-line-strong bg-surface p-1 text-ink",
+        highlighted ? cn(HIGHLIGHT_CLASS, "z-20") : "z-10 shadow-sm hover:z-20 hover:shadow-raised",
+        className,
+      )}>
+        <button type="button" data-lesson-ids={lessons.map((lesson) => lesson.id).join(" ")}
+          onClick={onOpen} aria-label={`${lessons.length} RDV : ${names.join(" ; ")}. Voir la journée`}
+          className="shrink-0 rounded-sm px-0.5 text-left">
+          <ClusterHeading count={lessons.length} start={start} end={end} />
+        </button>
+        <div className="min-h-0 space-y-0.5 overflow-y-auto">
+          {lessons.map((lesson) => <ClusterLine key={lesson.id} lesson={lesson} />)}
+        </div>
+      </div>
+    );
+  }
   const header = lessons.length <= linesIn(heightPx - CLUSTER_FRAME_PX - CLUSTER_HEADER_PX);
   const fit = header ? lessons.length : linesIn(heightPx - CLUSTER_FRAME_PX);
   const shown = lessons.length <= fit ? lessons : lessons.slice(0, Math.max(fit - 1, 0));
@@ -392,16 +430,15 @@ export function ClusterCard({ lessons, start, end, heightPx, style, className, h
       )}
     >
       {header && (
-        <span className="flex h-4 shrink-0 items-baseline gap-1 truncate px-0.5 text-[11px] leading-4">
-          <span className="font-extrabold">{lessons.length} RDV</span>
-          <span className="font-semibold text-ink-muted tabular-nums">
-            {formatTime(start)}–{formatTime(end)}
-          </span>
+        <span className="shrink-0 px-0.5">
+          <ClusterHeading count={lessons.length} start={start} end={end} />
         </span>
       )}
-      {shown.map((l) => (
-        <ClusterLine key={l.id} lesson={l} />
-      ))}
+      <span className="min-h-0 space-y-0.5 overflow-y-auto">
+        {shown.map((l) => (
+          <ClusterLine key={l.id} lesson={l} />
+        ))}
+      </span>
       {more > 0 && (
         <span aria-hidden className="h-4 shrink-0 px-0.5 text-[11px] leading-4 font-bold text-ink-muted">
           {shown.length > 0 ? `+${more} autre${more > 1 ? "s" : ""}` : `${more} RDV`}
@@ -419,9 +456,9 @@ function ClusterLine({ lesson }: { lesson: PlanningLesson }) {
   const who = lesson.instructor ? initials(lesson.instructor.firstName, lesson.instructor.lastName) : "Salle";
   return (
     <span
-      aria-hidden
+      aria-hidden={lesson.unavailableRuleIds?.length ? undefined : true}
       title={lessonAccessibleName(lesson)}
-      className={cn("flex h-4 min-w-0 shrink-0 items-center gap-1 rounded-sm border-l-[3px] pl-1 text-[11px] leading-4", cardFrame(lesson))}
+      className={cn("flex h-4 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border-l-[3px] pl-1 text-[11px] leading-4", cardFrame(lesson))}
     >
       <meta.icon className={cn("size-3 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} strokeWidth={2.25} />
       {/* The student's name gives way first: the instructor's initials always show. */}
@@ -430,7 +467,7 @@ function ClusterLine({ lesson }: { lesson: PlanningLesson }) {
       </span>
       <span className={cn("shrink-0 text-ink-muted", cancelled && "line-through")}>· {who}</span>
       <span className="ml-auto flex shrink-0 items-center gap-1">
-        {lesson.alerts.length > 0 && <TriangleAlert className="size-3 text-danger" strokeWidth={2.5} />}
+        {lesson.unavailableRuleIds?.length ? <UnavailablePill lesson={lesson} iconOnly /> : lesson.alerts.length > 0 && <TriangleAlert className="size-3 text-danger" strokeWidth={2.5} />}
         <span className={cn("inline-flex size-4 items-center justify-center rounded-full", status.className)}>
           <status.icon className="size-2.5" strokeWidth={2.5} />
         </span>

@@ -20,6 +20,18 @@ const HALF_PX = HOUR_PX / 2;
 const SNAP_MINUTES = 30;
 const DAY_MINUTES = 24 * 60;
 
+export function isFreeHalfHour(column: GridColumn, minutes: number, opening: MinuteRange): boolean {
+  const occupied = column.occupancy ?? column;
+  const overlaps = (start: number, end: number) => start < minutes + SNAP_MINUTES && end > minutes;
+  return !occupied.lessons.some((lesson) => {
+    if (lesson.status === "annule" || lesson.status === "a_replanifier") return false;
+    return overlaps(...lessonMinutes(lesson, column.dayKey));
+  }) && !occupied.unavailabilities.some((block) => {
+    const span = unavailabilityMinutes(block, opening);
+    return span !== null && overlaps(...span);
+  }) && !occupied.codeSessions.some((session) => overlaps(parisMinutes(session.start), parisMinutes(session.end)));
+}
+
 /** Grid hours, minutes after midnight in Paris. */
 export type MinuteRange = { start: number; end: number };
 
@@ -43,6 +55,7 @@ export type GridColumn = {
   namesInstructor: boolean;
   isToday: boolean;
   lessons: PlanningLesson[];
+  occupancy?: { lessons: PlanningLesson[]; unavailabilities: PlanningUnavailability[]; codeSessions: PlanningCodeSession[] };
   unavailabilities: PlanningUnavailability[];
   codeSessions: PlanningCodeSession[];
   /** Whether a dragged lesson may be dropped here (instructor columns refuse « En Salle » lessons and the reverse). */
@@ -228,8 +241,7 @@ function columnItems(column: GridColumn, opening: MinuteRange, mergeOverlaps: bo
     return { id: lesson.id, start, end, lesson };
   });
   const groups = mergeOverlaps ? clustersOf(lessonSpans) : lessonSpans.map((span) => [span]);
-  const visibleGroups = groups.flatMap((group) => group.some((span) => span.lesson.unavailableRuleIds?.length) ? group.map((span) => [span]) : [group]);
-  const lessons = visibleGroups.map((group): GridItem => {
+  const lessons = groups.map((group): GridItem => {
     if (group.length === 1) return { kind: "lesson", id: `rdv:${group[0].id}`, start: group[0].start, end: group[0].end, rank: LESSON_RANK, span: group[0] };
     return {
       kind: "cluster",
@@ -416,22 +428,30 @@ export function TimeGrid({
                 }}
               >
                 {/* Free half-hours: a click creates there (prefilled day, time and instructor column, V-4). */}
-                {canCreate && showFreeSlots &&
-                  halfHours.map((minutes) => (
+                {canCreate &&
+                  halfHours.filter((minutes) => isFreeHalfHour(column, minutes, defaultRange)).map((minutes) => {
+                    const future = column.dayKey > nowDay || (column.dayKey === nowDay && minutes >= nowMinutes);
+                    // Include the cards' minimum rendered height, even when cancelled lessons no longer occupy the slot.
+                    const underCard = ordered.some((item) => item.kind !== "block" &&
+                      toPx(item.start) + 1 < toPx(minutes) + HALF_PX &&
+                      toPx(item.start) + 1 + Math.max(toPx(item.end) - toPx(item.start) - 2, 34) > toPx(minutes));
+                    const markedFree = showFreeSlots && future && !underCard;
+                    return (
                     <div
                       key={minutes}
                       aria-hidden
                       title={`Nouveau RDV à ${hhmm(minutes)}`}
                       onClick={() => onCreateAt({ dayKey: column.dayKey, minutes, instructorId: column.instructorId })}
-                      className="group/slot absolute inset-x-0 flex cursor-cell items-start justify-end px-1.5 pt-0.5 transition-colors hover:bg-brand-soft/70"
+                      className={cn("group/slot absolute inset-x-0 z-0 flex cursor-cell items-start justify-end px-1.5 pt-0.5 transition-colors hover:bg-brand-soft/70", markedFree && "bg-success/10")}
                       style={{ top: toPx(minutes), height: HALF_PX }}
                     >
-                      <span className="hidden items-center gap-0.5 text-[10px] font-semibold text-brand group-hover/slot:flex">
+                      <span className={cn("items-center gap-0.5 text-[10px] font-semibold text-brand", markedFree ? "flex" : "hidden group-hover/slot:flex")}>
                         <Plus className="size-3" strokeWidth={2.5} />
-                        {hhmm(minutes)}
+                        {markedFree ? "Libre" : hhmm(minutes)}
                       </span>
                     </div>
-                  ))}
+                    );
+                  })}
 
                 {/* Code sessions (cours de code en salle) the column's instructor teaches: busy, not clickable. */}
                 {column.codeSessions.map((session) => {
