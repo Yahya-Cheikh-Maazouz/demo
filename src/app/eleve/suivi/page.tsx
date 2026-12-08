@@ -29,10 +29,12 @@ export default function SuiviPage() {
             <LivretOverview />
           </Suspense>
         </div>
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0">
           <Suspense fallback={<FieldFollowUpSkeleton />}>
             <FieldFollowUp />
           </Suspense>
+        </div>
+        <div className="min-w-0 xl:col-span-2">
           <Suspense fallback={<TrainingProgressCardsSkeleton />}>
             <TrainingProgressCards />
           </Suspense>

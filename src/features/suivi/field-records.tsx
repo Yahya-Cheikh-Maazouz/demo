@@ -32,6 +32,7 @@ type SchemaGalleryProps = {
   /** Level of each schema's title (the figure caption), so the page keeps a sequential outline. */
   headingLevel?: "h3" | "h4";
   className?: string;
+  columns?: "three" | "two";
 };
 
 /**
@@ -39,11 +40,11 @@ type SchemaGalleryProps = {
  * and author, and the legend of the three tools in words once above the gallery. Render an empty
  * state yourself when `schemas` is empty.
  */
-export function SchemaGallery({ schemas, audience, headingLevel: Heading = "h3", className }: SchemaGalleryProps) {
+export function SchemaGallery({ schemas, audience, headingLevel: Heading = "h3", className, columns = "three" }: SchemaGalleryProps) {
   return (
     <div className={className}>
       <SchemaLegend />
-      <ul className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className={cn("mt-3 grid gap-4 sm:grid-cols-2", columns === "three" && "lg:grid-cols-3")}>
         {schemas.map((schema) => {
           const titleId = `schema-${schema.id}`;
           return (

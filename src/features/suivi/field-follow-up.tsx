@@ -34,7 +34,7 @@ export function FieldFollowUpSections({ data, child }: { data: StudentFieldFollo
   const older = observations.slice(OBSERVATIONS_SHOWN);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <section aria-labelledby="suivi-examens-blancs">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 id="suivi-examens-blancs" className={sectionTitle}>
@@ -88,7 +88,7 @@ export function FieldFollowUpSections({ data, child }: { data: StudentFieldFollo
           </Card>
         ) : (
           <Card className="p-4 sm:p-5">
-            <SchemaGallery schemas={schemas} audience="student" />
+            <SchemaGallery schemas={schemas} audience="student" columns="two" />
           </Card>
         )}
       </section>
