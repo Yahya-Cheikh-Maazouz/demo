@@ -31,7 +31,7 @@ export default function DocumentsPage() {
       />
 
       <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
-        <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:min-w-0 lg:flex-col lg:gap-5">
+        <div className="contents lg:col-start-2 lg:row-start-1 lg:flex lg:h-full lg:min-w-0 lg:flex-col lg:gap-5">
           <Card className="order-1 min-w-0">
             <CardHeader
               title="Mon contrat de formation"
@@ -54,7 +54,7 @@ export default function DocumentsPage() {
             </Suspense>
           </Card>
 
-          <Card className="order-4 min-w-0">
+          <Card className="order-4 min-w-0 lg:flex-1">
             <CardHeader
               title={
                 <>
