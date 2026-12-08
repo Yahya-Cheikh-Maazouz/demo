@@ -18,7 +18,7 @@ export function RadioCard({ children, invalid, className, ...inputProps }: Radio
   return (
     <label
       className={cn(
-        "group relative flex cursor-pointer items-start gap-3 rounded-2xl border bg-surface p-4",
+        "group relative flex cursor-pointer items-start gap-3 rounded-2xl border bg-surface p-3.5",
         "transition-[border-color,background-color,box-shadow] duration-150",
         invalid ? "border-danger" : "border-line hover:border-line-strong",
         "has-checked:border-brand has-checked:bg-brand-soft/70 has-checked:shadow-[inset_0_0_0_1px_var(--brand)]",
