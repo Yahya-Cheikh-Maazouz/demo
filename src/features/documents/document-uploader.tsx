@@ -282,7 +282,7 @@ export function DocumentUploader({ documentId, documentLabel, variant }: Documen
 
         <p id={hintId} className={cn("mt-3 flex items-start gap-1.5 text-sm text-ink-subtle", !showHint && "sr-only")}>
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
+          <span className="min-w-0 break-words">
             Formats acceptés&nbsp;: PDF, JPG, PNG · {MAX_FILE_LABEL} maximum. Chaque fichier est analysé par un antivirus.
           </span>
         </p>
