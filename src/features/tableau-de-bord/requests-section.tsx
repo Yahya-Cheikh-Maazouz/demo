@@ -29,7 +29,7 @@ export const REQUEST_ANCHORS = {
 
 function Anchor({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <div id={id} className="min-w-0 scroll-mt-20 empty:hidden lg:scroll-mt-6">
+    <div id={id} className="h-full min-w-0 scroll-mt-20 empty:hidden lg:scroll-mt-6">
       {children}
     </div>
   );
@@ -63,7 +63,7 @@ export function RequestsSection() {
             <ChevronDown className="size-4 transition-transform group-open/requests:rotate-180 motion-reduce:transition-none" aria-hidden />
           </span>
         </summary>
-        <div className="mt-3 grid items-start gap-4 xl:grid-cols-2 xl:[&>div:has(details[open])]:col-span-full">
+        <div className="mt-3 grid items-stretch gap-4 xl:grid-cols-2 xl:[&>div:has(details[open])]:col-span-full">
             <Anchor id={REQUEST_ANCHORS.lateCancellations}>
               <Suspense fallback={<LateCancellationsCardSkeleton />}>
                 <LateCancellationsCard />
