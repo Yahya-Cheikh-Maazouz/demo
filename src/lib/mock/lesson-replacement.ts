@@ -1,7 +1,9 @@
 import { motifNeeds, motifsOf } from "@/lib/planning-motifs";
+import { formatDateLong, formatTime } from "@/lib/format";
 import type { ActionResult, LessonReplacementOption, SavedLessons, UnavailabilityRuleInput, User } from "@/lib/types";
 import { checkLessonDraft, draftOf, writeUpdateLesson } from "./planning-staff";
 import { fullName, isActive, tenantState } from "./store";
+import { notifyStudent } from "./student-space";
 import { replacementRule, ruleHitsLesson } from "./unavailability";
 
 export function readLessonReplacements(
@@ -61,9 +63,15 @@ export function writeLessonReplacement(
   if (!option) return { ok: false, code: "conflit", error: "Ce remplacement n'est plus disponible. Rechargez les propositions." };
   const t = tenantState(tenantSlug, now);
   const lesson = t.lessons.find((l) => l.id === lessonId)!;
-  return writeUpdateLesson(tenantSlug, actor, lessonId, {
+  const previous = lesson.instructor;
+  const saved = writeUpdateLesson(tenantSlug, actor, lessonId, {
     ...draftOf(t, lesson),
     instructorId: option.instructorId,
     vehicle: option.vehicleId,
   }, { allowException: false }, now);
+  if (saved.ok && previous && lesson.instructor && lesson.instructor.id !== previous.id) {
+    notifyStudent(t, lesson.studentId, "Changement de moniteur pour votre leçon",
+      `Bonjour, ${fullName(previous)} est indisponible : votre leçon du ${formatDateLong(lesson.start).toLowerCase()} à ${formatTime(lesson.start)} aura lieu avec ${fullName(lesson.instructor)}. L'horaire ne change pas.`, now);
+  }
+  return saved;
 }

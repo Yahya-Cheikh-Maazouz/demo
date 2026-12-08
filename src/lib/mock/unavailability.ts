@@ -32,6 +32,7 @@ import type {
   User,
 } from "@/lib/types";
 import { fullName, licenceCategoryOf, logAudit, nextId, tenantState, type TenantState } from "./store";
+import { notifyStudent } from "./student-space";
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
@@ -406,6 +407,8 @@ export function displaceLessons(t: TenantState, rule: UnavailabilityRule, lesson
       action: "a_replanifier",
       detail: `À replanifier : indisponibilité « ${reason} » (${resourceText(t, rule)}).`,
     });
+    notifyStudent(t, l.studentId, "Leçon à replanifier",
+      `Bonjour, votre leçon du ${formatDateLong(l.start).toLowerCase()} à ${formatTime(l.start)} ne peut pas avoir lieu (${reason}). L'auto-école vous propose une nouvelle date au plus vite. Aucune heure ne vous est décomptée.`, now);
   }
 }
 

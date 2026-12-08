@@ -71,6 +71,7 @@ import {
 } from "./store";
 import { planningPlaces } from "./planning-board";
 import { vehicleUnavailable } from "./unavailability";
+import { notifyStudent } from "./student-space";
 
 const HOUR_MS = 3_600_000;
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
@@ -687,6 +688,8 @@ export function writeUpdateLesson(
     }
     const initial = replan ? ` (horaire initial : ${when(replan.previousStart)}, indisponibilité « ${replan.reason} »)` : "";
     history(lesson, { at: nowIso, by: actorName, action: "replanification", detail: `Replanifié le ${when(lesson.start)} avec ${instructorLabel(lesson)}${initial}.` });
+    notifyStudent(t, lesson.studentId, "Nouvelle date pour votre leçon",
+      `Bonjour, votre leçon est replanifiée le ${when(lesson.start)} avec ${instructorLabel(lesson)}.`, now);
   } else if (before.instructor !== instructorLabel(lesson) && changes.length === 1) {
     history(lesson, { at: nowIso, by: actorName, action: "remplacement", detail: `Moniteur remplacé : ${before.instructor} → ${instructorLabel(lesson)}.` });
   } else if (changes.length > 0) {
