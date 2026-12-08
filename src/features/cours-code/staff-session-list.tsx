@@ -93,15 +93,15 @@ export function StaffSessionList({
         return (
           <li
             key={session.id}
-            className="relative flex items-center gap-4 rounded-2xl border border-line p-4 transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle"
+            className="relative flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-line p-4 transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle"
           >
             <span className="flex w-14 shrink-0 flex-col items-center rounded-xl bg-brand-soft py-2 text-brand">
               <span className="text-[0.6875rem] font-bold uppercase">{formatWeekdayShort(session.start)}</span>
               <span className="text-xl leading-none font-extrabold tabular-nums">{formatDayOfMonth(session.start)}</span>
               <span className="text-[0.6875rem] font-semibold">{formatMonthShort(session.start)}</span>
             </span>
-            <div className="grid min-w-0 flex-1 gap-2 xl:max-2xl:grid-cols-[minmax(0,1fr)_auto] xl:max-2xl:items-center">
-              <div className="min-w-0">
+            <div className="grid min-w-0 flex-1 gap-2 max-sm:contents xl:max-2xl:grid-cols-[minmax(0,1fr)_auto] xl:max-2xl:items-center">
+              <div className="min-w-0 flex-1">
                 <p className="font-bold text-ink">
                   <Link
                     href={`/gestion/cours-code/${session.id}`}
@@ -118,7 +118,7 @@ export function StaffSessionList({
                   {session.room} · {session.office}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 xl:max-2xl:justify-end">
+              <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:*:whitespace-normal xl:max-2xl:justify-end">
                 {inProgress && (
                   <Badge tone="info" icon={Radio}>
                     En cours

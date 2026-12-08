@@ -17,7 +17,7 @@ export function MoreMenu({ pending, agencyPhone }: { pending: number; agencyPhon
         aria-haspopup="dialog"
         className="flex min-h-16 w-full flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold text-ink-subtle transition-colors hover:text-ink"
       >
-        <span className="flex h-8 w-14 items-center justify-center rounded-full">
+        <span className="flex h-8 w-full max-w-14 items-center justify-center rounded-full">
           <Ellipsis className="size-[22px]" aria-hidden />
         </span>
         Plus

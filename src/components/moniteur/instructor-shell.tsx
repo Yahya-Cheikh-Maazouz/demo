@@ -166,7 +166,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
               </Suspense>
             </div>
             <p className="eyebrow hidden xl:block lg:group-has-[[data-bureau]]/shell:block">Espace moniteur</p>
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
               {/* Network / sync state and « File d'attente (N) » (M9); hidden in the Bureau view. */}
               <SyncBadge />
               <Suspense fallback={<IdentitySkeleton />}>

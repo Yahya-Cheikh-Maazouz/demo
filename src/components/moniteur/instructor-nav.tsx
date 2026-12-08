@@ -161,7 +161,7 @@ function TabBarItems({ active, pending, menu }: { active: string | null; pending
             >
               <span
                 className={cn(
-                  "relative flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200",
+                  "relative flex h-8 w-full max-w-14 items-center justify-center rounded-full transition-colors duration-200",
                   current && "bg-brand-soft",
                 )}
               >
