@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { BookOpen, CalendarRange, SearchX, TriangleAlert, Users, X } from "lucide-react";
+import { BookOpen, CalendarRange, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -246,7 +246,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       const target = [...document.querySelectorAll<HTMLElement>(selector)].find((element) => element.getClientRects().length > 0);
       if (!target) return false;
       target.scrollIntoView({ block: "center", inline: "nearest" });
-      target.focus({ preventScroll: true });
+      // Not while a search field is being typed in: the next letters would be lost.
+      if (!(document.activeElement instanceof HTMLInputElement)) target.focus({ preventScroll: true });
       return true;
     };
 
@@ -612,6 +613,20 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
           <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
           <span className="flex-1">Aucun rendez-vous trouvé pour « {studentQuery.trim()} ».</span>
+          <Button variant="secondary" size="sm" onClick={() => setStudentQuery("")}>
+            Effacer la recherche
+          </Button>
+        </div>
+      )}
+      {normalizedStudentQuery && !searchEmpty && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
+          <Search className="size-5 shrink-0 text-brand" aria-hidden />
+          <span className="flex-1">
+            <strong className="font-semibold text-ink">
+              {visibleLessons.length} séance{visibleLessons.length > 1 ? "s" : ""} trouvée{visibleLessons.length > 1 ? "s" : ""}
+            </strong>{" "}
+            pour « {studentQuery.trim()} ».
+          </span>
           <Button variant="secondary" size="sm" onClick={() => setStudentQuery("")}>
             Effacer la recherche
           </Button>

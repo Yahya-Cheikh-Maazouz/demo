@@ -138,8 +138,11 @@ export type CardStatus = { label: string; icon: LucideIcon; className: string };
  * « À confirmer », « En attente de paiement », « Annulé » grey with a minus.
  * Every pill has its own background, so its text never sits on the motif tint (contrast ≥ 4.5:1).
  */
-export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence" | "chargedHours">): CardStatus {
-  const label = lesson.status === "annule" && lesson.noShow && lesson.chargedHours ? "Absent · facturé" : staffStatusLabel(lesson);
+export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence" | "chargedHours" | "reservedBy">): CardStatus {
+  const label =
+    lesson.status === "annule" && lesson.noShow && lesson.chargedHours ? "Absent · facturé"
+    : lesson.status === "a_confirmer" && lesson.reservedBy?.source === "eleve" ? "Demande de l'élève à confirmer"
+    : staffStatusLabel(lesson);
   switch (lesson.status) {
     case "confirme":
       return { label, icon: CalendarCheck, className: "border border-success/60 bg-surface text-success" };
