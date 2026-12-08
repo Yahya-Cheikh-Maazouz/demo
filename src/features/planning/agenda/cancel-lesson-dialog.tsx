@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatDateLong, formatDuration, formatTime } from "@/lib/format";
 import { motifsLabel, STAFF_CANCEL_REASON_LABELS, STAFF_CANCEL_REASONS } from "@/lib/planning-motifs";
 import type { PlanningLesson, StaffCancelReason } from "@/lib/types";
-import { cancelLessonAction, deleteLessonAction } from "./actions";
+import { cancelLessonAction, declarePresenceAction, deleteLessonAction } from "./actions";
 import { INITIAL_AGENDA_STATE, type AgendaActionState } from "./agenda-state";
 
 const COMMENT_MAX = 300;
@@ -185,6 +185,55 @@ export function DeleteLessonDialog({ open, onClose, lesson, onDone }: LessonDial
           </Button>
           <SubmitButton variant="danger" icon={<Trash2 className="size-4" aria-hidden />} pendingLabel="Suppression…">
             Supprimer
+          </SubmitButton>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
+ * « Absence excusée » (client's review §10): an absence that is not billed removes the lesson from
+ * the planning. Our own confirmation, as for « Supprimer »; debited hours are re-credited.
+ */
+export function ExcusedAbsenceDialog({ open, onClose, lesson, onDone }: LessonDialogProps) {
+  const [state, formAction] = useActionState(async (previous: AgendaActionState, formData: FormData) => {
+    const next = await declarePresenceAction(previous, formData);
+    if (next.status === "success") onDone(next.message ?? "Absence excusée.");
+    return next;
+  }, INITIAL_AGENDA_STATE);
+  const charged = lesson.chargedHours ?? 0;
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Absence excusée, non facturée ?" description={lessonLine(lesson)}>
+      <form action={formAction} className="space-y-4">
+        <input type="hidden" name="lessonId" value={lesson.id} />
+        <input type="hidden" name="presence" value="excusee" />
+        <div className="space-y-2 text-sm text-ink-muted">
+          <p>
+            L&apos;élève a prévenu ou justifié son absence : la séance n&apos;est <span className="font-semibold text-ink">pas facturée</span> et
+            le rendez-vous est supprimé du planning. La suppression reste tracée dans le journal d&apos;activité.
+          </p>
+          {charged > 0 && (
+            <p>
+              {formatDuration(charged)} {charged > 1 ? "débitées seront recréditées" : "débitée sera recréditée"} à l&apos;élève.
+            </p>
+          )}
+          <p>Si l&apos;absence est facturée, utilisez plutôt « Marquer absent ».</p>
+        </div>
+
+        {state.status === "error" && state.message && (
+          <Alert tone="danger" role="alert">
+            {state.message}
+          </Alert>
+        )}
+
+        <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose}>
+            Garder le rendez-vous
+          </Button>
+          <SubmitButton variant="danger" icon={<Trash2 className="size-4" aria-hidden />} pendingLabel="Suppression…">
+            Excuser et supprimer
           </SubmitButton>
         </div>
       </form>

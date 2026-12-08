@@ -301,7 +301,7 @@ export async function deleteLessonAction(prev: AgendaActionState, formData: Form
   }
 }
 
-const PRESENCES = ["signee", "absent", "corriger"] as const;
+const PRESENCES = ["signee", "absent", "corriger", "excusee"] as const;
 
 /**
  * « Confirmer la séance signée » / « Marquer absent » / « Corriger : présent »: fields `lessonId`,

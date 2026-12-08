@@ -856,13 +856,13 @@ export function writeDeclarePresence(
   tenantSlug: string,
   actor: User,
   lessonId: string,
-  presence: "signee" | "absent" | "corriger",
+  presence: "signee" | "absent" | "corriger" | "excusee",
   now: Date,
 ): PlanningResult<{ message: string; chargedHours: number }> {
   const t = tenantState(tenantSlug, now);
   const lesson = t.lessons.find((l) => l.id === lessonId);
   if (!lesson) return { ok: false, code: "introuvable", error: "Ce rendez-vous n'existe plus." };
-  if (presence !== "signee" && presence !== "absent" && presence !== "corriger") return { ok: false, code: "invalide", error: "Action inconnue." };
+  if (presence !== "signee" && presence !== "absent" && presence !== "corriger" && presence !== "excusee") return { ok: false, code: "invalide", error: "Action inconnue." };
   const actorName = fullName(actor);
   const nowIso = now.toISOString();
   if (lesson.start > nowIso) return { ok: false, code: "pas_commence", error: "La présence se déclare une fois la séance commencée." };
@@ -877,6 +877,26 @@ export function writeDeclarePresence(
     lesson.presence = { kind: "signee", declaredBy: actorName, declaredAt: nowIso };
     history(lesson, { at: nowIso, by: actorName, action: "presence", detail: "Séance effectuée et signée." });
     return { ok: true, data: { message: "Séance confirmée : effectuée et signée.", chargedHours: 0 } };
+  }
+
+  // « Absence excusée » (client's review §10): not billed, so the lesson leaves the planning; the
+  // hours of an absence already debited are re-credited with it. Traced in the activity log.
+  if (presence === "excusee") {
+    if (lesson.status === "a_confirmer") return { ok: false, code: "a_confirmer", error: "Confirmez d'abord la demande de l'élève." };
+    if (!(lesson.status === "annule" && lesson.noShow) && lesson.status !== "confirme" && lesson.status !== "attente_paiement") {
+      return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée ou une absence peut être excusée." };
+    }
+    const recredited = lesson.chargedHours ?? 0;
+    t.lessons.splice(t.lessons.indexOf(lesson), 1);
+    const student = t.students.get(lesson.studentId)?.profile;
+    logAudit(
+      t,
+      actorName,
+      "planning",
+      `Absence excusée, non facturée : RDV supprimé · ${motifsLabel(lesson)} · ${student ? fullName(student) : ""} · ${when(lesson.start)} · ${instructorLabel(lesson)}${recredited > 0 ? ` · ${formatDuration(recredited)} recréditée${recredited > 1 ? "s" : ""}` : ""}`,
+      now,
+    );
+    return { ok: true, data: { message: "Absence excusée : le rendez-vous est supprimé, aucune heure n'est facturée.", chargedHours: -recredited } };
   }
 
   if (presence === "absent") {

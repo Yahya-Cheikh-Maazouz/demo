@@ -382,7 +382,7 @@ export async function deleteLesson(lessonId: string): Promise<PlanningResult<{ m
  */
 export async function declarePresence(
   lessonId: string,
-  presence: "signee" | "absent" | "corriger",
+  presence: "signee" | "absent" | "corriger" | "excusee",
 ): Promise<PlanningResult<{ message: string; chargedHours: number }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "planning.presence")) return forbidden("planning.presence");
