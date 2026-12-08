@@ -40,7 +40,7 @@ const SECTION_PATHS: Record<StaffSection, string> = {
  * renders nothing: its cell collapses (`empty:hidden`) and the others share the row.
  */
 function CardRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid items-stretch gap-6 lg:auto-cols-fr lg:grid-flow-col", className)}>{children}</div>;
+  return <div className={cn("grid items-stretch gap-4 lg:auto-cols-fr lg:grid-flow-col", className)}>{children}</div>;
 }
 
 function Cell({ children, className }: { children: ReactNode; className?: string }) {
@@ -66,7 +66,7 @@ async function HomeOrFirstSection() {
 
   return (
     <DashboardToastProvider>
-      <div className="space-y-6">
+      <div className="dashboard-page space-y-5">
         <Suspense fallback={<DashboardGreetingSkeleton />}>
           <DashboardGreeting />
         </Suspense>
@@ -135,7 +135,7 @@ async function HomeOrFirstSection() {
 /** The whole page while the person's rights are read: the same blocks, in the same places. */
 function HomeSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="dashboard-page space-y-5">
       <DashboardGreetingSkeleton />
       <KpiTilesSkeleton />
       <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">

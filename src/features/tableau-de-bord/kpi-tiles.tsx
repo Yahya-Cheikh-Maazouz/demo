@@ -47,7 +47,7 @@ export function KpiTilesSkeleton() {
     <div className={KPI_GRID}>
       <LoadingLabel>Chargement des indicateurs…</LoadingLabel>
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="flex min-h-[8.5rem] flex-col rounded-2xl border border-line/80 bg-surface p-4 shadow-card">
+        <div key={i} className="flex min-h-32 flex-col rounded-2xl border border-line/80 bg-surface p-3.5 shadow-card">
           <Skeleton className="h-4 w-28 max-w-full" />
           <Skeleton className="mt-3 h-8 w-20" />
           <Skeleton className="mt-auto h-4 w-32 max-w-full" />

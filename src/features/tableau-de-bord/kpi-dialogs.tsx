@@ -82,7 +82,7 @@ type TileContent = {
 };
 
 const TILE =
-  "group flex h-full min-h-[8.5rem] min-w-0 flex-col rounded-2xl border border-line/80 bg-surface p-4 text-left shadow-card transition-colors hover:border-brand/40 hover:bg-brand-soft/40";
+  "group flex h-full min-h-32 min-w-0 flex-col rounded-2xl border border-line/80 bg-surface p-3.5 text-left shadow-card transition-colors hover:border-brand/40 hover:bg-brand-soft/40";
 
 function TileBody({ icon: Icon, label, value, srValue, sub, alarming, meter }: TileContent) {
   return (

@@ -43,7 +43,7 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
   const drawn = statuses.filter((s) => s.count > 0);
 
   return (
-    <div className="px-5 pt-3 pb-4">
+    <div className="px-4 pt-3 pb-3">
       <div aria-hidden className="flex h-2 gap-0.5">
         {total === 0 || drawn.length === 0 ? (
           <span className="h-full flex-1 rounded-full bg-subtle" />

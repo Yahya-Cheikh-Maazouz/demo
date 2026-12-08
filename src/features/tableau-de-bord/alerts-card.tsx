@@ -50,14 +50,14 @@ export function AlertsCardSkeleton() {
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
       <div className="mt-3 divide-y divide-line">
         {[0, 1, 2, 3, 4].map((row) => (
-          <div key={row} className="flex min-h-12 items-center gap-3 px-5 py-2.5">
+          <div key={row} className="flex min-h-11 items-center gap-3 px-4 py-2">
             <Skeleton className="h-6 w-24 shrink-0 rounded-md" />
             <Skeleton className="h-4 flex-1" />
             <Skeleton className="size-4 shrink-0" />
           </div>
         ))}
       </div>
-      <div className="mt-auto border-t border-line px-5 py-4">
+      <div className="mt-auto border-t border-line px-4 py-3">
         <Skeleton className="h-4 w-44" />
       </div>
     </DashboardCardSkeleton>

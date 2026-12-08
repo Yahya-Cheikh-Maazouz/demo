@@ -29,7 +29,7 @@ export async function EInvoicingCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={ReceiptEuro} title="Facturation électronique" action={<EInvoicingHelp />} />
-      <div className="grid grid-cols-2 gap-2 px-5 pt-4">
+      <div className="grid grid-cols-2 gap-2 px-4 pt-3">
         <Counter value={data.issuedThisMonth} label="émises ce mois" href={monthInvoices} srAction="ouvrir les factures du mois" />
         <Counter value={data.awaitingResponse} label="en attente de réponse" />
         <Counter value={data.rejected} label="rejetées ou refusées" />
@@ -38,14 +38,14 @@ export async function EInvoicingCard() {
           label="reçues à traiter"
         />
       </div>
-      <div className="px-5 pt-2">
+      <div className="px-4 pt-2">
         <EReporting sales={data.eReportingSales} href={monthInvoices} />
       </div>
-      <p className="flex items-start gap-2 px-5 pt-3 pb-4 text-sm text-ink-muted">
+      <p className="flex items-start gap-2 px-4 pt-3 pb-3 text-sm text-ink-muted">
         <Building2 className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
         {plural(data.proInvoicesReady, "facture professionnelle prête à émettre", "factures professionnelles prêtes à émettre")}
       </p>
-      <p className="mt-auto flex items-center gap-2 border-t border-line px-5 py-3.5 text-sm text-ink-muted">
+      <p className="mt-auto flex items-center gap-2 border-t border-line px-4 py-3 text-sm text-ink-muted">
         <PlugZap className="size-4 shrink-0 text-ink-subtle" aria-hidden />
         <span>
           <span className="font-semibold text-ink">SUPER PDP à connecter</span> · suivi local
@@ -62,7 +62,7 @@ function Counter({ value, label, href, srAction }: { value: ReactNode; label: st
       <span className="mt-0.5 block text-xs font-semibold text-ink-muted">{label}</span>
     </>
   );
-  const box = "block min-h-[4.5rem] rounded-2xl border border-line bg-subtle/50 px-3 py-2.5";
+  const box = "block min-h-16 rounded-2xl border border-line bg-subtle/50 px-3 py-2";
   return href ? (
     <Link href={href} className={`${box} transition-colors hover:border-brand/40 hover:bg-brand-soft`}>
       {body}
@@ -106,14 +106,14 @@ export function EInvoicingCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement de la facturation électronique…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-52" />
-      <div className="grid grid-cols-2 gap-2 px-5 pt-4">
+      <div className="grid grid-cols-2 gap-2 px-4 pt-3">
         {[0, 1, 2, 3].map((counter) => (
-          <Skeleton key={counter} className="h-[4.5rem] rounded-2xl" />
+          <Skeleton key={counter} className="h-16 rounded-2xl" />
         ))}
       </div>
-      <Skeleton className="mx-5 mt-2 h-11 rounded-2xl sm:mx-6" />
-      <Skeleton className="mx-5 mt-3 mb-4 h-4 w-60 max-w-full sm:mx-6" />
-      <div className="mt-auto border-t border-line px-5 py-4">
+      <Skeleton className="mx-4 mt-2 h-11 rounded-2xl sm:mx-5" />
+      <Skeleton className="mx-4 mt-3 mb-3 h-4 w-60 max-w-full sm:mx-5" />
+      <div className="mt-auto border-t border-line px-4 py-3">
         <Skeleton className="h-4 w-52" />
       </div>
     </DashboardCardSkeleton>

@@ -48,7 +48,7 @@ export async function RevenueCard() {
         }
       />
       {current && (
-        <p className="px-5 pt-1.5 text-sm text-ink-muted sm:pl-18">
+        <p className="px-4 pt-1.5 text-sm text-ink-muted sm:pl-18">
           {current.label.charAt(0).toUpperCase() + current.label.slice(1)} : <strong className="font-bold text-ink">{formatCurrency(current.invoicedTtc)}</strong>{" "}
           facturés TTC · <strong className="font-bold text-ink">{formatCurrency(current.collected)}</strong> encaissés
         </p>
@@ -64,7 +64,7 @@ export function RevenueCardSkeleton() {
       <LoadingLabel>Chargement du chiffre d&apos;affaires…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-60" />
       <Skeleton className="mx-5 mt-2 h-4 w-72 max-w-[calc(100%-2.5rem)] sm:ml-18" />
-      <div className="px-5 pt-5 pb-5">
+      <div className="px-4 pt-4 pb-4">
         <Skeleton className={`${PLOT_HEIGHT} w-full rounded-xl`} />
         <Skeleton className="mt-2 h-3 w-full" />
         <Skeleton className="mt-4 h-4 w-48" />

@@ -38,7 +38,7 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
   const paymentsId = useId();
 
   return (
-    <div className="px-5 pt-5 pb-5">
+    <div className="px-4 pt-4 pb-4">
       <ChartViewport>
         <div className="flex gap-2">
           <YAxis ticks={ticks} format={money} className="w-14 sm:w-16" />

@@ -19,7 +19,7 @@ export function UpcomingExamsSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des examens à venir…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
-      <div className="flex-1 px-5 pt-3 pb-4">
+      <div className="flex-1 px-4 pt-3 pb-4">
         <Skeleton className="h-8 w-44" />
         <div className="mt-3 space-y-3">
           {Array.from({ length: 2 }, (_, i) => (
@@ -31,7 +31,7 @@ export function UpcomingExamsSkeleton() {
           ))}
         </div>
       </div>
-      <div className="mt-auto border-t border-line px-5 py-4">
+      <div className="mt-auto border-t border-line px-4 py-3">
         <Skeleton className="h-4 w-40" />
       </div>
     </DashboardCardSkeleton>
