@@ -39,6 +39,7 @@ type UnavailabilityDialogProps = {
   onClose: () => void;
   initialImpacted?: ImpactedLesson[];
   readOnly?: boolean;
+  canReplace?: boolean;
   /** Edit this rule; null or absent: a new one. */
   rule?: UnavailabilityRule | null;
   planning: Planning;
@@ -179,7 +180,7 @@ const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x
  * lessons, the server lists them and the person confirms « Confirmer et passer N RDV à
  * replanifier ». Done and cancelled lessons are never part of it.
  */
-export function UnavailabilityDialog({ open, onClose, rule = null, planning, defaultInstructorId = null, defaultDate, onSaved, initialImpacted, readOnly = false }: UnavailabilityDialogProps) {
+export function UnavailabilityDialog({ open, onClose, rule = null, planning, defaultInstructorId = null, defaultDate, onSaved, initialImpacted, readOnly = false, canReplace = false }: UnavailabilityDialogProps) {
   const router = useRouter();
   const [values, setValues] = useState<Values>(() => initialValues(rule, planning, defaultInstructorId, defaultDate));
   const [motifChosen, setMotifChosen] = useState(rule !== null);
@@ -188,6 +189,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
   /** Attempt of the last change: the server's answer to that attempt is then out of date. */
   const [changedAt, setChangedAt] = useState<number | null>(null);
   /** Attempt whose confirmation step the person left (« Revenir au formulaire »). */
+  const [replaced, setReplaced] = useState<{ attempt: number; ids: string[] }>({ attempt: 0, ids: [] });
   const [backAt, setBackAt] = useState<number | null>(null);
 
   const [state, formAction] = useActionState<UnavailabilityActionState, FormData>(async (previous: UnavailabilityActionState, formData: FormData) => {
@@ -304,7 +306,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
   const attitre = assignedVehicleOf(v.instructorId, planning.vehicles);
   const unshared = unsharedVehicleOf(v.instructorId, planning.vehicles);
   const conditional = v.places.length > 0 || v.categories.length > 0;
-  const impacted = state.impacted ?? [];
+  const impacted = (state.impacted ?? []).filter((lesson) => replaced.attempt !== attempt || !replaced.ids.includes(lesson.lessonId));
   const count = impacted.length;
   const summary = preview.result?.status === "success" ? preview.result.preview : null;
   const limitsError = fieldError("exceptions") ?? fieldError("exceptions.places") ?? fieldError("exceptions.categories");
@@ -363,7 +365,12 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                 <p id={ids.impacted} className="text-sm font-semibold text-ink">
                   {count > 1 ? `Rendez-vous concernés (${count})` : "Rendez-vous concerné"}
                 </p>
-                <ImpactedLessons lessons={impacted} labelledBy={ids.impacted} />
+                <ImpactedLessons lessons={impacted} labelledBy={ids.impacted}
+                  rule={input}
+                  onReplaced={canReplace ? (lessonId) => setReplaced((previous) => ({
+                    attempt, ids: [...(previous.attempt === attempt ? previous.ids : []), lessonId],
+                  })) : undefined}
+                />
               </>
             )}
             {!readOnly && <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">

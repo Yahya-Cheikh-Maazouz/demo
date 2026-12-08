@@ -615,6 +615,13 @@ export type PlanningUnavailability = {
 };
 
 /** A future active lesson a rule would displace to « À replanifier » (I03). */
+export type LessonReplacementOption = {
+  id: string;
+  label: string;
+  instructorId: string | null;
+  vehicleId: string | null;
+};
+
 export type ImpactedLesson = {
   lessonId: string;
   studentId: string;

@@ -1,3 +1,4 @@
+import * as lessonReplacement from "@/lib/mock/lesson-replacement";
 // Staff API (gérant / assistante). Today it reads the in-memory mock; tomorrow each function
 // becomes an HTTP call to the backend with the session cookie. Keep signatures stable.
 //
@@ -1298,4 +1299,19 @@ export async function setStudentBookingUnblock(studentId: string, unblocked: boo
   if (blocked) return blocked;
   await settle();
   return store.writeBookingUnblock(tenant, user, studentId, unblocked, now);
+}
+
+export async function getLessonReplacements(lessonId: string, input: UnavailabilityRuleInput) {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.modifier")) return forbidden("planning.modifier");
+  return lessonReplacement.readLessonReplacements(tenant, lessonId, input, now);
+}
+
+export async function replaceLessonResource(lessonId: string, input: UnavailabilityRuleInput, optionId: string) {
+  const { user, tenant, now } = await context();
+  if (!can(user, "planning.modifier")) return forbidden("planning.modifier");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return lessonReplacement.writeLessonReplacement(tenant, user, lessonId, input, optionId, now);
 }

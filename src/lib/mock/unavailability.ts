@@ -551,6 +551,14 @@ export function readUnavailabilityRules(tenantSlug: string, now: Date): Unavaila
   return [...rulesOf(tenantState(tenantSlug, now))].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
 }
 
+export function replacementRule(t: TenantState, input: UnavailabilityRuleInput): ActionResult<UnavailabilityRule> {
+  if (input.id && !rulesOf(t).some((rule) => rule.id === input.id)) {
+    return { ok: false, code: "introuvable", error: "Cette indisponibilité n'existe plus." };
+  }
+  const normalized = normalize(t, input);
+  return normalized.ok ? { ok: true, data: draftRule(normalized.rule, input.id ?? "apercu") } : normalized;
+}
+
 /** The summary sentence and the future active lessons the rule would move to « À replanifier ». */
 export function previewUnavailabilityRule(tenantSlug: string, input: UnavailabilityRuleInput, now: Date): ActionResult<UnavailabilityPreview> {
   const t = tenantState(tenantSlug, now);

@@ -4,6 +4,8 @@ import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import {
   deleteUnavailabilityRule,
+  getLessonReplacements,
+  replaceLessonResource,
   previewUnavailabilityRule,
   saveUnavailabilityRule,
   setUnavailabilityRuleActive,
@@ -155,5 +157,29 @@ export async function deleteUnavailabilityAction(prev: UnavailabilityActionState
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+export async function lessonReplacementsAction(lessonId: string, input: UnavailabilityRuleInput) {
+  if (!ID.test(lessonId) || !isRuleInput(input)) return { ok: false as const, error: "Ce rendez-vous est invalide." };
+  try {
+    return await getLessonReplacements(lessonId, input);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { ok: false as const, error: NETWORK_ERROR };
+  }
+}
+
+export async function replaceLessonResourceAction(lessonId: string, input: UnavailabilityRuleInput, optionId: string) {
+  if (!ID.test(lessonId) || !isRuleInput(input) || typeof optionId !== "string" || optionId.length > 330) {
+    return { ok: false as const, error: "Ce remplacement est invalide." };
+  }
+  try {
+    const result = await replaceLessonResource(lessonId, input, optionId);
+    if (result.ok) refresh();
+    return result.ok ? { ok: true as const } : { ok: false as const, error: result.error };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { ok: false as const, error: NETWORK_ERROR };
   }
 }

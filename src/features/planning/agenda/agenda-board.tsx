@@ -754,6 +754,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           rule={unavailabilityForm.rule}
           initialImpacted={unavailabilityForm.conflicts?.[0]?.lessons}
           readOnly={!permissions.canUnavailability}
+          canReplace={permissions.canEdit}
           planning={planning}
           defaultInstructorId={unavailabilityForm.defaultInstructorId}
           defaultDate={unavailabilityForm.defaultDate}

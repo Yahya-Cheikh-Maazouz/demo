@@ -2,14 +2,15 @@ import { CalendarClock, CalendarSync, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { IN_ROOM_LABEL, MOTIF_LABELS } from "@/lib/planning-motifs";
-import type { ImpactedLesson } from "@/lib/types";
+import { LessonReplacement } from "./lesson-replacement";
+import type { ImpactedLesson, UnavailabilityRuleInput } from "@/lib/types";
 import { shortDay, timeRange } from "./rule-format";
 
 /**
  * The future active lessons a rule displaces (I03): student, date, time, motif, instructor. Shown
  * before the confirmation; done and cancelled lessons are never part of it (the API leaves them).
  */
-export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLesson[]; labelledBy?: string }) {
+export function ImpactedLessons({ lessons, labelledBy, rule, onReplaced }: { lessons: ImpactedLesson[]; labelledBy?: string; rule?: UnavailabilityRuleInput; onReplaced?: (lessonId: string) => void }) {
   return (
     <ul
       aria-labelledby={labelledBy}
@@ -32,12 +33,13 @@ export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLess
               <p className="text-sm text-ink-muted">
                 {lesson.instructorLabel === IN_ROOM_LABEL ? IN_ROOM_LABEL : `Moniteur : ${lesson.instructorLabel}`}
               </p>
+              {rule && onReplaced && <LessonReplacement lessonId={lesson.lessonId} rule={rule} onReplaced={() => onReplaced(lesson.lessonId)} />}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Link
                   href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=edit`}
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-bold text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand"
                 >
-                  <UserRound className="size-3.5" aria-hidden /> Changer le moniteur
+                  <UserRound className="size-3.5" aria-hidden /> Modifier le rendez-vous
                 </Link>
                 <Link
                   href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=replanifier`}
@@ -48,7 +50,7 @@ export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLess
               </div>
             </div>
             <Badge tone="warning" className="mt-0.5 hidden sm:inline-flex">
-              À replanifier
+              À traiter
             </Badge>
           </li>
         );
