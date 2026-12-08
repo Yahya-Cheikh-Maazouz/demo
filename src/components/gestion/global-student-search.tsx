@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarDays, FileText, Search, UserRound, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
@@ -52,6 +52,25 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The open list filters in place as you type (client's review): the page's own search parameter.
+  const inPlaceParam = pathname.startsWith("/gestion/planning")
+    ? "recherche"
+    : pathname === "/gestion/eleves" || pathname === "/gestion/administratif/devis-factures"
+      ? "q"
+      : null;
+  function filterInPlace(value: string) {
+    if (!inPlaceParam) return;
+    clearTimeout(typing.current);
+    typing.current = setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      if (value.trim()) params.set(inPlaceParam, value.trim());
+      else params.delete(inPlaceParam);
+      params.delete("page");
+      const search = params.toString();
+      router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+    }, 300);
+  }
   const results = useMemo(() => (query.trim() ? students.filter((student) => matches(student, query)).slice(0, 6) : []), [query, students]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -82,6 +101,7 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
+            filterInPlace(event.target.value);
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
@@ -100,6 +120,7 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
             onClick={() => {
               setQuery("");
               setOpen(false);
+              filterInPlace("");
             }}
             aria-label="Effacer la recherche"
             className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle hover:bg-subtle hover:text-ink"
