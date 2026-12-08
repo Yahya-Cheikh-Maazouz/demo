@@ -52,8 +52,8 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
     },
   ];
   return (
-    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl bg-linear-to-br from-brand-soft via-surface to-brand-soft p-5 text-ink shadow-card sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/10 blur-3xl" />
+    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl bg-linear-to-br from-brand/20 via-brand/12 to-brand/25 p-5 text-ink shadow-card sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/15 blur-3xl" />
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
         <div className="min-w-0 lg:w-80 lg:shrink-0">
           <p className={darkEyebrow}>Parcours actif</p>
@@ -201,12 +201,12 @@ export function ParcoursOverviewSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <LoadingLabel>Chargement de votre parcours…</LoadingLabel>
-      <div className="flex flex-col gap-6 rounded-3xl bg-brand-soft p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
+      <div className="flex flex-col gap-6 rounded-3xl bg-brand/15 p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
         <div className="space-y-2.5 lg:w-80">
-          <div className="h-3 w-28 rounded bg-brand/15" />
-          <div className="h-8 w-60 max-w-full rounded-lg bg-brand/15" />
-          <div className="h-4 w-72 max-w-full rounded bg-brand/15" />
-          <div className="mt-4 h-8 w-44 rounded-full bg-brand/15" />
+          <div className="h-3 w-28 rounded bg-brand/20" />
+          <div className="h-8 w-60 max-w-full rounded-lg bg-brand/20" />
+          <div className="h-4 w-72 max-w-full rounded bg-brand/20" />
+          <div className="mt-4 h-8 w-44 rounded-full bg-brand/20" />
         </div>
         <div className="grid flex-1 gap-3 sm:grid-cols-2">
           <div className="h-32 rounded-2xl bg-white/65" />
