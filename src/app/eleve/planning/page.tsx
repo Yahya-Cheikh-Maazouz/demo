@@ -90,13 +90,14 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
               <Reservations searchParams={searchParams} />
             </Suspense>
           </PlanningFeedbackProvider>
-        <Card className="w-full">
+        </div>
+
+        <Card className="w-full xl:col-span-2">
           <CalendarFeedHeader />
           <Suspense fallback={<CalendarFeedSkeleton />}>
             <CalendarFeedBody />
           </Suspense>
         </Card>
-        </div>
       </div>
     </>
   );
