@@ -228,7 +228,8 @@ function columnItems(column: GridColumn, opening: MinuteRange, mergeOverlaps: bo
     return { id: lesson.id, start, end, lesson };
   });
   const groups = mergeOverlaps ? clustersOf(lessonSpans) : lessonSpans.map((span) => [span]);
-  const lessons = groups.map((group): GridItem => {
+  const visibleGroups = groups.flatMap((group) => group.some((span) => span.lesson.unavailableRuleIds?.length) ? group.map((span) => [span]) : [group]);
+  const lessons = visibleGroups.map((group): GridItem => {
     if (group.length === 1) return { kind: "lesson", id: `rdv:${group[0].id}`, start: group[0].start, end: group[0].end, rank: LESSON_RANK, span: group[0] };
     return {
       kind: "cluster",

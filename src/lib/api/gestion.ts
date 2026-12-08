@@ -422,10 +422,11 @@ type RuleSaved = { rule: UnavailabilityRule; displaced: ImpactedLesson[]; messag
  * The confirmation of the impacted lessons (I03): `confirmedIds` are the lessons listed to the
  * person. A confirmation without them covers none: a rule that hits lessons asks again.
  */
-type RuleConfirmationInput = { confirm: boolean; confirmedIds?: string[] };
+type RuleConfirmationInput = { confirm: boolean; confirmedIds?: string[]; defer?: boolean };
 
 const confirmationOf = (options: RuleConfirmationInput) => ({
   confirm: options.confirm === true,
+  defer: options.defer === true,
   confirmedIds: options.confirm === true ? (options.confirmedIds ?? []) : undefined,
 });
 

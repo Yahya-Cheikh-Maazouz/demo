@@ -373,7 +373,7 @@ export function ruleHitsLesson(t: TenantState, rule: UnavailabilityRule, l: Less
   return hit && !excepted(rule, c) && ruleSegments(rule, c.start, c.end).length > 0;
 }
 
-function impactedOf(t: TenantState, rule: UnavailabilityRule, now: Date): Lesson[] {
+export function impactedOf(t: TenantState, rule: UnavailabilityRule, now: Date): Lesson[] {
   const nowIso = now.toISOString();
   return t.lessons
     .filter((l) => isActive(l) && l.start > nowIso && ruleHitsLesson(t, rule, l))
@@ -564,7 +564,7 @@ export function previewUnavailabilityRule(tenantSlug: string, input: Unavailabil
  * What the person confirmed. `confirmedIds`: the lessons listed to them (the API always sends it
  * with `confirm`; seeds and scripts may leave it out to accept whatever the rule hits).
  */
-export type RuleConfirmation = { confirm: boolean; confirmedIds?: readonly string[] };
+export type RuleConfirmation = { confirm: boolean; confirmedIds?: readonly string[]; defer?: boolean };
 
 type RuleSaved = { rule: UnavailabilityRule; displaced: ImpactedLesson[]; message: string };
 
@@ -630,21 +630,23 @@ export function writeUnavailabilityRule(
     rule = { ...normalized.rule, id: nextId(t, "indispo-regle"), active: true, createdBy: actorName, createdAt: nowIso, updatedBy: actorName, updatedAt: nowIso };
     rulesOf(t).push(rule);
   }
-  displaceLessons(t, rule, impacted, actorName, now);
+  const deferred = options.defer === true && (rule.resource === "moniteur" || rule.resource === "moniteur_vehicule");
+  if (!deferred) displaceLessons(t, rule, impacted, actorName, now);
   const count = impacted.length;
+  const outcome = count > 0 ? ` ${count} RDV ${deferred ? "à traiter plus tard, conservés à leur horaire" : "à replanifier"}.` : "";
   logAudit(
     t,
     actorName,
     "planning",
-    `Indisponibilité ${existing ? "modifiée" : "créée"} : ${ruleSummary(t, rule)}${count > 0 ? ` ${count} RDV à replanifier.` : ""}`,
+    `Indisponibilité ${existing ? "modifiée" : "créée"} : ${ruleSummary(t, rule)}${outcome}`,
     now,
   );
   return {
     ok: true,
     data: {
       rule: structuredClone(rule),
-      displaced: impacted.map((l) => impactedView(t, l)),
-      message: `Indisponibilité enregistrée.${count > 0 ? ` ${count} RDV à replanifier.` : ""}`,
+      displaced: deferred ? [] : impacted.map((l) => impactedView(t, l)),
+      message: `Indisponibilité enregistrée.${outcome}`,
     },
   };
 }

@@ -6,7 +6,7 @@ import { formatDateLong, formatTime } from "@/lib/format";
 import { motifsLabel } from "@/lib/planning-motifs";
 import type { PlanningLesson, PlanningUnavailability } from "@/lib/types";
 import { hhmm, noonOf } from "./agenda-range";
-import { AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, StatusPill } from "./lesson-card";
+import { UnavailablePill, AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, StatusPill } from "./lesson-card";
 import { cardFrame, isCancelled, isInRoom } from "./motif-meta";
 import { unavailabilityMinutes, type MinuteRange } from "./time-grid";
 import { UnavailabilityChip, type UnavailabilityLines } from "./unavailability-card";
@@ -169,6 +169,7 @@ function MonthLessonChip({
   const cancelled = isCancelled(lesson);
   const showStatus = lesson.status !== "confirme";
   return (
+    <div className="min-w-0">
     <button
       type="button"
       data-lesson-id={lesson.id}
@@ -195,5 +196,7 @@ function MonthLessonChip({
         </span>
       )}
     </button>
+    <UnavailablePill lesson={lesson} />
+    </div>
   );
 }

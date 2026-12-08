@@ -6,7 +6,7 @@ import { formatRelativeDay } from "@/lib/format";
 import { motifsLabel } from "@/lib/planning-motifs";
 import type { PlanningLesson, PlanningUnavailability } from "@/lib/types";
 import { hhmm, noonOf } from "./agenda-range";
-import { AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, shortRange, StatusPill } from "./lesson-card";
+import { UnavailablePill, AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, shortRange, StatusPill } from "./lesson-card";
 import { CATEGORY_STYLE, cardFrame, isCancelled, isInRoom } from "./motif-meta";
 import { unavailabilityMinutes, type MinuteRange } from "./time-grid";
 import { UnavailabilityChip, type UnavailabilityLines } from "./unavailability-card";
@@ -104,6 +104,7 @@ export function AgendaList({
                         </span>
                         <ChevronRight className="size-5 shrink-0 text-ink-subtle" aria-hidden />
                       </button>
+                      <UnavailablePill lesson={lesson} />
                     </li>
                   );
                 })}

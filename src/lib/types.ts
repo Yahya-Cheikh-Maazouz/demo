@@ -362,6 +362,8 @@ export type BalancePill = {
 export type PlanningAlertKind = "conflit" | "a_replanifier" | "echeance" | "solde_faible" | "demande";
 
 export type PlanningLesson = Lesson & {
+  /** Unavailability rules left « à traiter plus tard » that overlap it (« Moniteur indisponible » badge). */
+  unavailableRuleIds?: string[];
   student: StudentSummary;
   /** Alerts of this lesson in the displayed period (red « Alerte » on the card). */
   alerts: PlanningAlertKind[];
@@ -428,6 +430,8 @@ export type PlanningIndicators = {
 
 /** One alert of the list (K03), deduplicated per lesson and cause. Gone once resolved (computed on each read). */
 export type PlanningAlert = {
+  /** Rule behind an instructor-unavailability conflict: reopens its impacted lessons. */
+  unavailabilityRuleId?: string;
   /** `${kind}:${lessonId}`. */
   id: string;
   kind: PlanningAlertKind;
@@ -489,6 +493,8 @@ export type Planning = {
   unavailabilities: PlanningUnavailability[];
   /** Every rule of the school, active or not (« Règles d'indisponibilité (N) »), newest first. */
   unavailabilityRules: UnavailabilityRule[];
+  /** Unavailabilities saved with lessons still to reassign or re-plan, per rule. */
+  unavailabilityConflicts?: { ruleId: string; lessons: ImpactedLesson[] }[];
   indicators: PlanningIndicators;
   /** Alerts of the whole agency for lessons overlapping the range (never filtered by instructor), soonest first. */
   alerts: PlanningAlert[];

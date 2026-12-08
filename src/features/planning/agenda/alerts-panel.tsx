@@ -21,6 +21,7 @@ type AlertsPanelProps = {
   alerts: PlanningAlert[];
   period: string;
   hrefFor: (alert: PlanningAlert) => string;
+  onOpenConflict: (ruleId: string) => void;
   /** Escape or a « Voir sur le planning » click: the board closes the list (and gives the focus back to « Alertes »). */
   onClose: (reason: "escape" | "navigate") => void;
 };
@@ -30,7 +31,7 @@ type AlertsPanelProps = {
  * « date · heure · moniteur · élève · détail » and « Voir sur le planning » (day view of that
  * date, instructor filter on the lesson's instructor, card outlined).
  */
-export function AlertsPanel({ id, alerts, period, hrefFor, onClose }: AlertsPanelProps) {
+export function AlertsPanel({ id, alerts, period, hrefFor, onClose, onOpenConflict }: AlertsPanelProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape") {
       event.stopPropagation();
@@ -72,10 +73,16 @@ export function AlertsPanel({ id, alerts, period, hrefFor, onClose }: AlertsPane
                 </span>
                 <Link
                   href={hrefFor(alert)}
-                  onClick={() => onClose("navigate")}
+                  onClick={(event) => {
+                    if (alert.unavailabilityRuleId) {
+                      event.preventDefault();
+                      onOpenConflict(alert.unavailabilityRuleId);
+                    }
+                    onClose("navigate");
+                  }}
                   className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle"
                 >
-                  Voir sur le planning
+                  {alert.unavailabilityRuleId ? "Voir les RDV concernés" : "Voir sur le planning"}
                   <span className="sr-only">
                     {" "}
                     : {alert.label}, {alert.studentName}, {shortDate(alert.start)} à {formatTime(alert.start)}

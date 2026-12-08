@@ -21,6 +21,7 @@ import {
 } from "@/lib/planning-motifs";
 import type {
   Planning,
+  ImpactedLesson,
   UnavailabilityMotif,
   UnavailabilityResource,
   UnavailabilityRule,
@@ -36,6 +37,8 @@ import { useRulePreview } from "./use-rule-preview";
 type UnavailabilityDialogProps = {
   open: boolean;
   onClose: () => void;
+  initialImpacted?: ImpactedLesson[];
+  readOnly?: boolean;
   /** Edit this rule; null or absent: a new one. */
   rule?: UnavailabilityRule | null;
   planning: Planning;
@@ -176,7 +179,7 @@ const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x
  * lessons, the server lists them and the person confirms « Confirmer et passer N RDV à
  * replanifier ». Done and cancelled lessons are never part of it.
  */
-export function UnavailabilityDialog({ open, onClose, rule = null, planning, defaultInstructorId = null, defaultDate, onSaved }: UnavailabilityDialogProps) {
+export function UnavailabilityDialog({ open, onClose, rule = null, planning, defaultInstructorId = null, defaultDate, onSaved, initialImpacted, readOnly = false }: UnavailabilityDialogProps) {
   const router = useRouter();
   const [values, setValues] = useState<Values>(() => initialValues(rule, planning, defaultInstructorId, defaultDate));
   const [motifChosen, setMotifChosen] = useState(rule !== null);
@@ -187,7 +190,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
   /** Attempt whose confirmation step the person left (« Revenir au formulaire »). */
   const [backAt, setBackAt] = useState<number | null>(null);
 
-  const [state, formAction] = useActionState(async (previous: UnavailabilityActionState, formData: FormData) => {
+  const [state, formAction] = useActionState<UnavailabilityActionState, FormData>(async (previous: UnavailabilityActionState, formData: FormData) => {
     const attempt = (previous.attempt ?? 0) + 1;
     const input = parseInput(formData.get("rule"));
     if (!input) return { status: "error" as const, code: "invalide", message: "Complétez le formulaire.", attempt };
@@ -208,7 +211,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
     }
     if (next.code === "interdit" || next.code === "introuvable") router.refresh();
     return next;
-  }, INITIAL_UNAVAILABILITY_STATE);
+  }, initialImpacted?.length ? { status: "error", code: "confirmation_requise", impacted: initialImpacted, attempt: 0 } : INITIAL_UNAVAILABILITY_STATE);
   const attempt = state.attempt ?? 0;
 
   const v = values;
@@ -319,7 +322,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
       open={open}
       onClose={onClose}
       title={rule ? "Modifier l'indisponibilité" : "Nouvelle indisponibilité"}
-      description="Les rendez-vous concernés passeront au statut « À replanifier »."
+      description="Replanifiez les rendez-vous concernés ou conservez-les à leur horaire pour les traiter plus tard."
       className="sm:max-w-2xl!"
     >
       {/* React resets a form's DOM after each action: remounting it puts the controlled values back. */}
@@ -351,7 +354,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               <p className="mt-1 text-sm text-ink-muted">
                 {count > 1 ? "Ils passeront" : "Il passera"} au statut « À replanifier » : l&apos;horaire d&apos;origine est conservé, et la liste « À
                 replanifier » comme les alertes du planning permettent de {count > 1 ? "les" : "le"} replanifier. Les séances passées, effectuées ou
-                annulées ne changent pas.
+                annulées ne changent pas. Avec « Traiter plus tard », les RDV gardent leur horaire et une pastille « Moniteur indisponible ». Aucune absence ni heure consommée n’est enregistrée.
               </p>
             </div>
             {summary && <p className="text-sm text-ink">{summary.summary}</p>}
@@ -363,14 +366,19 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                 <ImpactedLessons lessons={impacted} labelledBy={ids.impacted} />
               </>
             )}
-            <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+            {!readOnly && <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
               <Button variant="secondary" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => setBackAt(attempt)}>
                 Revenir au formulaire
               </Button>
+              {count > 0 && (v.resource === "moniteur" || v.resource === "moniteur_vehicule") && (
+                <SubmitButton name="resolution" value="later" variant="secondary" pendingLabel="Enregistrement…">
+                  Traiter plus tard
+                </SubmitButton>
+              )}
               <SubmitButton pendingLabel="Enregistrement…">
                 {count > 0 ? `Confirmer et passer ${count} RDV à replanifier` : "Confirmer et enregistrer"}
               </SubmitButton>
-            </div>
+            </div>}
           </div>
         ) : (
           <>

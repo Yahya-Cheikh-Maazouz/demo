@@ -39,14 +39,14 @@ function parseRule(raw: string): UnavailabilityRuleInput | null {
 type Failure = Extract<ActionResult<unknown>, { ok: false }> & { impacted?: ImpactedLesson[] };
 
 /** `confirmed`: the ids of the lessons listed to the person, comma-separated (I03). */
-function readConfirmation(formData: FormData): { confirm: boolean; confirmedIds?: string[] } {
+function readConfirmation(formData: FormData): { confirm: boolean; confirmedIds?: string[]; defer?: boolean } {
   if (read(formData, "confirm") !== "1") return { confirm: false };
   const ids = read(formData, "confirmed")
     .split(",")
     .map((id) => id.trim())
     .filter((id) => ID.test(id))
     .slice(0, 500);
-  return { confirm: true, confirmedIds: ids };
+  return { confirm: true, confirmedIds: ids, defer: read(formData, "resolution") === "later" };
 }
 
 /**

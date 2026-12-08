@@ -47,6 +47,8 @@ import {
 import { readRemcGrid } from "./student-space";
 import {
   instructorRuleLeaves,
+  impactedOf,
+  impactedView,
   motifText,
   readUnavailabilityRules,
   ruleHitsLesson,
@@ -324,13 +326,14 @@ function alertsOf(t: TenantState, from: number, to: number, now: Date): Planning
     const p = t.students.get(id)?.profile;
     return p ? fullName(p) : "Élève";
   };
-  const add = (kind: PlanningAlertKind, l: Lesson, detail: string) => {
-    const id = `${kind}:${l.id}`;
+  const add = (kind: PlanningAlertKind, l: Lesson, detail: string, ruleId?: string) => {
+    const id = `${kind}:${l.id}${ruleId ? `:${ruleId}` : ""}`;
     if (alerts.has(id)) return;
     alerts.set(id, {
       id,
       kind,
-      label: PLANNING_ALERT_LABELS[kind],
+      label: ruleId ? "Moniteur indisponible" : PLANNING_ALERT_LABELS[kind],
+      unavailabilityRuleId: ruleId,
       lessonId: l.id,
       studentId: l.studentId,
       studentName: studentName(l.studentId),
@@ -365,7 +368,8 @@ function alertsOf(t: TenantState, from: number, to: number, now: Date): Planning
       if (!rule.active || !ruleHitsLesson(t, rule, l)) continue;
       const segment = ruleSegments(rule, start, end)[0];
       const when = segment ? ` (${range({ start: new Date(segment.start).toISOString(), end: new Date(segment.end).toISOString() })})` : "";
-      add("conflit", l, `Sur une indisponibilité « ${motifText(rule)} »${when}`);
+      add("conflit", l, `Sur une indisponibilité « ${motifText(rule)} »${when}`,
+        l.start >= nowIso && (rule.resource === "moniteur" || rule.resource === "moniteur_vehicule") ? rule.id : undefined);
     }
     if (l.instructor) {
       const instructorId = l.instructor.id;
@@ -456,9 +460,14 @@ export function readPlanningBoard(
     }
     return s;
   };
+  const unavailabilityConflicts = rulesOf(t)
+    .filter((r) => r.active && (r.resource === "moniteur" || r.resource === "moniteur_vehicule"))
+    .map((r) => ({ ruleId: r.id, lessons: impactedOf(t, r, now).map((l) => impactedView(t, l)) }))
+    .filter((group) => group.lessons.length > 0);
   const view = (l: Lesson): PlanningLesson => ({
     ...structuredClone(l),
     student: summary(l.studentId),
+    unavailableRuleIds: unavailabilityConflicts.filter((g) => g.lessons.some((x) => x.lessonId === l.id)).map((g) => g.ruleId),
     alerts: kindsByLesson.get(l.id) ?? [],
     // « Résultat de l'examen » of the sheet (D16): exam-motif lessons only.
     ...(motifsOf(l).includes("examen") ? { examResult: examResultOfLesson(t, l.id) } : {}),
@@ -490,6 +499,7 @@ export function readPlanningBoard(
     codeSessions: planningCodeSessions(t, now, from, to),
     unavailabilities: unavailabilitiesInRange(t, from, to),
     unavailabilityRules: readUnavailabilityRules(tenantSlug, now),
+    unavailabilityConflicts,
     indicators: indicatorsOf(t, from, to, instructorId, alerts.length, now),
     alerts,
     places: planningPlaces(t),

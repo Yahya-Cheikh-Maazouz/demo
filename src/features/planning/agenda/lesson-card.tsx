@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, DragEvent } from "react";
+import { createContext, useContext, type CSSProperties, type DragEvent } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Clock, TriangleAlert, UserRound, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/cn";
@@ -8,6 +9,23 @@ import { formatDateLong, formatDayOfMonth, formatMonthShort, formatTime, formatW
 import { IN_ROOM_LABEL, instructorLabel, motifsLabel, PLANNING_ALERT_LABELS } from "@/lib/planning-motifs";
 import type { PlanningLesson } from "@/lib/types";
 import { CATEGORY_STYLE, cardFrame, cardStatus, isCancelled, isInRoom } from "./motif-meta";
+
+export const UnavailabilityConflictContext = createContext<(ruleId: string) => void>(() => {});
+
+export function UnavailablePill({ lesson }: { lesson: PlanningLesson }) {
+  const open = useContext(UnavailabilityConflictContext);
+  const ruleId = lesson.unavailableRuleIds?.[0];
+  if (!ruleId) return null;
+  return (
+    <button type="button" onClick={(event) => { event.stopPropagation(); open(ruleId); }}
+      aria-haspopup="dialog" aria-label={`Moniteur indisponible : voir les rendez-vous concernés, ${lesson.student.firstName} ${lesson.student.lastName}`}
+      className="relative z-20 max-w-full rounded-full text-left">
+      <Badge tone="warning" icon={TriangleAlert} className="h-[18px] max-w-full px-1.5! py-0! text-[11px]!">
+        <span className="truncate">Moniteur indisponible</span>
+      </Badge>
+    </button>
+  );
+}
 
 /** « mar. 15 déc. » (alert and « À replanifier » lines). */
 export const shortDate = (iso: string) => `${formatWeekdayShort(iso)} ${formatDayOfMonth(iso)} ${formatMonthShort(iso)}`;
@@ -28,6 +46,7 @@ export function lessonAccessibleName(lesson: PlanningLesson): string {
     instructorLine(lesson),
     cardStatus(lesson).label,
   ];
+  if (lesson.unavailableRuleIds?.length) parts.push("Moniteur indisponible");
   if (lesson.alerts.length > 0) parts.push(`Alerte : ${lesson.alerts.map((a) => PLANNING_ALERT_LABELS[a]).join(", ")}`);
   return parts.join(", ");
 }
@@ -135,15 +154,7 @@ export function LessonCard({
   const motif = motifsLabel(lesson);
 
   return (
-    <button
-      type="button"
-      data-lesson-id={lesson.id}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onClick={() => onSelect(lesson.id)}
-      aria-label={lessonAccessibleName(lesson)}
-      aria-haspopup="dialog"
+    <div
       title={density === "mini" ? lessonAccessibleName(lesson) : undefined}
       style={style}
       className={cn(
@@ -160,6 +171,9 @@ export function LessonCard({
         className,
       )}
     >
+      <button type="button" data-lesson-id={lesson.id} draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd}
+        onClick={() => onSelect(lesson.id)} aria-label={lessonAccessibleName(lesson)} aria-haspopup="dialog"
+        className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand" />
       {density === "mini" ? (
         <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", cancelled && "line-through")}>
           <span className="shrink-0 tabular-nums">{formatTime(lesson.start)}</span>
@@ -237,13 +251,13 @@ export function LessonCard({
           title="Faire glisser pour redimensionner"
           onDragStart={onResizeStart}
           onClick={(event) => event.stopPropagation()}
-          className="mx-auto mt-0.5 h-1 w-8 shrink-0 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
+          className="relative z-20 mx-auto mt-0.5 h-1 w-8 shrink-0 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
         />
       )}
       {density !== "regular" && (
         <span
           aria-hidden
-          className="pointer-events-none invisible absolute top-full left-1/2 z-[60] mt-2 w-64 -translate-x-1/2 rounded-xl border border-line bg-surface p-3 text-left opacity-0 shadow-raised transition-[opacity,visibility] duration-150 group-hover/card:visible group-hover/card:opacity-100 group-focus-visible/card:visible group-focus-visible/card:opacity-100"
+          className="pointer-events-none invisible absolute top-full left-1/2 z-[60] mt-2 w-64 -translate-x-1/2 rounded-xl border border-line bg-surface p-3 text-left opacity-0 shadow-raised transition-[opacity,visibility] duration-150 group-hover/card:visible group-hover/card:opacity-100 group-focus-within/card:visible group-focus-within/card:opacity-100"
         >
           <span className="block truncate text-sm font-bold text-ink">{student}</span>
           <span className="mt-1 block text-xs text-ink-muted">
@@ -256,7 +270,8 @@ export function LessonCard({
           </span>
         </span>
       )}
-    </button>
+      <UnavailablePill lesson={lesson} />
+    </div>
   );
 }
 

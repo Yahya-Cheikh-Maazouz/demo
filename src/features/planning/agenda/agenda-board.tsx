@@ -24,6 +24,7 @@ import type {
   UnavailabilityRule,
 } from "@/lib/types";
 import { rdvPermisHref } from "../rdvpermis/href";
+import { UnavailabilityConflictContext } from "./lesson-card";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
 import { UnavailabilityRules } from "../unavailability/unavailability-rules";
@@ -76,7 +77,7 @@ type Feedback = {
 };
 
 type FormState = { key: number; mode: LessonFormMode };
-type UnavailabilityFormState = { key: number; rule: UnavailabilityRule | null; defaultInstructorId: string | null; defaultDate: string };
+type UnavailabilityFormState = { key: number; rule: UnavailabilityRule | null; defaultInstructorId: string | null; defaultDate: string; conflicts?: Planning["unavailabilityConflicts"] };
 
 /** How long the outlined lesson (« Voir sur le planning », after a save) keeps its halo (P3: « a few seconds »). */
 const HIGHLIGHT_MS = 4500;
@@ -456,12 +457,18 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   }
 
   // ---- Unavailability rules -------------------------------------------------------------------
-  function openUnavailability(rule: UnavailabilityRule | null = null) {
+  function openConflict(ruleId: string) {
+    const rule = planning.unavailabilityRules.find((r) => r.id === ruleId);
+    if (rule) openUnavailability(rule, true);
+  }
+
+  function openUnavailability(rule: UnavailabilityRule | null = null, conflicts = false) {
     setUnavailabilityForm((previous) => ({
       key: (previous?.key ?? 0) + 1,
       rule,
       defaultInstructorId: selectedInstructor?.id ?? null,
       defaultDate: defaultDay,
+      conflicts: conflicts ? planning.unavailabilityConflicts?.filter((g) => g.ruleId === rule?.id) : undefined,
     }));
     setUnavailabilityOpen(true);
   }
@@ -501,6 +508,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const visibleCount = visibleLessons.length + visibleBlocks.length;
 
   return (
+    <UnavailabilityConflictContext.Provider value={openConflict}>
     <div className="space-y-4 xl:space-y-2" aria-busy={isNavigating || isMoving || undefined}>
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 space-y-3 2xl:flex 2xl:items-center 2xl:gap-6 2xl:space-y-0">
@@ -527,6 +535,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           alerts={planning.alerts}
           period={period}
           hrefFor={alertHref}
+          onOpenConflict={openConflict}
           onClose={(reason) => {
             setAlertsOpen(false);
             if (reason === "escape") alertsToggleRef.current?.focus();
@@ -743,6 +752,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           open={unavailabilityOpen}
           onClose={() => setUnavailabilityOpen(false)}
           rule={unavailabilityForm.rule}
+          initialImpacted={unavailabilityForm.conflicts?.[0]?.lessons}
+          readOnly={!permissions.canUnavailability}
           planning={planning}
           defaultInstructorId={unavailabilityForm.defaultInstructorId}
           defaultDate={unavailabilityForm.defaultDate}
@@ -802,6 +813,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         </Alert>
       </Dialog>
     </div>
+    </UnavailabilityConflictContext.Provider>
   );
 }
 
