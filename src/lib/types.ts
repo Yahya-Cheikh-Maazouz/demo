@@ -364,6 +364,8 @@ export type PlanningAlertKind = "conflit" | "a_replanifier" | "echeance" | "sold
 export type PlanningLesson = Lesson & {
   /** Unavailability rules left « à traiter plus tard » that overlap it (« Moniteur indisponible » badge). */
   unavailableRuleIds?: string[];
+  /** « Moniteur indisponible » or « Véhicule indisponible », after the first of those rules. */
+  unavailableLabel?: string;
   student: StudentSummary;
   /** Alerts of this lesson in the displayed period (red « Alerte » on the card). */
   alerts: PlanningAlertKind[];

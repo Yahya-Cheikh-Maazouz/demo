@@ -22,6 +22,7 @@ import type {
   PlanningStudent,
   PlanningVehicle,
   StudentSummary,
+  UnavailabilityResource,
 } from "@/lib/types";
 import { planningCodeSessions } from "./code-sessions";
 import { fileReferenceOf } from "./contracts";
@@ -319,6 +320,9 @@ function indicatorsOf(t: TenantState, from: number, to: number, instructorId: st
 // ---------------------------------------------------------------------------
 // Alerts (K03): the whole agency, whatever the instructor filter
 
+/** Badge and alert of a lesson hit by an unavailability left « à traiter plus tard ». */
+const conflictLabel = (resource?: UnavailabilityResource) => (resource === "vehicule" ? "Véhicule indisponible" : "Moniteur indisponible");
+
 function alertsOf(t: TenantState, from: number, to: number, now: Date): PlanningAlert[] {
   const nowIso = now.toISOString();
   const alerts = new Map<string, PlanningAlert>();
@@ -332,7 +336,7 @@ function alertsOf(t: TenantState, from: number, to: number, now: Date): Planning
     alerts.set(id, {
       id,
       kind,
-      label: ruleId ? "Moniteur indisponible" : PLANNING_ALERT_LABELS[kind],
+      label: ruleId ? conflictLabel(rulesOf(t).find((r) => r.id === ruleId)?.resource) : PLANNING_ALERT_LABELS[kind],
       unavailabilityRuleId: ruleId,
       lessonId: l.id,
       studentId: l.studentId,
@@ -369,7 +373,7 @@ function alertsOf(t: TenantState, from: number, to: number, now: Date): Planning
       const segment = ruleSegments(rule, start, end)[0];
       const when = segment ? ` (${range({ start: new Date(segment.start).toISOString(), end: new Date(segment.end).toISOString() })})` : "";
       add("conflit", l, `Sur une indisponibilité « ${motifText(rule)} »${when}`,
-        l.start >= nowIso && (rule.resource === "moniteur" || rule.resource === "moniteur_vehicule") ? rule.id : undefined);
+        l.start >= nowIso && rule.resource !== "agence" ? rule.id : undefined);
     }
     if (l.instructor) {
       const instructorId = l.instructor.id;
@@ -461,13 +465,14 @@ export function readPlanningBoard(
     return s;
   };
   const unavailabilityConflicts = rulesOf(t)
-    .filter((r) => r.active && (r.resource === "moniteur" || r.resource === "moniteur_vehicule"))
-    .map((r) => ({ ruleId: r.id, lessons: impactedOf(t, r, now).map((l) => impactedView(t, l)) }))
+    .filter((r) => r.active && r.resource !== "agence")
+    .map((r) => ({ ruleId: r.id, label: conflictLabel(r.resource), lessons: impactedOf(t, r, now).map((l) => impactedView(t, l)) }))
     .filter((group) => group.lessons.length > 0);
   const view = (l: Lesson): PlanningLesson => ({
     ...structuredClone(l),
     student: summary(l.studentId),
     unavailableRuleIds: unavailabilityConflicts.filter((g) => g.lessons.some((x) => x.lessonId === l.id)).map((g) => g.ruleId),
+    unavailableLabel: unavailabilityConflicts.find((g) => g.lessons.some((x) => x.lessonId === l.id))?.label,
     alerts: kindsByLesson.get(l.id) ?? [],
     // « Résultat de l'examen » of the sheet (D16): exam-motif lessons only.
     ...(motifsOf(l).includes("examen") ? { examResult: examResultOfLesson(t, l.id) } : {}),

@@ -638,7 +638,7 @@ export function writeUnavailabilityRule(
     rule = { ...normalized.rule, id: nextId(t, "indispo-regle"), active: true, createdBy: actorName, createdAt: nowIso, updatedBy: actorName, updatedAt: nowIso };
     rulesOf(t).push(rule);
   }
-  const deferred = options.defer === true && (rule.resource === "moniteur" || rule.resource === "moniteur_vehicule");
+  const deferred = options.defer === true && rule.resource !== "agence";
   if (!deferred) displaceLessons(t, rule, impacted, actorName, now);
   const count = impacted.length;
   const outcome = count > 0 ? ` ${count} RDV ${deferred ? "à traiter plus tard, conservés à leur horaire" : "à replanifier"}.` : "";

@@ -356,7 +356,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               <p className="mt-1 text-sm text-ink-muted">
                 {count > 1 ? "Ils passeront" : "Il passera"} au statut « À replanifier » : l&apos;horaire d&apos;origine est conservé, et la liste « À
                 replanifier » comme les alertes du planning permettent de {count > 1 ? "les" : "le"} replanifier. Les séances passées, effectuées ou
-                annulées ne changent pas. Avec « Traiter plus tard », les RDV gardent leur horaire et une pastille « Moniteur indisponible ». Aucune absence ni heure consommée n’est enregistrée.
+                annulées ne changent pas. Avec « Traiter plus tard », les RDV gardent leur horaire et une pastille « {values.resource === "vehicule" ? "Véhicule" : "Moniteur"} indisponible ». Aucune absence ni heure consommée n’est enregistrée.
               </p>
             </div>
             {summary && <p className="text-sm text-ink">{summary.summary}</p>}
@@ -377,7 +377,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               <Button variant="secondary" icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => setBackAt(attempt)}>
                 Revenir au formulaire
               </Button>
-              {count > 0 && (v.resource === "moniteur" || v.resource === "moniteur_vehicule") && (
+              {count > 0 && v.resource !== "agence" && (
                 <SubmitButton name="resolution" value="later" variant="secondary" pendingLabel="Enregistrement…">
                   Traiter plus tard
                 </SubmitButton>

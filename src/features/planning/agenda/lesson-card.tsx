@@ -16,12 +16,13 @@ export function UnavailablePill({ lesson, iconOnly = false }: { lesson: Planning
   const open = useContext(UnavailabilityConflictContext);
   const ruleId = lesson.unavailableRuleIds?.[0];
   if (!ruleId) return null;
+  const label = lesson.unavailableLabel ?? "Moniteur indisponible";
   if (iconOnly) {
     return (
       <button type="button" onClick={(event) => { event.stopPropagation(); open(ruleId); }}
         aria-haspopup="dialog"
-        aria-label="Moniteur indisponible : voir les rendez-vous concernés"
-        title="Moniteur indisponible : voir les rendez-vous concernés"
+        aria-label={`${label} : voir les rendez-vous concernés`}
+        title={`${label} : voir les rendez-vous concernés`}
         className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
         <TriangleAlert className="size-3" aria-hidden strokeWidth={2.5} />
       </button>
@@ -29,10 +30,10 @@ export function UnavailablePill({ lesson, iconOnly = false }: { lesson: Planning
   }
   return (
     <button type="button" onClick={(event) => { event.stopPropagation(); open(ruleId); }}
-      aria-haspopup="dialog" aria-label={`Moniteur indisponible : voir les rendez-vous concernés, ${lesson.student.firstName} ${lesson.student.lastName}`}
+      aria-haspopup="dialog" aria-label={`${label} : voir les rendez-vous concernés, ${lesson.student.firstName} ${lesson.student.lastName}`}
       className="relative z-20 max-w-full rounded-full text-left">
       <Badge tone="warning" icon={TriangleAlert} className="h-[18px] max-w-full px-1.5! py-0! text-[11px]!">
-        <span className="truncate">Moniteur indisponible</span>
+        <span className="truncate">{label}</span>
       </Badge>
     </button>
   );
@@ -57,7 +58,7 @@ export function lessonAccessibleName(lesson: PlanningLesson): string {
     instructorLine(lesson),
     cardStatus(lesson).label,
   ];
-  if (lesson.unavailableRuleIds?.length) parts.push("Moniteur indisponible");
+  if (lesson.unavailableRuleIds?.length) parts.push(lesson.unavailableLabel ?? "Moniteur indisponible");
   if (lesson.alerts.length > 0) parts.push(`Alerte : ${lesson.alerts.map((a) => PLANNING_ALERT_LABELS[a]).join(", ")}`);
   return parts.join(", ");
 }
