@@ -29,7 +29,7 @@ export const REQUEST_ANCHORS = {
 
 function Anchor({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <div id={id} className="h-full min-w-0 scroll-mt-20 empty:hidden lg:scroll-mt-6">
+    <div id={id} className="flex h-full min-w-0 flex-col scroll-mt-20 empty:hidden lg:scroll-mt-6">
       {children}
     </div>
   );
