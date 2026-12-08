@@ -107,9 +107,9 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
   );
 }
 
-function AccompagnateursCard({ accompagnateurs }: { accompagnateurs: Accompagnateur[] }) {
+function AccompagnateursCard({ accompagnateurs, className }: { accompagnateurs: Accompagnateur[]; className?: string }) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader
         icon={<Users className="size-5" aria-hidden />}
         title="Mes accompagnateurs"
@@ -151,7 +151,7 @@ export async function ParcoursOverview() {
     <div className="flex flex-col gap-6">
       <PhaseHero track={track} validated={validated} total={steps.length} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-4 lg:items-stretch lg:gap-5 lg:grid-cols-3">
         <Card className="min-w-0 lg:col-span-2">
           <CardHeader
             title={<span id="parcours-etapes">Avant de conduire avec vos accompagnateurs</span>}
@@ -178,9 +178,9 @@ export async function ParcoursOverview() {
           </CardBody>
         </Card>
 
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="grid min-w-0 gap-4 lg:h-full lg:grid-rows-[auto_minmax(0,1fr)]">
           <CarnetCard unlocked={track.carnetUnlocked} affi={track.affi} />
-          <AccompagnateursCard accompagnateurs={track.accompagnateurs} />
+          <AccompagnateursCard className="h-full" accompagnateurs={track.accompagnateurs} />
         </div>
       </div>
 

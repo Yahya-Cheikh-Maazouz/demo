@@ -231,11 +231,6 @@
     align-self: stretch;
   }
 
-  /* Cards in page grids share the same top axis; compact form grids keep their own alignment. */
-  [data-premium-layout] .grid:not([class~="items-center"]):not([class~="items-end"]):not([class~="items-stretch"]) {
-    align-items: start;
-  }
-
   [data-premium-layout] .gap-6 {
     gap: 1rem;
   }
