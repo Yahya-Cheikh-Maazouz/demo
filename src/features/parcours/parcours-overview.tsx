@@ -15,7 +15,7 @@ import { parcoursSteps } from "./steps";
 import { GEARBOX_META, TRAINING_PROFILE_META, missingLines, phaseLabel } from "./training-meta";
 
 /** Small uppercase label on the dark hero (the `eyebrow` utility is brand-colored, for light surfaces). */
-const darkEyebrow = "text-[0.6875rem] leading-tight font-bold tracking-[0.14em] text-brand-bright uppercase";
+const darkEyebrow = "text-[0.6875rem] leading-tight font-bold tracking-[0.14em] text-white/70 uppercase";
 
 /** "Conduite accompagnée · Formation initiale" above the title. Render inside <Suspense>. */
 export async function ParcoursEyebrow() {
@@ -52,8 +52,8 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
     },
   ];
   return (
-    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl bg-sidebar p-5 text-white shadow-raised sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/35 blur-3xl" />
+    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl bg-info p-5 text-white shadow-raised sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-white/15 blur-3xl" />
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
         <div className="min-w-0 lg:w-80 lg:shrink-0">
           <p className={darkEyebrow}>Parcours actif</p>
@@ -64,7 +64,7 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
             {GEARBOX_META[track.gearbox].label} · choisi par votre auto-école, qui seule peut le modifier.
           </p>
           <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.08] px-3 py-1.5 text-sm font-bold tabular-nums">
-            <CircleCheck className="size-4 text-brand-bright" aria-hidden />
+            <CircleCheck className="size-4 text-white/80" aria-hidden />
             {validated} / {total} étapes validées
           </p>
         </div>
@@ -76,7 +76,7 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
               aria-current={phase.current ? "step" : undefined}
               className={cn(
                 "rounded-2xl border p-4",
-                phase.current ? "border-brand-bright/50 bg-white/[0.1]" : "border-white/10 bg-white/[0.04]",
+                phase.current ? "border-white/50 bg-white/[0.16]" : "border-white/15 bg-white/[0.08]",
               )}
             >
               <div className="flex items-center justify-between gap-3">
@@ -84,7 +84,7 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
-                    phase.current ? "bg-brand-bright text-sidebar" : "bg-white/10 text-white/80",
+                    phase.current ? "bg-white text-info" : "bg-white/15 text-white/85",
                   )}
                 >
                   {phase.done ? (
@@ -201,7 +201,7 @@ export function ParcoursOverviewSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <LoadingLabel>Chargement de votre parcours…</LoadingLabel>
-      <div className="flex flex-col gap-6 rounded-3xl bg-sidebar p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
+      <div className="flex flex-col gap-6 rounded-3xl bg-info p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
         <div className="space-y-2.5 lg:w-80">
           <div className="h-3 w-28 rounded bg-white/10" />
           <div className="h-8 w-60 max-w-full rounded-lg bg-white/10" />
