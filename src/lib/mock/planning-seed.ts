@@ -5,8 +5,7 @@
 // - « Effectué · signé », « Absent », a lesson started today still to declare;
 // - an overdue instalment (« Échéance en retard ») with an upcoming driving lesson;
 // - unavailability rules: the vehicle maintenance that displaced one lesson to « À replanifier »,
-//   a weekly training of the second instructor, an agency closure « Sous conditions »;
-// - a forced overlap (« Conflit »), as left by an instructor's sync or old data.
+//   a weekly training of the second instructor, an agency closure « Sous conditions ».
 // The second instructor's leave (« Congés, RTT ou repos ») is seeded first, in seedTenant.
 //
 // Never touches the students with a login, the children followed by a parent account, nor the
@@ -51,7 +50,6 @@ type Plan = {
   code: string[];
   absent: string;
   started: string;
-  conflict: string;
   series: string;
   overdue: { studentId: string; amount: number; hours: number; dueDaysAgo: number };
   maintenance: { vehicleId: string; motif: "entretien" | "controle_technique"; detail: string };
@@ -73,7 +71,6 @@ const PLANS: Record<string, Plan> = {
     code: ["s-dupont-5", "s-dupont-3"],
     absent: "s-dupont-8",
     started: "s-dupont-6",
-    conflict: "s-dupont-8",
     series: "s-dupont-2",
     overdue: { studentId: "s-dupont-4", amount: 360, hours: 6, dueDaysAgo: 9 },
     maintenance: { vehicleId: "v-208-paris", motif: "entretien", detail: "vidange et pneus" },
@@ -91,7 +88,6 @@ const PLANS: Record<string, Plan> = {
     code: ["s-cp-3"],
     absent: "s-cp-2",
     started: "s-yanis",
-    conflict: "s-cp-4",
     series: "s-yanis",
     overdue: { studentId: "s-cp-4", amount: 420, hours: 7, dueDaysAgo: 6 },
     maintenance: { vehicleId: "v-polo", motif: "controle_technique", detail: "contrôle périodique" },
@@ -378,39 +374,6 @@ export function seedPlanningDemo(t: TenantState, gerantName: string, now: Date):
   // Started today and not declared yet (« Confirmer la séance signée » / « Marquer absent »).
   const started = place(t, { studentId: plan.started, instructorId: plan.focus, motifs: ["conduite"], hours: 1.5, days: [0], starts: [8, 8.5, 9, 9.5, 10, 10.5, 11, 14, 14.5, 15, 15.5, 16, 16.5, 17, 17.5, 18, 18.5], started: true }, now);
   if (started) history(started, secretary, -5, 16);
-
-  // A forced overlap (« Conflit »): an appointment on top of another one of the second instructor.
-  const host = t.lessons
-    .filter((l) => l.instructor?.id === plan.focus && isActive(l) && l.status !== "a_confirmer" && Date.parse(l.start) > now.getTime() + 24 * HOUR_MS && l.durationHours >= 1.5)
-    .sort((a, b) => a.start.localeCompare(b.start))[0];
-  const guest = t.students.get(plan.conflict);
-  if (host && guest && host.studentId !== guest.profile.id) {
-    const start = Date.parse(host.start) + 30 * 60_000;
-    const vehicle = freeVehicle(t, gearboxOf(guest.profile), start, start + HOUR_MS);
-    const forced = newLesson(t, {
-      studentId: guest.profile.id,
-      type: "conduite",
-      status: "confirme",
-      start: new Date(start),
-      hours: 1,
-      instructor: host.instructor,
-      vehicle,
-    });
-    forced.motifs = ["conduite"];
-    forced.office = guest.profile.office;
-    forced.licence = licenceCategoryOf(guest.profile);
-    forced.createdBy = secretary;
-    forced.reservedBy = agencyReservation(t, secretary);
-    forced.history = [
-      {
-        at: created(-1, 18).toISOString(),
-        by: secretary,
-        action: "creation",
-        detail: "Rendez-vous créé depuis la tablette du moniteur (synchronisation), en conflit avec un autre rendez-vous.",
-      },
-    ];
-    t.lessons.push(forced);
-  }
 
   // RdvPermis (P8): the « Examen » RDV of one validated slot of the school's department, booked here
   // with the rest of the demo (not on the module's first read) so every space sees the same planning.

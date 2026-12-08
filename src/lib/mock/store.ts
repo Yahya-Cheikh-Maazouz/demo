@@ -1240,7 +1240,7 @@ function seedTenant(slug: string, now: Date): TenantState {
     logAudit(t, fullName(gerant), "regles", "Délai d'annulation gratuite : 24 h → 48 h", parisTime(now, -14, 18, 40));
   }
   // The staff planning's demo (2 Dec 2026): new motifs, « En Salle », signed and absent lessons,
-  // rules (maintenance, weekly, conditional), a forced overlap, an overdue instalment. Last, so
+  // rules (maintenance, weekly, conditional), an overdue instalment. Last, so
   // everything above stays the same.
   if (!created) seedPlanningDemo(t, gerantName, now);
   // The staff dashboard's demo (6 Dec 2026): vehicles' contrôle technique, this month's exams and
