@@ -12,7 +12,6 @@
 // outside the window (`legacy`).
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import Link from "next/link";
 import { BookOpenCheck, CalendarClock, ClipboardCheck, Hourglass, PenLine, Shapes } from "lucide-react";
 import { BackLink } from "@/components/ui/back-link";
 import { Alert } from "@/components/ui/alert";
