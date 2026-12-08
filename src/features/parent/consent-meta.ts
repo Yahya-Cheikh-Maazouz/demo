@@ -25,7 +25,7 @@ type ConsentMeta = {
 };
 
 /**
- * The authorisations a legal guardian gives for a minor (CLAUDE.md, "Sécurité et RGPD"). Where each
+ * The authorisations a legal guardian gives for a minor (RGPD). Where each
  * one applies: src/lib/mock/guardian.ts (RGPD → no new lesson; phone → the instructor gets the
  * guardian's number; photos and communications → shown in the student's file to the staff).
  */

@@ -1,4 +1,4 @@
-// Scale of the dashboard's hand-made bar charts (no chart dependency, CLAUDE.md). Pure.
+// Scale of the dashboard's hand-made bar charts (no chart dependency). Pure.
 
 /**
  * Clean ticks from 0 up to at least `max`, about `steps` of them, each a whole 1, 2, 5 × 10ⁿ (or
