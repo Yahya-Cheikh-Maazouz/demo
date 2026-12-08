@@ -31,7 +31,7 @@ export default function DocumentsPage() {
         description="Signez votre contrat, envoyez les pièces de votre dossier et retrouvez les documents de votre auto-école."
       />
 
-      <div className="grid gap-6 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
+      <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
         <Card className="min-w-0 lg:col-start-3 lg:row-start-1 lg:self-start">
           <CardHeader
             title="Mon contrat de formation"

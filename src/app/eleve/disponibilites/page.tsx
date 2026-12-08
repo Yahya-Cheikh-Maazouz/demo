@@ -24,7 +24,7 @@ export default function AvailabilitiesPage() {
         description="Indiquez les moments où vous préférez planifier vos leçons de conduite."
       />
 
-      <div className="grid items-start gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:content-start">
+      <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:content-start">
         <Suspense fallback={<NextLessonReminderSkeleton />}>
           <NextLessonReminder />
         </Suspense>

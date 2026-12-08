@@ -46,7 +46,7 @@ export default function PaymentsPage() {
         <StudentQuoteBanner />
       </Suspense>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
         <Card className="flex min-w-0 flex-col lg:col-span-2">
           <CardHeader
             title="Mon solde d'heures"
