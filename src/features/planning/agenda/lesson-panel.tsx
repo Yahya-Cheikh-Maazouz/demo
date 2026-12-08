@@ -457,6 +457,13 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
             )}
           </dl>
 
+          <p className="text-sm text-ink-muted">
+            Réservé par : {lesson.reservedBy?.name ?? lesson.createdBy ?? studentName}
+            {lesson.reservedBy?.source === "agence"
+              ? ` · Agence · ${{ gerant: "Gérant", assistante: "Secrétaire", moniteur: "Moniteur" }[lesson.reservedBy.role]}`
+              : lesson.reservedBy?.source === "eleve" ? " · Espace élève" : ""}
+          </p>
+
           {permissions.canSeeStudents && (
             <section aria-label="Élève" className="flex flex-wrap items-end justify-between gap-3">
               <div>

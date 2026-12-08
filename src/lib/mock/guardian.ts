@@ -242,5 +242,8 @@ function seedPendingRequest(t: TenantState, s: StudentRecord, now: Date) {
         l.instructor?.id === s.profile.referentInstructor.id &&
         l.start >= from,
     );
-  if (lesson) lesson.status = "a_confirmer";
+  if (lesson) {
+    lesson.status = "a_confirmer";
+    lesson.reservedBy = { source: "eleve", name: `${s.profile.firstName} ${s.profile.lastName}` };
+  }
 }

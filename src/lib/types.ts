@@ -172,6 +172,8 @@ export type Lesson = {
   seriesId?: string;
   /** Full name of the staff member who created it (absent: student request or seed). */
   createdBy?: string;
+  /** Who booked it: the agency (confirmed at once) or the student space (a request, « À confirmer »). */
+  reservedBy?: { source: "agence"; name: string; role: "gerant" | "assistante" | "moniteur" } | { source: "eleve"; name: string };
   /** What happened to the appointment, oldest first (staff planning). */
   history?: LessonHistoryEntry[];
   /** Set while an unavailability rule has displaced it (status "a_replanifier"); cleared once re-planned (the history keeps the initial time). */

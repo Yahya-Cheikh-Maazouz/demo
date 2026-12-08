@@ -58,6 +58,7 @@ import {
   licenceCategoryOf,
   logAudit,
   newLesson,
+  agencyReservation,
   nextId,
   occupies,
   officeMeetingPoint,
@@ -562,6 +563,7 @@ export function createLessonsIn(
     lesson.office = r.office;
     lesson.licence = r.licence;
     lesson.createdBy = actorName;
+    lesson.reservedBy = agencyReservation(t, actorName);
     if (seriesId) lesson.seriesId = seriesId;
     history(lesson, {
       at: nowIso,

@@ -164,7 +164,7 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
   const offices = booking.offices.includes(booking.office) ? booking.offices : [booking.office, ...booking.offices];
   const reassurances = [
     "Réservation sécurisée",
-    rules.requireInstructorConfirmation ? "Confirmation du moniteur" : "Confirmation immédiate",
+    "Demande à confirmer",
     `Annulation jusqu'à ${formatHours(rules.freeCancellationHours)} avant`,
   ];
 

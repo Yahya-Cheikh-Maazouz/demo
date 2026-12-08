@@ -585,6 +585,11 @@ export function vehicleCategoryOf(v: Vehicle): string {
   return v.category ?? (v.gearbox === "automatique" ? "B78" : "B");
 }
 
+export function agencyReservation(t: TenantState, name?: string): NonNullable<Lesson["reservedBy"]> {
+  const member = [...t.team.values()].find((m) => name ? fullName(m) === name : m.role === "gerant");
+  return { source: "agence", name: name ?? (member ? fullName(member) : "Agence"), role: member?.role ?? "gerant" };
+}
+
 export function newLesson(
   t: TenantState,
   input: {
@@ -606,6 +611,9 @@ export function newLesson(
     studentId: input.studentId,
     type: input.type,
     status: input.status,
+    reservedBy: input.status === "a_confirmer"
+      ? { source: "eleve", name: t.students.get(input.studentId) ? fullName(t.students.get(input.studentId)!.profile) : "Élève" }
+      : agencyReservation(t),
     start: input.start.toISOString(),
     end: new Date(start + input.hours * HOUR_MS).toISOString(),
     durationHours: input.hours,
@@ -1219,6 +1227,7 @@ function seedTenant(slug: string, now: Date): TenantState {
     const student = fixtures.find((f) => f.id === l.studentId);
     if (student && !student.scripted && !t.students.get(student.id)?.guardian && l.status === "confirme" && Date.parse(l.start) > now.getTime() && hash(Date.parse(l.start), l.studentId.length) % 6 === 0) {
       l.status = "a_confirmer";
+      l.reservedBy = { source: "eleve", name: fullName(t.students.get(l.studentId)!.profile) };
     }
   }
   // Pedagogical instructions of the upcoming lessons.
@@ -2058,8 +2067,7 @@ export function readBookingMonth(userId: string, query: BookingMonthQuery, now: 
 /**
  * Books a lesson with the referent instructor, or with another instructor of the school when
  * booking is not limited to the referent ("moniteur_non_autorise" otherwise). It is created as
- * "a_confirmer" (« En attente du moniteur ») when the school's rule requireInstructorConfirmation
- * is on, else "confirme"; either way it holds the slot and reserves the hours at once.
+ * "a_confirmer": staff must review the request; it holds the slot and reserves the hours at once.
  * `input.office` (one of the school's offices) sets the meeting point.
  * Codes: "invalide", "moniteur_non_autorise", "evaluation_requise", "code_requis",
  * "solde_insuffisant" (driving lessons: the credit after reservations must cover the duration
@@ -2164,7 +2172,7 @@ export function writeRequestLesson(userId: string, input: BookingRequestInput, n
   const lesson = newLesson(t, {
     studentId: userId,
     type: input.type,
-    status: rules.requireInstructorConfirmation ? "a_confirmer" : "confirme",
+    status: "a_confirmer",
     start: new Date(start),
     hours: input.durationHours,
     instructor,
@@ -2789,7 +2797,7 @@ export function writeCreateLesson(
   if (conflicts.length > 0 && !options.force) return { ok: false, code: "conflit", error: conflicts.join("\n") };
 
   const pendingPayment = needs.countsHours && computeBalance(t, input.studentId, now).afterReservationsHours - input.durationHours < 0;
-  const status = input.status === "a_confirmer" ? "a_confirmer" : pendingPayment ? "attente_paiement" : "confirme";
+  const status = input.createdBy ? "confirme" : input.status === "a_confirmer" ? "a_confirmer" : pendingPayment ? "attente_paiement" : "confirme";
   const lesson = newLesson(t, {
     studentId: input.studentId,
     type: motifs[0],
@@ -2806,6 +2814,7 @@ export function writeCreateLesson(
   if (input.licence) lesson.licence = input.licence;
   if (input.createdBy) {
     lesson.createdBy = input.createdBy;
+    lesson.reservedBy = agencyReservation(t, input.createdBy);
     lesson.history = [{ at: now.toISOString(), by: input.createdBy, action: "creation", detail: "Rendez-vous créé." }];
   }
   t.lessons.push(lesson);

@@ -24,6 +24,7 @@ import {
   isActive,
   licenceCategoryOf,
   newLesson,
+  agencyReservation,
   occupies,
   overlaps,
   resourceIssues,
@@ -195,6 +196,7 @@ export function seedPlanningDemo(t: TenantState, gerantName: string, now: Date):
   const created = (offset: number, hour: number) => new Date(Math.min(at(offset, hour).getTime(), now.getTime() - HOUR_MS));
   const history = (lesson: Lesson, by: string, offset: number, hour: number) => {
     lesson.createdBy = by;
+    lesson.reservedBy = agencyReservation(t, by);
     lesson.history = [{ at: created(offset, hour).toISOString(), by, action: "creation", detail: "Rendez-vous créé." }];
   };
   const secretary = nameOf(plan.forcedBy) || gerantName;
@@ -398,6 +400,7 @@ export function seedPlanningDemo(t: TenantState, gerantName: string, now: Date):
     forced.office = guest.profile.office;
     forced.licence = licenceCategoryOf(guest.profile);
     forced.createdBy = secretary;
+    forced.reservedBy = agencyReservation(t, secretary);
     forced.history = [
       {
         at: created(-1, 18).toISOString(),
