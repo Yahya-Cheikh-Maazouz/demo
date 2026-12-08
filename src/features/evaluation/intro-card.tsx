@@ -104,15 +104,15 @@ export function IntroCard({ evaluation, headingRef, onStart, readOnly = false }:
             </span>
           </p>
 
-          <div className="relative flex items-center gap-5 overflow-hidden rounded-2xl bg-sidebar p-5 text-white lg:col-start-2 lg:row-start-1 lg:flex-col lg:items-stretch lg:justify-between">
-            <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-brand/40 blur-3xl" />
+          <div className="relative flex items-center gap-5 overflow-hidden rounded-2xl border border-brand/25 bg-brand/15 p-5 text-ink lg:col-start-2 lg:row-start-1 lg:flex-col lg:items-stretch lg:justify-between">
+            <div aria-hidden className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-brand/20 blur-3xl" />
             <p className="relative shrink-0">
-              <span className="block text-5xl leading-none font-extrabold tracking-[-0.04em] tabular-nums lg:text-6xl">{criteria}</span>
-              <span className="mt-1.5 block text-sm font-bold">critères</span>
+              <span className="block text-5xl leading-none font-extrabold tracking-[-0.04em] text-brand tabular-nums lg:text-6xl">{criteria}</span>
+              <span className="mt-1.5 block text-sm font-bold text-ink">critères</span>
             </p>
-            <div className="relative min-w-0 border-l border-white/15 pl-5 lg:border-t lg:border-l-0 lg:pt-4 lg:pl-0">
+            <div className="relative min-w-0 border-l border-brand/20 pl-5 lg:border-t lg:border-l-0 lg:pt-4 lg:pl-0">
               <p className="font-bold">{dimensions} dimensions analysées</p>
-              <p className="mt-1 text-sm text-white/80">Une estimation expliquée, jamais une note sanction.</p>
+              <p className="mt-1 text-sm text-ink-muted">Une estimation expliquée, jamais une note sanction.</p>
             </div>
           </div>
         </div>
