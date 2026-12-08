@@ -227,6 +227,10 @@
     min-width: 0;
   }
 
+  [data-premium-layout] .grid > .rounded-3xl {
+    align-self: stretch;
+  }
+
   /* Cards in page grids share the same top axis; compact form grids keep their own alignment. */
   [data-premium-layout] .grid:not([class~="items-center"]):not([class~="items-end"]):not([class~="items-stretch"]) {
     align-items: start;

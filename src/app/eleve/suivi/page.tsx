@@ -24,12 +24,12 @@ export default function SuiviPage() {
         description="Comprenez votre niveau actuel et le prochain objectif à travailler."
       />
       <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-2">
-        <div className="min-w-0">
+        <div className="min-w-0 xl:h-full xl:[&>*]:h-full">
           <Suspense fallback={<LivretOverviewSkeleton />}>
             <LivretOverview />
           </Suspense>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 xl:h-full xl:[&>*]:h-full">
           <Suspense fallback={<FieldFollowUpSkeleton />}>
             <FieldFollowUp />
           </Suspense>

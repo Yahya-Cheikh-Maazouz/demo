@@ -76,14 +76,14 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
           </Suspense>
         </div>
 
-        <div id="cours-de-code" className="scroll-mt-24">
+        <div id="cours-de-code" className="h-full scroll-mt-24 [&>*]:h-full">
           <Suspense fallback={<CodeSessionsSectionSkeleton />}>
             <CodeSessionsSection />
           </Suspense>
         </div>
 
         {/* One block, so the empty feedback region adds no gap. #mes-rendez-vous is on the section's card and skeleton. */}
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4 xl:h-full xl:[&>*:last-child]:h-full">
           <PlanningFeedbackProvider>
             <PlanningFeedbackRegion />
             <Suspense fallback={<ReservationsSectionSkeleton />}>
