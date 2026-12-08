@@ -114,6 +114,11 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const days = agendaDays(query);
   const loadedDays = periodDays(query);
   const period = periodLabel(query);
+  const lessonAction = searchParams.get("action");
+  const actionLesson =
+    highlightId && (lessonAction === "edit" || lessonAction === "replanifier")
+      ? lessons.find((item) => item.id === highlightId) ?? planning.toReplan.find((item) => item.id === highlightId) ?? null
+      : null;
 
   /** A link of the board: same view, date and filters unless patched; never the outlined lesson unless asked. */
   const href = (patch: Partial<AgendaQuery> = {}) =>
@@ -124,14 +129,18 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [replanOpen, setReplanOpen] = useState(false);
-  const [panel, setPanel] = useState<{ lessonId: string; open: boolean } | null>(null);
-  const [form, setForm] = useState<FormState | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  const [panel, setPanel] = useState<{ lessonId: string; open: boolean } | null>(() =>
+    actionLesson && !permissions.canEdit ? { lessonId: actionLesson.id, open: true } : null,
+  );
+  const [form, setForm] = useState<FormState | null>(() =>
+    actionLesson && permissions.canEdit ? { key: 0, mode: { kind: lessonAction === "edit" ? "edit" : "replan", lesson: actionLesson } } : null,
+  );
+  const [formOpen, setFormOpen] = useState(Boolean(actionLesson && permissions.canEdit));
   const [unavailabilityForm, setUnavailabilityForm] = useState<UnavailabilityFormState | null>(null);
   const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
   const [ruleDialog, setRuleDialog] = useState<{ occurrence: PlanningUnavailability; open: boolean } | null>(null);
   const [moveRefusal, setMoveRefusal] = useState<{ lessonId: string; start: string; reasons: string[] } | null>(null);
-  const [studentQuery, setStudentQuery] = useState("");
+  const [studentQuery, setStudentQuery] = useState(() => searchParams.get("recherche") ?? "");
   const [showFreeSlots, setShowFreeSlots] = useState(false);
 
   function show(next: Omit<Feedback, "id">) {
@@ -254,6 +263,14 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       window.clearTimeout(timer);
     };
   }, [normalizedStudentQuery, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, router]);
+
+  // Remove the one-shot action from the URL so a refresh never reopens a form.
+  useEffect(() => {
+    if (!actionLesson || !highlightId || (lessonAction !== "edit" && lessonAction !== "replanifier")) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("action");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [actionLesson, highlightId, lessonAction]);
 
   function setMotif(next: LegendCategory | null) {
     window.history.replaceState(null, "", href({ motif: next, rdv: highlightId }));

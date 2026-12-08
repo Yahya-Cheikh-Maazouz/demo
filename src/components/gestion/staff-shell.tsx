@@ -7,12 +7,13 @@ import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HiddenOnPath } from "@/features/abonnement/hidden-on-path";
 import { logout } from "@/features/auth/logout";
-import { getStaffUser } from "@/lib/api/gestion";
+import { getStaffUser, getStudentRows } from "@/lib/api/gestion";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
 import { initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { Permission, Role, SubscriptionStatus, User } from "@/lib/types";
 import { SidebarFrame } from "@/components/sidebar-frame";
+import { GlobalStudentSearch, type GlobalStudentSearchRow } from "./global-student-search";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
 const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante" };
@@ -70,6 +71,22 @@ async function StaffSubscriptionBanner() {
       />
     </HiddenOnPath>
   );
+}
+
+async function GlobalStudentSearchSlot() {
+  const user = await getStaffUser();
+  if (!can(user, "eleves.voir")) return null;
+  const rows = await getStudentRows();
+  const students: GlobalStudentSearchRow[] = rows.map(({ id, firstName, lastName, neph, phone, email, nextLesson }) => ({
+    id,
+    firstName,
+    lastName,
+    neph,
+    phone,
+    email,
+    nextLesson,
+  }));
+  return <GlobalStudentSearch students={students} />;
 }
 
 function NavSkeleton() {
@@ -181,6 +198,9 @@ export function StaffShell({ children }: { children: ReactNode }) {
           data-premium-layout
           className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
         >
+          <Suspense fallback={<div className="mb-5 h-12 w-full max-w-2xl rounded-2xl border border-line bg-surface/70" />}>
+            <GlobalStudentSearchSlot />
+          </Suspense>
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
           </Suspense>

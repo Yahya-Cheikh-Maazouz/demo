@@ -71,7 +71,7 @@ async function PlanningContent({ params }: { params: Params }) {
     loadStudents ? getPlanningStudents() : Promise.resolve([]),
   ]);
 
-  return <AgendaBoard query={query} todayKey={todayKey} planning={planning} students={students} permissions={permissions} />;
+  return <AgendaBoard key={`${params.rdv ?? ""}:${params.action ?? ""}:${params.recherche ?? ""}`} query={query} todayKey={todayKey} planning={planning} students={students} permissions={permissions} />;
 }
 
 /** The size of the board: header with the four indicators, toolbar, legend, then the hour grid. */

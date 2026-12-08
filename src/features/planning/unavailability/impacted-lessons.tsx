@@ -1,4 +1,4 @@
-import { CalendarClock } from "lucide-react";
+import { CalendarClock, CalendarSync, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { IN_ROOM_LABEL, MOTIF_LABELS } from "@/lib/planning-motifs";
@@ -32,12 +32,20 @@ export function ImpactedLessons({ lessons, labelledBy }: { lessons: ImpactedLess
               <p className="text-sm text-ink-muted">
                 {lesson.instructorLabel === IN_ROOM_LABEL ? IN_ROOM_LABEL : `Moniteur : ${lesson.instructorLabel}`}
               </p>
-              <Link
-                href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}`}
-                className="mt-1 inline-flex min-h-9 items-center text-xs font-bold text-brand underline-offset-2 hover:underline"
-              >
-                Ouvrir pour changer le moniteur ou replanifier
-              </Link>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Link
+                  href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=edit`}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-bold text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand"
+                >
+                  <UserRound className="size-3.5" aria-hidden /> Changer le moniteur
+                </Link>
+                <Link
+                  href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=replanifier`}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand px-2.5 text-xs font-bold text-on-brand hover:bg-brand-strong"
+                >
+                  <CalendarSync className="size-3.5" aria-hidden /> Replanifier
+                </Link>
+              </div>
             </div>
             <Badge tone="warning" className="mt-0.5 hidden sm:inline-flex">
               À replanifier

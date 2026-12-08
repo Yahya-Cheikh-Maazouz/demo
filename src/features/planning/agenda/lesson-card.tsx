@@ -147,7 +147,7 @@ export function LessonCard({
       title={density === "mini" ? lessonAccessibleName(lesson) : undefined}
       style={style}
       className={cn(
-        "group/card @container/card flex min-w-0 flex-col overflow-hidden rounded-lg border border-l-[3px] text-left",
+        "group/card @container/card relative flex min-w-0 flex-col overflow-visible rounded-lg border border-l-[3px] text-left",
         cancelled ? "text-ink-muted" : "text-ink",
         "transition-[box-shadow,transform] duration-150",
         cardFrame(lesson),
@@ -239,6 +239,22 @@ export function LessonCard({
           onClick={(event) => event.stopPropagation()}
           className="mx-auto mt-0.5 h-1 w-8 shrink-0 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
         />
+      )}
+      {density !== "regular" && (
+        <span
+          aria-hidden
+          className="pointer-events-none invisible absolute top-full left-1/2 z-[60] mt-2 w-64 -translate-x-1/2 rounded-xl border border-line bg-surface p-3 text-left opacity-0 shadow-raised transition-[opacity,visibility] duration-150 group-hover/card:visible group-hover/card:opacity-100 group-focus-visible/card:visible group-focus-visible/card:opacity-100"
+        >
+          <span className="block truncate text-sm font-bold text-ink">{student}</span>
+          <span className="mt-1 block text-xs text-ink-muted">
+            {shortRange(lesson.start, lesson.end)} · {motif}
+          </span>
+          <span className="mt-1 block text-xs font-semibold text-ink-muted">{instructorLine(lesson)}</span>
+          <span className="mt-2 flex items-center gap-1 text-xs font-bold text-ink">
+            <StatusPill lesson={lesson} wrap />
+            {lesson.alerts.length > 0 && <AlertMark lesson={lesson} />}
+          </span>
+        </span>
       )}
     </button>
   );
@@ -351,6 +367,7 @@ export function ClusterCard({ lessons, start, end, heightPx, style, className, h
       data-lesson-ids={lessons.map((l) => l.id).join(" ")}
       onClick={onOpen}
       aria-label={`${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${names.join(" ; ")}${alerts ? ". Alerte" : ""}. Voir la journée`}
+      title={names.join(" ; ")}
       style={style}
       className={cn(
         "flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-line-strong bg-surface p-1 text-left text-ink",

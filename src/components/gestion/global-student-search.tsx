@@ -1,0 +1,163 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useMemo, useState, type FormEvent } from "react";
+import { CalendarDays, FileText, Search, UserRound, X } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { formatDateLong } from "@/lib/format";
+
+export type GlobalStudentSearchRow = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  neph: string | null;
+  phone: string;
+  email: string;
+  nextLesson: string | null;
+};
+
+const normalize = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLocaleLowerCase("fr");
+
+const digits = (value: string) => value.replace(/\D/g, "");
+
+function matches(row: GlobalStudentSearchRow, query: string): boolean {
+  const needle = normalize(query.trim());
+  if (!needle) return false;
+  const text = normalize(`${row.firstName} ${row.lastName} ${row.lastName} ${row.firstName} ${row.email}`);
+  if (text.includes(needle)) return true;
+  const numeric = digits(needle);
+  return numeric.length >= 3 && (row.neph?.includes(numeric) === true || digits(row.phone).includes(numeric));
+}
+
+function fullName(row: GlobalStudentSearchRow) {
+  return `${row.firstName} ${row.lastName}`;
+}
+
+function planningHref(row: GlobalStudentSearchRow) {
+  return `/gestion/planning?vue=semaine&recherche=${encodeURIComponent(fullName(row))}`;
+}
+
+function invoicesHref(row: GlobalStudentSearchRow) {
+  return `/gestion/administratif/devis-factures?q=${encodeURIComponent(fullName(row))}`;
+}
+
+/** A staff-wide search with contextual shortcuts to the dossier, planning and invoices. */
+export function GlobalStudentSearch({ students }: { students: GlobalStudentSearchRow[] }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const results = useMemo(() => (query.trim() ? students.filter((student) => matches(student, query)).slice(0, 6) : []), [query, students]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = query.trim();
+    if (!value) return;
+    const encoded = encodeURIComponent(value);
+    const destination = pathname.includes("/planning")
+      ? `/gestion/planning?vue=semaine&recherche=${encoded}`
+      : pathname.includes("/devis-factures")
+        ? `/gestion/administratif/devis-factures?q=${encoded}`
+        : `/gestion/eleves?q=${encoded}`;
+    setOpen(false);
+    router.push(destination);
+  }
+
+  return (
+    <div className="mb-5 flex justify-end">
+      <form onSubmit={submit} role="search" className="relative w-full max-w-2xl">
+        <label htmlFor="recherche-globale-eleve" className="sr-only">
+          Rechercher un élève par son nom, son NEPH ou son téléphone
+        </label>
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-subtle" aria-hidden />
+        <input
+          id="recherche-globale-eleve"
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setOpen(false);
+              (event.target as HTMLInputElement).blur();
+            }
+          }}
+          placeholder="Rechercher un élève, un NEPH ou un téléphone…"
+          autoComplete="off"
+          className="h-12 w-full rounded-2xl border border-line-strong bg-surface pl-12 pr-11 text-base text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setOpen(false);
+            }}
+            aria-label="Effacer la recherche"
+            className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle hover:bg-subtle hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        )}
+
+        {open && query.trim() && (
+          <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-raised">
+            {results.length > 0 ? (
+              <ul className="divide-y divide-line" aria-label="Élèves trouvés">
+                {results.map((student) => (
+                  <li key={student.id} className="p-2">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                        <UserRound className="size-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href={`/gestion/eleves/${student.id}`}
+                          onClick={() => setOpen(false)}
+                          className="block truncate font-semibold text-ink hover:text-brand hover:underline"
+                        >
+                          {student.lastName} {student.firstName}
+                        </Link>
+                        <p className="truncate text-xs text-ink-muted">
+                          {student.neph ? `NEPH ${student.neph}` : "NEPH en attente"}
+                          {student.nextLesson ? ` · Prochaine leçon ${formatDateLong(student.nextLesson)}` : " · Aucune prochaine leçon"}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <Link
+                            href={planningHref(student)}
+                            onClick={() => setOpen(false)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-subtle px-2.5 text-xs font-semibold text-ink-muted hover:bg-brand-soft hover:text-brand"
+                          >
+                            <CalendarDays className="size-3.5" aria-hidden /> Planning
+                          </Link>
+                          <Link
+                            href={invoicesHref(student)}
+                            onClick={() => setOpen(false)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-subtle px-2.5 text-xs font-semibold text-ink-muted hover:bg-brand-soft hover:text-brand"
+                          >
+                            <FileText className="size-3.5" aria-hidden /> Factures
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-3 py-4 text-sm text-ink-muted">Aucun élève trouvé. Essayez un nom, un NEPH ou un téléphone.</p>
+            )}
+            {results.length > 0 && <p className={cn("border-t border-line px-3 pt-2 text-xs text-ink-subtle")}>Entrée : ouvrir la recherche · Échap : fermer</p>}
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}
