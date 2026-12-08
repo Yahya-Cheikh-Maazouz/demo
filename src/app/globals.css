@@ -222,6 +222,11 @@
 /* Desktop density shared by every signed-in space: fewer artificial holes between cards while
    preserving the larger rhythm on touch/mobile layouts. */
 @media (min-width: 64rem) {
+  /* Keep every signed-in grid column aligned instead of letting long labels push cards wider. */
+  [data-premium-layout] .grid > * {
+    min-width: 0;
+  }
+
   [data-premium-layout] .gap-6 {
     gap: 1rem;
   }

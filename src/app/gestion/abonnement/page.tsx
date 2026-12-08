@@ -71,7 +71,7 @@ async function SubscriptionContent() {
 
   return (
     // min-w-0: a grid item otherwise grows to its widest unbreakable content (390 px phones).
-    <div className="grid gap-6 lg:grid-cols-3 lg:items-start [&>*]:min-w-0">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3 [&>*]:min-w-0">
       <div className="space-y-6 lg:col-span-2">
         <Card className={cn("border-2", TONE_BORDER[meta.tone])}>
           <CardBody className="space-y-5">
@@ -130,7 +130,7 @@ async function SubscriptionContent() {
 
 function SubscriptionSkeleton() {
   return (
-    <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
       <LoadingLabel>Chargement de l&apos;abonnement…</LoadingLabel>
       <div className="space-y-6 lg:col-span-2">
         <Skeleton className="h-36 rounded-3xl" />

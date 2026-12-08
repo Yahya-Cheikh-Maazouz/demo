@@ -78,7 +78,7 @@ async function SchoolContent({ params }: { params: Promise<{ slug: string }> }) 
   const dates = statusDates(school);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
         <Card className={cn("border-2", TONE_BORDER[meta.tone])}>
           <CardBody className="space-y-5">
@@ -204,7 +204,7 @@ async function SchoolContent({ params }: { params: Promise<{ slug: string }> }) 
 
 function SchoolSkeleton() {
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
       <LoadingLabel>Chargement de l&apos;auto-école…</LoadingLabel>
       <div className="space-y-6 lg:col-span-2">
         <Skeleton className="h-72 rounded-3xl" />

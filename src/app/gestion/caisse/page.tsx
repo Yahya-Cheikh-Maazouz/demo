@@ -55,7 +55,7 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
         })}
       </dl>
 
-      <div className="grid gap-6 xl:grid-cols-5">
+      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-5">
         <Card className="xl:col-span-2 xl:self-start">
           <CardHeader
             title="Nouvel encaissement"
@@ -103,7 +103,7 @@ function CashSkeleton() {
           <Skeleton key={m} className="h-24 rounded-2xl" />
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-5">
+      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-5">
         <Skeleton className="h-[34rem] rounded-2xl xl:col-span-2" />
         <Skeleton className="h-96 rounded-2xl xl:col-span-3" />
       </div>

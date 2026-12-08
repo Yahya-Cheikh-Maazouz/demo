@@ -52,7 +52,7 @@ export async function PaymentsContent({ child }: { child: string | null }) {
   const { balance, installments, invoices, child: kid } = data;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
       <Card className="flex min-w-0 flex-col lg:col-span-2">
         <CardHeader
           title={`Solde d'heures de ${kid.firstName}`}
@@ -186,7 +186,7 @@ function InvoiceList({ invoices }: { invoices: Invoice[] }) {
 
 export function PaymentsContentSkeleton() {
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
       <LoadingLabel>Chargement des paiements…</LoadingLabel>
       <Card className="p-5 lg:col-span-2">
         <Skeleton className="h-6 w-56" />

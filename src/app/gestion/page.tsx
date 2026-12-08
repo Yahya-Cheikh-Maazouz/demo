@@ -75,7 +75,7 @@ async function HomeOrFirstSection() {
           <KpiTiles />
         </Suspense>
 
-        <div className="grid items-stretch gap-6 lg:grid-cols-3">
+        <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
           <Cell className="lg:col-span-2">
             <Suspense fallback={<TodayLessonsSkeleton />}>
               <TodayLessons />
@@ -138,7 +138,7 @@ function HomeSkeleton() {
     <div className="space-y-6">
       <DashboardGreetingSkeleton />
       <KpiTilesSkeleton />
-      <div className="grid items-stretch gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <TodayLessonsSkeleton />
         </div>

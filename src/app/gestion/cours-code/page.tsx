@@ -108,7 +108,7 @@ async function CodeSessionsContent() {
       </ul>
 
       {canManage ? (
-        <div className="grid gap-6 xl:grid-cols-3">
+        <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-3">
           {lists}
           <Card id="nouvelle-seance" className="scroll-mt-24 xl:sticky xl:top-8 xl:self-start">
             <CardHeader
@@ -130,7 +130,7 @@ async function CodeSessionsContent() {
           </Card>
         </div>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-3">{lists}</div>
+        <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-3">{lists}</div>
       )}
     </div>
   );
@@ -145,7 +145,7 @@ function CodeSessionsSkeleton() {
           <Skeleton key={i} className="h-[5.25rem] rounded-2xl" />
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Skeleton className="h-[36rem] rounded-3xl" />
           <Skeleton className="h-72 rounded-3xl" />

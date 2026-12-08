@@ -54,7 +54,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
 
 function FormSkeleton() {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <LoadingLabel>Chargement du formulaire…</LoadingLabel>
       <div className="space-y-6">
         <Skeleton className="h-[26rem] rounded-3xl" />

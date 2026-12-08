@@ -29,7 +29,7 @@ export default function ParentProfilePage() {
     <>
       <PageHeader eyebrow="Mes informations" title="Mon profil" description="Votre compte, vos enfants rattachés et vos données personnelles." />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
           <Card>
             <CardHeader title="Vos informations" icon={<UserRound className={icon} aria-hidden />} />
