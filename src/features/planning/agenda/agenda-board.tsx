@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { BookOpen, CalendarRange, Printer, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
@@ -83,6 +83,17 @@ type UnavailabilityFormState = { key: number; rule: UnavailabilityRule | null; d
 /** How long the outlined lesson (« Voir sur le planning », after a save) keeps its halo (P3: « a few seconds »). */
 const HIGHLIGHT_MS = 4500;
 
+/** « Vue globale » remembered on this browser (UI preference, never a token). */
+const FIT_DAY_KEY = "ae.planning.vue-globale";
+function readFitDay(): boolean {
+  try {
+    return localStorage.getItem(FIT_DAY_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+const noSubscription = () => () => {};
+
 /** Statuses a drag-and-drop may move (same checks as an edit; an « À replanifier » lesson is re-planned). */
 const MOVABLE = new Set(["a_confirmer", "confirme", "attente_paiement", "a_replanifier"]);
 
@@ -146,6 +157,19 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const [showFreeSlots, setShowFreeSlots] = useState(false);
 
   const [showCancelled, setShowCancelled] = useState(false);
+  // Read after hydration (the server does not know it); a click overrides it, even with storage blocked.
+  const storedFitDay = useSyncExternalStore(noSubscription, readFitDay, () => false);
+  const [fitChoice, setFitChoice] = useState<boolean | null>(null);
+  const fitDay = fitChoice ?? storedFitDay;
+  function toggleFitDay() {
+    const next = !fitDay;
+    setFitChoice(next);
+    try {
+      localStorage.setItem(FIT_DAY_KEY, next ? "1" : "0");
+    } catch {
+      // Storage blocked: the choice lasts until the page reloads.
+    }
+  }
   const legendRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const row = legendRow.current;
@@ -624,6 +648,10 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         <div role="group" aria-label="Affichage et impression du planning" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 lg:shrink-0 print:hidden">
           <PlanningToggle label="Créneaux libres" pressed={showFreeSlots} onClick={() => setShowFreeSlots((value) => !value)} />
           <PlanningToggle label="Annulés" pressed={showCancelled} onClick={() => setShowCancelled((value) => !value)} />
+          {/* The hour grid only shows from md (a list below). */}
+          <span className="hidden md:contents">
+            <PlanningToggle label="Vue globale" pressed={fitDay} onClick={toggleFitDay} />
+          </span>
           <PrintButton
             label="Imprimer"
             fileName={`Planning · ${period}`}
@@ -734,6 +762,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
                 selectedId={selectedId}
                 canCreate={permissions.canCreate}
                 showFreeSlots={showFreeSlots}
+                fit={fitDay}
                 isMovable={isMovable}
                 describeUnavailability={describe}
                 onSelectLesson={openPanel}

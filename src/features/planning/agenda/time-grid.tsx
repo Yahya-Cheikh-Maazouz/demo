@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type DragEvent, type ReactNode, type UIEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode, type UIEvent } from "react";
 import { BookOpen, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { dayKey } from "@/lib/format";
@@ -16,7 +16,8 @@ import { UnavailabilityBlock, type UnavailabilityLines } from "./unavailability-
  * motif; instructor and status), and a half-hour stays a target of at least 44 px.
  */
 export const HOUR_PX = 96;
-const HALF_PX = HOUR_PX / 2;
+/** « Vue globale »: the smallest hour that still holds a one-line card; below it the page scrolls. */
+const MIN_FIT_HOUR_PX = 32;
 const SNAP_MINUTES = 30;
 const DAY_MINUTES = 24 * 60;
 
@@ -77,6 +78,8 @@ type TimeGridProps = {
   selectedId: string | null;
   canCreate: boolean;
   showFreeSlots: boolean;
+  /** « Vue globale »: the hour shrinks so the whole range fits the screen; short cards drop to one line (details in the tooltip and the sheet). */
+  fit: boolean;
   isMovable: (lesson: PlanningLesson) => boolean;
   describeUnavailability: (occurrence: PlanningUnavailability) => UnavailabilityLines;
   onSelectLesson: (lessonId: string) => void;
@@ -280,6 +283,7 @@ export function TimeGrid({
   selectedId,
   canCreate,
   showFreeSlots,
+  fit,
   isMovable,
   describeUnavailability,
   onSelectLesson,
@@ -292,8 +296,29 @@ export function TimeGrid({
   const dragging = useRef<{ lesson: PlanningLesson; duration: number; grabOffset: number; mode: "move" | "resize"; column: string } | null>(null);
   const [preview, setPreview] = useState<{ column: string; minutes: number; duration: number; valid: boolean } | null>(null);
 
-  const height = ((range.end - range.start) / 60) * HOUR_PX;
-  const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
+  const rangeHours = (range.end - range.start) / 60;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [fitHourPx, setFitHourPx] = useState<number | null>(null);
+  useEffect(() => {
+    if (!fit) return;
+    // shortcut: measured on load and window resize only; a taller header (open « À replanifier ») scrolls a little until the next resize.
+    const measure = () => {
+      const top = (bodyRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
+      // Even, so every half-hour line lands on a whole pixel; 16 px for the page's bottom padding.
+      const px = Math.floor((window.innerHeight - top - 16) / rangeHours / 2) * 2;
+      setFitHourPx(Math.min(HOUR_PX, Math.max(MIN_FIT_HOUR_PX, px)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [fit, rangeHours]);
+  const hourPx = fit && fitHourPx ? fitHourPx : HOUR_PX;
+  const halfPx = hourPx / 2;
+  // A card never shorter than its one line, nor taller than its half-hour once the hour shrinks.
+  const minCardPx = Math.min(34, halfPx - 2);
+
+  const height = rangeHours * hourPx;
+  const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * hourPx;
   const nowMinutes = parisMinutes(now);
   const nowMs = Date.parse(now);
   const nowDay = dayKey(now);
@@ -310,7 +335,7 @@ export function TimeGrid({
 
   const minutesAt = (event: DragEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return range.start + ((event.clientY - rect.top) / HOUR_PX) * 60;
+    return range.start + ((event.clientY - rect.top) / hourPx) * 60;
   };
 
   function dropMinutes(event: DragEvent<HTMLDivElement>): number | null {
@@ -346,7 +371,7 @@ export function TimeGrid({
       </div>
 
       {/* Horizontal scroll only (narrow screens, many instructors): the wheel scrolls the page. */}
-      <div onScroll={followScroll} className="overflow-x-auto overflow-y-hidden overscroll-x-contain">
+      <div ref={bodyRef} onScroll={followScroll} className="overflow-x-auto overflow-y-hidden overscroll-x-contain">
         <div className="relative grid" style={template}>
           {/* Hour lines (solid) and half-hour lines (dashed), behind everything. */}
           <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 left-16">
@@ -433,8 +458,8 @@ export function TimeGrid({
                     const future = column.dayKey > nowDay || (column.dayKey === nowDay && minutes >= nowMinutes);
                     // Include the cards' minimum rendered height, even when cancelled lessons no longer occupy the slot.
                     const underCard = ordered.some((item) => item.kind !== "block" &&
-                      toPx(item.start) + 1 < toPx(minutes) + HALF_PX &&
-                      toPx(item.start) + 1 + Math.max(toPx(item.end) - toPx(item.start) - 2, 34) > toPx(minutes));
+                      toPx(item.start) + 1 < toPx(minutes) + halfPx &&
+                      toPx(item.start) + 1 + Math.max(toPx(item.end) - toPx(item.start) - 2, minCardPx) > toPx(minutes));
                     const markedFree = showFreeSlots && future && !underCard;
                     return (
                     <div
@@ -443,7 +468,7 @@ export function TimeGrid({
                       title={`Nouveau RDV à ${hhmm(minutes)}`}
                       onClick={() => onCreateAt({ dayKey: column.dayKey, minutes, instructorId: column.instructorId })}
                       className={cn("group/slot absolute inset-x-0 z-0 flex cursor-cell items-start justify-end px-1.5 pt-0.5 transition-colors hover:bg-brand-soft/70", markedFree && "bg-success/10")}
-                      style={{ top: toPx(minutes), height: HALF_PX }}
+                      style={{ top: toPx(minutes), height: halfPx }}
                     >
                       <span className={cn("items-center gap-0.5 text-[10px] font-semibold text-brand", markedFree ? "flex" : "hidden group-hover/slot:flex")}>
                         <Plus className="size-3" strokeWidth={2.5} />
@@ -487,7 +512,7 @@ export function TimeGrid({
                       "pointer-events-none absolute inset-x-1 z-[15] flex items-start rounded-lg border-2 border-dashed px-2 pt-1 text-[11px] font-bold",
                       preview.valid ? "border-brand bg-brand-soft/70 text-brand" : "border-danger bg-danger-soft/80 text-danger",
                     )}
-                    style={{ top: toPx(preview.minutes), height: (preview.duration / 60) * HOUR_PX }}
+                    style={{ top: toPx(preview.minutes), height: (preview.duration / 60) * hourPx }}
                   >
                     {hhmm(preview.minutes)}
                   </div>
@@ -500,7 +525,7 @@ export function TimeGrid({
 
                   // Unavailabilities: grey hatched blocks (I02), in a lane of their own when a lesson overlaps them, a side band under « Tous les moniteurs ».
                   if (item.kind === "block") {
-                    const blockHeight = Math.max(toPx(item.end) - top, HALF_PX);
+                    const blockHeight = Math.max(toPx(item.end) - top, halfPx);
                     return (
                       <UnavailabilityBlock
                         key={item.id}
@@ -519,7 +544,7 @@ export function TimeGrid({
                     const group = item.spans;
                     const first = group.reduce((a, b) => (a.lesson.start <= b.lesson.start ? a : b)).lesson;
                     const last = group.reduce((a, b) => (a.lesson.end >= b.lesson.end ? a : b)).lesson;
-                    const clusterHeight = Math.max(toPx(item.end) - top - 2, 34);
+                    const clusterHeight = Math.max(toPx(item.end) - top - 2, minCardPx);
                     return (
                       <ClusterCard
                         key={item.id}
@@ -538,9 +563,10 @@ export function TimeGrid({
 
                   const span = item.span;
                   const lesson = span.lesson;
-                  const cardHeight = Math.max(toPx(span.end) - top - 2, 34);
+                  const cardHeight = Math.max(toPx(span.end) - top - 2, minCardPx);
                   const movable = isMovable(lesson);
-                  const minutes = span.end - span.start;
+                  // The density thresholds speak of minutes at full height: in « Vue globale » a card counts as shorter.
+                  const minutes = ((span.end - span.start) * hourPx) / HOUR_PX;
                   // Half a narrow (week) column: under 1 h 30 the full card's zone 2 no longer fits, the compact one does.
                   const narrowLane = blockBands && place.lanes === 2 && minutes >= 45 && minutes < 90;
                   return (
@@ -560,7 +586,7 @@ export function TimeGrid({
                         dragging.current = {
                           lesson,
                           duration: span.end - span.start,
-                          grabOffset: Math.round(((event.clientY - rect.top) / HOUR_PX) * 60),
+                          grabOffset: Math.round(((event.clientY - rect.top) / hourPx) * 60),
                           mode: "move",
                           column: column.key,
                         };
