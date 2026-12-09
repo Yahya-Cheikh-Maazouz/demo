@@ -390,18 +390,18 @@ function ClusterHeading({ count, start, end }: { count: number; start: string; e
 
 export function ClusterCard({ lessons, start, end, heightPx, style, className, highlighted, onOpen }: ClusterCardProps) {
   const alerts = lessons.some((l) => l.alerts.length > 0);
-  const names = lessons.map(
-    (l) => `${l.student.firstName} ${l.student.lastName} (${motifsLabel(l)}, ${instructorLine(l)}, ${cardStatus(l).label.toLowerCase()})`,
-  );
+  const preview = lessons.map(
+    (l) => `${shortRange(l.start, l.end)} ${l.student.firstName} ${l.student.lastName} (${motifsLabel(l)}, ${instructorLine(l)}, ${cardStatus(l).label.toLowerCase()})`,
+  ).join("\n");
   if (lessons.some((lesson) => lesson.unavailableRuleIds?.length)) {
     return (
-      <div style={style} className={cn(
+      <div style={style} title={preview} className={cn(
         "flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-line-strong bg-surface p-1 text-ink",
         highlighted ? cn(HIGHLIGHT_CLASS, "z-20") : "z-10 shadow-sm hover:z-20 hover:shadow-raised",
         className,
       )}>
         <button type="button" data-lesson-ids={lessons.map((lesson) => lesson.id).join(" ")}
-          onClick={onOpen} aria-label={`${lessons.length} RDV : ${names.join(" ; ")}. Voir la journée`}
+          onClick={onOpen} aria-label={`${lessons.length} RDV : ${preview}. Voir la journée`}
           className="shrink-0 rounded-sm px-0.5 text-left">
           <ClusterHeading count={lessons.length} start={start} end={end} />
         </button>
@@ -420,8 +420,8 @@ export function ClusterCard({ lessons, start, end, heightPx, style, className, h
       type="button"
       data-lesson-ids={lessons.map((l) => l.id).join(" ")}
       onClick={onOpen}
-      aria-label={`${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${names.join(" ; ")}${alerts ? ". Alerte" : ""}. Voir la journée`}
-      title={names.join(" ; ")}
+      aria-label={`${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${preview}${alerts ? ". Alerte" : ""}. Voir la journée`}
+      title={preview}
       style={style}
       className={cn(
         "flex min-w-0 flex-col gap-0.5 overflow-hidden rounded-lg border border-line-strong bg-surface p-1 text-left text-ink",
@@ -458,11 +458,14 @@ function ClusterLine({ lesson }: { lesson: PlanningLesson }) {
   return (
     <span
       aria-hidden={lesson.unavailableRuleIds?.length ? undefined : true}
-      title={lessonAccessibleName(lesson)}
-      className={cn("flex h-4 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border-l-[3px] pl-1 text-[11px] leading-4", cardFrame(lesson))}
+      className={cn("@container/row flex h-4 min-w-0 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border-l-[3px] pl-1 text-[11px] leading-4", cardFrame(lesson))}
     >
-      <meta.icon className={cn("size-3 shrink-0", cancelled ? "text-ink-subtle" : meta.text)} strokeWidth={2.25} />
-      {/* The student's name gives way first: the instructor's initials always show. */}
+      <meta.icon className={cn("hidden size-3 shrink-0 @min-[10rem]/row:block", cancelled ? "text-ink-subtle" : meta.text)} strokeWidth={2.25} />
+      {/* Narrow rows keep the start time only, so the name stays readable; the full range is in the group's preview. */}
+      <span className="shrink-0 tabular-nums">
+        {formatTime(lesson.start)}
+        <span className="hidden @min-[13rem]/row:inline">–{formatTime(lesson.end)}</span>
+      </span>
       <span className={cn("min-w-0 truncate font-semibold", cancelled && "line-through")}>
         {lesson.student.firstName.charAt(0)}. {lesson.student.lastName}
       </span>

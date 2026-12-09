@@ -41,6 +41,7 @@ import {
   formatDateLong,
   formatDayOfMonth,
   formatDuration,
+  formatPercent,
   formatMonthShort,
   formatTime,
   formatTimeRange,
@@ -88,7 +89,7 @@ type StatusMeta = { label: string; tone: Tone; icon: LucideIcon };
 
 /** Status badge of the sheet (U02): « Confirmé », « Effectué · signé », « Absent », « Annulé · <motif »… */
 export function sheetStatus(lesson: PlanningLesson): StatusMeta {
-  switch (lesson.status) {
+  switch (lesson.displayStatus) {
     case "confirme":
       return { label: "Confirmé", tone: "success", icon: CircleDot };
     case "effectue":
@@ -370,7 +371,9 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
     : lesson.instructor
       ? "Aucun"
       : "Aucun · séance en salle";
-  const progress = student.progress ? `${student.progress.acquired} / ${student.progress.total} compétences` : "Non renseignée";
+  const progress = student.progress && student.progress.total > 0
+    ? `${formatPercent(100 * student.progress.acquired / student.progress.total)} · ${student.progress.acquired}/${student.progress.total} compétences`
+    : "Non renseignée";
   const creditTone = student.creditLabel === "Non renseigné" ? "text-ink" : student.afterReservationsHours < 0 ? "text-danger" : student.afterReservationsHours > 0 ? "text-success" : "text-ink";
   const staffReason = lesson.status === "annule" ? lesson.cancellation?.staffReason : undefined;
 
@@ -408,7 +411,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
       >
         <div ref={containerRef} className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={status.tone} icon={status.icon} className={lesson.status === "confirme" ? "ring-1 ring-success/40 ring-inset" : undefined}>
+            <Badge tone={status.tone} icon={status.icon} className={lesson.displayStatus === "confirme" ? "ring-1 ring-success/40 ring-inset" : undefined}>
               {status.label}
             </Badge>
             {lesson.alerts.map((kind) => (

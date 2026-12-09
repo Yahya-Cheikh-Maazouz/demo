@@ -470,6 +470,7 @@ export function readPlanningBoard(
     .filter((group) => group.lessons.length > 0);
   const view = (l: Lesson): PlanningLesson => ({
     ...structuredClone(l),
+    displayStatus: l.status === "confirme" && !l.presence && Date.parse(l.end) <= now.getTime() ? "effectue" : l.status,
     student: summary(l.studentId),
     unavailableRuleIds: unavailabilityConflicts.filter((g) => g.lessons.some((x) => x.lessonId === l.id)).map((g) => g.ruleId),
     unavailableLabel: unavailabilityConflicts.find((g) => g.lessons.some((x) => x.lessonId === l.id))?.label,

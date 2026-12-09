@@ -276,6 +276,9 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
     const summary = sentence(before, next);
     if (summary) logAudit(t, actorName, "regles", summary, now);
   }
+  if (before.lowBalanceThresholdHours !== next.lowBalanceThresholdHours) {
+    for (const student of t.students.values()) delete student.lowBalanceNotified;
+  }
   t.settings.rules = next;
   return { ok: true, data: { rules: structuredClone(next) } };
 }

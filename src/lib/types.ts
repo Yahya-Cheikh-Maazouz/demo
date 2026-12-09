@@ -362,6 +362,7 @@ export type BalancePill = {
 export type PlanningAlertKind = "conflit" | "a_replanifier" | "echeance" | "solde_faible" | "demande";
 
 export type PlanningLesson = Lesson & {
+  displayStatus: LessonStatus;
   /** Unavailability rules left « à traiter plus tard » that overlap it (« Moniteur indisponible » badge). */
   unavailableRuleIds?: string[];
   /** « Moniteur indisponible » or « Véhicule indisponible », after the first of those rules. */

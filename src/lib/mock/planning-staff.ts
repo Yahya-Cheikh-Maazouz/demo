@@ -66,6 +66,7 @@ import {
   resourceIssues,
   tenantState,
   vehicleCategoryOf,
+  withHourBalanceChange,
   type StudentRecord,
   type TenantState,
 } from "./store";
@@ -834,7 +835,9 @@ export function writeDeleteLesson(tenantSlug: string, actor: User, lessonId: str
     return { ok: false, code: "non_modifiable", error: "Une séance effectuée ne peut pas être supprimée : annulez-la ou corrigez-la." };
   }
   const recredited = lesson.chargedHours ?? 0;
-  t.lessons.splice(index, 1);
+  withHourBalanceChange(t, lesson.studentId, now, () => {
+    t.lessons.splice(index, 1);
+  });
   const student = t.students.get(lesson.studentId)?.profile;
   logAudit(
     t,
@@ -873,7 +876,9 @@ export function writeDeclarePresence(
     if (lesson.status !== "effectue" && lesson.status !== "confirme" && lesson.status !== "attente_paiement") {
       return { ok: false, code: "non_modifiable", error: "Cette séance n'est plus active." };
     }
-    lesson.status = "effectue";
+    withHourBalanceChange(t, lesson.studentId, now, () => {
+      lesson.status = "effectue";
+    });
     lesson.presence = { kind: "signee", declaredBy: actorName, declaredAt: nowIso };
     history(lesson, { at: nowIso, by: actorName, action: "presence", detail: "Séance effectuée et signée." });
     return { ok: true, data: { message: "Séance confirmée : effectuée et signée.", chargedHours: 0 } };
@@ -887,7 +892,9 @@ export function writeDeclarePresence(
       return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée ou une absence peut être excusée." };
     }
     const recredited = lesson.chargedHours ?? 0;
-    t.lessons.splice(t.lessons.indexOf(lesson), 1);
+    withHourBalanceChange(t, lesson.studentId, now, () => {
+      t.lessons.splice(t.lessons.indexOf(lesson), 1);
+    });
     const student = t.students.get(lesson.studentId)?.profile;
     logAudit(
       t,
@@ -906,9 +913,11 @@ export function writeDeclarePresence(
       return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée peut être marquée absente." };
     }
     const charged = countsHours(lesson) ? lesson.durationHours : 0;
-    lesson.status = "annule";
-    lesson.noShow = true;
-    lesson.chargedHours = charged || undefined;
+    withHourBalanceChange(t, lesson.studentId, now, () => {
+      lesson.status = "annule";
+      lesson.noShow = true;
+      lesson.chargedHours = charged || undefined;
+    });
     lesson.cancellation = undefined;
     history(lesson, {
       at: nowIso,
@@ -926,9 +935,11 @@ export function writeDeclarePresence(
   if (recredited > 0) {
     (lesson.regularizations ??= []).push({ at: nowIso, by: actorName, hours: recredited, reason: "Correction : élève présent (absence annulée)." });
   }
-  lesson.noShow = undefined;
-  lesson.chargedHours = undefined;
-  lesson.status = "effectue";
+  withHourBalanceChange(t, lesson.studentId, now, () => {
+    lesson.noShow = undefined;
+    lesson.chargedHours = undefined;
+    lesson.status = "effectue";
+  });
   lesson.presence = { kind: "signee", declaredBy: actorName, declaredAt: nowIso };
   history(lesson, { at: nowIso, by: actorName, action: "correction", detail: "Absence corrigée : élève présent, séance effectuée et signée." });
   const student = t.students.get(lesson.studentId)?.profile;

@@ -89,7 +89,7 @@ import {
 } from "./instructor-office";
 import { checkSignature, emargementOf, instructorContactOf, instructorLessonView } from "./instructor-space";
 import { remcCodeOf, remcSkillLabel } from "./remc";
-import { fullName, logAudit, nextId, readFreeSlots, writeCreateLesson, type StudentRecord, type TenantState } from "./store";
+import { fullName, logAudit, nextId, readFreeSlots, withHourBalanceChange, writeCreateLesson, type StudentRecord, type TenantState } from "./store";
 import { livretRecordOf, readRemcGrid, writeRemcChanges } from "./student-space";
 import { cleanText } from "./validators";
 
@@ -560,10 +560,12 @@ function completionPayload(t: TenantState, lesson: Lesson | null, payload: unkno
 function applyCompletion(t: TenantState, state: OfficeState, instructorId: string, lesson: Lesson, p: CompletionPayload, now: Date): void {
   const receivedAt = now.toISOString();
   const instructorName = fullName(instructorOf(t, instructorId));
-  lesson.status = "effectue";
-  lesson.durationHours = p.durationHours;
-  lesson.end = new Date(Date.parse(lesson.start) + p.durationHours * HOUR_MS).toISOString();
-  lesson.chargedHours = undefined;
+  withHourBalanceChange(t, lesson.studentId, now, () => {
+    lesson.status = "effectue";
+    lesson.durationHours = p.durationHours;
+    lesson.end = new Date(Date.parse(lesson.start) + p.durationHours * HOUR_MS).toISOString();
+    lesson.chargedHours = undefined;
+  });
   lesson.noShow = undefined;
   lesson.cancellation = undefined;
   lesson.presence = { kind: "signee", declaredBy: instructorName, declaredAt: receivedAt };
@@ -598,15 +600,17 @@ function effectiveCancelReason(lesson: Lesson, reason: FieldCancelReason, at: st
 }
 
 /** Field cancellation with the school's hour rules (FIELD_CANCEL_REASONS, deadline of the lesson). Returns the charged hours. */
-function applyCancellation(t: TenantState, instructorId: string, lesson: Lesson, chosen: FieldCancelReason, comment: string, at: string): number {
+function applyCancellation(t: TenantState, instructorId: string, lesson: Lesson, chosen: FieldCancelReason, comment: string, at: string, now: Date): number {
   const reason = effectiveCancelReason(lesson, chosen, at);
   const counted = countsHours(lesson) && (lesson.status === "confirme" || lesson.status === "effectue");
   const rule = FIELD_CANCEL_REASONS.find((r) => r.id === reason)!;
   const charged = counted && (rule.charged === "always" || (rule.charged === "rule" && t.settings.rules.booking.lateCancellationCharged));
   const chargedHours = charged ? lesson.durationHours : 0;
-  lesson.status = "annule";
-  lesson.presence = undefined;
-  lesson.chargedHours = chargedHours || undefined;
+  withHourBalanceChange(t, lesson.studentId, now, () => {
+    lesson.status = "annule";
+    lesson.presence = undefined;
+    lesson.chargedHours = chargedHours || undefined;
+  });
   lesson.noShow = reason === "absence_retard" || undefined;
   lesson.cancellation = {
     at,
@@ -845,7 +849,7 @@ function handleCancel(c: Context): Outcome {
   if (checked.reason === "absence_retard" && lesson.start > c.now.toISOString()) {
     return rejected("La séance n'a pas commencé : une absence se signale à l'heure du rendez-vous.", ids);
   }
-  const charged = applyCancellation(c.t, c.instructorId, lesson, checked.reason, checked.comment, c.at);
+  const charged = applyCancellation(c.t, c.instructorId, lesson, checked.reason, checked.comment, c.at, c.now);
   settleRescheduled(c.state, c.instructorId, lesson.id, "LESSON_CANCEL_FIELD", c.author, c.now);
   const applied = lesson.cancellation?.field?.reason ?? checked.reason;
   const label = FIELD_CANCEL_REASONS.find((r) => r.id === applied)!.label;
@@ -1259,7 +1263,7 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
       if (typeof checked === "string") return { ok: false, code: "invalide", error: checked };
       if (checked.reason === "absence_retard" && lesson.start > atNow) return { ok: false, code: "invalide", error: "Une absence ne peut pas être enregistrée avant l'heure de la leçon." };
       state.proofs.delete(lesson.id);
-      applyCancellation(t, record.instructorId, lesson, checked.reason, checked.comment, atNow);
+      applyCancellation(t, record.instructorId, lesson, checked.reason, checked.comment, atNow, now);
       return null;
     }
     case "LESSON_CHECKIN": {

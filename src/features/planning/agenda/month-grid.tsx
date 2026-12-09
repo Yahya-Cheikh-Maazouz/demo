@@ -167,7 +167,7 @@ function MonthLessonChip({
   onSelect: (lessonId: string) => void;
 }) {
   const cancelled = isCancelled(lesson);
-  const showStatus = lesson.status !== "confirme";
+  const showStatus = lesson.displayStatus !== "confirme";
   return (
     <div className="min-w-0">
     <button

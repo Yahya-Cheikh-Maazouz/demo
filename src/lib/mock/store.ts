@@ -106,6 +106,7 @@ import {
   type StudentFixture,
 } from "./data";
 import { addDays, mondayOf, parisDateTime, parisMinutes, parisTime, parisWeekday, parisWeekKey, weekdayOf } from "@/lib/paris-time";
+import { notifyStudent } from "./student-space";
 import { seedGuardians, trainingSuspension } from "./guardian";
 import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, welcomeGuardianAsAccompagnateur, type TrackRecord } from "./parcours-seed";
 // Import cycles: code-sessions.ts and evaluation.ts import this file too (and evaluation.ts imports
@@ -324,6 +325,7 @@ export type StudentRecord = {
   profile: StudentProfile;
   package: StudentPackage;
   payments: Payment[];
+  lowBalanceNotified?: boolean;
   installments: Installment[];
   requiredDocuments: RequiredDocument[];
   downloadables: DownloadableDocument[];
@@ -1294,6 +1296,24 @@ export function computeBalance(t: TenantState, studentId: string, now: Date): Ba
   };
 }
 
+// Reservations affect booking capacity, but only a debit of paid hours should trigger a message.
+export function withHourBalanceChange(t: TenantState, studentId: string, now: Date, change: () => void): void {
+  const before = computeBalance(t, studentId, now);
+  change();
+  const student = t.students.get(studentId);
+  if (!student) return;
+  const { availableHours, lowThresholdHours, packageHours } = computeBalance(t, studentId, now);
+  if (availableHours > lowThresholdHours) {
+    delete student.lowBalanceNotified;
+  } else if (before.availableHours > lowThresholdHours && !student.lowBalanceNotified) {
+    const remaining = formatDuration(Math.max(0, availableHours));
+    const pack = packageHours > 0 ? ` sur votre forfait de ${formatDuration(packageHours)}` : "";
+    notifyStudent(t, studentId, "Il vous reste peu d'heures",
+      `Bonjour, il vous reste ${remaining}${pack}. Pensez à recharger votre forfait auprès de l'auto-école pour continuer à réserver vos leçons.`, now);
+    student.lowBalanceNotified = true;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Booking control by the payments (« Contrôle selon les paiements », client video of 25 Nov 2026)
 //
@@ -2224,8 +2244,10 @@ function cancel(t: TenantState, target: Lesson, now: Date, options: { noShow?: b
     target.status === "confirme" &&
     (options.noShow || (late && t.settings.rules.booking.lateCancellationCharged));
   const chargedHours = charged ? target.durationHours : 0;
-  target.status = "annule";
-  target.chargedHours = chargedHours || undefined;
+  withHourBalanceChange(t, target.studentId, now, () => {
+    target.status = "annule";
+    target.chargedHours = chargedHours || undefined;
+  });
   target.noShow = options.noShow || undefined;
   target.cancellation = options.noShow ? undefined : { at: now.toISOString(), by: "ecole", late: late && !request };
   return { late, chargedHours };
@@ -2319,8 +2341,10 @@ export function writeCancelLesson(
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
   }
 
-  target.status = "annule";
-  target.chargedHours = target.durationHours;
+  withHourBalanceChange(t, userId, now, () => {
+    target.status = "annule";
+    target.chargedHours = target.durationHours;
+  });
   target.noShow = undefined;
   target.cancellation = {
     at,
@@ -2378,7 +2402,11 @@ export function writeReviewLateCancellation(
   const hours = lesson.chargedHours ?? 0;
   const decided = { ...justification, decision, decidedAt: now.toISOString(), decidedBy: actorName };
   lesson.cancellation = { ...cancellation, justification: decided };
-  if (decision === "acceptee") lesson.chargedHours = undefined;
+  if (decision === "acceptee") {
+    withHourBalanceChange(t, lesson.studentId, now, () => {
+      lesson.chargedHours = undefined;
+    });
+  }
 
   const p = t.students.get(lesson.studentId)?.profile;
   const when = `${formatDateLong(lesson.start).toLowerCase()} à ${formatTime(lesson.start)}`;
@@ -2430,7 +2458,9 @@ export function recordPayment(
   const seq = t.invoiceSeq++;
   const invoice = { id: `inv-${t.slug}-${seq}`, studentId, number: invoiceNumber(issuedAt, seq), label, amount, issuedAt, status: "payee" as const };
   t.invoices.push(invoice);
-  s.payments.push({ id: `pay-${t.slug}-${seq}`, date: issuedAt, amount, method, hours, invoiceNumber: invoice.number });
+  withHourBalanceChange(t, studentId, now, () => {
+    s.payments.push({ id: `pay-${t.slug}-${seq}`, date: issuedAt, amount, method, hours, invoiceNumber: invoice.number });
+  });
   // Booked lessons that were waiting for payment become confirmed once covered.
   let covered = computeBalance(t, studentId, now).availableHours;
   for (const l of t.lessons
@@ -2924,7 +2954,9 @@ export function writeLessonStatus(
     if (lesson.start > now.toISOString()) {
       return { ok: false, code: "pas_commence", error: "Une leçon ne peut être marquée effectuée qu'une fois commencée." };
     }
-    lesson.status = "effectue";
+    withHourBalanceChange(t, lesson.studentId, now, () => {
+      lesson.status = "effectue";
+    });
     return { ok: true, data: { chargedHours: 0 } };
   }
   const { chargedHours } = cancel(t, lesson, now, options);

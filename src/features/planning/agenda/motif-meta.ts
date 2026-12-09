@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { MOTIF_LABELS, motifsOf, staffStatusLabel } from "@/lib/planning-motifs";
-import type { Lesson, LessonType } from "@/lib/types";
+import type { Lesson, LessonType, PlanningLesson } from "@/lib/types";
 import type { LegendCategory } from "./agenda-range";
 
 /**
@@ -138,12 +138,13 @@ export type CardStatus = { label: string; icon: LucideIcon; className: string };
  * « À confirmer », « En attente de paiement », « Annulé » grey with a minus.
  * Every pill has its own background, so its text never sits on the motif tint (contrast ≥ 4.5:1).
  */
-export function cardStatus(lesson: Pick<Lesson, "status" | "noShow" | "presence" | "chargedHours" | "reservedBy">): CardStatus {
+export function cardStatus(lesson: Pick<PlanningLesson, "displayStatus" | "noShow" | "presence" | "chargedHours" | "reservedBy">): CardStatus {
+  const status = lesson.displayStatus;
   const label =
-    lesson.status === "annule" && lesson.noShow && lesson.chargedHours ? "Absent · facturé"
-    : lesson.status === "a_confirmer" && lesson.reservedBy?.source === "eleve" ? "Demande de l'élève à confirmer"
-    : staffStatusLabel(lesson);
-  switch (lesson.status) {
+    status === "annule" && lesson.noShow && lesson.chargedHours ? "Absent · facturé"
+    : status === "a_confirmer" && lesson.reservedBy?.source === "eleve" ? "Demande de l'élève à confirmer"
+    : staffStatusLabel({ status, noShow: lesson.noShow, presence: lesson.presence });
+  switch (status) {
     case "confirme":
       return { label, icon: CalendarCheck, className: "border border-success/60 bg-surface text-success" };
     case "effectue":
