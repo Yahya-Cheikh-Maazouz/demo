@@ -21,13 +21,13 @@ type ReplanListProps = {
 export function ReplanList({ lessons, open, onToggle, onOpenLesson }: ReplanListProps) {
   if (lessons.length === 0) return null;
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 shrink-0 has-[ul]:w-full">
       <button
         type="button"
         aria-expanded={open}
         aria-controls="a-replanifier-liste"
         onClick={onToggle}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-warning/50 bg-warning-soft px-3 text-xs font-bold text-warning transition-colors hover:border-warning"
+        className="inline-flex h-11 items-center lg:h-9 gap-1.5 rounded-full border border-warning/50 bg-warning-soft px-2 text-xs font-bold text-warning transition-colors hover:border-warning"
       >
         <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} aria-hidden />
         <CalendarClock className="size-3.5" aria-hidden />À replanifier ({lessons.length})

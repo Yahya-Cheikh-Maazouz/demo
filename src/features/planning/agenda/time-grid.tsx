@@ -333,7 +333,7 @@ export function TimeGrid({
           over the hours: one time zone, the region's name says Paris. */}
       <div
         ref={headerRef}
-        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-13"
+        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-9"
       >
         <div className="grid" style={template}>
           <div className="sticky left-0 z-10 bg-surface" />

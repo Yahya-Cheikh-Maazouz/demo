@@ -523,13 +523,10 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
 
   return (
     <UnavailabilityConflictContext.Provider value={openConflict}>
-    <div className="space-y-4 xl:space-y-2" aria-busy={isNavigating || isMoving || undefined}>
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="min-w-0 space-y-3 2xl:flex 2xl:items-center 2xl:gap-6 2xl:space-y-0">
-          <div>
-            <p className="eyebrow mb-2">Agenda de l&apos;auto-école</p>
-            <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Planning</h1>
-          </div>
+    <div className="space-y-1" aria-busy={isNavigating || isMoving || undefined}>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>
           <AgendaTabs active={query.view} hrefs={tabHrefs} showRdvPermis={permissions.canRdvPermis} />
         </div>
         <PlanningIndicators
@@ -597,14 +594,15 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         )}
       </div>
 
-      <ReplanList
-        lessons={planning.toReplan}
-        open={replanOpen}
-        onToggle={() => setReplanOpen((open) => !open)}
-        onOpenLesson={openPanel}
-      />
-
-      <Legend active={motif} onChange={setMotif} />
+      <div className="flex min-w-0 flex-wrap items-center gap-1 bg-canvas lg:sticky lg:top-0 lg:z-30 lg:flex-nowrap lg:has-[ul]:contents">
+        <ReplanList
+          lessons={planning.toReplan}
+          open={replanOpen}
+          onToggle={() => setReplanOpen((open) => !open)}
+          onOpenLesson={openPanel}
+        />
+        <Legend active={motif} onChange={setMotif} />
+      </div>
       <p className="sr-only" aria-live="polite">
         {motif ? `Filtre « ${CATEGORY_STYLE[motif].label} » : ${visibleCount} créneau${visibleCount > 1 ? "x" : ""} sur cette période.` : ""}
       </p>

@@ -18,14 +18,14 @@ export function AgendaTabs({ active, hrefs, showRdvPermis, className }: AgendaTa
   const tabs = AGENDA_TABS.filter((t) => showRdvPermis || t.tab !== "rdvpermis");
   return (
     <nav aria-label="Vues du planning" className={cn("max-w-full overflow-x-auto", className)}>
-      <ul className="inline-flex gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-sm">
+      <ul className="flex w-fit gap-0.5 rounded-xl border border-line bg-surface p-px shadow-sm">
         {tabs.map(({ tab, label }) => (
           <li key={tab}>
             <Link
               href={hrefs[tab]}
               aria-current={active === tab ? "page" : undefined}
               className={cn(
-                "inline-flex h-9 items-center rounded-lg px-3.5 text-sm font-bold whitespace-nowrap transition-colors",
+                "inline-flex h-11 lg:h-9 items-center rounded-lg px-2 text-xs font-bold whitespace-nowrap transition-colors",
                 active === tab ? "bg-brand-soft text-brand" : "text-ink-muted hover:bg-subtle hover:text-ink",
               )}
             >

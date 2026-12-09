@@ -25,20 +25,17 @@ export function PlanningIndicators({ indicators, period, alertsOpen, alertsPanel
   const occupancy = indicators.occupancy.agency;
   const hasAlerts = indicators.alerts > 0;
   return (
-    <section aria-label={`Indicateurs, ${period}`} className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[30rem] lg:shrink-0 lg:grid-cols-2 xl:w-[36rem] xl:grid-cols-4">
-      <Indicator label="Taux d'occupation" value={occupancy === null ? "—" : formatPercent(occupancy)} srValue={occupancy === null ? "non calculable, aucune disponibilité" : undefined}>
-        <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-line">
-          <span className="block h-full rounded-full bg-brand" style={{ width: `${occupancy ?? 0}%` }} />
-        </span>
+    <section aria-label={`Indicateurs, ${period}`} className="flex max-w-full flex-wrap items-center gap-1">
+      <Indicator label="Occupation" fullLabel="Taux d'occupation" value={occupancy === null ? "—" : formatPercent(occupancy)} srValue={occupancy === null ? "non calculable, aucune disponibilité" : undefined}>
         {who && (
-          <span className="mt-1 block truncate text-[11px] font-semibold text-ink-muted">
+          <span className="col-span-2 truncate text-xs font-semibold text-ink-muted">
             {who} : {indicators.occupancy.instructor === null ? "—" : formatPercent(indicators.occupancy.instructor)}
           </span>
         )}
       </Indicator>
-      <Indicator label="Heures planifiées" value={formatDuration(indicators.plannedHours.agency)}>
+      <Indicator label="Heures" fullLabel="Heures planifiées" value={formatDuration(indicators.plannedHours.agency)}>
         {who && indicators.plannedHours.instructor !== null && (
-          <span className="mt-1 block truncate text-[11px] font-semibold text-ink-muted">
+          <span className="col-span-2 truncate text-xs font-semibold text-ink-muted">
             {who} : {formatDuration(indicators.plannedHours.instructor)}
           </span>
         )}
@@ -51,39 +48,38 @@ export function PlanningIndicators({ indicators, period, alertsOpen, alertsPanel
         aria-controls={alertsPanelId}
         onClick={onToggleAlerts}
         className={cn(
-          "flex min-w-0 flex-col rounded-xl border px-3 py-2 text-left transition-colors",
+          "inline-flex h-11 items-center gap-1 rounded-lg border px-2 lg:h-9 text-left transition-colors",
           hasAlerts ? "border-danger/30 bg-danger-soft hover:border-danger/60" : "border-line bg-surface hover:bg-subtle",
         )}
       >
-        <span className="flex items-center justify-between gap-1 text-[11px] font-bold text-ink-muted">
-          Alertes
-          <ChevronDown className={cn("size-4 shrink-0 transition-transform", alertsOpen && "rotate-180")} aria-hidden />
-        </span>
+        <span className={hasAlerts ? "sr-only" : "text-xs font-bold text-ink-muted"}>Alertes</span>
         <span className="flex items-baseline gap-1">
           {hasAlerts && <TriangleAlert className="size-3.5 shrink-0 self-center text-danger" aria-hidden strokeWidth={2.5} />}
-          <span className={cn("text-lg leading-6 font-extrabold tabular-nums", hasAlerts ? "text-danger" : "text-ink")}>
+          <span className={cn("text-sm leading-4 font-extrabold tabular-nums", hasAlerts ? "text-danger" : "text-ink")}>
             {indicators.alerts}
           </span>
-          <span className={cn("text-[11px] font-semibold", hasAlerts ? "text-danger" : "text-ink-subtle")}>
+          <span className={cn("text-xs font-semibold", hasAlerts ? "text-danger" : "text-ink-subtle")}>
             {hasAlerts ? "(À traiter)" : "(Aucune)"}
           </span>
         </span>
+        <ChevronDown className={cn("size-3 shrink-0 transition-transform", alertsOpen && "rotate-180")} aria-hidden />
         <span className="sr-only">{alertsOpen ? "Masquer la liste des alertes" : "Afficher la liste des alertes"} de l&apos;agence</span>
       </button>
     </section>
   );
 }
 
-function Indicator({ label, value, srValue, children }: { label: string; value: string; srValue?: string; children?: ReactNode }) {
+function Indicator({ label, fullLabel, value, srValue, children }: { label: string; fullLabel?: string; value: string; srValue?: string; children?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-line bg-surface px-3 py-2">
-      <span className="text-[11px] font-bold text-ink-muted">{label}</span>
+    <div className="grid min-h-9 min-w-0 max-w-full grid-cols-[auto_auto] items-center gap-x-1.5 rounded-lg border border-line bg-surface px-2">
+      {fullLabel && <span className="sr-only">{fullLabel}</span>}
+      <span aria-hidden={fullLabel ? true : undefined} className="text-xs font-bold text-ink-muted">{label}</span>
       <span className="flex flex-wrap items-baseline gap-x-1">
-        <span className="text-lg leading-6 font-extrabold whitespace-nowrap text-ink tabular-nums" aria-hidden={srValue ? true : undefined}>
+        <span className="text-sm leading-4 font-extrabold whitespace-nowrap text-ink tabular-nums" aria-hidden={srValue ? true : undefined}>
           {value}
         </span>
         {srValue && <span className="sr-only">{srValue}</span>}
-        <span className="text-[11px] font-semibold text-ink-subtle">(Agence)</span>
+        <span className={children ? "text-xs font-semibold text-ink-subtle" : "sr-only"}>(Agence)</span>
       </span>
       {children}
     </div>

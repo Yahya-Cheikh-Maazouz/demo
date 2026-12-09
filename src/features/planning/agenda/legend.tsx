@@ -18,12 +18,10 @@ type LegendProps = {
  */
 export function Legend({ active, onChange }: LegendProps) {
   return (
-    // From lg it stays pinned over the grid while the page scrolls, on one line (scrolls sideways if
-    // needed): the days' header is pinned right under it, at its fixed height (lg:top-13 in time-grid).
     <div
       role="group"
       aria-label="Légende : filtrer les créneaux par catégorie"
-      className="flex flex-wrap items-center gap-1.5 lg:sticky lg:top-0 lg:z-30 lg:-mx-1 lg:h-13 lg:flex-nowrap lg:overflow-x-auto lg:bg-canvas lg:px-1"
+      className="contents lg:sticky lg:top-0 lg:z-30 lg:flex lg:min-w-0 lg:items-center lg:overflow-x-auto lg:bg-canvas"
     >
       {LEGEND_CATEGORIES.map((category) => {
         const meta = CATEGORY_STYLE[category];
@@ -36,7 +34,7 @@ export function Legend({ active, onChange }: LegendProps) {
             onClick={() => onChange(pressed ? null : category)}
             title={pressed ? "Cliquer à nouveau pour tout afficher" : `N'afficher que : ${meta.label}`}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
+              "inline-flex h-11 shrink-0 items-center whitespace-nowrap lg:h-9 gap-1 rounded-full border px-1 xl:px-1.5 text-xs font-semibold transition-colors focus-visible:-outline-offset-2",
               pressed
                 ? cn("font-bold text-ink ring-2", meta.pressed)
                 : "border-transparent text-ink-muted hover:border-line hover:bg-surface hover:text-ink",
@@ -55,7 +53,7 @@ export function Legend({ active, onChange }: LegendProps) {
         <button
           type="button"
           onClick={() => onChange(null)}
-          className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-bold text-brand underline-offset-2 hover:bg-brand-soft hover:underline"
+          className="inline-flex h-11 shrink-0 items-center whitespace-nowrap lg:h-9 gap-1 rounded-full px-1.5 text-xs font-bold text-brand underline-offset-2 hover:bg-brand-soft hover:underline"
         >
           <X className="size-3.5" aria-hidden strokeWidth={2.75} />
           Afficher tout

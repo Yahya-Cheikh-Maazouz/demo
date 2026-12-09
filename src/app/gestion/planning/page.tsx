@@ -15,12 +15,7 @@ import { can } from "@/lib/permissions";
 export const metadata: Metadata = { title: "Planning" };
 
 function PlanningTitle() {
-  return (
-    <div>
-      <p className="eyebrow mb-2">Agenda de l&apos;auto-école</p>
-      <h1 className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl">Planning</h1>
-    </div>
-  );
+  return <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>;
 }
 
 type Params = Awaited<PageProps<"/gestion/planning">["searchParams"]>;
@@ -44,8 +39,8 @@ async function PlanningContent({ params }: { params: Params }) {
   if (params.vue === "rdvpermis") {
     const base = { date: query.date, instructor: query.instructor };
     return (
-      <div className="space-y-4">
-        <div className="space-y-3">
+      <div className="space-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <PlanningTitle />
           <AgendaTabs
             active="rdvpermis"
@@ -77,21 +72,30 @@ async function PlanningContent({ params }: { params: Params }) {
 /** The size of the board: header with the four indicators, toolbar, legend, then the hour grid. */
 function PlanningSkeleton() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-1">
       <LoadingLabel>Chargement du planning…</LoadingLabel>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <PlanningTitle />
-          <Skeleton className="h-11 w-80 max-w-full rounded-xl" />
+          <Skeleton className="h-12 w-64 max-w-full rounded-xl lg:h-10" />
         </div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 lg:w-[30rem] lg:grid-cols-2 xl:w-[36rem] xl:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-[4.25rem] rounded-xl" />
-          ))}
+        <div className="flex max-w-full flex-wrap items-center gap-1">
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-20" />
+          <Skeleton className="h-11 w-24 lg:h-9" />
         </div>
       </div>
-      <Skeleton className="h-14 rounded-2xl" />
-      <Skeleton className="h-9 w-full max-w-3xl rounded-full" />
+      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 xl:flex-nowrap">
+        {["w-20", "w-9", "w-9", "w-44", "w-44", "w-28", "w-28", "min-w-32 flex-[1_1_9rem]", "w-24"].map((width, i) => (
+          <Skeleton key={i} className={`h-11 lg:h-9 ${width}`} />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1 lg:flex-nowrap lg:overflow-hidden">
+        {["w-32", "w-20", "w-20", "w-28", "w-16", "w-24", "w-40", "w-24", "w-28"].map((width, i) => (
+          <Skeleton key={i} className={`h-11 rounded-full lg:h-9 ${width}`} />
+        ))}
+      </div>
       <Skeleton className="h-[clamp(30rem,calc(100dvh-14rem),58rem)] rounded-2xl" />
     </div>
   );
@@ -100,11 +104,11 @@ function PlanningSkeleton() {
 /** RdvPermis: the title, the view tabs, then the panel (sub-tabs, banner, the tab's lists). */
 function RdvPermisSkeleton({ params }: { params: Params }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-1">
       <LoadingLabel>Chargement de RdvPermis…</LoadingLabel>
-      <div className="space-y-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <PlanningTitle />
-        <Skeleton className="h-11 w-80 max-w-full rounded-xl" />
+        <Skeleton className="h-12 w-64 max-w-full rounded-xl lg:h-10" />
       </div>
       <RdvPermisPanelSkeleton tab={parseRdvPermisTab(params.onglet)} />
     </div>
