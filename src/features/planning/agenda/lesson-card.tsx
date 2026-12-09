@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useContext, type CSSProperties, type DragEvent } from "react";
+import { createContext, useContext, useState, type MouseEventHandler, type CSSProperties, type DragEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Clock, TriangleAlert, UserRound, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
@@ -23,7 +25,7 @@ export function UnavailablePill({ lesson, iconOnly = false }: { lesson: Planning
         aria-haspopup="dialog"
         aria-label={`${label} : voir les rendez-vous concernés`}
         title={`${label} : voir les rendez-vous concernés`}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
+        className="relative z-10 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning">
         <TriangleAlert className="size-3" aria-hidden strokeWidth={2.5} />
       </button>
     );
@@ -298,7 +300,7 @@ function initialsVisibility(statusLabel: string): string {
   return "@min-[11rem]/card:flex"; // En attente de paiement
 }
 
-function instructorAvatarTone(firstName: string, lastName: string): string {
+export function instructorAvatarTone(firstName: string, lastName: string): string {
   const key = `${firstName}${lastName}`.split("").reduce((sum, char) => sum + char.charCodeAt(0), 0) % 5;
   return [
     "bg-blue-100 text-blue-700 ring-blue-300/60",
@@ -363,7 +365,8 @@ type ClusterCardProps = {
   style?: CSSProperties;
   className?: string;
   highlighted?: boolean;
-  onOpen: () => void;
+  onOpenDay: () => void;
+  onSelectLesson: (lessonId: string) => void;
 };
 
 /** One lesson line of a « N RDV » card: 16 px + 2 px gap. Frame (padding + borders): 10 px; header line: 18 px. */
@@ -376,8 +379,7 @@ const linesIn = (px: number) => Math.floor((px + 2) / CLUSTER_ROW_PX);
  * Week view with « Tous les moniteurs »: overlapping lessons of a day merged into one block (F-9),
  * one line per lesson (« C. Robert · SL ») on its motif colour with its status, so who, what and
  * which status read without a click (client's review). The header « 3 RDV · 09:00–10:30 » shows
- * when every line fits under it; a card too short for all lines ends with « +2 autres ». A click
- * opens the day view of that day, one column per instructor.
+ * when every line fits under it; a card too short for all lines ends with « +2 autres ».
  */
 function ClusterHeading({ count, start, end }: { count: number; start: string; end: string }) {
   return (
@@ -388,7 +390,54 @@ function ClusterHeading({ count, start, end }: { count: number; start: string; e
   );
 }
 
-export function ClusterCard({ lessons, start, end, heightPx, style, className, highlighted, onOpen }: ClusterCardProps) {
+export function ClusterCard({ onOpenDay, onSelectLesson, ...card }: ClusterCardProps) {
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  return (
+    <>
+      <ClusterTrigger {...card} expanded={Boolean(anchor)} onOpen={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        setAnchor(event.currentTarget);
+      }} />
+      {anchor && (
+        <Dialog open anchor={anchor} onClose={() => setAnchor(null)} title={`${card.lessons.length} rendez-vous`} description={formatDateLong(card.start)}
+          footer={<Button variant="secondary" onClick={() => { setAnchor(null); onOpenDay(); }}>Voir la journée</Button>}>
+          <div className="space-y-1" onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            const rows = Array.from(event.currentTarget.querySelectorAll("button"));
+            const index = rows.indexOf(document.activeElement as HTMLButtonElement);
+            event.preventDefault();
+            rows[(index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]?.focus();
+          }}>
+            {card.lessons.map((lesson, index) => {
+              const meta = CATEGORY_STYLE[lesson.type];
+              const who = lesson.instructor;
+              return (
+                <button key={lesson.id} type="button" data-autofocus={index === 0 || undefined} aria-label={lessonAccessibleName(lesson)} aria-haspopup="dialog"
+                  className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-left hover:bg-subtle"
+                  onClick={() => { setAnchor(null); onSelectLesson(lesson.id); }}>
+                  <span className="font-semibold tabular-nums">{shortRange(lesson.start, lesson.end)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words font-bold">{lesson.student.firstName} {lesson.student.lastName}</span>
+                    <span className="flex items-center gap-1 text-xs text-ink-muted"><meta.icon className={cn("size-4 shrink-0", meta.text)} aria-hidden />{motifsLabel(lesson)}</span>
+                  </span>
+                  {who ? <Avatar size="xs" initials={initials(who.firstName, who.lastName)} className={instructorAvatarTone(who.firstName, who.lastName)} /> : <span className="text-xs">{IN_ROOM_LABEL}</span>}
+                  <StatusPill lesson={lesson} />
+                </button>
+              );
+            })}
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+type ClusterTriggerProps = Omit<ClusterCardProps, "onOpenDay" | "onSelectLesson"> & {
+  expanded: boolean;
+  onOpen: MouseEventHandler<HTMLButtonElement>;
+};
+
+function ClusterTrigger({ lessons, start, end, heightPx, style, className, highlighted, expanded, onOpen }: ClusterTriggerProps) {
   const alerts = lessons.some((l) => l.alerts.length > 0);
   const preview = lessons.map(
     (l) => `${shortRange(l.start, l.end)} ${l.student.firstName} ${l.student.lastName} (${motifsLabel(l)}, ${instructorLine(l)}, ${cardStatus(l).label.toLowerCase()})`,
@@ -401,8 +450,8 @@ export function ClusterCard({ lessons, start, end, heightPx, style, className, h
         className,
       )}>
         <button type="button" data-lesson-ids={lessons.map((lesson) => lesson.id).join(" ")}
-          onClick={onOpen} aria-label={`${lessons.length} RDV : ${preview}. Voir la journée`}
-          className="shrink-0 rounded-sm px-0.5 text-left">
+          onClick={onOpen} aria-haspopup="dialog" aria-expanded={expanded} aria-label={`Ouvrir la liste des ${lessons.length} RDV : ${preview}`}
+          className="shrink-0 rounded-sm px-0.5 text-left after:absolute after:inset-0">
           <ClusterHeading count={lessons.length} start={start} end={end} />
         </button>
         <div className="min-h-0 space-y-0.5 overflow-y-auto">
@@ -420,7 +469,9 @@ export function ClusterCard({ lessons, start, end, heightPx, style, className, h
       type="button"
       data-lesson-ids={lessons.map((l) => l.id).join(" ")}
       onClick={onOpen}
-      aria-label={`${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${preview}${alerts ? ". Alerte" : ""}. Voir la journée`}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
+      aria-label={`Ouvrir la liste des ${lessons.length} RDV, ${formatDateLong(start)}, ${shortRange(start, end)} : ${preview}${alerts ? ". Alerte" : ""}`}
       title={preview}
       style={style}
       className={cn(

@@ -294,7 +294,7 @@ function Basket({ basket, students, instructors, canSeeStudents, canValidate }: 
   const results = !pending && state.results && state.results.length > 0 ? state.results : null;
 
   return (
-    <section aria-labelledby="rdvpermis-panier" className="space-y-4 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5 lg:sticky lg:top-6">
+    <section aria-labelledby="rdvpermis-panier" className="space-y-4 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5 lg:sticky lg:top-[calc(var(--staff-bar-height)+1.5rem)]">
       <div className="flex items-start justify-between gap-3">
         <h3 id="rdvpermis-panier" className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink">
           <ShoppingBasket className="size-5 text-brand" aria-hidden />

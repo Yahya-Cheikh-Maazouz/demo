@@ -88,8 +88,8 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
   }
 
   return (
-    <div className="mb-5 flex justify-end">
-      <form onSubmit={submit} role="search" className="relative w-full max-w-2xl">
+    <div className="min-w-0 max-w-2xl flex-1 text-ink">
+      <form onSubmit={submit} role="search" className="relative w-full">
         <label htmlFor="recherche-globale-eleve" className="sr-only">
           Rechercher un élève par son nom, son NEPH ou son téléphone
         </label>
@@ -112,7 +112,7 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
           }}
           placeholder="Rechercher un élève, un NEPH ou un téléphone…"
           autoComplete="off"
-          className="h-12 w-full rounded-2xl border border-line-strong bg-surface pl-12 pr-11 text-base text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
+          className="h-10 w-full rounded-2xl border border-line-strong bg-surface pl-12 pr-11 text-base text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
         />
         {query && (
           <button
@@ -130,7 +130,7 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
         )}
 
         {open && query.trim() && (
-          <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-line bg-surface p-2 shadow-raised">
+          <div className="absolute inset-x-0 top-full z-40 mt-2 max-h-[65dvh] overflow-y-auto rounded-2xl max-sm:fixed max-sm:inset-x-2 max-sm:top-(--staff-bar-height) border border-line bg-surface p-2 shadow-raised">
             {results.length > 0 ? (
               <ul className="divide-y divide-line" aria-label="Élèves trouvés">
                 {results.map((student) => (

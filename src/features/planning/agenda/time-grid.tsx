@@ -298,8 +298,8 @@ export function TimeGrid({
   const nowMs = Date.parse(now);
   const nowDay = dayKey(now);
   const template = {
-    gridTemplateColumns: `4rem repeat(${columns.length}, minmax(${minColumnWidth}, 1fr))`,
-    minWidth: `calc(4rem + ${columns.length} * ${minColumnWidth})`,
+    gridTemplateColumns: `4rem repeat(${columns.length}, minmax(var(--planning-column-min, ${minColumnWidth}), 1fr))`,
+    minWidth: `calc(4rem + ${columns.length} * var(--planning-column-min, ${minColumnWidth}))`,
   };
   const headerRef = useRef<HTMLDivElement>(null);
   const followScroll = (event: UIEvent<HTMLDivElement>) => {
@@ -326,14 +326,14 @@ export function TimeGrid({
     <div
       role="region"
       aria-label="Grille horaire (heure de Paris)"
-      className="relative overflow-clip rounded-2xl border border-line bg-surface shadow-card"
+      className="relative overflow-clip print:[--planning-column-min:0rem] rounded-2xl border border-line bg-surface shadow-card"
     >
       {/* One vertical scroll, the page's (client's review): the days stay pinned under the top of the
           screen (under the phone bar below lg, under the pinned legend from lg); they follow the body's horizontal scroll. Empty corner
           over the hours: one time zone, the region's name says Paris. */}
       <div
         ref={headerRef}
-        className="sticky top-[calc(3.5rem+1px+env(safe-area-inset-top))] z-30 overflow-hidden border-b border-line bg-surface lg:top-9"
+        className="sticky top-(--staff-bar-height) z-30 overflow-hidden border-b border-line bg-surface lg:top-[calc(var(--staff-bar-height)+var(--planning-sticky-gap,var(--planning-legend-height,2.25rem)))] print:static"
       >
         <div className="grid" style={template}>
           <div className="sticky left-0 z-10 bg-surface" />
@@ -528,7 +528,8 @@ export function TimeGrid({
                         end={last.end}
                         heightPx={clusterHeight}
                         highlighted={highlightId !== null && group.some((s) => s.id === highlightId)}
-                        onOpen={() => onOpenDay(column.dayKey)}
+                        onOpenDay={() => onOpenDay(column.dayKey)}
+                        onSelectLesson={onSelectLesson}
                         className={Date.parse(last.end) <= nowMs ? "saturate-50 hover:saturate-100" : undefined}
                         style={{ position: "absolute", top: top + 1, height: clusterHeight, ...position }}
                       />

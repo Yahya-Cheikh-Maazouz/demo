@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
@@ -27,8 +27,6 @@ type AgendaToolbarProps = {
   onNewLesson: () => void;
   studentQuery: string;
   onStudentQueryChange: (value: string) => void;
-  showFreeSlots: boolean;
-  onToggleFreeSlots: () => void;
 };
 
 /**
@@ -48,8 +46,6 @@ export function AgendaToolbar({
   onNewLesson,
   studentQuery,
   onStudentQueryChange,
-  showFreeSlots,
-  onToggleFreeSlots,
 }: AgendaToolbarProps) {
   const [previousLabel, nextLabel] = STEP_LABELS[query.view];
   const control = "max-lg:h-11 lg:h-9 lg:gap-1 lg:px-2 lg:text-xs";
@@ -111,9 +107,6 @@ export function AgendaToolbar({
           Indisponibilité
         </Button>
       )}
-      <Button variant={showFreeSlots ? "primary" : "secondary"} size="sm" className={control} onClick={onToggleFreeSlots} aria-pressed={showFreeSlots} icon={<SlidersHorizontal className="size-4" aria-hidden />}>
-        Créneaux libres
-      </Button>
       <label className="relative flex h-11 min-w-32 flex-[1_1_9rem] items-center gap-1 rounded-lg border border-line-strong bg-canvas px-2 text-xs focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 lg:h-9 xl:ml-auto xl:max-w-64">
         <Search className="size-4 shrink-0 text-ink-muted" aria-hidden />
         <span className="sr-only">Rechercher un élève</span>

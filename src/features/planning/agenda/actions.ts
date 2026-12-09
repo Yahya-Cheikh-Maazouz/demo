@@ -44,7 +44,7 @@ const DURATIONS = [1, 1.5, 2];
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
 
 /** Finds the next (or most recent) appointment for the planning toolbar's student search. */
-export async function findStudentLessonAction(query: string): Promise<{ date: string; lessonId: string } | null> {
+export async function findStudentLessonAction(query: string, includeCancelled = false): Promise<{ date: string; lessonId: string } | null> {
   const normalized = query.trim().toLocaleLowerCase("fr");
   if (normalized.length < 2 || normalized.length > 120) return null;
 
@@ -56,7 +56,7 @@ export async function findStudentLessonAction(query: string): Promise<{ date: st
       new Date(now + 62 * 24 * 60 * 60 * 1000).toISOString(),
     );
     const matches = planning.lessons
-      .filter((lesson) => `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalized))
+      .filter((lesson) => (includeCancelled || lesson.status !== "annule" || lesson.noShow) && `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalized))
       .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     if (matches.length === 0) return null;
     const next = matches.find((lesson) => Date.parse(lesson.start) >= now) ?? matches[matches.length - 1];

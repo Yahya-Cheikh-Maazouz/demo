@@ -21,7 +21,7 @@ export function Legend({ active, onChange }: LegendProps) {
     <div
       role="group"
       aria-label="Légende : filtrer les créneaux par catégorie"
-      className="contents lg:sticky lg:top-0 lg:z-30 lg:flex lg:min-w-0 lg:items-center lg:overflow-x-auto lg:bg-canvas"
+      className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-wrap lg:items-center"
     >
       {LEGEND_CATEGORIES.map((category) => {
         const meta = CATEGORY_STYLE[category];
@@ -34,7 +34,7 @@ export function Legend({ active, onChange }: LegendProps) {
             onClick={() => onChange(pressed ? null : category)}
             title={pressed ? "Cliquer à nouveau pour tout afficher" : `N'afficher que : ${meta.label}`}
             className={cn(
-              "inline-flex h-11 shrink-0 items-center whitespace-nowrap lg:h-9 gap-1 rounded-full border px-1 xl:px-1.5 text-xs font-semibold transition-colors focus-visible:-outline-offset-2",
+              "inline-flex h-11 shrink-0 items-center whitespace-nowrap lg:h-9 gap-1 rounded-full border px-1 text-xs font-semibold transition-colors focus-visible:-outline-offset-2",
               pressed
                 ? cn("font-bold text-ink ring-2", meta.pressed)
                 : "border-transparent text-ink-muted hover:border-line hover:bg-surface hover:text-ink",

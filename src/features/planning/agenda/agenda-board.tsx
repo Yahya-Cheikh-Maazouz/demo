@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { BookOpen, CalendarRange, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
+import { BookOpen, CalendarRange, Printer, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { PrintButton } from "@/components/ui/print-button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
@@ -24,7 +25,7 @@ import type {
   UnavailabilityRule,
 } from "@/lib/types";
 import { rdvPermisHref } from "../rdvpermis/href";
-import { UnavailabilityConflictContext } from "./lesson-card";
+import { instructorAvatarTone, UnavailabilityConflictContext } from "./lesson-card";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
 import { UnavailabilityRules } from "../unavailability/unavailability-rules";
@@ -49,7 +50,7 @@ import { PlanningIndicators } from "./indicators";
 import { Legend } from "./legend";
 import { LessonFormDialog, type LessonFormMode } from "./lesson-form";
 import { LessonPanel } from "./lesson-panel";
-import { CATEGORY_STYLE, lessonMatches } from "./motif-meta";
+import { CATEGORY_STYLE, isCancelled, lessonMatches } from "./motif-meta";
 import { MonthGrid } from "./month-grid";
 import type { PlanningPermissions } from "./planning-permissions";
 import { ReplanList } from "./replan-list";
@@ -144,6 +145,25 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const [studentQuery, setStudentQuery] = useState(() => searchParams.get("recherche") ?? "");
   const [showFreeSlots, setShowFreeSlots] = useState(false);
 
+  const [showCancelled, setShowCancelled] = useState(false);
+  const legendRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = legendRow.current;
+    if (!row?.parentElement) return;
+    const board = row.parentElement;
+    const update = () => {
+      if (window.matchMedia("print").matches) return;
+      board.style.setProperty("--planning-legend-height", `${row.offsetHeight}px`);
+      const grid = window.matchMedia("(min-width: 48rem)").matches;
+      board.style.setProperty("--planning-print-grid", grid ? "block" : "none");
+      board.style.setProperty("--planning-print-list", grid ? "none" : "block");
+    };
+    const observer = new ResizeObserver(update);
+    update();
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+
   function show(next: Omit<Feedback, "id">) {
     setFeedback((previous) => ({ ...next, id: (previous?.id ?? 0) + 1 }));
   }
@@ -216,7 +236,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const normalizedStudentQuery = studentQuery.trim().toLocaleLowerCase("fr");
   const matchesStudent = (lesson: PlanningLesson) =>
     !normalizedStudentQuery || `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery);
-  const instructorLessons = lessons.filter((lesson) => lessonOfInstructor(lesson) && matchesStudent(lesson));
+  const instructorLessons = lessons.filter((lesson) => (showCancelled || !isCancelled(lesson)) && lessonOfInstructor(lesson) && matchesStudent(lesson));
   const instructorBlocks = unavailabilities.filter(blockOfInstructor);
   const visibleLessons = instructorLessons.filter((l) => lessonMatches(l, motif));
   const visibleBlocks = motif === null || motif === "indisponibilite" ? instructorBlocks : [];
@@ -236,6 +256,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     const matches = lessons
       .filter(
         (lesson) =>
+          (showCancelled || !isCancelled(lesson)) &&
           (!selectedInstructor || lesson.instructor?.id === selectedInstructor.id) &&
           `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery),
       )
@@ -255,7 +276,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     if (targetLesson && showLocalMatch(targetLesson.id)) return () => { cancelled = true; };
 
     const timer = window.setTimeout(() => {
-      void findStudentLessonAction(studentQuery).then((result) => {
+      void findStudentLessonAction(studentQuery, showCancelled).then((result) => {
         if (cancelled || !result) return;
         router.push(agendaHref({ view: "jour", date: result.date, instructor: filterId, motif: null, rdv: result.lessonId }));
       });
@@ -264,7 +285,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [normalizedStudentQuery, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, router]);
+  }, [normalizedStudentQuery, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, showCancelled, router]);
 
   // Remove the one-shot action from the URL so a refresh never reopens a form.
   useEffect(() => {
@@ -523,7 +544,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
 
   return (
     <UnavailabilityConflictContext.Provider value={openConflict}>
-    <div className="space-y-1" aria-busy={isNavigating || isMoving || undefined}>
+    <div className={cn("space-y-1", replanOpen && "[--planning-sticky-gap:0px]")} aria-busy={isNavigating || isMoving || undefined}>
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>
@@ -567,8 +588,6 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         onNewLesson={() => openCreate()}
         studentQuery={studentQuery}
         onStudentQueryChange={setStudentQuery}
-        showFreeSlots={showFreeSlots}
-        onToggleFreeSlots={() => setShowFreeSlots((value) => !value)}
       />
 
       <div aria-live="polite" className="empty:hidden">
@@ -594,7 +613,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         )}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1 bg-canvas lg:sticky lg:top-0 lg:z-30 lg:flex-nowrap lg:has-[ul]:contents">
+      <div ref={legendRow} className={cn("flex min-w-0 flex-wrap items-center gap-1 bg-canvas print:static!", !replanOpen && "lg:sticky lg:top-(--staff-bar-height) lg:z-30 lg:flex-nowrap")}>
         <ReplanList
           lessons={planning.toReplan}
           open={replanOpen}
@@ -602,6 +621,18 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           onOpenLesson={openPanel}
         />
         <Legend active={motif} onChange={setMotif} />
+        <div role="group" aria-label="Affichage et impression du planning" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 lg:shrink-0 print:hidden">
+          <PlanningToggle label="Créneaux libres" pressed={showFreeSlots} onClick={() => setShowFreeSlots((value) => !value)} />
+          <PlanningToggle label="Annulés" pressed={showCancelled} onClick={() => setShowCancelled((value) => !value)} />
+          <PrintButton
+            label="Imprimer"
+            fileName={`Planning · ${period}`}
+            variant="ghost"
+            size="sm"
+            icon={<Printer className="size-4" aria-hidden />}
+            className="h-11 gap-1! px-1! text-xs! lg:h-9"
+          />
+        </div>
       </div>
       <p className="sr-only" aria-live="polite">
         {motif ? `Filtre « ${CATEGORY_STYLE[motif].label} » : ${visibleCount} créneau${visibleCount > 1 ? "x" : ""} sur cette période.` : ""}
@@ -665,7 +696,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         />
       ) : (
         <>
-          <div className="hidden space-y-2 md:block">
+          <div className="hidden space-y-2 md:block print:[display:var(--planning-print-grid,block)]!">
             {orphanBlocks.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-ink-muted">Autres indisponibilités du jour :</span>
@@ -720,7 +751,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
               </p>
             )}
           </div>
-          <div className="md:hidden">
+          <div className="md:hidden print:[display:var(--planning-print-list,none)]!">
             <AgendaList
               days={loadedDays}
               now={now}
@@ -847,6 +878,17 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
 // ---------------------------------------------------------------------------
 // Column headers
 
+function PlanningToggle({ label, pressed, onClick }: { label: string; pressed: boolean; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" aria-pressed={pressed} onClick={onClick} className="h-11 gap-1! px-1! text-xs! lg:h-9">
+      <span aria-hidden className={cn("flex h-4 w-7 items-center rounded-full px-0.5", pressed ? "bg-brand" : "bg-ink-subtle")}>
+        <span className={cn("size-3 rounded-full bg-white transition-transform", pressed && "translate-x-3")} />
+      </span>
+      {label}
+    </Button>
+  );
+}
+
 function DayHeader({ day, isToday, href }: { day: string; isToday: boolean; href: string }) {
   const weekday = formatWeekdayShort(noonOf(day)).replace(".", "");
   return (
@@ -879,14 +921,12 @@ function InstructorHeader({ instructor, vehicleLabel }: { instructor: PlanningIn
     .join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
-      <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="sm" />
+      <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="sm" className={cn("ring-1", instructorAvatarTone(instructor.firstName, instructor.lastName))} />
       <div className="min-w-0">
-        <p className="truncate text-sm font-bold text-ink">
+        <p className="break-words text-sm font-bold text-ink">
           {instructor.firstName} {instructor.lastName}
         </p>
-        <p className="truncate text-xs text-ink-muted" title={details}>
-          {details}
-        </p>
+        {details && <p className="text-xs text-ink-muted">{details}</p>}
       </div>
     </div>
   );

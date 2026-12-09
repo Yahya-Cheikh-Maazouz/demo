@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 
 type DialogProps = {
   open: boolean;
+  anchor?: HTMLElement;
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
@@ -26,7 +27,7 @@ type DialogProps = {
  * is one (an unnamed scroller): the title then takes the focus (WAI-ARIA dialog pattern). React's
  * `autoFocus` cannot do it: it runs before showModal(), while the dialog is still hidden.
  */
-export function Dialog({ open, onClose, title, description, children, footer, variant = "modal", className }: DialogProps) {
+export function Dialog({ open, anchor, onClose, title, description, children, footer, variant = "modal", className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -48,7 +49,29 @@ export function Dialog({ open, onClose, title, description, children, footer, va
       else if (document.activeElement === bodyRef.current || document.activeElement === dialog) titleRef.current?.focus();
     }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+    if (!open || !anchor) return;
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const maxTop = document.documentElement.clientHeight - dialog.offsetHeight - 8;
+      const maxLeft = document.documentElement.clientWidth - dialog.offsetWidth - 8;
+      const below = rect.bottom + 4;
+      const top = below <= maxTop ? below : rect.top - dialog.offsetHeight - 4;
+      dialog.style.top = `${Math.max(8, Math.min(top, maxTop))}px`;
+      dialog.style.left = `${Math.max(8, Math.min(rect.left, maxLeft))}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(dialog);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      dialog.style.removeProperty("top");
+      dialog.style.removeProperty("left");
+    };
+  }, [open, anchor]);
 
   // Next.js keeps the previous page mounted but hidden (<Activity>) after a navigation. A modal
   // left open there would stay in the top layer and make the new page inert. The layout cleanup
@@ -94,6 +117,7 @@ export function Dialog({ open, onClose, title, description, children, footer, va
           : "sm:m-auto sm:max-w-lg sm:rounded-3xl lg:my-0 lg:mr-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[28rem] lg:max-w-none lg:rounded-r-none",
         "backdrop:bg-ink/50 backdrop:backdrop-blur-[2px]",
         "open:animate-[dialog-in_200ms_ease-out]",
+        anchor && "inset-auto m-0! max-w-[calc(100%-1rem)] rounded-2xl",
         className,
       )}
     >

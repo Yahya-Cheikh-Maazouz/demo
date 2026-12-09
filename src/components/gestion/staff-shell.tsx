@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
-import { CreditCard, LogOut } from "lucide-react";
+import Link from "next/link";
+import { Bell, CreditCard, LogOut } from "lucide-react";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
@@ -99,12 +100,12 @@ function NavSkeleton() {
   );
 }
 
-function LogoutButton() {
+function LogoutButton({ onBrand = false }: { onBrand?: boolean }) {
   return (
     <form action={logout}>
       <button
         type="submit"
-        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
+        className={`flex size-11 items-center justify-center rounded-full hover:bg-danger-soft hover:text-danger ${onBrand ? "text-on-brand focus-visible:outline-white" : "text-ink-subtle"}`}
         aria-label="Se déconnecter"
         title="Se déconnecter"
       >
@@ -134,17 +135,22 @@ async function SidebarUser() {
 }
 
 async function HeaderUser() {
-  const user = await getStaffUser();
+  const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex shrink-0 items-center gap-1">
+      {staffSections(user, status).includes("accueil") && (
+        <Link href="/gestion#tdb-alertes" aria-label="Notifications : alertes à traiter" title="Alertes à traiter" className="flex size-11 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-white">
+          <Bell className="size-5" aria-hidden />
+        </Link>
+      )}
       <span className="hidden text-right sm:block">
-        <span className="block text-sm font-semibold text-ink">
+        <span className="block text-sm font-semibold">
           {user.firstName} {user.lastName}
         </span>
-        <span className="block text-xs text-ink-subtle">{ROLE_LABELS[user.role]}</span>
+        <span className="block text-xs">{ROLE_LABELS[user.role]}</span>
       </span>
-      <Avatar initials={initials(user.firstName, user.lastName)} size="sm" className="ml-2" />
-      <LogoutButton />
+      <Avatar initials={initials(user.firstName, user.lastName)} size="sm" className="bg-surface! text-ink!" />
+      <LogoutButton onBrand />
     </div>
   );
 }
@@ -156,7 +162,7 @@ async function HeaderUser() {
  */
 export function StaffShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh [--staff-bar-height:calc(3.5rem+env(safe-area-inset-top))] [&_#tdb-alertes]:scroll-mt-20 print:[&>div>aside]:hidden print:[&>div>div]:pl-0!">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-raised"
@@ -181,14 +187,21 @@ export function StaffShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
       >
-        <header className="sticky top-0 z-30 border-b border-line bg-surface/90 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
-          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-            <Suspense fallback={<TenantBrandSkeleton />}>
-              <TenantBrand href="/gestion" />
+        <header className="sticky top-0 z-40 bg-brand-strong text-on-brand pt-[env(safe-area-inset-top)] [background-color:oklch(from_var(--brand)_min(l,0.52)_c_h)] print:hidden">
+          <div className="flex h-14 items-center gap-1 px-2 sm:gap-3 sm:px-6">
+            <div className="min-w-0 shrink-0 max-sm:[&_a>span:last-child]:sr-only lg:hidden">
+              <Suspense fallback={<Skeleton className="size-9" />}>
+                <TenantBrand href="/gestion" tone="dark" className="[&>span:first-child]:bg-surface [&>span:first-child]:text-ink" />
+              </Suspense>
+            </div>
+            <Suspense fallback={<Skeleton className="h-10 min-w-0 max-w-2xl flex-1" />}>
+              <GlobalStudentSearchSlot />
             </Suspense>
-            <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
-              <HeaderUser />
-            </Suspense>
+            <div className="ml-auto">
+              <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
+                <HeaderUser />
+              </Suspense>
+            </div>
           </div>
         </header>
 
@@ -196,11 +209,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
           id="contenu"
           tabIndex={-1}
           data-premium-layout
-          className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-6 lg:pb-10"
+          className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-3 lg:pb-10"
         >
-          <Suspense fallback={<div className="mb-5 h-12 w-full max-w-2xl rounded-2xl border border-line bg-surface/70" />}>
-            <GlobalStudentSearchSlot />
-          </Suspense>
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
           </Suspense>
@@ -210,7 +220,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
 
       <nav
         aria-label="Navigation principale"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden print:hidden"
       >
         <Suspense fallback={<div className="h-15" />}>
           <TabbarNav />
