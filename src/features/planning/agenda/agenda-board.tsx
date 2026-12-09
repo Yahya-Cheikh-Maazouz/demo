@@ -925,12 +925,12 @@ function DayHeader({ day, isToday, href }: { day: string; isToday: boolean; href
       href={href}
       aria-label={`${formatDateLong(noonOf(day))}${isToday ? " (aujourd'hui)" : ""} : voir la journée`}
       aria-current={isToday ? "date" : undefined}
-      className="flex flex-col items-center gap-0.5 py-2 transition-colors hover:bg-subtle"
+      className="flex items-center justify-center gap-1.5 py-1 transition-colors hover:bg-subtle"
     >
       <span className="text-[11px] font-bold tracking-[0.12em] text-ink-subtle uppercase">{weekday}</span>
       <span
         className={cn(
-          "flex size-8 items-center justify-center rounded-full text-lg font-extrabold tabular-nums",
+          "flex size-6 items-center justify-center rounded-full text-sm font-extrabold tabular-nums",
           isToday ? "bg-brand text-on-brand" : "text-ink",
         )}
       >
