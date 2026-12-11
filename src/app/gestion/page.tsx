@@ -109,7 +109,9 @@ async function HomeOrFirstSection() {
           </CardRow>
         </section>
 
-        <RequestsSection />
+        <Suspense fallback={<RequestsSectionSkeleton />}>
+          <RequestsSection />
+        </Suspense>
       </div>
     </DashboardToastProvider>
   );

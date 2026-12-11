@@ -1,5 +1,6 @@
-import { ChevronDown } from "lucide-react";
-import { Suspense, type ReactNode } from "react";
+import { Ban, ClipboardCheck, FileClock, Inbox, MessageSquareShare, RefreshCcwDot, UserX, type LucideIcon } from "lucide-react";
+import { Suspense, type ComponentType } from "react";
+import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import {
   EvaluationsToValidateCard,
   EvaluationsToValidateCardSkeleton,
@@ -13,11 +14,13 @@ import {
   RecentNoShowsCard,
   RecentNoShowsCardSkeleton,
 } from "@/features/planning/staff/todo-cards";
+import { getStaffUser } from "@/lib/api/gestion";
+import { getDashboardAlerts } from "@/lib/api/tableau-de-bord";
+import { can } from "@/lib/permissions";
+import { DashboardCard, DashboardCardHeader, DashboardCardHeaderSkeleton, DashboardCardSkeleton } from "./card-header";
+import { RequestsBrowser, type RequestEntry } from "./requests-browser";
 
-/**
- * Anchors of « Demandes à traiter » that the « Alertes à traiter » rows link to (D2, D8). A card
- * the person may not see renders nothing: its anchor collapses (`empty:hidden`).
- */
+/** Anchors of « Demandes à traiter » that the « Alertes à traiter » rows link to (D2, D8). */
 export const REQUEST_ANCHORS = {
   lateCancellations: "annulations-tardives",
   fieldCancellations: "annulations-terrain",
@@ -27,81 +30,80 @@ export const REQUEST_ANCHORS = {
   noShows: "absences-recentes",
 } as const;
 
-function Anchor({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <div id={id} className="flex min-w-0 flex-col scroll-mt-20 *:flex-1 empty:hidden lg:scroll-mt-6">
-      {children}
-    </div>
-  );
-}
+const HEADING_ID = "demandes-a-traiter";
 
-function RequestsTitle() {
-  return (
-    <h2 id="demandes-a-traiter" className="text-base leading-tight font-semibold tracking-[-0.02em] text-ink">
-      Demandes à traiter
-    </h2>
-  );
-}
+type Kind = {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  /** The right its card asks before rendering anything. */
+  right: Parameters<typeof can>[1];
+  Card: ComponentType;
+  Fallback: ComponentType;
+  /** The card renders nothing when nothing waits: leave the kind out of the menu then. */
+  hiddenWhenClear?: boolean;
+};
+
+/** The kinds of request in the order of before; each card is unchanged inside. */
+const KINDS: Kind[] = [
+  { id: REQUEST_ANCHORS.lateCancellations, title: "Justificatifs d'annulation tardive", icon: FileClock, right: "eleves.voir", Card: LateCancellationsCard, Fallback: LateCancellationsCardSkeleton },
+  // Cancellations and absences reported from the tablets: the slot to free or reschedule.
+  { id: REQUEST_ANCHORS.fieldCancellations, title: "Annulations terrain", icon: Ban, right: "planning.voir", Card: FieldCancellationsCard, Fallback: FieldCancellationsCardSkeleton },
+  // Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts.
+  { id: REQUEST_ANCHORS.instructorRequests, title: "Demandes des moniteurs", icon: MessageSquareShare, right: "planning.voir", Card: InstructorRequestsCard, Fallback: InstructorRequestsCardSkeleton },
+  { id: REQUEST_ANCHORS.syncConflicts, title: "Conflits de synchronisation", icon: RefreshCcwDot, right: "planning.voir", Card: SyncConflictsCard, Fallback: SyncConflictsCardSkeleton },
+  { id: REQUEST_ANCHORS.evaluations, title: "Évaluations de départ", icon: ClipboardCheck, right: "eleves.voir", Card: EvaluationsToValidateCard, Fallback: EvaluationsToValidateCardSkeleton, hiddenWhenClear: true },
+  { id: REQUEST_ANCHORS.noShows, title: "Absences non justifiées", icon: UserX, right: "eleves.voir", Card: RecentNoShowsCard, Fallback: RecentNoShowsCardSkeleton },
+];
 
 /**
- * « Demandes à traiter » (D2): the decisions the agency owes, the home's cards of before, unchanged
- * inside and in the same order, each in its own <Suspense> and under its anchor.
+ * « Demandes à traiter » (D2): the decisions the agency owes. A menu of the kinds the person may
+ * see, each with the summary and count of its « Alertes à traiter » row, and the selected kind's
+ * card beside it. Reads the session: render inside <Suspense fallback={<RequestsSectionSkeleton />}>.
  */
-export function RequestsSection() {
+export async function RequestsSection() {
+  const [user, alerts] = await Promise.all([getStaffUser(), getDashboardAlerts()]);
+  const entries: RequestEntry[] = KINDS.filter((kind) => can(user, kind.right)).flatMap(({ id, title, icon: Icon, Card, Fallback, hiddenWhenClear }) => {
+    const alert = alerts.items.find((item) => item.href === `#${id}`);
+    if (hiddenWhenClear && !alert) return [];
+    return [{
+      id,
+      title,
+      icon: <Icon className="size-3.5" strokeWidth={2.25} />,
+      summary: alert?.label ?? null,
+      count: alert?.count ?? 0,
+      panel: <Suspense fallback={<Fallback />}><Card /></Suspense>,
+    }];
+  });
+  if (entries.length === 0) return null;
+  const waiting = entries.reduce((sum, entry) => sum + entry.count, 0);
+
   return (
-    // shortcut: the « Alertes à traiter » rows (#fragment links) open this fold through the browser's native auto-expand of <details>; add a hashchange opener if a browser without it is reported.
-    <details className="group rounded-2xl border border-line/80 bg-surface shadow-card">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
-        <RequestsTitle />
-        <span className="flex items-center gap-1 text-sm font-semibold text-brand">
-          <span className="group-open:hidden">Afficher</span>
-          <span className="hidden group-open:inline">Masquer</span>
-          <ChevronDown className="size-4 transition-transform duration-150 ease-out group-open:rotate-180" aria-hidden />
-        </span>
-      </summary>
-      {/* Rows of aligned cards, as on the rest of the dashboard. */}
-      <div className="grid gap-2 px-2 pb-2 lg:grid-cols-3">
-        <Anchor id={REQUEST_ANCHORS.lateCancellations}>
-          <Suspense fallback={<LateCancellationsCardSkeleton />}>
-            <LateCancellationsCard />
-          </Suspense>
-        </Anchor>
-        {/* Cancellations and absences reported from the tablets: the slot to free or reschedule. */}
-        <Anchor id={REQUEST_ANCHORS.fieldCancellations}>
-          <Suspense fallback={<FieldCancellationsCardSkeleton />}>
-            <FieldCancellationsCard />
-          </Suspense>
-        </Anchor>
-        {/* Instructors' Bureau and tablets (M8, M12): requests to the secretariat, sync conflicts. */}
-        <Anchor id={REQUEST_ANCHORS.instructorRequests}>
-          <Suspense fallback={<InstructorRequestsCardSkeleton />}>
-            <InstructorRequestsCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.syncConflicts}>
-          <Suspense fallback={<SyncConflictsCardSkeleton />}>
-            <SyncConflictsCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.evaluations}>
-          <Suspense fallback={<EvaluationsToValidateCardSkeleton />}>
-            <EvaluationsToValidateCard />
-          </Suspense>
-        </Anchor>
-        <Anchor id={REQUEST_ANCHORS.noShows}>
-          <Suspense fallback={<RecentNoShowsCardSkeleton />}>
-            <RecentNoShowsCard />
-          </Suspense>
-        </Anchor>
-      </div>
-    </details>
+    <DashboardCard labelledBy={HEADING_ID}>
+      <DashboardCardHeader
+        id={HEADING_ID}
+        icon={Inbox}
+        title="Demandes à traiter"
+        chip={waiting > 0 ? `${waiting} en attente` : undefined}
+      />
+      <RequestsBrowser entries={entries} labelledBy={HEADING_ID} />
+    </DashboardCard>
   );
 }
 
 export function RequestsSectionSkeleton() {
   return (
-    <div className="flex min-h-11 items-center rounded-2xl border border-line/80 bg-surface px-3 py-2 shadow-card">
-      <RequestsTitle />
-    </div>
+    <DashboardCardSkeleton>
+      <LoadingLabel>Chargement des demandes…</LoadingLabel>
+      <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
+      <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+        <div className="flex flex-col gap-1 border-b border-line bg-subtle/40 p-2 lg:rounded-bl-[11px] lg:border-r lg:border-b-0">
+          {[0, 1, 2].map((row) => <Skeleton key={row} className="h-11 rounded-md" />)}
+        </div>
+        <div className="p-3">
+          <Skeleton className="h-32 rounded-md" />
+        </div>
+      </div>
+    </DashboardCardSkeleton>
   );
 }
