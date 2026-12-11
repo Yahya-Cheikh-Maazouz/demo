@@ -27,8 +27,8 @@ export type LegendCategory = LessonType | "indisponibilite";
 
 /** Order of the legend. */
 export const LEGEND_CATEGORIES: readonly LegendCategory[] = [
-  "evaluation",
   "conduite",
+  "evaluation",
   "code",
   "examen",
   "examen_blanc",
