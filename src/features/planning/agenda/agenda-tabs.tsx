@@ -25,7 +25,7 @@ export function AgendaTabs({ active, hrefs, showRdvPermis, className }: AgendaTa
               href={hrefs[tab]}
               aria-current={active === tab ? "page" : undefined}
               className={cn(
-                "inline-flex h-11 lg:h-9 items-center rounded-lg px-2 text-xs font-bold whitespace-nowrap transition-colors",
+                "inline-flex h-11 lg:h-8 items-center rounded-lg px-2 text-xs font-bold whitespace-nowrap transition-colors",
                 active === tab ? "bg-brand-soft text-brand" : "text-ink-muted hover:bg-subtle hover:text-ink",
               )}
             >

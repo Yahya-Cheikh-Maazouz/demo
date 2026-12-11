@@ -610,8 +610,6 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         canCreate={permissions.canCreate}
         onNewUnavailability={() => openUnavailability()}
         onNewLesson={() => openCreate()}
-        studentQuery={studentQuery}
-        onStudentQueryChange={setStudentQuery}
       />
 
       <div aria-live="polite" className="empty:hidden">
@@ -637,7 +635,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         )}
       </div>
 
-      <div ref={legendRow} className={cn("flex min-w-0 flex-wrap items-center gap-1 bg-canvas print:static!", !replanOpen && "lg:sticky lg:top-(--staff-bar-height) lg:z-30 lg:flex-nowrap")}>
+      <div ref={legendRow} className={cn("flex min-w-0 flex-wrap items-center gap-1 bg-canvas print:static! lg:gap-y-0", !replanOpen && "lg:sticky lg:top-(--staff-bar-height) lg:z-30")}>
         <ReplanList
           lessons={planning.toReplan}
           open={replanOpen}

@@ -66,23 +66,30 @@ export function lessonAccessibleName(lesson: PlanningLesson): string {
 }
 
 /**
- * `wrap` (inside a lesson card only): a long label (« En attente de paiement ») goes on two lines
- * instead of being cut, and a card too narrow for any word of it shows the status icon alone (the
- * status stays in the card's accessible name, like the 30-minute cards).
+ * One-line oval pill. `inCard` (grid lesson card only): a long label (« Effectué · signature en
+ * attente ») shows its short form unless the card is wide, and a card too narrow for any word shows
+ * the icon alone. The full label stays in the title and the card's accessible name.
  */
-export function StatusPill({ lesson, className, wrap = false }: { lesson: PlanningLesson; className?: string; wrap?: boolean }) {
+export function StatusPill({ lesson, className, inCard = false }: { lesson: PlanningLesson; className?: string; inCard?: boolean }) {
   const status = cardStatus(lesson);
   return (
     <span
+      title={inCard ? status.label : undefined}
       className={cn(
-        "inline-flex max-w-full items-center gap-1 px-1.5 text-[11px] font-bold",
-        wrap ? "min-h-[18px] rounded-[9px] py-[3px] leading-3" : "h-[18px] rounded-full leading-none whitespace-nowrap",
+        "inline-flex h-[18px] max-w-full items-center gap-1 rounded-full px-1.5 text-[11px] leading-none font-bold whitespace-nowrap",
         status.className,
         className,
       )}
     >
       <status.icon className="size-3 shrink-0" aria-hidden strokeWidth={2.5} />
-      <span className={wrap ? "hidden min-w-0 @min-[4.75rem]/card:inline" : "truncate"}>{status.label}</span>
+      {inCard && status.short ? (
+        <>
+          <span className="hidden min-w-0 truncate @min-[4.75rem]/card:inline @min-[14rem]/card:hidden">{status.short}</span>
+          <span className="hidden min-w-0 truncate @min-[14rem]/card:inline">{status.label}</span>
+        </>
+      ) : (
+        <span className={inCard ? "hidden min-w-0 truncate @min-[4.75rem]/card:inline" : "truncate"}>{status.label}</span>
+      )}
     </span>
   );
 }
@@ -233,11 +240,11 @@ export function LessonCard({
                     <InstructorShort
                       firstName={lesson.instructor.firstName}
                       lastName={lesson.instructor.lastName}
-                      visibility={initialsVisibility(cardStatus(lesson).label)}
+                      visibility={initialsVisibility(cardStatus(lesson).short ?? cardStatus(lesson).label)}
                     />
                   )
                 )}
-                <StatusPill lesson={lesson} wrap className="min-w-0" />
+                <StatusPill lesson={lesson} inCard className="min-w-0" />
               </span>
             ) : (
               <>
@@ -249,7 +256,7 @@ export function LessonCard({
                   )}
                 </span>
                 <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  <StatusPill lesson={lesson} wrap />
+                  <StatusPill lesson={lesson} inCard />
                   <AlertMark lesson={lesson} />
                 </span>
               </>
@@ -279,7 +286,7 @@ export function LessonCard({
           </span>
           <span className="mt-1 block text-xs font-semibold text-ink-muted">{instructorLine(lesson)}</span>
           <span className="mt-2 flex items-center gap-1 text-xs font-bold text-ink">
-            <StatusPill lesson={lesson} wrap />
+            <StatusPill lesson={lesson} />
             {lesson.alerts.length > 0 && <AlertMark lesson={lesson} />}
           </span>
         </span>

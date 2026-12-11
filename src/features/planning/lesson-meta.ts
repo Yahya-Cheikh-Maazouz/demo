@@ -1,38 +1,45 @@
 import {
   BookOpen,
+  BriefcaseBusiness,
   CalendarCheck,
   CalendarClock,
   CalendarX,
-  Car,
+  CarFront,
   CircleCheck,
   CircleMinus,
   CircleX,
-  ClipboardCheck,
+  Clipboard,
   Clock,
+  createLucideIcon,
   FileCheck,
   FileClock,
-  FileText,
   FileX,
-  Flag,
   GraduationCap,
   Hourglass,
-  MessagesSquare,
   TimerOff,
   UserCheck,
+  Users,
   UserX,
   type LucideIcon,
 } from "lucide-react";
 import type { Tone } from "@/components/ui/tone";
 import type { Lesson, LessonStatus, LessonType, StudentCodeSession } from "@/lib/types";
 
+/** Checkered flag of the mock exam, as in the client's app (lucide has none). */
+export const FlagCheckered = createLucideIcon("flag-checkered", [
+  ["path", { d: "M4 22V3", key: "pole" }],
+  ["rect", { x: "4", y: "3", width: "16", height: "10", rx: "1", key: "cloth" }],
+  ["path", { d: "M4 3h4v5H4zM12 3h4v5h-4zM8 8h4v5H8zM16 8h4v5h-4z", fill: "currentColor", stroke: "none", key: "squares" }],
+]);
+
 export const LESSON_TYPE_META: Record<LessonType, { label: string; icon: LucideIcon }> = {
-  conduite: { label: "Leçon de conduite", icon: Car },
+  conduite: { label: "Leçon de conduite", icon: CarFront },
   code: { label: "Leçon de code", icon: BookOpen },
-  examen_blanc: { label: "Examen blanc", icon: Flag },
+  examen_blanc: { label: "Examen blanc", icon: FlagCheckered },
   examen: { label: "Examen", icon: GraduationCap },
-  evaluation: { label: "Évaluation", icon: ClipboardCheck },
-  rdv_pedagogique: { label: "Rendez-vous pédagogique", icon: MessagesSquare },
-  administration: { label: "Rendez-vous administratif", icon: FileText },
+  evaluation: { label: "Évaluation", icon: Clipboard },
+  rdv_pedagogique: { label: "Rendez-vous pédagogique", icon: Users },
+  administration: { label: "Rendez-vous administratif", icon: BriefcaseBusiness },
 };
 
 /** Lesson status colors are shared with the staff planning: keep them in sync. */

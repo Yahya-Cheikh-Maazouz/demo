@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { Building2, Car, Lock, ShieldCheck, UserRound } from "lucide-react";
+import { Ban, Building2, Car, ShieldCheck, UserRound } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDateLong } from "@/lib/format";
 import type { Planning, PlanningUnavailability } from "@/lib/types";
@@ -84,7 +84,7 @@ export function UnavailabilityBlock({ occurrence, lines, range, style, heightPx,
           title={name}
           className="flex size-full min-h-0 flex-col items-center gap-1 overflow-hidden rounded-lg border-t-[3px] border-t-motif-indisponibilite py-1 text-ink transition-shadow hover:shadow-raised"
         >
-          <Lock className="size-3.5 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
+          <Ban className="size-3.5 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
           <span className="min-h-0 flex-1 overflow-hidden rounded-sm bg-motif-indisponibilite-soft/95 px-px text-start text-[11px] leading-[14px] text-ellipsis whitespace-nowrap [writing-mode:vertical-rl]">
             {/* Who (or which car) first: under « Tous les moniteurs » it is what the band must say before it is cut. */}
             {(lines.who ?? lines.vehicle) && <span className="font-bold">{lines.who ?? lines.vehicle} · </span>}
@@ -113,7 +113,7 @@ export function UnavailabilityBlock({ occurrence, lines, range, style, heightPx,
         )}
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-[11px] leading-[14px]">
-          <Lock className="size-3.5 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
+          <Ban className="size-3.5 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
           <span className="font-bold">Indisponible</span>
           <span className="ml-auto font-semibold text-ink-muted tabular-nums">{range}</span>
         </span>
@@ -178,7 +178,7 @@ export function UnavailabilityChip({ occurrence, lines, time, range, onOpen, cla
       <span className="flex min-w-0 items-center gap-1">
         <span className="shrink-0 tabular-nums">{time}</span>
         <span aria-hidden>·</span>
-        <Lock className="size-3 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
+        <Ban className="size-3 shrink-0 text-warning" aria-hidden strokeWidth={2.5} />
         <span className="truncate">Indisponible</span>
       </span>
       <span className="truncate font-bold">{occurrence.motifLabel}</span>

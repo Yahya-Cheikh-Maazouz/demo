@@ -2,25 +2,25 @@
 // of a card (U01–U02). Labels and needs of the motifs: src/lib/planning-motifs.ts.
 
 import {
+  Ban,
   BookOpen,
+  BriefcaseBusiness,
   CalendarCheck,
   CalendarClock,
-  Car,
+  CarFront,
   CircleMinus,
-  ClipboardCheck,
+  Clipboard,
   Clock,
-  FileText,
-  Flag,
   GraduationCap,
   Hourglass,
-  Lock,
-  MessagesSquare,
   Signature,
+  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { MOTIF_LABELS, motifsOf, staffStatusLabel } from "@/lib/planning-motifs";
 import type { Lesson, LessonType, PlanningLesson } from "@/lib/types";
+import { FlagCheckered } from "../lesson-meta";
 import type { LegendCategory } from "./agenda-range";
 
 /**
@@ -43,7 +43,7 @@ export type MotifStyle = {
 export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   evaluation: {
     label: MOTIF_LABELS.evaluation,
-    icon: ClipboardCheck,
+    icon: Clipboard,
     swatch: "bg-motif-evaluation",
     text: "text-motif-evaluation",
     card: "bg-motif-evaluation-soft border-motif-evaluation/35 border-l-motif-evaluation",
@@ -51,7 +51,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   conduite: {
     label: MOTIF_LABELS.conduite,
-    icon: Car,
+    icon: CarFront,
     swatch: "bg-motif-conduite",
     text: "text-motif-conduite",
     card: "bg-motif-conduite-soft border-motif-conduite/35 border-l-motif-conduite",
@@ -75,7 +75,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   examen_blanc: {
     label: MOTIF_LABELS.examen_blanc,
-    icon: Flag,
+    icon: FlagCheckered,
     swatch: "bg-motif-examen-blanc",
     text: "text-motif-examen-blanc",
     card: "bg-motif-examen-blanc-soft border-motif-examen-blanc/40 border-l-motif-examen-blanc border-dotted",
@@ -83,7 +83,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   rdv_pedagogique: {
     label: MOTIF_LABELS.rdv_pedagogique,
-    icon: MessagesSquare,
+    icon: Users,
     swatch: "bg-motif-rdv-pedagogique",
     text: "text-motif-rdv-pedagogique",
     card: "bg-motif-rdv-pedagogique-soft border-motif-rdv-pedagogique/35 border-l-motif-rdv-pedagogique",
@@ -91,7 +91,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   administration: {
     label: MOTIF_LABELS.administration,
-    icon: FileText,
+    icon: BriefcaseBusiness,
     swatch: "bg-motif-administration",
     text: "text-motif-administration",
     card: "bg-motif-administration-soft border-motif-administration/35 border-l-motif-administration",
@@ -99,7 +99,7 @@ export const CATEGORY_STYLE: Record<LegendCategory, MotifStyle> = {
   },
   indisponibilite: {
     label: "Indisponibilité",
-    icon: Lock,
+    icon: Ban,
     swatch: "bg-motif-indisponibilite",
     text: "text-motif-indisponibilite",
     card: "bg-motif-indisponibilite-soft border-motif-indisponibilite/40 border-l-motif-indisponibilite",
@@ -130,7 +130,8 @@ export const isInRoom = (lesson: Pick<Lesson, "instructor">) => lesson.instructo
  */
 export const isCancelled = (lesson: Pick<Lesson, "status" | "noShow">) => lesson.status === "annule" && !lesson.noShow;
 
-export type CardStatus = { label: string; icon: LucideIcon; className: string };
+/** `short`: the grid card's one-line pill when the full label would not fit (the full one stays in its title and accessible name). */
+export type CardStatus = { label: string; short?: string; icon: LucideIcon; className: string };
 
 /**
  * Status pill of a card (U02): « Confirmé » green outline, « Effectué · signé » green with a check,
@@ -150,7 +151,7 @@ export function cardStatus(lesson: Pick<PlanningLesson, "displayStatus" | "noSho
     case "effectue":
       return lesson.presence
         ? { label, icon: Signature, className: "bg-surface text-success" }
-        : { label, icon: Clock, className: "bg-warning-soft text-warning" };
+        : { label, short: "À signer", icon: Clock, className: "bg-warning-soft text-warning" };
     case "annule":
       return lesson.noShow
         ? { label, icon: X, className: "border border-danger/40 bg-danger-soft text-danger" }
@@ -158,9 +159,9 @@ export function cardStatus(lesson: Pick<PlanningLesson, "displayStatus" | "noSho
     case "a_replanifier":
       return { label, icon: CalendarClock, className: "border border-warning/50 bg-warning-soft text-warning" };
     case "a_confirmer":
-      return { label, icon: Hourglass, className: "border border-dashed border-brand/60 bg-surface text-brand" };
+      return { label, short: "À confirmer", icon: Hourglass, className: "border border-dashed border-brand/60 bg-surface text-brand" };
     case "attente_paiement":
-      return { label, icon: Clock, className: "bg-warning-soft text-warning" };
+      return { label, short: "À payer", icon: Clock, className: "bg-warning-soft text-warning" };
   }
 }
 

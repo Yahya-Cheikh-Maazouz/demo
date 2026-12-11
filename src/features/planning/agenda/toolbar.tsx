@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
@@ -25,8 +25,6 @@ type AgendaToolbarProps = {
   canCreate: boolean;
   onNewUnavailability: () => void;
   onNewLesson: () => void;
-  studentQuery: string;
-  onStudentQueryChange: (value: string) => void;
 };
 
 /**
@@ -44,8 +42,6 @@ export function AgendaToolbar({
   canCreate,
   onNewUnavailability,
   onNewLesson,
-  studentQuery,
-  onStudentQueryChange,
 }: AgendaToolbarProps) {
   const [previousLabel, nextLabel] = STEP_LABELS[query.view];
   const control = "max-lg:h-11 lg:h-9 lg:gap-1 lg:px-2 lg:text-xs";
@@ -75,7 +71,7 @@ export function AgendaToolbar({
       <span className="sr-only">Filtres</span>
       <label
         className={cn(
-          "relative flex h-11 w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:h-9 2xl:w-52",
+          "relative flex h-11 w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:h-9 xl:ml-auto 2xl:w-52",
           "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
         )}
       >
@@ -107,19 +103,8 @@ export function AgendaToolbar({
           Indisponibilité
         </Button>
       )}
-      <label className="relative flex h-11 min-w-32 flex-[1_1_9rem] items-center gap-1 rounded-lg border border-line-strong bg-canvas px-2 text-xs focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15 lg:h-9 xl:ml-auto xl:max-w-64">
-        <Search className="size-4 shrink-0 text-ink-muted" aria-hidden />
-        <span className="sr-only">Rechercher un élève</span>
-        <input
-          value={studentQuery}
-          onChange={(event) => onStudentQueryChange(event.target.value)}
-          placeholder="Rechercher un élève"
-          aria-label="Rechercher un élève dans le planning"
-          className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-muted"
-        />
-      </label>
       {canCreate && (
-        <Button size="sm" className={control} onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
+        <Button size="sm" className={cn(control, "ml-auto xl:ml-0")} onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
           Nouveau RDV
         </Button>
       )}
