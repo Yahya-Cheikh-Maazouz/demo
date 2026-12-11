@@ -29,9 +29,9 @@ export function RegistrationsChart({ year, months }: { year: number; months: Mon
   const current = months.findLast((m) => !m.future)?.month;
 
   return (
-    <div className="px-3 pt-2 pb-2">
+    <div className="flex flex-1 flex-col px-3 pt-2 pb-2">
       <ChartViewport>
-        <div className="flex gap-2">
+        <div className="flex flex-1 gap-2">
           <YAxis ticks={ticks} format={String} className="w-4" />
           <div className={cn("relative min-w-0 flex-1", PLOT_HEIGHT)}>
             <Gridlines ticks={ticks} />

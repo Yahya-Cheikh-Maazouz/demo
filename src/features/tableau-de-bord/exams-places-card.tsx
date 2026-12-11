@@ -25,7 +25,8 @@ export async function ExamsPlacesCard() {
       <DashboardCardHeader id={HEADING_ID} icon={CalendarCheck} title="Examens et places"
         action={data.canOpenRdvPermis && <Link href={rdvPermisHref("reserver")} className="inline-flex min-h-6 items-center rounded-sm text-xs font-semibold text-brand underline-offset-2 hover:underline focus-visible:underline">RdvPermis</Link>}
       />
-      <dl className="mt-1.5 divide-y divide-line px-3">
+      {/* The rows share the height the card is given by its row, instead of leaving it blank below. */}
+      <dl className="mt-1.5 flex flex-1 flex-col divide-y divide-line px-3 *:flex-1">
         <Row term="Élèves prêts sans examen planifié">{data.readyWithoutExam}</Row>
         <Row term="Prochain examen au planning">
           {next ? (

@@ -91,7 +91,7 @@ export function TodayLessonsBoard(props: LessonSheetData) {
       />
       <div className="flex-1 px-3 pt-1.5 pb-2">
         {columns.length === 0 ? (
-          <p className="flex items-center gap-2 rounded-2xl border border-dashed border-line px-3 py-1.5 text-sm text-ink-muted">
+          <p className="flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-1.5 text-sm text-ink-muted">
             <Users className="size-5 shrink-0 text-ink-subtle" aria-hidden />
             Aucune leçon aujourd&apos;hui. Ajoutez un moniteur dans Réglages → Équipe pour planifier des leçons de conduite.
           </p>
@@ -101,9 +101,9 @@ export function TodayLessonsBoard(props: LessonSheetData) {
             aria-label="Leçons du jour par moniteur"
             className="relative"
           >
-            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] items-start gap-2">
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2">
               {columns.map((column) => (
-                <li key={column.key} className="flex min-w-0 flex-col rounded-2xl border border-line bg-subtle/60">
+                <li key={column.key} className="flex min-w-0 flex-col rounded-lg border border-line/70 bg-subtle/50">
                   <ColumnHeader column={column} />
                   <div className="flex-1 p-2 pt-0">
                     {column.lessons.length === 0 ? (

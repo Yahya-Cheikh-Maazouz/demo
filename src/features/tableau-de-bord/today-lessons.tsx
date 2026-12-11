@@ -21,7 +21,7 @@ export function TodayLessonsSkeleton() {
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2 px-3 pt-1.5 pb-2">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="flex min-w-0 flex-1 flex-col gap-2 rounded-2xl border border-line bg-subtle/60 p-2">
+          <div key={i} className="flex min-w-0 flex-1 flex-col gap-2 rounded-lg border border-line/70 bg-subtle/50 p-2">
             <div className="flex items-center gap-2 px-1 py-0.5">
               <Skeleton className="size-8 rounded-full" />
               <Skeleton className="h-4 w-20 max-w-full" />

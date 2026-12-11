@@ -5,7 +5,7 @@ import { agendaHref, ALL_INSTRUCTORS } from "@/features/planning/agenda/agenda-r
 import { StatusPill } from "@/features/planning/agenda/lesson-card";
 import { rdvPermisHref } from "@/features/planning/rdvpermis/href";
 import { cn } from "@/lib/cn";
-import { formatDayOfMonth, formatMonthShort, formatTime, formatWeekdayShort } from "@/lib/format";
+import { dayKey, formatDayOfMonth, formatMonthShort, formatTime, formatWeekdayShort } from "@/lib/format";
 import { instructorLabel, motifsLabel, motifsOf } from "@/lib/planning-motifs";
 import type { PlanningLesson } from "@/lib/types";
 import { DashboardCard, DashboardCardHeader } from "./card-header";
@@ -41,7 +41,7 @@ export function UpcomingExamsList(props: LessonSheetData) {
   return (
     <DashboardCard labelledBy="examens-a-venir">
       <DashboardCardHeader id="examens-a-venir" icon={GraduationCap} title="Examens à venir" href={allHref} chip={`${EXAM_WINDOW_DAYS} jours`} chipLabel="à venir" />
-      <div className="flex-1 px-3 pt-1.5 pb-2">
+      <div className="flex flex-1 flex-col px-3 pt-1.5 pb-2">
         <p className="flex items-baseline gap-2 text-ink-muted">
           <span className="text-2xl leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">{exams.length}</span>
           <span className="text-sm font-medium">{exams.length > 1 ? "examens au planning" : "examen au planning"}</span>
@@ -87,6 +87,29 @@ export function UpcomingExamsList(props: LessonSheetData) {
             Et {countOf(exams.length - shown.length, "autre examen", "autres examens")} cette semaine.
           </p>
         )}
+        {/* The window at a glance: one cell per day, marked when an exam is planned; it takes the height left by the list. */}
+        <ol aria-label={`Examens des ${EXAM_WINDOW_DAYS} prochains jours`} className="mt-2 grid min-h-14 flex-1 grid-cols-7 gap-1">
+          {Array.from({ length: EXAM_WINDOW_DAYS }, (_, offset) => {
+            const iso = new Date(now + offset * DAY_MS).toISOString();
+            const count = exams.filter((exam) => dayKey(exam.start) === dayKey(iso)).length;
+            return (
+              <li
+                key={offset}
+                className={cn(
+                  "flex min-w-0 flex-col items-center justify-between rounded-md border px-0.5 py-1.5 text-center",
+                  count > 0 ? "border-brand/40 bg-brand-soft" : "border-line/70 bg-subtle/40",
+                )}
+              >
+                <span className={cn("text-xs leading-none", offset === 0 ? "font-bold text-brand" : "font-medium text-ink-muted")}>
+                  {formatWeekdayShort(iso)}
+                </span>
+                <span className="text-sm leading-none font-bold text-ink tabular-nums">{formatDayOfMonth(iso)}</span>
+                <span aria-hidden className={cn("size-1.5 rounded-full", count > 0 ? "bg-brand" : "bg-line")} />
+                <span className="sr-only">{count > 0 ? countOf(count, "examen", "examens") : "aucun examen"}</span>
+              </li>
+            );
+          })}
+        </ol>
       </div>
       {sheet.dialogs}
     </DashboardCard>

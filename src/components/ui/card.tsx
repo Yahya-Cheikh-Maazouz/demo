@@ -18,10 +18,22 @@ type CardHeaderProps = {
 
 export function CardHeader({ title, description, action, as: Heading = "h2", icon, className, compact = false }: CardHeaderProps) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3", compact ? "px-3 pt-2" : "px-5 pt-5", className)}>
-      <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
+    <div
+      className={cn(
+        "flex flex-wrap justify-between",
+        // Compact: the dashboard's header band (tinted strip, solid icon chip), as in tableau-de-bord/card-header.
+        compact ? "items-center gap-2 rounded-t-[inherit] border-b border-line bg-subtle/70 px-3 py-1.5" : "items-start gap-3 px-5 pt-5",
+        className,
+      )}
+    >
+      <div className={cn("flex min-w-0 flex-1 basis-48", compact ? "items-center gap-2" : "items-start gap-3")}>
         {icon && (
-          <span className={cn("mt-0.5 flex shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand", compact ? "size-7" : "size-9")}>
+          <span
+            className={cn(
+              "flex shrink-0 items-center justify-center",
+              compact ? "size-6 rounded-md bg-brand text-on-brand shadow-sm *:size-3.5" : "mt-0.5 size-9 rounded-xl bg-brand-soft text-brand",
+            )}
+          >
             {icon}
           </span>
         )}

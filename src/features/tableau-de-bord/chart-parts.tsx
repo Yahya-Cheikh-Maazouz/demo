@@ -6,12 +6,12 @@ import { percentOf } from "./chart-scale";
 // hover / focus tooltip of a column. Decorative (aria-hidden): each column is a button whose name
 // carries its figures, and each chart has a visually hidden table with the same numbers.
 
-/** Height of the plotting area: the y-axis and the columns share it. */
-export const PLOT_HEIGHT = "h-36";
+/** Least height of the plotting area (the y-axis and the columns share it); it grows with its row. */
+export const PLOT_HEIGHT = "min-h-36";
 
 export function ChartViewport({ children }: { children: ReactNode }) {
   return (
-    <div className="@container grid min-w-0 pt-2 pb-1">{children}</div>
+    <div className="@container flex min-w-0 flex-1 flex-col pt-2 pb-1">{children}</div>
   );
 }
 

@@ -29,7 +29,8 @@ export async function EInvoicingCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={ReceiptEuro} title="Facturation électronique" action={<EInvoicingHelp />} />
-      <div className="grid grid-cols-2 gap-1 px-3 pt-1.5">
+      {/* The four counters take the height the card is given by its row. */}
+      <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-1 px-3 pt-1.5">
         <Counter value={data.issuedThisMonth} label="émises ce mois" href={monthInvoices} srAction="ouvrir les factures du mois" />
         <Counter value={data.awaitingResponse} label="en attente de réponse" />
         <Counter value={data.rejected} label="rejetées ou refusées" />
@@ -58,11 +59,11 @@ export async function EInvoicingCard() {
 function Counter({ value, label, href, srAction }: { value: ReactNode; label: string; href?: string | null; srAction?: string }) {
   const body = (
     <>
-      <span className="shrink-0 text-base leading-tight font-extrabold text-ink tabular-nums">{value}</span>
+      <span className="text-2xl leading-7 font-extrabold tracking-[-0.02em] text-ink tabular-nums">{value}</span>
       <span className="text-xs leading-tight font-semibold text-ink-muted">{label}</span>
     </>
   );
-  const box = "flex items-baseline gap-1.5 rounded-xl border border-line bg-subtle/50 px-2 py-1";
+  const box = "flex flex-col justify-center gap-0.5 rounded-lg border border-line bg-subtle/50 px-2.5 py-1.5";
   return href ? (
     <Link href={href} className={`${box} transition-colors hover:border-brand/40 hover:bg-brand-soft`}>
       {body}
@@ -89,7 +90,7 @@ function EReporting({ sales, href }: { sales: number; href: string | null }) {
       </span>
     </>
   );
-  const box = "flex items-center gap-1.5 rounded-2xl border border-line bg-subtle/50 px-2 py-1 text-xs text-ink-muted";
+  const box = "flex items-center gap-1.5 rounded-lg border border-line bg-subtle/50 px-2 py-1 text-xs text-ink-muted";
   return href && sales > 0 ? (
     <Link href={href} className={`${box} group transition-colors hover:border-brand/40 hover:bg-brand-soft`}>
       {body}
@@ -110,7 +111,7 @@ export function EInvoicingCardSkeleton() {
           <Skeleton key={counter} className="h-7 rounded-xl" />
         ))}
       </div>
-      <Skeleton className="mx-3 mt-2 h-8 rounded-2xl" />
+      <Skeleton className="mx-3 mt-2 h-8 rounded-lg" />
       <Skeleton className="mx-3 mt-1.5 mb-3 h-4 w-60 max-w-full" />
       <div className="mt-auto border-t border-line px-3 py-1.5">
         <Skeleton className="h-4 w-52" />

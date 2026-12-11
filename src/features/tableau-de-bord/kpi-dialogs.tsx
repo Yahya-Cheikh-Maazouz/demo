@@ -25,6 +25,7 @@ import type {
   DashboardOverdueInvoice,
   DashboardPendingCollection,
 } from "@/lib/types";
+import { SURFACE } from "./card-header";
 import { countOf, KPI_GRID } from "./labels";
 
 type Lists = {
@@ -82,20 +83,25 @@ type TileContent = {
 };
 
 const TILE =
-  "group flex h-full min-w-0 flex-col rounded-2xl border border-line/80 bg-surface px-2.5 py-2 text-left shadow-card transition-[background-color,border-color,transform] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft/40 active:scale-[0.98]";
+  `${SURFACE} group flex h-full min-w-0 flex-col border-l-[3px] px-3 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft/30 active:scale-[0.98]`;
+
+/** Status edge: danger when the figure calls for action (the sub-label says it too), brand otherwise. */
+const accentOf = ({ alarming }: TileContent) => (alarming ? "border-l-danger" : "border-l-brand");
 
 function TileBody({ icon: Icon, label, value, srValue, sub, alarming, meter }: TileContent) {
   return (
     <>
       {/* Two reserved lines on the 6-column row keep every figure on the same baseline. */}
-      <span className="flex min-w-0 items-start gap-1.5 text-xs leading-tight font-semibold text-ink-muted xl:min-h-[2lh]">
-        <Icon className="mt-px size-3.5 shrink-0 text-brand" aria-hidden strokeWidth={2.25} />
+      <span className="flex min-w-0 items-start gap-1.5 text-xs leading-5 font-semibold text-ink-muted xl:min-h-10">
+        <span aria-hidden className={cn("flex size-5 shrink-0 items-center justify-center rounded-md", alarming ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand")}>
+          <Icon className="size-3" strokeWidth={2.5} />
+        </span>
         <span className="line-clamp-2">{label}</span>
       </span>
       <span className="sr-only"> : </span>
       <span
         aria-hidden={srValue ? true : undefined}
-        className={cn("mt-0.5 text-xl leading-6 font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums", alarming ? "text-danger" : "text-ink")}
+        className={cn("mt-0.5 text-2xl leading-7 font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums", alarming ? "text-danger" : "text-ink")}
       >
         {value}
       </span>
@@ -114,7 +120,7 @@ function TileBody({ icon: Icon, label, value, srValue, sub, alarming, meter }: T
 function TileButton({ content, onOpen, id }: { content: TileContent; onOpen: () => void; id?: string }) {
   return (
     <li className="min-w-0">
-      <button type="button" id={id} aria-haspopup="dialog" onClick={onOpen} className={cn(TILE, "w-full scroll-mt-24")}>
+      <button type="button" id={id} aria-haspopup="dialog" onClick={onOpen} className={cn(TILE, accentOf(content), "w-full scroll-mt-24")}>
         <TileBody {...content} />
       </button>
     </li>
@@ -124,7 +130,7 @@ function TileButton({ content, onOpen, id }: { content: TileContent; onOpen: () 
 function TileLink({ content, href }: { content: TileContent; href: string }) {
   return (
     <li className="min-w-0">
-      <Link href={href} className={TILE}>
+      <Link href={href} className={cn(TILE, accentOf(content))}>
         <TileBody {...content} />
       </Link>
     </li>

@@ -43,7 +43,7 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
   const drawn = statuses.filter((s) => s.count > 0);
 
   return (
-    <div className="px-3 pt-1.5 pb-2">
+    <div className="flex flex-1 flex-col px-3 pt-1.5 pb-2">
       <div aria-hidden className="flex h-2 gap-0.5">
         {total === 0 || drawn.length === 0 ? (
           <span className="h-full flex-1 rounded-full bg-subtle" />
@@ -54,7 +54,8 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
         )}
       </div>
 
-      <ul className="mt-2 grid gap-x-3 sm:grid-cols-2">
+      {/* The rows share the height the card is given by its row, instead of leaving it blank below. */}
+      <ul className="mt-2 grid flex-1 gap-x-3 sm:grid-cols-2">
         {statuses.map((s) => {
           const content = (
             <>

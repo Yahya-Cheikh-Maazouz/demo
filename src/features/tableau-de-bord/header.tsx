@@ -5,10 +5,11 @@ import { getStaffUser } from "@/lib/api/gestion";
 import { getDashboardHeader } from "@/lib/api/tableau-de-bord";
 import { dayKey, formatDateLong } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { SURFACE } from "./card-header";
 import { NewLessonButton } from "./new-lesson-button";
 import { readDashboardPlanning } from "./planning-data";
 
-const FRAME = "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface px-3 py-1.5 shadow-card";
+const FRAME = `${SURFACE} flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5`;
 
 /** « Nouveau RDV » with the planning's data; nothing without "planning.gerer" (and eleves.voir). */
 async function NewLessonAction() {
