@@ -117,7 +117,7 @@ export const HIGHLIGHT_CLASS = "planning-highlight";
 /** Variant by the minutes shown on the grid: one line under 45 min (client's review), compact under 1 h, full card. */
 export function densityFor(minutes: number): CardDensity {
   if (minutes < 45) return "mini";
-  if (minutes < 60) return "compact";
+  if (minutes <= 60) return "compact";
   return "regular";
 }
 
@@ -149,7 +149,7 @@ type LessonCardProps = {
  * « Moniteur : Prénom Nom » on one line (the name alone, then the initials, as the card narrows) or
  * « En Salle », the status and a red « Alerte ». A half grows past the middle only when its content
  * needs it.
- * Under 1 hour (compact), zone 2 is one row: initials and status. Under 45 minutes (mini), one line
+ * Up to 1 hour (compact), zone 2 is one row: initials and status. Under 45 minutes (mini), one line
  * « 11:30 Emma Rousseau »: the motif by the card's colour, red marks for an alert or an absence, the
  * rest in the tooltip. A button: click or Enter opens the sheet; its accessible name carries every
  * detail.
@@ -216,15 +216,16 @@ export function LessonCard({
               )}
             </span>
             {/* The time may break after its dash in a narrow lane; the motif wraps under it rather than being cut (U01). */}
-            <span className={cn("flex min-w-0 flex-wrap items-center gap-x-1 text-[11px] leading-[14px]", cancelled && "line-through")}>
+            {/* A 1-hour (compact) card keeps it on one line: the clock only when there is room, a long motif cut (full in the preview). */}
+            <span className={cn("flex min-w-0 items-center gap-x-1 text-[11px] leading-[14px]", density !== "compact" && "flex-wrap", cancelled && "line-through")}>
               {/* The separator stays at the end of the time (no-break space), never alone on a line; a narrow lane drops the clock. */}
-              <span className="tabular-nums">
-                <Clock className="mr-1 hidden size-3 align-[-2px] @min-[5.75rem]/card:inline-block" aria-hidden strokeWidth={1.75} />
+              <span className={cn("tabular-nums", density === "compact" && "shrink-0 whitespace-nowrap")}>
+                <Clock className={cn("mr-1 hidden size-3 align-[-2px]", density === "compact" ? "@min-[10rem]/card:inline-block" : "@min-[5.75rem]/card:inline-block")} aria-hidden strokeWidth={1.75} />
                 {formatTime(lesson.start)}–<wbr />
                 {formatTime(lesson.end)}
                 {" ·"}
               </span>
-              <span className="font-semibold">{motif}</span>
+              <span className={cn("font-semibold", density === "compact" && "min-w-0 truncate")}>{motif}</span>
             </span>
           </span>
           <span aria-hidden className="block border-t border-ink/10" />
@@ -272,7 +273,7 @@ export function LessonCard({
           title="Faire glisser pour redimensionner"
           onDragStart={onResizeStart}
           onClick={(event) => event.stopPropagation()}
-          className="relative z-20 mx-auto mt-0.5 h-1 w-8 shrink-0 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
+          className="absolute bottom-0 left-1/2 z-20 h-1 w-8 -translate-x-1/2 cursor-ns-resize rounded-full bg-ink-subtle/50 opacity-60 transition-opacity group-hover/card:opacity-100"
         />
       )}
       {density !== "regular" && (
@@ -323,7 +324,7 @@ export function instructorAvatarTone(firstName: string, lastName: string): strin
  * nothing in a card too narrow for it and the status (the name stays in the card's accessible name
  * and in the tooltip).
  */
-function InstructorShort({ firstName, lastName, visibility }: { firstName: string; lastName: string; visibility: string }) {
+export function InstructorShort({ firstName, lastName, visibility }: { firstName: string; lastName: string; visibility: string }) {
   const full = `${firstName} ${lastName}`;
   return (
     <span className={cn("hidden shrink-0 items-center gap-1 font-semibold text-ink", visibility)} title={`Moniteur : ${full}`}>

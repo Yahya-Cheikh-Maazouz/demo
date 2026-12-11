@@ -12,10 +12,10 @@ import { HATCH_STYLE } from "./motif-meta";
 import { UnavailabilityBlock, type UnavailabilityLines } from "./unavailability-card";
 
 /**
- * Height of one hour (A04). A 1-hour card holds both halves of the full card (student, time and
- * motif; instructor and status), and a half-hour stays a target of at least 44 px.
+ * Height of one hour (A04), kept as short as the cards allow. A 1-hour card holds student, time and
+ * motif on one line, then initials and status on one row; a half-hour stays a 32 px target.
  */
-export const HOUR_PX = 96;
+export const HOUR_PX = 64;
 /** « Vue globale »: the smallest hour that still holds a one-line card; below it the page scrolls. */
 const MIN_FIT_HOUR_PX = 32;
 const SNAP_MINUTES = 30;

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { formatDateLong, formatTime } from "@/lib/format";
-import { motifsLabel } from "@/lib/planning-motifs";
+import { IN_ROOM_LABEL, motifsLabel } from "@/lib/planning-motifs";
 import type { PlanningLesson, PlanningUnavailability } from "@/lib/types";
 import { hhmm, noonOf } from "./agenda-range";
-import { UnavailablePill, AlertMark, HIGHLIGHT_CLASS, instructorLine, lessonAccessibleName, StatusPill } from "./lesson-card";
+import { UnavailablePill, AlertMark, HIGHLIGHT_CLASS, InstructorShort, lessonAccessibleName, StatusPill } from "./lesson-card";
 import { cardFrame, isCancelled, isInRoom } from "./motif-meta";
 import { unavailabilityMinutes, type MinuteRange } from "./time-grid";
 import { UnavailabilityChip, type UnavailabilityLines } from "./unavailability-card";
@@ -35,8 +35,8 @@ type MonthGridProps = {
 };
 
 /**
- * Month view (A01): mini-cards « 08:00 · Prénom Nom », motif, « Moniteur : X » / « En Salle »,
- * 3 per day then « +N autres » (→ the day view). The day number opens the day view; a card opens
+ * Month view (A01): mini-cards « 08:00 · Prénom Nom », the motif ending with the instructor's
+ * initials (or « En Salle »), then the status, 3 per day then « +N autres » (→ the day view). The day number opens the day view; a card opens
  * its sheet, an unavailability its rule.
  */
 export function MonthGrid({
@@ -177,7 +177,7 @@ function MonthLessonChip({
       aria-label={lessonAccessibleName(lesson)}
       aria-haspopup="dialog"
       className={cn(
-        "flex w-full min-w-0 flex-col rounded-md border border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-[14px] transition-shadow",
+        "@container/card flex w-full min-w-0 flex-col rounded-md border border-l-[3px] px-1.5 py-1 text-left text-[11px] leading-[14px] transition-shadow",
         cardFrame(lesson),
         isInRoom(lesson) && "border-dashed",
         cancelled ? "text-ink-muted" : "text-ink",
@@ -187,11 +187,23 @@ function MonthLessonChip({
       <span className={cn("truncate", cancelled && "line-through")}>
         <span className="tabular-nums">{formatTime(lesson.start)}</span> · {lesson.student.firstName} {lesson.student.lastName}
       </span>
-      <span className="truncate text-ink-muted">{motifsLabel(lesson)}</span>
-      <span className="truncate font-bold">{instructorLine(lesson)}</span>
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 flex-1 truncate text-ink-muted">{motifsLabel(lesson)}</span>
+        {isInRoom(lesson) ? (
+          <span className="shrink-0 font-bold">{IN_ROOM_LABEL}</span>
+        ) : (
+          lesson.instructor && (
+            <InstructorShort
+              firstName={lesson.instructor.firstName}
+              lastName={lesson.instructor.lastName}
+              visibility="@min-[0rem]/card:flex"
+            />
+          )
+        )}
+      </span>
       {(showStatus || lesson.alerts.length > 0) && (
         <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1">
-          {showStatus && <StatusPill lesson={lesson} />}
+          {showStatus && <StatusPill lesson={lesson} inCard />}
           <AlertMark lesson={lesson} />
         </span>
       )}
