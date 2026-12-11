@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, GraduationCap } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 import { agendaHref, ALL_INSTRUCTORS } from "@/features/planning/agenda/agenda-range";
 import { StatusPill } from "@/features/planning/agenda/lesson-card";
 import { rdvPermisHref } from "@/features/planning/rdvpermis/href";
@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { formatDayOfMonth, formatMonthShort, formatTime, formatWeekdayShort } from "@/lib/format";
 import { instructorLabel, motifsLabel, motifsOf } from "@/lib/planning-motifs";
 import type { PlanningLesson } from "@/lib/types";
-import { CardFooterLink, DashboardCard, DashboardCardHeader } from "./card-header";
+import { DashboardCard, DashboardCardHeader } from "./card-header";
 import { countOf, EXAM_WINDOW_DAYS } from "./labels";
 import { useLessonSheet, type LessonSheetData } from "./lesson-sheet";
 
@@ -40,16 +40,16 @@ export function UpcomingExamsList(props: LessonSheetData) {
 
   return (
     <DashboardCard labelledBy="examens-a-venir">
-      <DashboardCardHeader id="examens-a-venir" icon={GraduationCap} title="Examens à venir" chip={`${EXAM_WINDOW_DAYS} jours`} chipLabel="à venir" />
-      <div className="flex-1 px-4 pt-3 pb-4">
+      <DashboardCardHeader id="examens-a-venir" icon={GraduationCap} title="Examens à venir" href={allHref} chip={`${EXAM_WINDOW_DAYS} jours`} chipLabel="à venir" />
+      <div className="flex-1 px-3 pt-1.5 pb-2">
         <p className="flex items-baseline gap-2 text-ink-muted">
-          <span className="text-3xl leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">{exams.length}</span>
+          <span className="text-2xl leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">{exams.length}</span>
           <span className="text-sm font-medium">{exams.length > 1 ? "examens au planning" : "examen au planning"}</span>
         </p>
         {exams.length === 0 ? (
-          <p className="mt-3 text-sm text-ink-muted">Aucun examen au planning dans les {EXAM_WINDOW_DAYS} prochains jours.</p>
+          <p className="mt-1.5 text-sm text-ink-muted">Aucun examen au planning dans les {EXAM_WINDOW_DAYS} prochains jours.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-line">
+          <ul className="mt-1.5 divide-y divide-line">
             {shown.map((lesson) => {
               const name = `${lesson.student.firstName} ${lesson.student.lastName}`;
               const details = `${motifsLabel(lesson)} · ${when(lesson.start)}`;
@@ -61,21 +61,20 @@ export function UpcomingExamsList(props: LessonSheetData) {
                     onClick={() => sheet.openLesson(lesson.id)}
                     aria-haspopup="dialog"
                     className={cn(
-                      "group flex w-full items-start gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-subtle",
+                      "group flex w-full items-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-subtle",
                       sheet.selectedId === lesson.id && "bg-brand-soft",
                     )}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block font-bold break-words text-ink">{name}</span>
+                      <span className="block text-sm leading-tight font-bold break-words text-ink">{name}</span>
                       <span className="mt-0.5 block text-sm text-ink-muted">{details}</span>
                       <span className="mt-0.5 block text-xs text-ink-subtle">{lesson.instructor ? `Avec ${instructorLabel(lesson)}` : instructorLabel(lesson)}</span>
                       {lesson.status !== "confirme" && (
                         <span className="mt-1.5 block">
-                          <StatusPill lesson={lesson} />
+                          <StatusPill lesson={lesson} className="text-xs!" />
                         </span>
                       )}
                     </span>
-                    <ArrowUpRight className="mt-0.5 size-4 shrink-0 text-ink-subtle group-hover:text-brand" aria-hidden />
                     <span className="sr-only">: ouvrir la fiche du rendez-vous</span>
                   </button>
                 </li>
@@ -89,7 +88,6 @@ export function UpcomingExamsList(props: LessonSheetData) {
           </p>
         )}
       </div>
-      <CardFooterLink href={allHref}>Voir tous les examens</CardFooterLink>
       {sheet.dialogs}
     </DashboardCard>
   );

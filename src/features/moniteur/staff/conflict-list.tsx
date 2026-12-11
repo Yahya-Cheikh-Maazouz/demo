@@ -7,7 +7,6 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { LESSON_STATUS_META, LESSON_TYPE_META } from "@/features/planning/lesson-meta";
@@ -22,7 +21,7 @@ const fullName = (person: { firstName: string; lastName: string }) => `${person.
 const at = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
 
 const smallLink =
-  "-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft";
+  "-mx-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft";
 
 type ConflictListProps = {
   /** Oldest first. */
@@ -49,7 +48,7 @@ export function ConflictList({ open, resolved, decidable, readOnly }: ConflictLi
   }, [feedback]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-1">
       {feedback && (
         <div ref={feedbackRef} tabIndex={-1} className="outline-none">
           <Alert tone="success" role="status">
@@ -59,12 +58,10 @@ export function ConflictList({ open, resolved, decidable, readOnly }: ConflictLi
       )}
 
       {open.length === 0 ? (
-        <EmptyState
-          icon={CircleCheck}
-          title="Aucun conflit à arbitrer"
-          description="Les saisies des tablettes sont toutes synchronisées. Si une tablette envoie une clôture ou une annulation sur une leçon déjà traitée au bureau, elle apparaît ici."
-          className="py-6"
-        />
+        <p className="flex items-center gap-1.5 py-0.5 text-sm text-ink-muted">
+          <CircleCheck className="size-4 shrink-0" aria-hidden />
+          Aucun conflit à arbitrer
+        </p>
       ) : (
         <ul className="divide-y divide-line">
           {open.map((conflict) => (
@@ -80,8 +77,8 @@ export function ConflictList({ open, resolved, decidable, readOnly }: ConflictLi
       )}
 
       {resolved.length > 0 && (
-        <section aria-labelledby="conflits-resolus" className="border-t border-line pt-4">
-          <h3 id="conflits-resolus" className="eyebrow mb-3">
+        <section aria-labelledby="conflits-resolus" className="border-t border-line pt-1">
+          <h3 id="conflits-resolus" className="mb-0.5 text-sm leading-tight font-semibold text-ink-muted">
             Résolus récemment
           </h3>
           <ul className="divide-y divide-line">
@@ -133,8 +130,8 @@ function OpenConflict({
   const lessonStatus = conflict.lesson ? LESSON_STATUS_META[conflict.lesson.status] : null;
 
   return (
-    <li className="py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li className="py-1 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
         <div className="min-w-0">
           <p className="font-semibold text-ink">
             Tablette de {fullName(conflict.instructor)}
@@ -142,36 +139,36 @@ function OpenConflict({
           </p>
           <Subject conflict={conflict} />
         </div>
-        <Badge tone={code.tone} icon={code.icon}>
+        <Badge className="px-1.5! py-0.5!" tone={code.tone} icon={code.icon}>
           {code.label}
         </Badge>
       </div>
 
-      <p className="mt-3 text-sm text-ink-muted">{code.hint}</p>
+      <p className="mt-1.5 text-sm text-ink-muted">{code.hint}</p>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div role="group" aria-label="Version du bureau" className="rounded-2xl border border-line bg-subtle/60 p-4 text-sm">
-          <p className="flex items-center gap-2 font-semibold text-ink">
+      <div className="mt-1 grid gap-1.5">
+        <div role="group" aria-label="Version du bureau" className="rounded-2xl border border-line bg-subtle/60 p-2 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold text-ink">
             <Building2 className="size-4 text-ink-subtle" aria-hidden />
             Version du bureau
           </p>
           {lessonStatus && (
-            <p className="mt-2">
-              <Badge tone={lessonStatus.tone} icon={lessonStatus.icon}>
+            <p className="mt-1">
+              <Badge className="px-1.5! py-0.5!" tone={lessonStatus.tone} icon={lessonStatus.icon}>
                 <span className="sr-only">Statut de la leçon : </span>
                 {lessonStatus.label}
               </Badge>
             </p>
           )}
-          <p className="mt-2 text-ink">{conflict.reason}</p>
+          <p className="mt-1 text-ink">{conflict.reason}</p>
         </div>
-        <div role="group" aria-label="Version de la tablette" className="rounded-2xl border border-brand/25 bg-brand-soft/50 p-4 text-sm">
-          <p className="flex items-center gap-2 font-semibold text-ink">
+        <div role="group" aria-label="Version de la tablette" className="rounded-2xl border border-brand/25 bg-brand-soft/50 p-2 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold text-ink">
             <TabletSmartphone className="size-4 text-brand" aria-hidden />
             Version de la tablette
           </p>
-          <p className="mt-2 text-ink">{conflict.tabletSummary}</p>
-          <p className="mt-2 text-xs text-ink-subtle">
+          <p className="mt-1 text-ink">{conflict.tabletSummary}</p>
+          <p className="mt-1 text-xs text-ink-subtle">
             Saisie sur la tablette le <time dateTime={conflict.operation.clientTimestamp}>{at(conflict.operation.clientTimestamp)}</time>, reçue le{" "}
             <time dateTime={conflict.createdAt}>{at(conflict.createdAt)}</time>
           </p>
@@ -179,7 +176,7 @@ function OpenConflict({
       </div>
 
       {conflict.lesson && (
-        <Link href={planningDayHref(conflict.lesson.start, conflict.instructor.id)} className={cn(smallLink, "mt-2")}>
+        <Link href={planningDayHref(conflict.lesson.start, conflict.instructor.id)} className={cn(smallLink, "mt-1")}>
           <CalendarDays className="size-4" aria-hidden />
           Voir la leçon au planning
         </Link>
@@ -187,17 +184,17 @@ function OpenConflict({
 
       {conflict.code === "SCHEDULE_UPDATED_BY_OFFICE" ? (
         // The instructor's decision (confirm on the moved lesson, or remove the entry): shown for information only.
-        <p className="mt-3 flex items-start gap-2 rounded-2xl bg-info-soft px-3.5 py-3 text-sm text-ink">
+        <p className="mt-1.5 flex items-start gap-1.5 rounded-2xl bg-info-soft p-2 text-sm text-ink">
           <TabletSmartphone className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
           En attente de {conflict.instructor.firstName} : sa tablette lui demande de confirmer ou de retirer cette saisie. Rien n&apos;est appliqué
           d&apos;ici là.
         </p>
       ) : readOnly ? (
-        <ReadOnlyNotice className="mt-3">L&apos;abonnement de l&apos;auto-école est impayé : les conflits ne peuvent pas être arbitrés pour le moment.</ReadOnlyNotice>
+        <ReadOnlyNotice className="mt-1.5">L&apos;abonnement de l&apos;auto-école est impayé : les conflits ne peuvent pas être arbitrés pour le moment.</ReadOnlyNotice>
       ) : canDecide ? (
-        <ConflictDecision conflict={conflict} onDone={onDone} className="mt-3" />
+        <ConflictDecision conflict={conflict} onDone={onDone} className="mt-1.5" />
       ) : (
-        <p className="mt-3 text-sm text-ink-subtle">{missingRightText("Arbitrer ce conflit", conflict.decisionRight)}</p>
+        <p className="mt-1.5 text-sm text-ink-subtle">{missingRightText("Arbitrer ce conflit", conflict.decisionRight)}</p>
       )}
     </li>
   );
@@ -239,17 +236,18 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
 
   return (
     <>
-      <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap", className)}>
-        <Button variant="secondary" icon={<Building2 className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("garder_bureau")}>
-          Garder la version du bureau
+      <div className={cn("flex flex-col gap-1.5 sm:flex-row sm:flex-wrap", className)}>
+        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" icon={<Building2 className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("garder_bureau")}>
+          {/* Narrow request columns: the label wraps instead of overflowing the card. */}
+          <span className="whitespace-normal">Garder la version du bureau</span>
         </Button>
-        <Button icon={<TabletSmartphone className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("accepter_tablette")}>
-          Accepter la version de la tablette
+        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" icon={<TabletSmartphone className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("accepter_tablette")}>
+          <span className="whitespace-normal">Accepter la version de la tablette</span>
         </Button>
       </div>
 
       <Dialog open={open} onClose={() => setOpen(false)} title={DECISION_TEXT[decision].title} description={description}>
-        <form key={state.attempt ?? 0} action={formAction} className="space-y-4">
+        <form key={state.attempt ?? 0} action={formAction} className="space-y-1.5">
           <input type="hidden" name="conflictId" value={conflict.id} />
           <input type="hidden" name="decision" value={decision} />
           {own && state.message && (
@@ -259,7 +257,7 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
               </Alert>
             </div>
           )}
-          <dl className="space-y-2 rounded-2xl bg-subtle/60 p-4 text-sm">
+          <dl className="space-y-1 rounded-2xl bg-subtle/60 p-2 text-sm">
             <div>
               <dt className="text-xs font-medium text-ink-subtle">Version du bureau</dt>
               <dd className="text-ink">{conflict.reason}</dd>
@@ -270,11 +268,11 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
             </div>
           </dl>
           <p className="text-sm text-ink-muted">La décision est définitive et inscrite au journal de l&apos;auto-école.</p>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+          <div className="flex flex-col-reverse gap-1.5 sm:flex-row sm:justify-end">
+            <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" onClick={() => setOpen(false)}>
               Retour
             </Button>
-            <SubmitButton
+            <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight"
               variant={keep ? "secondary" : "primary"}
               icon={keep ? <Building2 className="size-4" aria-hidden /> : <TabletSmartphone className="size-4" aria-hidden />}
               pendingLabel="Enregistrement…"
@@ -291,7 +289,7 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
 function ResolvedConflict({ conflict }: { conflict: SyncConflict }) {
   const resolution = conflict.resolution ? RESOLUTION_META[conflict.resolution.decision] : null;
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0">
+    <li className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-1 first:pt-0 last:pb-0">
       <div className="min-w-0">
         <p className="font-semibold text-ink">
           Tablette de {fullName(conflict.instructor)}
@@ -305,7 +303,7 @@ function ResolvedConflict({ conflict }: { conflict: SyncConflict }) {
         )}
       </div>
       {resolution && (
-        <Badge tone={resolution.tone} icon={resolution.icon}>
+        <Badge className="px-1.5! py-0.5!" tone={resolution.tone} icon={resolution.icon}>
           {resolution.label}
         </Badge>
       )}

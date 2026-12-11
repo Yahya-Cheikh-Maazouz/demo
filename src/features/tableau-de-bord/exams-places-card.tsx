@@ -5,7 +5,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getDashboardExamsPlaces } from "@/lib/api/tableau-de-bord";
 import { formatDayMonthShort, formatTime, formatWeekdayShort } from "@/lib/format";
 import { planningDayHref, rdvPermisHref } from "../planning/rdvpermis/href";
-import { CardFooterLink, DashboardCard, DashboardCardHeader, DashboardCardHeaderSkeleton, DashboardCardSkeleton, NotAvailable } from "./card-header";
+import { DashboardCard, DashboardCardHeader, DashboardCardHeaderSkeleton, DashboardCardSkeleton, NotAvailable } from "./card-header";
 
 const HEADING_ID = "tdb-examens-places";
 
@@ -22,8 +22,10 @@ export async function ExamsPlacesCard() {
 
   return (
     <DashboardCard labelledBy={HEADING_ID}>
-      <DashboardCardHeader id={HEADING_ID} icon={CalendarCheck} title="Examens et places" />
-      <dl className="mt-3 divide-y divide-line px-4">
+      <DashboardCardHeader id={HEADING_ID} icon={CalendarCheck} title="Examens et places"
+        action={data.canOpenRdvPermis && <Link href={rdvPermisHref("reserver")} className="inline-flex min-h-6 items-center rounded-sm text-xs font-semibold text-brand underline-offset-2 hover:underline focus-visible:underline">RdvPermis</Link>}
+      />
+      <dl className="mt-1.5 divide-y divide-line px-3">
         <Row term="Élèves prêts sans examen planifié">{data.readyWithoutExam}</Row>
         <Row term="Prochain examen au planning">
           {next ? (
@@ -31,7 +33,7 @@ export async function ExamsPlacesCard() {
               href={planningDayHref(next.start, next.lessonId)}
               className="-mx-1.5 inline-flex flex-col items-end rounded-lg px-1.5 py-0.5 hover:bg-brand-soft"
             >
-              <span className="whitespace-nowrap text-ink">
+              <span className="text-ink">
                 {formatWeekdayShort(next.start)} {formatDayMonthShort(next.start)} · {formatTime(next.start)}
               </span>
               <span className="text-xs font-semibold text-ink-muted">{next.studentName}</span>
@@ -50,20 +52,19 @@ export async function ExamsPlacesCard() {
           <NotAvailable />
         </Row>
       </dl>
-      <p className="flex items-start gap-2 px-4 pt-2 pb-3 text-sm text-ink-muted">
-        <Info className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
-        Les chiffres officiels de réservation sont indisponibles : RdvPermis fonctionne en démonstration, sans connexion.
+      <p className="flex items-center gap-1 px-3 py-1 text-xs text-ink-muted">
+        <Info className="size-3.5 shrink-0 text-ink-subtle" aria-hidden />
+        Mode démo · Chiffres officiels indisponibles.
       </p>
-      {data.canOpenRdvPermis && <CardFooterLink href={rdvPermisHref("reserver")}>Ouvrir RdvPermis</CardFooterLink>}
     </DashboardCard>
   );
 }
 
 function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 py-2">
+    <div className="flex items-center justify-between gap-2 py-1 leading-tight">
       <dt className="text-sm text-ink-muted">{term}</dt>
-      <dd className="shrink-0 text-right text-sm font-bold text-ink tabular-nums">{children}</dd>
+      <dd className="min-w-0 text-right text-sm font-bold text-ink tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -73,18 +74,15 @@ export function ExamsPlacesCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des examens et places…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-44" />
-      <div className="mt-3 divide-y divide-line px-4">
+      <div className="mt-1.5 divide-y divide-line px-3">
         {[0, 1, 2, 3, 4].map((row) => (
-          <div key={row} className="flex min-h-11 items-center justify-between gap-3 py-2">
+          <div key={row} className="flex items-center justify-between gap-2 py-1 leading-tight">
             <Skeleton className="h-4 w-48 max-w-[70%]" />
             <Skeleton className="h-4 w-10" />
           </div>
         ))}
       </div>
-      <Skeleton className="mx-4 mt-2 mb-3 h-8 sm:mx-5" />
-      <div className="mt-auto border-t border-line px-4 py-3">
-        <Skeleton className="h-4 w-36" />
-      </div>
+      <Skeleton className="mx-3 my-1 h-4" />
     </DashboardCardSkeleton>
   );
 }

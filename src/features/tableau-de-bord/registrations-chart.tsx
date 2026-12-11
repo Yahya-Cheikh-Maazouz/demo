@@ -29,11 +29,11 @@ export function RegistrationsChart({ year, months }: { year: number; months: Mon
   const current = months.findLast((m) => !m.future)?.month;
 
   return (
-    <div className="px-4 pt-4 pb-4">
+    <div className="px-3 pt-2 pb-2">
       <ChartViewport>
         <div className="flex gap-2">
           <YAxis ticks={ticks} format={String} className="w-4" />
-          <div className={cn("relative min-w-132 flex-1", PLOT_HEIGHT)}>
+          <div className={cn("relative min-w-0 flex-1", PLOT_HEIGHT)}>
             <Gridlines ticks={ticks} />
             <div role="group" aria-label={`Inscriptions par mois en ${year}`} className="absolute inset-0 grid grid-cols-12">
               {months.map((m, index) => {
@@ -62,11 +62,11 @@ export function RegistrationsChart({ year, months }: { year: number; months: Mon
             </div>
           </div>
         </div>
-        <div aria-hidden className="ml-6 grid grid-cols-12 pt-2 text-center text-[11px] leading-none">
+        <div aria-hidden className="ml-6 grid grid-cols-12 pt-2 text-center text-xs leading-none">
           {months.map((m) => (
             <span key={m.month} className={cn(m.month === current ? "font-bold text-ink" : "text-ink-subtle")}>
-              <span className="sm:hidden">{m.shortLabel.charAt(0).toUpperCase()}</span>
-              <span className="hidden sm:inline">{m.shortLabel}</span>
+              <span className="@min-[28rem]:hidden">{m.shortLabel.charAt(0).toUpperCase()}</span>
+              <span className="hidden @min-[28rem]:inline">{m.shortLabel}</span>
             </span>
           ))}
         </div>

@@ -7,13 +7,11 @@ import { percentOf } from "./chart-scale";
 // carries its figures, and each chart has a visually hidden table with the same numbers.
 
 /** Height of the plotting area: the y-axis and the columns share it. */
-export const PLOT_HEIGHT = "h-44";
+export const PLOT_HEIGHT = "h-36";
 
 export function ChartViewport({ children }: { children: ReactNode }) {
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
-      <div className="grid min-w-min pt-2 pb-1">{children}</div>
-    </div>
+    <div className="@container grid min-w-0 pt-2 pb-1">{children}</div>
   );
 }
 
@@ -24,7 +22,7 @@ export function YAxis({ ticks, format, className }: { ticks: number[]; format: (
       {ticks.map((tick) => (
         <span
           key={tick}
-          className="absolute right-0 translate-y-1/2 text-[11px] leading-none whitespace-nowrap text-ink-subtle tabular-nums"
+          className="absolute right-0 translate-y-1/2 text-xs leading-none whitespace-nowrap text-ink-subtle tabular-nums"
           style={{ bottom: `${percentOf(tick, top)}%` }}
         >
           {format(tick)}

@@ -88,10 +88,10 @@ export function StatusPill({ lesson, className, wrap = false }: { lesson: Planni
 }
 
 /** Red « Alerte » mark (U02: pictogram + explicit text, never colour alone). */
-export function AlertMark({ lesson }: { lesson: PlanningLesson }) {
+export function AlertMark({ lesson, className }: { lesson: PlanningLesson; className?: string }) {
   if (lesson.alerts.length === 0) return null;
   return (
-    <span className="inline-flex items-center gap-0.5 text-[11px] leading-none font-bold text-danger">
+    <span className={cn("inline-flex items-center gap-0.5 leading-none font-bold text-danger", className ?? "text-[11px]")}>
       <TriangleAlert className="size-3 shrink-0" aria-hidden strokeWidth={2.5} />
       Alerte
     </span>

@@ -29,19 +29,19 @@ export async function InstructorRequestsCard() {
   return (
     <Card>
       <CardHeader
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
         title="Demandes des moniteurs"
-        description="Créneaux de rattrapage proposés pour un élève et indisponibilités déclarées depuis la vue Bureau."
-        icon={<MessageSquareShare className="size-5" aria-hidden />}
+        icon={<MessageSquareShare className="size-4" aria-hidden />}
         compact
         action={
           pending.length > 0 ? (
-            <Badge tone="warning" icon={Hourglass}>
+            <Badge className="px-1.5! py-0.5!" tone="warning" icon={Hourglass}>
               {pending.length} en attente
             </Badge>
           ) : undefined
         }
       />
-      <CardBody compact disclosure="Consulter et traiter les demandes">
+      <CardBody compact className="px-2! py-1!">
         <RequestList
           pending={pending}
           decided={decided}
@@ -60,16 +60,16 @@ export async function InstructorRequestsCard() {
 
 export function InstructorRequestsCardSkeleton() {
   return (
-    <Card className="p-5">
+    <Card className="p-2">
       <LoadingLabel>Chargement des demandes des moniteurs…</LoadingLabel>
-      <div className="flex items-start gap-3">
-        <Skeleton className="size-9 rounded-xl" />
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="size-7 rounded-xl" />
         <div className="flex-1">
           <Skeleton className="h-5 w-56 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+          <Skeleton className="mt-1 h-4 w-80 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-6 h-64 w-full rounded-2xl sm:h-56" />
+      <Skeleton className="mt-1 h-6 w-full rounded-xl" />
     </Card>
   );
 }

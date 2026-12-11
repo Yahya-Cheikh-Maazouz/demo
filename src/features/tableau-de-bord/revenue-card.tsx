@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Landmark } from "lucide-react";
+import { Landmark } from "lucide-react";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getStaffUser } from "@/lib/api/gestion";
 import { getDashboardRevenue6Months } from "@/lib/api/tableau-de-bord";
@@ -39,16 +39,15 @@ export async function RevenueCard() {
           canOpenDocuments ? (
             <Link
               href={LIST_PATH}
-              className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-brand transition-colors hover:bg-brand-soft"
+              className="inline-flex min-h-6 items-center rounded-sm text-xs font-bold text-brand transition-colors hover:bg-brand-soft"
             >
               Finances<span className="sr-only"> : devis et factures</span>
-              <ArrowRight className="size-4" aria-hidden />
             </Link>
           ) : undefined
         }
       />
       {current && (
-        <p className="px-4 pt-1.5 text-sm text-ink-muted sm:pl-18">
+        <p className="px-3 pt-1.5 text-sm text-ink-muted sm:pl-12">
           {current.label.charAt(0).toUpperCase() + current.label.slice(1)} : <strong className="font-bold text-ink">{formatCurrency(current.invoicedTtc)}</strong>{" "}
           facturés TTC · <strong className="font-bold text-ink">{formatCurrency(current.collected)}</strong> encaissés
         </p>
@@ -63,11 +62,11 @@ export function RevenueCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement du chiffre d&apos;affaires…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-60" />
-      <Skeleton className="mx-5 mt-2 h-4 w-72 max-w-[calc(100%-2.5rem)] sm:ml-18" />
-      <div className="px-4 pt-4 pb-4">
+      <Skeleton className="mx-5 mt-2 h-4 w-72 max-w-[calc(100%-2.5rem)] sm:ml-12" />
+      <div className="px-3 pt-2 pb-2">
         <Skeleton className={`${PLOT_HEIGHT} w-full rounded-xl`} />
         <Skeleton className="mt-2 h-3 w-full" />
-        <Skeleton className="mt-4 h-4 w-48" />
+        <Skeleton className="mt-2 h-4 w-48" />
       </div>
     </DashboardCardSkeleton>
   );

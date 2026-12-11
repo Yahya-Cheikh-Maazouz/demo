@@ -8,7 +8,6 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
@@ -28,7 +27,7 @@ const at = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
 
 const linkStyle = "font-semibold text-ink underline-offset-2 hover:text-brand hover:underline";
 const smallLink =
-  "-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft";
+  "-mx-1 inline-flex min-h-8 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft";
 
 type RequestListProps = {
   /** Oldest first: the instructor waiting the longest comes first. */
@@ -59,16 +58,14 @@ export function RequestList({ pending, decided, now, decide, canForce, readOnly 
   const [outcome, setOutcome] = useState<RequestOutcome | null>(null);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-1">
       {outcome && <OutcomeNotice outcome={outcome} onDismiss={() => setOutcome(null)} />}
 
       {pending.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="Aucune demande en attente"
-          description="Les créneaux de rattrapage proposés et les indisponibilités déclarées par les moniteurs depuis leur vue Bureau arrivent ici."
-          className="py-6"
-        />
+        <p className="flex items-center gap-1.5 py-0.5 text-sm text-ink-muted">
+          <Inbox className="size-4 shrink-0" aria-hidden />
+          Aucune demande en attente
+        </p>
       ) : (
         <ul className="divide-y divide-line">
           {pending.map((request) => (
@@ -86,16 +83,16 @@ export function RequestList({ pending, decided, now, decide, canForce, readOnly 
       )}
 
       {decided.length > 0 && (
-        <details className="border-t border-line pt-2">
-          <summary id="demandes-moniteurs-traitees" className="min-h-11 rounded-lg px-2 py-3 text-sm leading-5 font-semibold text-ink-muted hover:bg-subtle">
+        <section className="border-t border-line pt-1">
+          <h3 id="demandes-moniteurs-traitees" className="text-sm leading-tight font-semibold text-ink-muted">
             Traitées récemment
-          </summary>
-          <ul className="mt-2 divide-y divide-line">
+          </h3>
+          <ul className="mt-0.5 divide-y divide-line">
             {decided.map((request) => (
               <DecidedRequest key={request.id} request={request} />
             ))}
           </ul>
-        </details>
+        </section>
       )}
     </div>
   );
@@ -116,7 +113,7 @@ function OutcomeNotice({ outcome, onDismiss }: { outcome: RequestOutcome; onDism
         role="status"
         title={outcome.decision === "refusee" ? "Demande refusée" : outcome.kind === "creneau_eleve" ? "Créneau validé" : "Indisponibilité validée"}
         action={
-          <Button variant="ghost" size="sm" onClick={onDismiss}>
+          <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="ghost" onClick={onDismiss}>
             Masquer ce message
           </Button>
         }
@@ -129,9 +126,9 @@ function OutcomeNotice({ outcome, onDismiss }: { outcome: RequestOutcome; onDism
           </Link>
         )}
         {outcome.lessonsToMove.length > 0 && (
-          <ul aria-label={`${lessonsCount(outcome.lessonsToMove.length)} à déplacer`} className="mt-2 space-y-2">
+          <ul aria-label={`${lessonsCount(outcome.lessonsToMove.length)} à déplacer`} className="mt-1 space-y-1">
             {outcome.lessonsToMove.map((lesson) => (
-              <li key={lesson.lessonId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-surface px-3 py-2">
+              <li key={lesson.lessonId} className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-xl bg-surface px-2 py-2">
                 <span className="min-w-0 text-ink">
                   <span className="font-semibold">{lesson.studentName}</span>
                   <span className="text-ink-muted">
@@ -184,21 +181,21 @@ function PendingRequest({
   const past = Date.parse(request.start) <= Date.parse(now);
 
   return (
-    <li className="py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <Avatar initials={initials(request.instructor.firstName, request.instructor.lastName)} />
+    <li className="py-1 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
+        <div className="flex min-w-0 items-start gap-1.5">
+          <Avatar size="sm" initials={initials(request.instructor.firstName, request.instructor.lastName)} />
           <div className="min-w-0">
             <p className="font-semibold text-ink">{instructor}</p>
             <p className="mt-0.5 text-sm text-ink-muted">{request.object}</p>
           </div>
         </div>
-        <Badge tone="brand" icon={kind.icon}>
+        <Badge className="px-1.5! py-0.5!" tone="brand" icon={kind.icon}>
           {kind.label}
         </Badge>
       </div>
 
-      <dl className="mt-3 grid gap-y-1.5 rounded-xl bg-subtle/60 px-3.5 py-3 text-sm sm:*:flex sm:*:items-baseline sm:*:gap-3 sm:[&_dt]:w-32 sm:[&_dt]:shrink-0">
+      <dl className="mt-1 grid gap-y-0.5 rounded-xl bg-subtle/60 p-2 text-sm leading-tight">
         <Fact label="Quand">
           <span className="font-semibold tabular-nums">{whenLabel(request)}</span>
         </Fact>
@@ -225,18 +222,18 @@ function PendingRequest({
       </dl>
 
       {past && request.kind === "creneau_eleve" && (
-        <p className="mt-3 flex items-start gap-2 text-sm text-warning">
+        <p className="mt-1.5 flex items-start gap-1.5 text-sm text-warning">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           Ce créneau est déjà passé : il ne peut plus être ajouté au planning. Refusez la demande en l&apos;expliquant au moniteur.
         </p>
       )}
 
       {readOnly ? (
-        <ReadOnlyNotice className="mt-3">L&apos;abonnement de l&apos;auto-école est impayé : les demandes ne peuvent pas être traitées pour le moment.</ReadOnlyNotice>
+        <ReadOnlyNotice className="mt-1.5">L&apos;abonnement de l&apos;auto-école est impayé : les demandes ne peuvent pas être traitées pour le moment.</ReadOnlyNotice>
       ) : decide.allowed ? (
-        <RequestDecision request={request} canForce={canForce} onDone={onDone} className="mt-3" />
+        <RequestDecision request={request} canForce={canForce} onDone={onDone} className="mt-1.5" />
       ) : (
-        <p className="mt-3 text-sm text-ink-subtle">{missingRightText("Valider ou refuser cette demande", decide.right)}</p>
+        <p className="mt-1.5 text-sm text-ink-subtle">{missingRightText("Valider ou refuser cette demande", decide.right)}</p>
       )}
     </li>
   );
@@ -313,19 +310,19 @@ function RequestDecision({
 
   return (
     <>
-      <div className={cn("flex flex-col gap-2 sm:flex-row sm:flex-wrap", className)}>
-        <Button icon={<Check className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("validee")}>
+      <div className={cn("flex flex-col gap-1.5 sm:flex-row sm:flex-wrap", className)}>
+        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" icon={<Check className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("validee")}>
           Valider
           <span className="sr-only"> la demande de {fullName(request.instructor)}</span>
         </Button>
-        <Button variant="secondary" icon={<X className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("refusee")}>
+        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" icon={<X className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("refusee")}>
           Refuser
           <span className="sr-only"> la demande de {fullName(request.instructor)}</span>
         </Button>
       </div>
 
       <Dialog open={open} onClose={() => setOpen(false)} title={text.title} description={text.description}>
-        <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="space-y-4">
+        <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="space-y-1.5">
           <input type="hidden" name="requestId" value={request.id} />
           <input type="hidden" name="decision" value={decision} />
 
@@ -334,12 +331,12 @@ function RequestDecision({
               <Alert tone="danger" role="alert" title={conflicts.length > 0 ? state.message : undefined}>
                 {conflicts.length > 0 ? (
                   <>
-                    <ul className="list-disc space-y-1 pl-5">
+                    <ul className="list-disc space-y-1 pl-4">
                       {conflicts.map((line) => (
                         <li key={line}>{line}</li>
                       ))}
                     </ul>
-                    <p className="mt-2">
+                    <p className="mt-1">
                       {canForce
                         ? "Vous pouvez valider malgré tout : la leçon sera ajoutée en conflit, à régler ensuite au planning."
                         : "Seul le gérant peut valider un créneau en conflit. Refusez la demande ou proposez un autre créneau au moniteur."}
@@ -378,29 +375,29 @@ function RequestDecision({
                 aria-describedby={describedBy}
                 aria-invalid={invalid || undefined}
                 placeholder={refuse ? "Par exemple : pas de véhicule libre ce jour-là, proposez le mardi suivant." : "Par exemple : leçon ajoutée, l'élève est prévenu."}
-                className={cn(inputStyles, "h-auto py-2.5")}
+                className={cn(inputStyles, "h-auto py-1.5")}
               />
             )}
           </Field>
 
           <p className="text-sm text-ink-muted">La décision est inscrite au journal de l&apos;auto-école.</p>
 
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+          <div className="flex flex-col-reverse gap-1.5 sm:flex-row sm:flex-wrap sm:justify-end">
+            <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" onClick={() => setOpen(false)}>
               Retour
             </Button>
             {refuse ? (
-              <SubmitButton variant="danger" name="force" value="0" icon={<X className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+              <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="danger" name="force" value="0" icon={<X className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                 Refuser la demande
               </SubmitButton>
             ) : (
               <>
                 {conflicts.length > 0 && canForce && (
-                  <SubmitButton variant="secondary" name="force" value="1" icon={<ShieldAlert className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" name="force" value="1" icon={<ShieldAlert className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Valider malgré le conflit
                   </SubmitButton>
                 )}
-                <SubmitButton name="force" value="0" icon={<Check className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" name="force" value="0" icon={<Check className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                   {request.kind === "creneau_eleve" ? "Valider et ajouter au planning" : "Valider l'indisponibilité"}
                 </SubmitButton>
               </>
@@ -417,7 +414,7 @@ function DecidedRequest({ request }: { request: SecretariatRequest }) {
   const kind = REQUEST_KIND_META[request.kind];
   const subject = request.kind === "creneau_eleve" && request.student ? ` (${fullName(request.student)})` : "";
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0">
+    <li className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-1 first:pt-0 last:pb-0">
       <div className="min-w-0">
         <p className="font-semibold text-ink">
           {fullName(request.instructor)}
@@ -434,7 +431,7 @@ function DecidedRequest({ request }: { request: SecretariatRequest }) {
             {request.decidedBy ? ` par ${request.decidedBy}` : ""}
           </p>
         )}
-        {request.secretaryComment && <p className="mt-1 text-sm whitespace-pre-line text-ink-muted">« {request.secretaryComment} »</p>}
+        {request.secretaryComment && <p className="mt-0.5 text-sm whitespace-pre-line text-ink-muted">« {request.secretaryComment} »</p>}
         {request.status === "validee" && (
           <Link href={planningDayHref(request.start, request.instructor.id)} className={smallLink}>
             <CalendarDays className="size-4" aria-hidden />
@@ -446,7 +443,7 @@ function DecidedRequest({ request }: { request: SecretariatRequest }) {
           </Link>
         )}
       </div>
-      <Badge tone={status.tone} icon={status.icon}>
+      <Badge className="px-1.5! py-0.5!" tone={status.tone} icon={status.icon}>
         {status.label}
       </Badge>
     </li>

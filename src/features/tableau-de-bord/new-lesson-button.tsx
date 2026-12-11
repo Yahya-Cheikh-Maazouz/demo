@@ -9,7 +9,7 @@ export function NewLessonButton(props: LessonSheetData) {
   const sheet = useLessonSheet(props);
   return (
     <>
-      <Button size="md" aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden strokeWidth={2.5} />} onClick={sheet.openCreate}>
+      <Button size="sm" className="h-8!" aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden strokeWidth={2.5} />} onClick={sheet.openCreate}>
         Nouveau RDV
       </Button>
       {sheet.dialogs}

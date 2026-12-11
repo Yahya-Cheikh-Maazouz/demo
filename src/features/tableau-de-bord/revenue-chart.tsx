@@ -38,11 +38,11 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
   const paymentsId = useId();
 
   return (
-    <div className="px-4 pt-4 pb-4">
+    <div className="px-3 pt-2 pb-2">
       <ChartViewport>
         <div className="flex gap-2">
           <YAxis ticks={ticks} format={money} className="w-14 sm:w-16" />
-          <div className={cn("relative min-w-66 flex-1", PLOT_HEIGHT)}>
+          <div className={cn("relative min-w-0 flex-1", PLOT_HEIGHT)}>
             <Gridlines ticks={ticks} />
             <div role="group" aria-label="Chiffre d'affaires des six derniers mois" className="absolute inset-0 grid grid-cols-6">
               {months.map((m, index) => {
@@ -78,7 +78,7 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
             </div>
           </div>
         </div>
-        <div aria-hidden className="ml-16 grid grid-cols-6 pt-2 text-center text-[11px] leading-none sm:ml-18">
+        <div aria-hidden className="ml-16 grid grid-cols-6 pt-2 text-center text-xs leading-none sm:ml-18">
           {months.map((m) => (
             <span key={m.month} className={m.month === current ? "font-bold text-ink" : "text-ink-subtle"}>
               {m.shortLabel}
@@ -87,7 +87,7 @@ export function RevenueChart({ months, monthListHrefs }: { months: Month[]; mont
         </div>
       </ChartViewport>
 
-      <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-xs font-semibold text-ink-muted" aria-label="Légende">
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-ink-muted" aria-label="Légende">
         {Object.values(REVENUE_SERIES).map((series) => (
           <li key={series.label} className="flex items-center gap-1.5">
             <span aria-hidden className={cn("size-2.5 rounded-[3px]", series.swatch)} />

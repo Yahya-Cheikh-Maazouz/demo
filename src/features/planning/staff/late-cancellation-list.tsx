@@ -6,7 +6,6 @@ import { FileCheck, Paperclip } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { formatDate, formatDateLong, formatHours, formatTime, formatTimeRange, initials } from "@/lib/format";
 import type { LateCancellationReview } from "@/lib/types";
 import { LESSON_TYPE_META } from "../lesson-meta";
@@ -47,22 +46,21 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
   const hours = lesson.chargedHours ?? lesson.durationHours;
 
   return (
-    <li className="py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <Avatar initials={initials(review.student.firstName, review.student.lastName)} />
+    <li className="py-1 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
+        <div className="flex min-w-0 items-start gap-1.5">
+          <Avatar size="sm" initials={initials(review.student.firstName, review.student.lastName)} />
           <div className="min-w-0">
             <StudentLink review={review} />
             <LessonLine review={review} />
           </div>
         </div>
-        <Badge tone={decision.tone} icon={decision.icon}>
+        <Badge className="px-1.5! py-0.5!" tone={decision.tone} icon={decision.icon}>
           {decision.label}
         </Badge>
       </div>
 
-      {/* One « label : value » line each from sm: half as tall as the two-column grid in a half-width card. */}
-      <dl className="mt-3 grid gap-y-1.5 rounded-xl bg-subtle/60 px-3.5 py-3 text-sm sm:*:flex sm:*:items-baseline sm:*:gap-3 sm:[&_dt]:w-32 sm:[&_dt]:shrink-0">
+      <dl className="mt-1 grid gap-y-0.5 rounded-xl bg-subtle/60 p-2 text-sm leading-tight">
         <div>
           <dt className="text-xs font-medium text-ink-subtle">Motif</dt>
           <dd className="font-semibold text-ink">{LATE_CANCELLATION_REASON_LABELS[justification.reason]}</dd>
@@ -84,7 +82,7 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
           <dt className="text-xs font-medium text-ink-subtle">Justificatif</dt>
           <dd className="flex min-w-0 items-center gap-1.5 text-ink">
             <Paperclip className="size-3.5 shrink-0 text-ink-subtle" aria-hidden />
-            <span className="truncate">{justification.fileName}</span>
+            <span className="min-w-0 wrap-anywhere">{justification.fileName}</span>
           </dd>
         </div>
         <div>
@@ -95,19 +93,19 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
         </div>
       </dl>
 
-      <p className="mt-2 text-sm text-ink-muted">
+      <p className="mt-1 text-sm text-ink-muted">
         En attendant votre décision, {formatHours(hours)} {hours > 1 ? "restent décomptées" : "reste décomptée"} du solde de l&apos;élève.
       </p>
       {canDecide ? (
         <LateCancellationDecision
-          className="mt-2"
+          className="mt-1 gap-1.5! [&_button]:h-auto [&_button]:min-h-8 [&_button]:px-2 [&_button]:py-1 [&_button]:leading-tight [&_button]:whitespace-normal"
           lessonId={review.lessonId}
           studentName={`${review.student.firstName} ${review.student.lastName}`.trim()}
           hours={hours}
           onDone={onDone}
         />
       ) : (
-        <p className="mt-3 text-sm text-ink-subtle">Seule une personne qui gère les dossiers élèves peut accepter ou refuser ce justificatif.</p>
+        <p className="mt-1.5 text-sm text-ink-subtle">Seule une personne qui gère les dossiers élèves peut accepter ou refuser ce justificatif.</p>
       )}
     </li>
   );
@@ -117,7 +115,7 @@ function DecidedReview({ review }: { review: LateCancellationReview }) {
   const { justification } = review;
   const decision = JUSTIFICATION_DECISION_META[justification.decision];
   return (
-    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0">
+    <li className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-1 first:pt-0 last:pb-0">
       <div className="min-w-0">
         <StudentLink review={review} />
         <LessonLine review={review} />
@@ -128,7 +126,7 @@ function DecidedReview({ review }: { review: LateCancellationReview }) {
           </p>
         )}
       </div>
-      <Badge tone={decision.tone} icon={decision.icon}>
+      <Badge className="px-1.5! py-0.5!" tone={decision.tone} icon={decision.icon}>
         {decision.label}
       </Badge>
     </li>
@@ -151,7 +149,7 @@ export function LateCancellationList({
   const [feedback, setFeedback] = useState<string | null>(null);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-1">
       {feedback && (
         <Alert tone="success" role="status">
           {feedback}
@@ -159,12 +157,10 @@ export function LateCancellationList({
       )}
 
       {pending.length === 0 ? (
-        <EmptyState
-          icon={FileCheck}
-          title="Aucun justificatif à examiner"
-          description="Quand un élève annule une leçon trop tard en joignant un justificatif, sa demande apparaît ici."
-          className="py-6"
-        />
+        <p className="flex items-center gap-1.5 py-0.5 text-sm text-ink-muted">
+          <FileCheck className="size-4 shrink-0" aria-hidden />
+          Aucun justificatif à examiner
+        </p>
       ) : (
         <ul className="divide-y divide-line">
           {pending.map((review) => (
@@ -174,16 +170,16 @@ export function LateCancellationList({
       )}
 
       {decided.length > 0 && (
-        <details className="border-t border-line pt-2">
-          <summary className="min-h-11 rounded-lg px-2 py-3 text-sm leading-5 font-semibold text-ink-muted hover:bg-subtle">
+        <section className="border-t border-line pt-1">
+          <h3 className="text-sm leading-tight font-semibold text-ink-muted">
             Traités récemment
-          </summary>
-          <ul className="mt-2 divide-y divide-line">
+          </h3>
+          <ul className="mt-0.5 divide-y divide-line">
             {decided.map((review) => (
               <DecidedReview key={review.lessonId} review={review} />
             ))}
           </ul>
-        </details>
+        </section>
       )}
     </div>
   );

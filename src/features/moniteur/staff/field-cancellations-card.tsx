@@ -26,19 +26,19 @@ export async function FieldCancellationsCard() {
   return (
     <Card>
       <CardHeader
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
         title="Annulations terrain"
-        description="Annulations et absences signalées depuis les tablettes des moniteurs : libérez ou reprogrammez le créneau."
-        icon={<Ban className="size-5" aria-hidden />}
+        icon={<Ban className="size-4" aria-hidden />}
         compact
         action={
           open.length > 0 ? (
-            <Badge tone="warning" icon={Hourglass}>
+            <Badge className="px-1.5! py-0.5!" tone="warning" icon={Hourglass}>
               {open.length} à traiter
             </Badge>
           ) : undefined
         }
       />
-      <CardBody compact disclosure="Consulter et traiter les annulations">
+      <CardBody compact className="px-2! py-1!">
         <FieldCancellationList open={open} handled={handled} now={now} canHandle={can(user, FIELD_CANCELLATION_RIGHT)} handleRight={FIELD_CANCELLATION_RIGHT} readOnly={readOnly} />
       </CardBody>
     </Card>
@@ -47,16 +47,16 @@ export async function FieldCancellationsCard() {
 
 export function FieldCancellationsCardSkeleton() {
   return (
-    <Card className="p-5">
+    <Card className="p-2">
       <LoadingLabel>Chargement des annulations terrain…</LoadingLabel>
-      <div className="flex items-start gap-3">
-        <Skeleton className="size-9 rounded-xl" />
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="size-7 rounded-xl" />
         <div className="flex-1">
           <Skeleton className="h-5 w-48 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+          <Skeleton className="mt-1 h-4 w-80 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-6 h-40 w-full rounded-2xl" />
+      <Skeleton className="mt-1 h-6 w-full rounded-xl" />
     </Card>
   );
 }

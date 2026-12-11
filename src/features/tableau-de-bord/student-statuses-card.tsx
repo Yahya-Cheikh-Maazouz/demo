@@ -17,12 +17,12 @@ export async function StudentStatusesCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={UsersRound} title="Élèves en cours par statut" />
-      <p className="flex items-baseline gap-2 px-4 pt-3">
-        <span className="text-4xl leading-none font-extrabold tracking-[-0.03em] text-ink">{data.total}</span>
+      <p className="flex items-baseline gap-2 px-3 pt-1.5">
+        <span className="text-2xl leading-none font-extrabold tracking-[-0.03em] text-ink">{data.total}</span>
         <span className="text-sm text-ink-muted">{data.total > 1 ? "élèves et prospects" : "élève ou prospect"}</span>
       </p>
       <StudentStatusesBreakdown statuses={data.statuses} total={data.total} />
-      <p className="mt-auto flex items-center justify-between gap-3 border-t border-line px-4 py-3 text-sm">
+      <p className="mt-auto flex items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-sm">
         <span className="text-ink-muted">Permis obtenus sur 12 mois</span>
         <span className="font-bold text-ink tabular-nums">{data.licencesLast12Months}</span>
       </p>
@@ -35,12 +35,12 @@ export function StudentStatusesCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des élèves par statut…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-56" />
-      <div className="px-4 pt-3">
+      <div className="px-3 pt-1.5">
         <Skeleton className="h-9 w-48" />
-        <Skeleton className="mt-3 h-2 w-full rounded-full" />
-        <div className="mt-4 grid gap-x-6 sm:grid-cols-2">
+        <Skeleton className="mt-1.5 h-2 w-full rounded-full" />
+        <div className="mt-2 grid gap-x-3 sm:grid-cols-2">
           {[0, 1, 2, 3, 4].map((row) => (
-            <div key={row} className="flex min-h-11 items-center gap-2.5">
+            <div key={row} className="flex min-h-8 items-center gap-2.5">
               <Skeleton className="size-2.5 rounded-full" />
               <Skeleton className="h-4 flex-1" />
               <Skeleton className="h-4 w-5" />
@@ -48,7 +48,7 @@ export function StudentStatusesCardSkeleton() {
           ))}
         </div>
       </div>
-      <div className="mt-auto border-t border-line px-4 py-3">
+      <div className="mt-auto border-t border-line px-3 py-1.5">
         <Skeleton className="h-4 w-48" />
       </div>
     </DashboardCardSkeleton>

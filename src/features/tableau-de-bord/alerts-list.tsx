@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -49,7 +49,6 @@ const DETAILS: Partial<Record<DashboardAlertKind, { description: string; srActio
 };
 
 const hasDialog = (item: DashboardAlert) => item.details.length > 0 && DETAILS[item.kind] !== undefined;
-const VISIBLE_ALERTS = 5;
 
 /**
  * Rows of « Alertes à traiter »: a link to the page or to the « Demandes à traiter » card it is
@@ -62,7 +61,7 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-1.5 text-center">
         <span className="flex size-10 items-center justify-center rounded-full bg-success-soft text-success">
           <CircleCheck className="size-5" aria-hidden />
         </span>
@@ -71,26 +70,25 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
     );
   }
 
-  function renderRows(rows: DashboardAlert[]) {
-    return (
-      <ul className="mt-3 mb-2 divide-y divide-line">
-        {rows.map((item) => {
+  return (
+    <>
+      <ul className="mt-1 mb-1 divide-y divide-line">
+        {items.map((item) => {
           const content = (
             <>
               <span
                 className={cn(
-                  "inline-flex w-24 shrink-0 items-center justify-center rounded-md px-1.5 py-1 text-xs font-bold",
+                  "inline-flex shrink-0 items-center justify-center rounded-md px-1.5 py-0.5 text-xs leading-tight font-bold",
                   CHIP_CLASS[item.kind] ?? "bg-subtle text-ink-muted",
                 )}
               >
                 {item.chip}
               </span>
               <span className="sr-only"> : </span>
-              <span className="min-w-0 flex-1 text-sm text-ink">{item.label}</span>
-              <ArrowRight className="size-4 shrink-0 text-ink-subtle transition-colors group-hover:text-ink" aria-hidden />
+              <span className="min-w-0 flex-1 text-sm leading-tight text-ink">{item.label}</span>
             </>
           );
-          const rowClass = "group flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-subtle";
+          const rowClass = "flex w-full items-center gap-2 px-3 py-1 text-left transition-colors hover:bg-subtle";
           return (
             <li key={item.kind}>
               {hasDialog(item) ? (
@@ -100,11 +98,7 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
                 </button>
               ) : item.href.startsWith("#") ? (
                 // An anchor of this page (a « Demandes à traiter » card): the browser scrolls to it.
-                <a href={item.href} className={rowClass} onClick={() => {
-                  const target = document.getElementById(item.href.slice(1));
-                  target?.closest("details")?.setAttribute("open", "");
-                  target?.querySelector("details[data-card-details]")?.setAttribute("open", "");
-                }}>
+                <a href={item.href} className={rowClass}>
                   {content}
                 </a>
               ) : (
@@ -116,22 +110,6 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
           );
         })}
       </ul>
-    );
-  }
-
-  const remaining = items.length - VISIBLE_ALERTS;
-  return (
-    <>
-      {renderRows(items.slice(0, VISIBLE_ALERTS))}
-      {remaining > 0 && (
-        <details className="group mb-2">
-          <summary className="mx-2 min-h-11 rounded-xl px-3 py-3 text-sm leading-5 font-semibold text-brand hover:bg-brand-soft sm:mx-3">
-            <span className="group-open:hidden">{remaining === 1 ? "Voir l’autre alerte" : `Voir les ${remaining} autres`}</span>
-            <span className="hidden group-open:inline">Voir moins</span>
-          </summary>
-          {renderRows(items.slice(VISIBLE_ALERTS))}
-        </details>
-      )}
 
       <Dialog
         open={open !== null}
@@ -143,7 +121,6 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
             {open && meta && !open.href.startsWith("#") && meta.more(open.href) && (
               <ButtonLink href={open.href}>
                 {meta.more(open.href)}
-                <ArrowRight className="size-4" aria-hidden />
               </ButtonLink>
             )}
           </DialogFooter>

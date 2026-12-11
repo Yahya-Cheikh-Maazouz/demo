@@ -18,15 +18,15 @@ type CardHeaderProps = {
 
 export function CardHeader({ title, description, action, as: Heading = "h2", icon, className, compact = false }: CardHeaderProps) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3", compact ? "px-4 pt-3" : "px-5 pt-5", className)}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3", compact ? "px-3 pt-2" : "px-5 pt-5", className)}>
       <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
         {icon && (
-          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+          <span className={cn("mt-0.5 flex shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand", compact ? "size-7" : "size-9")}>
             {icon}
           </span>
         )}
         <div className="min-w-0">
-          <Heading className="text-base font-bold tracking-[-0.01em] text-ink">{title}</Heading>
+          <Heading className={cn("tracking-[-0.01em] text-ink", compact ? "text-sm leading-tight font-semibold" : "text-base font-bold")}>{title}</Heading>
           {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
         </div>
       </div>
@@ -37,14 +37,14 @@ export function CardHeader({ title, description, action, as: Heading = "h2", ico
 
 export function CardBody({ className, compact = false, disclosure, children, ...props }: ComponentProps<"div"> & { compact?: boolean; disclosure?: string }) {
   if (disclosure) return (
-    <div className={cn("px-4 py-3", className)} {...props}>
+    <div className={cn(compact ? "px-3 py-1.5" : "px-4 py-3", className)} {...props}>
       <details data-card-details className="group/card-details">
-        <summary className="min-h-11 cursor-pointer rounded-lg py-3 text-sm font-semibold text-brand focus-visible:outline-2 focus-visible:outline-brand">
+        <summary className={cn("cursor-pointer rounded-lg text-sm font-semibold text-brand focus-visible:outline-2 focus-visible:outline-brand", compact ? "min-h-8 py-1.5" : "min-h-11 py-3")}>
           {disclosure}
         </summary>
         <div className="min-w-0 border-t border-line pt-3">{children}</div>
       </details>
     </div>
   );
-  return <div className={cn(compact ? "px-4 py-3" : "px-5 py-5", className)} {...props}>{children}</div>;
+  return <div className={cn(compact ? "px-3 py-1.5" : "px-5 py-5", className)} {...props}>{children}</div>;
 }

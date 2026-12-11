@@ -1,11 +1,9 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { staffSections } from "@/components/gestion/staff-shell";
 import type { StaffSection } from "@/components/gestion/staff-nav";
-import { cn } from "@/lib/cn";
 import { AlertsCard, AlertsCardSkeleton } from "@/features/tableau-de-bord/alerts-card";
 import { DashboardToastProvider } from "@/features/tableau-de-bord/dashboard-toast";
 import { EInvoicingCard, EInvoicingCardSkeleton } from "@/features/tableau-de-bord/e-invoicing-card";
@@ -37,14 +35,27 @@ const SECTION_PATHS: Record<StaffSection, string> = {
 
 /**
  * A row of cards (D13): stacked on a phone, side by side from `lg`. A card the person may not see
- * renders nothing: its cell collapses (`empty:hidden`) and the others share the row.
+ * renders nothing, so the others share the row.
  */
-function CardRow({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("grid items-stretch gap-4 lg:auto-cols-fr lg:grid-flow-col", className)}>{children}</div>;
+function CardRow({ children }: { children: ReactNode }) {
+  return <div className="grid gap-2 not-has-[.dashboard-card]:hidden lg:auto-cols-fr lg:grid-flow-col">{children}</div>;
 }
 
-function Cell({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("min-w-0 empty:hidden", className)}>{children}</div>;
+/** The client's aligned rows: the lessons (two thirds) beside the coming exams, then the three action cards. */
+function ActivityCards({ lessons, exams, alerts, billing, places }: Record<"lessons" | "exams" | "alerts" | "billing" | "places", ReactNode>) {
+  return (
+    <>
+      <CardRow>
+        <div className="grid not-has-[.dashboard-card]:hidden lg:col-span-2">{lessons}</div>
+        {exams}
+      </CardRow>
+      <CardRow>
+        {alerts}
+        {billing}
+        {places}
+      </CardRow>
+    </>
+  );
 }
 
 /**
@@ -66,7 +77,7 @@ async function HomeOrFirstSection() {
 
   return (
     <DashboardToastProvider>
-      <div className="dashboard-page space-y-5">
+      <div className="grid gap-2 first:-mt-4 lg:first:-mt-1">
         <Suspense fallback={<DashboardGreetingSkeleton />}>
           <DashboardGreeting />
         </Suspense>
@@ -75,56 +86,28 @@ async function HomeOrFirstSection() {
           <KpiTiles />
         </Suspense>
 
-        <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
-          <Cell className="lg:col-span-2">
-            <Suspense fallback={<TodayLessonsSkeleton />}>
-              <TodayLessons />
-            </Suspense>
-          </Cell>
-          <Cell>
-            <Suspense fallback={<UpcomingExamsSkeleton />}>
-              <UpcomingExams />
-            </Suspense>
-          </Cell>
-        </div>
+        <ActivityCards
+          lessons={<Suspense fallback={<TodayLessonsSkeleton />}><TodayLessons /></Suspense>}
+          exams={<Suspense fallback={<UpcomingExamsSkeleton />}><UpcomingExams /></Suspense>}
+          alerts={<Suspense fallback={<AlertsCardSkeleton />}><AlertsCard /></Suspense>}
+          billing={<Suspense fallback={<EInvoicingCardSkeleton />}><EInvoicingCard /></Suspense>}
+          places={<Suspense fallback={<ExamsPlacesCardSkeleton />}><ExamsPlacesCard /></Suspense>}
+        />
 
-        <CardRow>
-          <Cell>
-            <Suspense fallback={<AlertsCardSkeleton />}>
-              <AlertsCard />
+        <section aria-labelledby="titre-statistiques" className="grid gap-2 not-has-[.dashboard-card]:hidden">
+          <h2 id="titre-statistiques" className="text-base leading-tight font-semibold text-ink">Statistiques des élèves et chiffre d’affaires</h2>
+          <CardRow>
+            <Suspense fallback={<StudentStatusesCardSkeleton />}>
+              <StudentStatusesCard />
             </Suspense>
-          </Cell>
-          <Cell>
-            <Suspense fallback={<EInvoicingCardSkeleton />}>
-              <EInvoicingCard />
+            <Suspense fallback={<RegistrationsCardSkeleton />}>
+              <RegistrationsCard />
             </Suspense>
-          </Cell>
-          <Cell>
-            <Suspense fallback={<ExamsPlacesCardSkeleton />}>
-              <ExamsPlacesCard />
+            <Suspense fallback={<RevenueCardSkeleton />}>
+              <RevenueCard />
             </Suspense>
-          </Cell>
-        </CardRow>
-
-        <Disclosure title="Statistiques des élèves et chiffre d’affaires">
-          <CardRow className="lg:max-xl:grid-flow-row">
-            <Cell>
-              <Suspense fallback={<StudentStatusesCardSkeleton />}>
-                <StudentStatusesCard />
-              </Suspense>
-            </Cell>
-            <Cell>
-              <Suspense fallback={<RegistrationsCardSkeleton />}>
-                <RegistrationsCard />
-              </Suspense>
-            </Cell>
-            <Cell>
-              <Suspense fallback={<RevenueCardSkeleton />}>
-                <RevenueCard />
-              </Suspense>
-            </Cell>
           </CardRow>
-        </Disclosure>
+        </section>
 
         <RequestsSection />
       </div>
@@ -135,21 +118,17 @@ async function HomeOrFirstSection() {
 /** The whole page while the person's rights are read: the same blocks, in the same places. */
 function HomeSkeleton() {
   return (
-    <div className="dashboard-page space-y-5">
+    <div className="grid gap-2 first:-mt-4 lg:first:-mt-1">
       <DashboardGreetingSkeleton />
       <KpiTilesSkeleton />
-      <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
-        <div className="min-w-0 lg:col-span-2">
-          <TodayLessonsSkeleton />
-        </div>
-        <UpcomingExamsSkeleton />
-      </div>
+      <ActivityCards
+        lessons={<TodayLessonsSkeleton />}
+        exams={<UpcomingExamsSkeleton />}
+        alerts={<AlertsCardSkeleton />}
+        billing={<EInvoicingCardSkeleton />}
+        places={<ExamsPlacesCardSkeleton />}
+      />
       <CardRow>
-        <AlertsCardSkeleton />
-        <EInvoicingCardSkeleton />
-        <ExamsPlacesCardSkeleton />
-      </CardRow>
-      <CardRow className="lg:max-xl:grid-flow-row">
         <StudentStatusesCardSkeleton />
         <RegistrationsCardSkeleton />
         <RevenueCardSkeleton />

@@ -19,15 +19,15 @@ export function TodayLessonsSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des leçons du jour…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
-      <div className="flex flex-1 gap-2.5 overflow-hidden px-4 pt-3 pb-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2 px-3 pt-1.5 pb-2">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="flex min-w-44 flex-1 flex-col gap-2 rounded-2xl border border-line bg-subtle/60 p-2">
+          <div key={i} className="flex min-w-0 flex-1 flex-col gap-2 rounded-2xl border border-line bg-subtle/60 p-2">
             <div className="flex items-center gap-2 px-1 py-0.5">
               <Skeleton className="size-8 rounded-full" />
-              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-20 max-w-full" />
             </div>
-            <Skeleton className="h-[4.75rem] rounded-xl" />
-            <Skeleton className="h-[4.75rem] rounded-xl" />
+            <Skeleton className="h-12 rounded-xl" />
+            <Skeleton className="h-12 rounded-xl" />
           </div>
         ))}
       </div>

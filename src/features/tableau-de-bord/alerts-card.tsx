@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { BellRing } from "lucide-react";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getStaffUser } from "@/lib/api/gestion";
 import { getDashboardAlerts } from "@/lib/api/tableau-de-bord";
 import { AlertRows } from "./alerts-list";
-import { CardFooterLink, DashboardCard, DashboardCardHeader, DashboardCardHeaderSkeleton, DashboardCardSkeleton } from "./card-header";
+import { DashboardCard, DashboardCardHeader, DashboardCardHeaderSkeleton, DashboardCardSkeleton } from "./card-header";
 import { openableHref } from "./links";
 
 const HEADING_ID = "tdb-alertes";
@@ -31,14 +32,14 @@ export async function AlertsCard() {
         icon={BellRing}
         title="Alertes à traiter"
         chip={items.length > 0 ? items.length : undefined}
+        action={alerts.todayAppointments !== null && (
+          <Link href={alerts.todayHref} className="inline-flex min-h-6 items-center rounded-sm text-xs font-semibold text-brand underline-offset-2 hover:underline focus-visible:underline">
+            Rendez-vous du jour · {alerts.todayAppointments}<span className="sr-only"> : ouvrir le planning du jour</span>
+          </Link>
+        )}
         chipLabel={items.length > 1 ? "alertes" : "alerte"}
       />
       <AlertRows items={items} />
-      {alerts.todayAppointments !== null && (
-        <CardFooterLink href={alerts.todayHref} srSuffix=": ouvrir le planning du jour">
-          Rendez-vous du jour ({alerts.todayAppointments})
-        </CardFooterLink>
-      )}
     </DashboardCard>
   );
 }
@@ -48,17 +49,13 @@ export function AlertsCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des alertes…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
-      <div className="mt-3 divide-y divide-line">
+      <div className="mt-1.5 divide-y divide-line">
         {[0, 1, 2, 3, 4].map((row) => (
-          <div key={row} className="flex min-h-11 items-center gap-3 px-4 py-2">
+          <div key={row} className="flex items-center gap-2 px-3 py-1">
             <Skeleton className="h-6 w-24 shrink-0 rounded-md" />
             <Skeleton className="h-4 flex-1" />
-            <Skeleton className="size-4 shrink-0" />
           </div>
         ))}
-      </div>
-      <div className="mt-auto border-t border-line px-4 py-3">
-        <Skeleton className="h-4 w-44" />
       </div>
     </DashboardCardSkeleton>
   );

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ClipboardCheck, FilePlus2, FileSignature } from "lucide-react";
+import { ClipboardCheck, FilePlus2, FileSignature } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
@@ -31,30 +31,23 @@ export async function EvaluationsToValidateCard() {
   if (toQuote.length > 0) parts.push(`${toQuote.length} devis à préparer`);
 
   return (
-    <Card className="overflow-hidden">
+    <Card>
       <CardHeader
-        title="Évaluations de départ"
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
+        title={<Link href="/gestion/evaluations" className="rounded-sm underline-offset-2 hover:underline focus-visible:underline">Évaluations de départ</Link>}
         description={parts.join(" · ")}
-        icon={<ClipboardCheck className="size-5" aria-hidden />}
+        icon={<ClipboardCheck className="size-4" aria-hidden />}
         compact
-        action={
-          <Link
-            href="/gestion/evaluations"
-            className="inline-flex h-10 items-center rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
-          >
-            Tout voir<span className="sr-only"> : évaluations de départ</span>
-          </Link>
-        }
       />
 
       {toValidate.length > 0 && (
-        <section aria-labelledby="accueil-evaluations-a-valider" className="mt-3 border-t border-line">
-          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-2 px-4 pt-2.5 text-sm font-bold text-ink">
+        <section aria-labelledby="accueil-evaluations-a-valider" className="mt-1 border-t border-line">
+          <h3 id="accueil-evaluations-a-valider" className="flex items-center gap-1.5 px-2 pt-1 text-sm font-bold text-ink">
             <FileSignature className="size-4 text-warning" aria-hidden />
             Évaluations à valider
             <span className="font-semibold text-ink-muted tabular-nums">({toValidate.length})</span>
           </h3>
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="mt-0.5 divide-y divide-line">
             {toValidate.map((row) => (
               <li key={row.studentId}>
                 <RowLink
@@ -72,13 +65,13 @@ export async function EvaluationsToValidateCard() {
       )}
 
       {toQuote.length > 0 && (
-        <section aria-labelledby="accueil-devis-a-preparer" className="mt-3 border-t border-line">
-          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-2 px-4 pt-2.5 text-sm font-bold text-ink">
+        <section aria-labelledby="accueil-devis-a-preparer" className="mt-1 border-t border-line">
+          <h3 id="accueil-devis-a-preparer" className="flex items-center gap-1.5 px-2 pt-1 text-sm font-bold text-ink">
             <FilePlus2 className="size-4 text-brand" aria-hidden />
             Devis à préparer
             <span className="font-semibold text-ink-muted tabular-nums">({toQuote.length})</span>
           </h3>
-          <ul className="mt-1 divide-y divide-line">
+          <ul className="mt-0.5 divide-y divide-line">
             {toQuote.map((row) => {
               const hours = row.finalHours ?? row.packageHours;
               return (
@@ -118,12 +111,12 @@ function RowLink({
 }) {
   const name = `${row.firstName} ${row.lastName}`;
   return (
-    <Link href={href} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-subtle">
+    <Link href={href} className="flex items-center gap-1.5 px-2 py-1 transition-colors hover:bg-subtle">
       <span className="min-w-0 flex-1">
         <span className="block font-semibold text-ink">{name}</span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-ink-muted">
           <span>{TEMPLATE_SHORT[row.templateId]}</span>
-          {row.withAccompaniment && <Badge tone="info">{ACCOMPANIMENT_LABEL}</Badge>}
+          {row.withAccompaniment && <Badge className="px-1.5! py-0.5!" tone="info">{ACCOMPANIMENT_LABEL}</Badge>}
         </span>
         {/* On its own line: inline, it wrapped under the badge starting with a lone « · ». */}
         {when && <span className="mt-0.5 block text-sm text-ink-muted">{when}</span>}
@@ -134,7 +127,6 @@ function RowLink({
           <span className="block text-xs text-ink-subtle">{figureDetail}</span>
         </span>
       )}
-      <ArrowRight className="size-4 shrink-0 text-ink-subtle" aria-hidden />
       <span className="sr-only">: {srAction}</span>
     </Link>
   );
@@ -142,20 +134,20 @@ function RowLink({
 
 export function EvaluationsToValidateCardSkeleton() {
   return (
-    <Card className="pb-2">
+    <Card className="pb-1">
       <LoadingLabel>Chargement des évaluations de départ…</LoadingLabel>
-      <div className="flex gap-3 px-5 pt-5">
-        <Skeleton className="size-9 shrink-0 rounded-xl" />
-        <div className="flex-1 space-y-2">
+      <div className="flex gap-1.5 px-2 pt-1.5">
+        <Skeleton className="size-7 shrink-0 rounded-xl" />
+        <div className="flex-1 space-y-1">
           <Skeleton className="h-5 w-52 max-w-full" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
       </div>
       {[0, 1].map((group) => (
-        <div key={group} className="mt-3 border-t border-line">
-          <Skeleton className="mx-5 mt-3 h-4 w-40 sm:mx-6" />
-          <div className="flex items-center gap-3 px-5 py-3">
-            <div className="flex-1 space-y-1.5">
+        <div key={group} className="mt-1 border-t border-line">
+          <Skeleton className="mx-2 mt-1 h-4 w-40" />
+          <div className="flex items-center gap-1.5 px-2 py-1">
+            <div className="flex-1 space-y-1">
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-56 max-w-full" />
             </div>

@@ -28,7 +28,7 @@ export function EInvoicingHelp() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="flex size-11 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-subtle hover:text-ink"
+        className="flex size-8 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-subtle hover:text-ink"
       >
         <CircleHelp className="size-5" aria-hidden />
         <span className="sr-only">Aide : facturation électronique</span>

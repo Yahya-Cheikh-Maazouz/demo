@@ -2,7 +2,6 @@ import Link from "next/link";
 import { FileClock, Hourglass, UserCheck, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getLateCancellationReviews, getRecentNoShows, getStaffUser } from "@/lib/api/gestion";
 import { formatDateLong, formatHours, formatTimeRange } from "@/lib/format";
@@ -31,19 +30,19 @@ export async function LateCancellationsCard() {
   return (
     <Card>
       <CardHeader
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
         title="Justificatifs d'annulation tardive"
-        description="L'heure reste due tant que vous n'avez pas accepté le justificatif de l'élève."
-        icon={<FileClock className="size-5" aria-hidden />}
+        icon={<FileClock className="size-4" aria-hidden />}
         compact
         action={
           pending.length > 0 ? (
-            <Badge tone="warning" icon={Hourglass}>
+            <Badge className="px-1.5! py-0.5!" tone="warning" icon={Hourglass}>
               {pending.length} à examiner
             </Badge>
           ) : undefined
         }
       />
-      <CardBody compact disclosure="Examiner les justificatifs">
+      <CardBody compact className="px-2! py-1!">
         <LateCancellationList pending={pending} decided={decided} canDecide={can(user, "eleves.gerer")} />
       </CardBody>
     </Card>
@@ -52,16 +51,16 @@ export async function LateCancellationsCard() {
 
 export function LateCancellationsCardSkeleton() {
   return (
-    <Card className="p-5">
+    <Card className="p-2">
       <LoadingLabel>Chargement des justificatifs d&apos;annulation…</LoadingLabel>
-      <div className="flex items-start gap-3">
-        <Skeleton className="size-9 rounded-xl" />
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="size-7 rounded-xl" />
         <div className="flex-1">
           <Skeleton className="h-5 w-64 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+          <Skeleton className="mt-1 h-4 w-80 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-6 h-72 w-full rounded-2xl sm:h-60" />
+      <Skeleton className="mt-1 h-6 w-full rounded-xl" />
     </Card>
   );
 }
@@ -78,25 +77,29 @@ export async function RecentNoShowsCard() {
   return (
     <Card>
       <CardHeader
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
         title="Absences non justifiées"
-        description="Les 7 derniers jours. L'heure est décomptée du solde de l'élève."
-        icon={<UserX className="size-5" aria-hidden />}
+        description="7 derniers jours · Heures décomptées."
+        icon={<UserX className="size-4" aria-hidden />}
         compact
         action={
           noShows.length > 0 ? (
-            <Badge tone="danger" icon={UserX}>
+            <Badge className="px-1.5! py-0.5!" tone="danger" icon={UserX}>
               {noShows.length}
             </Badge>
           ) : undefined
         }
       />
-      <CardBody compact>
+      <CardBody compact className="px-2! py-1!">
         {noShows.length === 0 ? (
-          <EmptyState icon={UserCheck} title="Aucune absence cette semaine" description="Les élèves absents sans prévenir apparaîtront ici." className="py-6" />
+          <p className="flex items-center gap-1.5 py-0.5 text-sm text-ink-muted">
+          <UserCheck className="size-4 shrink-0" aria-hidden />
+          Aucune absence cette semaine
+        </p>
         ) : (
           <ul className="divide-y divide-line">
             {noShows.map(({ lessonId, student, lesson }) => (
-              <li key={lessonId} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0">
+              <li key={lessonId} className="flex flex-wrap items-start justify-between gap-x-1.5 gap-y-0.5 py-1 first:pt-0 last:pb-0">
                 <div className="min-w-0">
                   <Link
                     href={`/gestion/eleves/${student.id}`}
@@ -126,16 +129,16 @@ export async function RecentNoShowsCard() {
 
 export function RecentNoShowsCardSkeleton() {
   return (
-    <Card className="p-5">
+    <Card className="p-2">
       <LoadingLabel>Chargement des absences…</LoadingLabel>
-      <div className="flex items-start gap-3">
-        <Skeleton className="size-9 rounded-xl" />
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="size-7 rounded-xl" />
         <div className="flex-1">
           <Skeleton className="h-5 w-52 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-72 max-w-full" />
+          <Skeleton className="mt-1 h-4 w-72 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-6 h-32 w-full rounded-2xl" />
+      <Skeleton className="mt-1 h-6 w-full rounded-xl" />
     </Card>
   );
 }

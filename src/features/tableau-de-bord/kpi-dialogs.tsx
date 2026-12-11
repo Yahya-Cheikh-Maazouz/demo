@@ -82,30 +82,31 @@ type TileContent = {
 };
 
 const TILE =
-  "group flex h-full min-h-32 min-w-0 flex-col rounded-2xl border border-line/80 bg-surface p-3.5 text-left shadow-card transition-colors hover:border-brand/40 hover:bg-brand-soft/40";
+  "group flex h-full min-w-0 flex-col rounded-2xl border border-line/80 bg-surface px-2.5 py-2 text-left shadow-card transition-[background-color,border-color,transform] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft/40 active:scale-[0.98]";
 
 function TileBody({ icon: Icon, label, value, srValue, sub, alarming, meter }: TileContent) {
   return (
     <>
-      <span className="flex min-h-[2.5em] items-start gap-2 text-[0.8125rem] leading-tight font-bold text-ink-muted">
-        <Icon className="mt-px size-4 shrink-0 text-brand" aria-hidden strokeWidth={2.25} />
-        {label}
+      {/* Two reserved lines on the 6-column row keep every figure on the same baseline. */}
+      <span className="flex min-w-0 items-start gap-1.5 text-xs leading-tight font-semibold text-ink-muted xl:min-h-[2lh]">
+        <Icon className="mt-px size-3.5 shrink-0 text-brand" aria-hidden strokeWidth={2.25} />
+        <span className="line-clamp-2">{label}</span>
       </span>
       <span className="sr-only"> : </span>
       <span
         aria-hidden={srValue ? true : undefined}
-        className={cn("mt-2 text-[1.625rem] leading-8 font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums", alarming ? "text-danger" : "text-ink")}
+        className={cn("mt-0.5 text-xl leading-6 font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums", alarming ? "text-danger" : "text-ink")}
       >
         {value}
       </span>
       {srValue && <span className="sr-only">{srValue}</span>}
       {meter !== undefined && (
-        <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-line">
+        <span aria-hidden className="mt-0.5 block h-1 rounded-full bg-line">
           <span className="block h-full rounded-full bg-brand" style={{ width: `${Math.min(100, Math.max(0, meter ?? 0))}%` }} />
         </span>
       )}
       <span className="sr-only">, </span>
-      <span className="mt-auto pt-2 text-xs leading-snug font-medium text-ink-muted">{sub}</span>
+      <span className="mt-auto line-clamp-2 pt-0.5 text-xs leading-tight font-medium text-ink-muted">{sub}</span>
     </>
   );
 }

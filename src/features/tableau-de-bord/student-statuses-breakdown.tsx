@@ -43,7 +43,7 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
   const drawn = statuses.filter((s) => s.count > 0);
 
   return (
-    <div className="px-4 pt-3 pb-3">
+    <div className="px-3 pt-1.5 pb-2">
       <div aria-hidden className="flex h-2 gap-0.5">
         {total === 0 || drawn.length === 0 ? (
           <span className="h-full flex-1 rounded-full bg-subtle" />
@@ -54,7 +54,7 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
         )}
       </div>
 
-      <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
+      <ul className="mt-2 grid gap-x-3 sm:grid-cols-2">
         {statuses.map((s) => {
           const content = (
             <>
@@ -71,14 +71,14 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
                   type="button"
                   aria-haspopup="dialog"
                   onClick={() => setOpenKey(s.key)}
-                  className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-center gap-2.5 rounded-xl px-2 text-left transition-colors hover:bg-subtle"
+                  className="group -mx-2 flex min-h-7 w-[calc(100%+1rem)] items-center gap-1.5 rounded-xl px-2 text-left transition-colors hover:bg-subtle"
                 >
                   {content}
                   <span className="sr-only"> {s.count > 1 ? "élèves" : "élève"}, voir la liste</span>
                   <ArrowRight className="size-3.5 shrink-0 text-ink-subtle transition-colors group-hover:text-ink" aria-hidden />
                 </button>
               ) : (
-                <div className="flex min-h-11 items-center gap-2.5 pr-6">
+                <div className="flex min-h-7 items-center gap-1.5 pr-6">
                   {content}
                   <span className="sr-only"> élève</span>
                 </div>

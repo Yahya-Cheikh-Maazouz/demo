@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, ChevronRight, FileText, PlugZap, ReceiptEuro } from "lucide-react";
+import { Building2, FileText, PlugZap, ReceiptEuro } from "lucide-react";
 import type { ReactNode } from "react";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getStaffUser } from "@/lib/api/gestion";
@@ -29,7 +29,7 @@ export async function EInvoicingCard() {
   return (
     <DashboardCard labelledBy={HEADING_ID}>
       <DashboardCardHeader id={HEADING_ID} icon={ReceiptEuro} title="Facturation électronique" action={<EInvoicingHelp />} />
-      <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+      <div className="grid grid-cols-2 gap-1 px-3 pt-1.5">
         <Counter value={data.issuedThisMonth} label="émises ce mois" href={monthInvoices} srAction="ouvrir les factures du mois" />
         <Counter value={data.awaitingResponse} label="en attente de réponse" />
         <Counter value={data.rejected} label="rejetées ou refusées" />
@@ -38,14 +38,14 @@ export async function EInvoicingCard() {
           label="reçues à traiter"
         />
       </div>
-      <div className="px-4 pt-2">
+      <div className="px-3 pt-1">
         <EReporting sales={data.eReportingSales} href={monthInvoices} />
       </div>
-      <p className="flex items-start gap-2 px-4 pt-3 pb-3 text-sm text-ink-muted">
+      <p className="flex items-start gap-2 px-3 py-1 text-xs text-ink-muted">
         <Building2 className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
         {plural(data.proInvoicesReady, "facture professionnelle prête à émettre", "factures professionnelles prêtes à émettre")}
       </p>
-      <p className="mt-auto flex items-center gap-2 border-t border-line px-4 py-3 text-sm text-ink-muted">
+      <p className="flex items-center gap-2 border-t border-line px-3 py-1 text-xs text-ink-muted">
         <PlugZap className="size-4 shrink-0 text-ink-subtle" aria-hidden />
         <span>
           <span className="font-semibold text-ink">SUPER PDP à connecter</span> · suivi local
@@ -58,11 +58,11 @@ export async function EInvoicingCard() {
 function Counter({ value, label, href, srAction }: { value: ReactNode; label: string; href?: string | null; srAction?: string }) {
   const body = (
     <>
-      <span className="block text-2xl leading-tight font-extrabold text-ink tabular-nums">{value}</span>
-      <span className="mt-0.5 block text-xs font-semibold text-ink-muted">{label}</span>
+      <span className="shrink-0 text-base leading-tight font-extrabold text-ink tabular-nums">{value}</span>
+      <span className="text-xs leading-tight font-semibold text-ink-muted">{label}</span>
     </>
   );
-  const box = "block min-h-16 rounded-2xl border border-line bg-subtle/50 px-3 py-2";
+  const box = "flex items-baseline gap-1.5 rounded-xl border border-line bg-subtle/50 px-2 py-1";
   return href ? (
     <Link href={href} className={`${box} transition-colors hover:border-brand/40 hover:bg-brand-soft`}>
       {body}
@@ -89,11 +89,10 @@ function EReporting({ sales, href }: { sales: number; href: string | null }) {
       </span>
     </>
   );
-  const box = "flex min-h-11 items-center gap-2 rounded-2xl border border-line bg-subtle/50 px-3 py-2 text-sm text-ink-muted";
+  const box = "flex items-center gap-1.5 rounded-2xl border border-line bg-subtle/50 px-2 py-1 text-xs text-ink-muted";
   return href && sales > 0 ? (
     <Link href={href} className={`${box} group transition-colors hover:border-brand/40 hover:bg-brand-soft`}>
       {body}
-      <ChevronRight className="size-4 shrink-0 text-ink-subtle group-hover:text-ink" aria-hidden />
       <span className="sr-only"> : ouvrir les factures du mois</span>
     </Link>
   ) : (
@@ -106,14 +105,14 @@ export function EInvoicingCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement de la facturation électronique…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-52" />
-      <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+      <div className="grid grid-cols-2 gap-1 px-3 pt-1.5">
         {[0, 1, 2, 3].map((counter) => (
-          <Skeleton key={counter} className="h-16 rounded-2xl" />
+          <Skeleton key={counter} className="h-7 rounded-xl" />
         ))}
       </div>
-      <Skeleton className="mx-4 mt-2 h-11 rounded-2xl sm:mx-5" />
-      <Skeleton className="mx-4 mt-3 mb-3 h-4 w-60 max-w-full sm:mx-5" />
-      <div className="mt-auto border-t border-line px-4 py-3">
+      <Skeleton className="mx-3 mt-2 h-8 rounded-2xl" />
+      <Skeleton className="mx-3 mt-1.5 mb-3 h-4 w-60 max-w-full" />
+      <div className="mt-auto border-t border-line px-3 py-1.5">
         <Skeleton className="h-4 w-52" />
       </div>
     </DashboardCardSkeleton>

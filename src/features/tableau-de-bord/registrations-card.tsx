@@ -27,7 +27,7 @@ export function RegistrationsCardSkeleton() {
     <DashboardCardSkeleton>
       <LoadingLabel>Chargement des inscriptions par mois…</LoadingLabel>
       <DashboardCardHeaderSkeleton titleWidth="w-48" chip />
-      <div className="px-4 pt-4 pb-4">
+      <div className="px-3 pt-2 pb-2">
         <Skeleton className={`${PLOT_HEIGHT} w-full rounded-xl`} />
         <Skeleton className="mt-2 h-3 w-full" />
       </div>

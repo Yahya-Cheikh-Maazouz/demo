@@ -29,19 +29,19 @@ export async function SyncConflictsCard() {
   return (
     <Card>
       <CardHeader
+        className="items-center! gap-1.5! px-2! pt-1.5! [&>div:first-child]:basis-32 [&>div:first-child]:items-center [&>div:first-child]:gap-1.5"
         title="Conflits de synchronisation"
-        description="Saisies des tablettes des moniteurs sur des leçons déjà traitées au bureau. Rien n'est écrasé sans votre décision."
-        icon={<RefreshCcwDot className="size-5" aria-hidden />}
+        icon={<RefreshCcwDot className="size-4" aria-hidden />}
         compact
         action={
           toDecide > 0 ? (
-            <Badge tone="warning" icon={Scale}>
+            <Badge className="px-1.5! py-0.5!" tone="warning" icon={Scale}>
               {toDecide} à arbitrer
             </Badge>
           ) : undefined
         }
       />
-      <CardBody compact disclosure="Comparer les versions et décider">
+      <CardBody compact className="px-2! py-1!">
         <ConflictList
           open={open}
           resolved={resolved}
@@ -55,16 +55,16 @@ export async function SyncConflictsCard() {
 
 export function SyncConflictsCardSkeleton() {
   return (
-    <Card className="p-5">
+    <Card className="p-2">
       <LoadingLabel>Chargement des conflits de synchronisation…</LoadingLabel>
-      <div className="flex items-start gap-3">
-        <Skeleton className="size-9 rounded-xl" />
+      <div className="flex items-start gap-1.5">
+        <Skeleton className="size-7 rounded-xl" />
         <div className="flex-1">
           <Skeleton className="h-5 w-60 max-w-full" />
-          <Skeleton className="mt-2 h-4 w-80 max-w-full" />
+          <Skeleton className="mt-1 h-4 w-80 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-6 h-56 w-full rounded-2xl" />
+      <Skeleton className="mt-1 h-6 w-full rounded-xl" />
     </Card>
   );
 }
