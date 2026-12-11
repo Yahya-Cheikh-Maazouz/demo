@@ -88,12 +88,12 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
   }
 
   return (
-    <div className="min-w-0 max-w-2xl flex-1 text-ink">
+    <div className="min-w-0 max-w-56 flex-1 text-ink">
       <form onSubmit={submit} role="search" className="relative w-full">
         <label htmlFor="recherche-globale-eleve" className="sr-only">
           Rechercher un élève par son nom, son NEPH ou son téléphone
         </label>
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-subtle" aria-hidden />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
         <input
           id="recherche-globale-eleve"
           type="search"
@@ -110,9 +110,12 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
               (event.target as HTMLInputElement).blur();
             }
           }}
-          placeholder="Rechercher un élève, un NEPH ou un téléphone…"
+          placeholder="Rechercher un élève"
           autoComplete="off"
-          className="h-10 w-full rounded-2xl border border-line-strong bg-surface pl-12 pr-11 text-base text-ink shadow-card outline-none transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm"
+          className={cn(
+            "h-9 w-full rounded-full border border-line bg-surface pl-9 text-base text-ink outline-none transition-[border-color,box-shadow] placeholder:text-sm placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 sm:text-sm [&::-webkit-search-cancel-button]:appearance-none",
+            query ? "pr-9" : "pr-3",
+          )}
         />
         {query && (
           <button
@@ -123,14 +126,14 @@ export function GlobalStudentSearch({ students }: { students: GlobalStudentSearc
               filterInPlace("");
             }}
             aria-label="Effacer la recherche"
-            className="absolute top-1/2 right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle hover:bg-subtle hover:text-ink"
+            className="absolute top-1/2 right-0.5 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-subtle hover:bg-subtle hover:text-ink"
           >
             <X className="size-4" aria-hidden />
           </button>
         )}
 
         {open && query.trim() && (
-          <div className="absolute inset-x-0 top-full z-40 mt-2 max-h-[65dvh] overflow-y-auto rounded-2xl max-sm:fixed max-sm:inset-x-2 max-sm:top-(--staff-bar-height) border border-line bg-surface p-2 shadow-raised">
+          <div className="absolute top-full right-0 z-40 mt-2 max-h-[65dvh] sm:w-md overflow-y-auto rounded-2xl max-sm:fixed max-sm:inset-x-2 max-sm:top-(--staff-bar-height) border border-line bg-surface p-2 shadow-raised">
             {results.length > 0 ? (
               <ul className="divide-y divide-line" aria-label="Élèves trouvés">
                 {results.map((student) => (

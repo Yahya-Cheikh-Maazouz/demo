@@ -100,12 +100,12 @@ function NavSkeleton() {
   );
 }
 
-function LogoutButton({ onBrand = false }: { onBrand?: boolean }) {
+function LogoutButton() {
   return (
     <form action={logout}>
       <button
         type="submit"
-        className={`flex size-11 items-center justify-center rounded-full hover:bg-danger-soft hover:text-danger ${onBrand ? "text-on-brand focus-visible:outline-white" : "text-ink-subtle"}`}
+        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
         aria-label="Se déconnecter"
         title="Se déconnecter"
       >
@@ -118,18 +118,15 @@ function LogoutButton({ onBrand = false }: { onBrand?: boolean }) {
 async function SidebarUser() {
   const user = await getStaffUser();
   return (
-    <div className="flex items-center gap-3">
-      {/* Reduced sidebar: only the logout button stays. */}
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
-        <Avatar initials={initials(user.firstName, user.lastName)} solid />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {user.firstName} {user.lastName}
-          </span>
-          <span className="block truncate text-xs text-ink-muted">{ROLE_LABELS[user.role] ?? user.email}</span>
+    <div className="flex min-w-0 items-center gap-3 p-1.5">
+      <Avatar initials={initials(user.firstName, user.lastName)} solid />
+      {/* Reduced sidebar: only the avatar stays. Logout lives in the top bar. */}
+      <span className="min-w-0 group-data-[collapsed]/sidebar:hidden">
+        <span className="block truncate text-sm font-semibold text-ink">
+          {user.firstName} {user.lastName}
         </span>
-      </div>
-      <LogoutButton />
+        <span className="block truncate text-xs text-ink-muted">{ROLE_LABELS[user.role] ?? user.email}</span>
+      </span>
     </div>
   );
 }
@@ -139,7 +136,7 @@ async function HeaderUser() {
   return (
     <div className="flex shrink-0 items-center gap-1">
       {staffSections(user, status).includes("accueil") && (
-        <Link href="/gestion#tdb-alertes" aria-label="Notifications : alertes à traiter" title="Alertes à traiter" className="flex size-11 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-white">
+        <Link href="/gestion#tdb-alertes" aria-label="Notifications : alertes à traiter" title="Alertes à traiter" className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-brand/10 hover:text-ink">
           <Bell className="size-5" aria-hidden />
         </Link>
       )}
@@ -147,10 +144,10 @@ async function HeaderUser() {
         <span className="block text-sm font-semibold">
           {user.firstName} {user.lastName}
         </span>
-        <span className="block text-xs">{ROLE_LABELS[user.role]}</span>
+        <span className="block text-xs text-ink-muted">{ROLE_LABELS[user.role]}</span>
       </span>
-      <Avatar initials={initials(user.firstName, user.lastName)} size="sm" className="bg-surface! text-ink!" />
-      <LogoutButton onBrand />
+      <Avatar initials={initials(user.firstName, user.lastName)} size="sm" solid />
+      <LogoutButton />
     </div>
   );
 }
@@ -187,17 +184,17 @@ export function StaffShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
       >
-        <header className="sticky top-0 z-40 bg-brand-strong text-on-brand pt-[env(safe-area-inset-top)] [background-color:oklch(from_var(--brand)_min(l,0.52)_c_h)] print:hidden">
+        <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
           <div className="flex h-14 items-center gap-1 px-2 sm:gap-3 sm:px-6">
             <div className="min-w-0 shrink-0 max-sm:[&_a>span:last-child]:sr-only lg:hidden">
               <Suspense fallback={<Skeleton className="size-9" />}>
-                <TenantBrand href="/gestion" tone="dark" className="[&>span:first-child]:bg-surface [&>span:first-child]:text-ink" />
+                <TenantBrand href="/gestion" />
               </Suspense>
             </div>
-            <Suspense fallback={<Skeleton className="h-10 min-w-0 max-w-2xl flex-1" />}>
-              <GlobalStudentSearchSlot />
-            </Suspense>
-            <div className="ml-auto">
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2">
+              <Suspense fallback={<Skeleton className="h-9 min-w-0 max-w-56 flex-1 rounded-full" />}>
+                <GlobalStudentSearchSlot />
+              </Suspense>
               <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
                 <HeaderUser />
               </Suspense>
