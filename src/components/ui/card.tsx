@@ -19,6 +19,7 @@ type CardHeaderProps = {
 export function CardHeader({ title, description, action, as: Heading = "h2", icon, className, compact = false }: CardHeaderProps) {
   return (
     <div
+      data-card-header=""
       className={cn(
         "flex flex-wrap justify-between",
         // Compact: the dashboard's header band (tinted strip, solid icon chip), as in tableau-de-bord/card-header.
