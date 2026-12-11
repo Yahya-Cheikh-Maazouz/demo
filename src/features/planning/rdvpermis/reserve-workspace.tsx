@@ -15,8 +15,10 @@ import { reserveAction } from "./actions";
 import { rdvPermisHref } from "./href";
 
 type Props = Pick<RdvPermisBooking, "days" | "basket" | "students" | "instructors" | "canSeeStudents" | "canValidate"> & {
-  /** Favourites, filters and week navigation, above the slots. */
+  /** Favourites and filters, above the slots. */
   header: ReactNode;
+  /** Week navigation, in the slots' heading row. */
+  weekNav: ReactNode;
   /** Name of the chosen centre, for the slots' labels; null until one is chosen. */
   centreName: string | null;
 };
@@ -61,16 +63,16 @@ function SlotButton({ slotId, start, remaining, inBasket, disabled, centreName }
       aria-busy={loading || undefined}
       aria-label={`${formatTime(start)}, ${centreName} : ${full ? "complet" : `ajouter une place au panier (${places} libre${remaining > 1 ? "s" : ""})`}${inBasket > 0 ? `, ${inBasket} déjà dans le panier` : ""}`}
       className={cn(
-        "flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors",
+        "flex min-h-11 w-full items-center justify-between gap-1 rounded-lg border px-2 py-1 text-left transition-colors lg:min-h-9",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
         full
           ? "cursor-not-allowed border-line bg-subtle text-ink-subtle"
           : "border-brand/30 bg-brand-soft text-ink hover:border-brand hover:bg-brand-soft/70 disabled:cursor-not-allowed disabled:opacity-60",
       )}
     >
-      <span>
-        <span className="block text-sm font-bold tabular-nums">{formatTime(start)}</span>
-        <span className="block text-xs text-ink-muted">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+        <span className="text-sm font-bold tabular-nums">{formatTime(start)}</span>
+        <span className="text-xs text-ink-muted">
           {places}
           {inBasket > 0 && ` · ${inBasket} au panier`}
         </span>
@@ -84,39 +86,43 @@ function SlotButton({ slotId, start, remaining, inBasket, disabled, centreName }
   );
 }
 
-function Slots({ days, basketFull, centreName }: { days: NonNullable<RdvPermisBooking["days"]>; basketFull: boolean; centreName: string }) {
+function Slots({ days, basketFull, centreName, weekNav }: { days: NonNullable<RdvPermisBooking["days"]>; basketFull: boolean; centreName: string; weekNav: ReactNode }) {
   const [state, dispatch, pending] = useActionState(reserveAction, INITIAL_RDVPERMIS_STATE);
   const total = days.reduce((n, d) => n + d.slots.length, 0);
   return (
-    <section aria-labelledby="rdvpermis-creneaux" className="space-y-3">
-      <div>
-        <h3 id="rdvpermis-creneaux" className="text-base font-bold text-ink">
-          Créneaux de démonstration
-        </h3>
-        <p className="text-sm text-ink-muted">
-          {basketFull
-            ? "Le panier est complet (12 places) : validez ou retirez une place pour en ajouter d'autres."
-            : "Chaque clic ajoute une place au panier « Réservations en cours »."}
-        </p>
+    <section aria-labelledby="rdvpermis-creneaux" className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div>
+          <h3 id="rdvpermis-creneaux" className="text-base font-bold text-ink">
+            Créneaux de démonstration
+          </h3>
+          <p className="text-xs text-ink-muted">
+            {basketFull
+              ? "Le panier est complet (12 places) : validez ou retirez une place pour en ajouter d'autres."
+              : "Chaque clic ajoute une place au panier « Réservations en cours »."}
+          </p>
+        </div>
+        {weekNav}
       </div>
       <Feedback state={state} pending={pending} />
       {total === 0 ? (
-        <p className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-muted">
+        <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-center text-sm text-ink-muted">
           Aucune place ouverte cette semaine dans ce centre. Essayez la semaine suivante ou un autre centre.
         </p>
       ) : (
         <form action={dispatch}>
           <input type="hidden" name="intent" value="ajouter" />
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {days.map((day) => (
-              <li key={day.dayKey} className="rounded-2xl border border-line bg-surface p-3">
-                <h4 className="text-sm font-bold text-ink">
-                  <time dateTime={day.dayKey}>{formatDateLong(day.date)}</time>
+              <li key={day.dayKey} className="rounded-xl border border-line bg-surface p-2">
+                <h4 className="text-sm font-bold text-ink first-letter:uppercase">
+                  {/* « Lun. 14 déc. » on one line; the full date stays for screen readers. */}
+                  <time dateTime={day.dayKey} aria-label={formatDateLong(day.date)}>{shortDay(day.date)}</time>
                 </h4>
                 {day.slots.length === 0 ? (
-                  <p className="mt-2 text-sm text-ink-subtle">Aucune place</p>
+                  <p className="mt-1.5 text-sm text-ink-subtle">Aucune place</p>
                 ) : (
-                  <ul className="mt-2 space-y-2">
+                  <ul className="mt-1.5 space-y-1.5">
                     {day.slots.map((slot) => (
                       <li key={slot.id}>
                         <SlotButton
@@ -279,7 +285,7 @@ function InstructorSelect({ value, instructors, dispatch }: { value: string | nu
           </option>
         ))}
       </select>
-      <p id="rdvpermis-moniteur-aide" className="text-sm text-ink-subtle">
+      <p id="rdvpermis-moniteur-aide" className="text-xs text-ink-subtle">
         Il accompagne les candidats : un RDV « Examen » est créé sur son planning pour chaque place, l&apos;un après l&apos;autre à partir de
         l&apos;heure de convocation.
       </p>
@@ -287,20 +293,20 @@ function InstructorSelect({ value, instructors, dispatch }: { value: string | nu
   );
 }
 
-function Basket({ basket, students, instructors, canSeeStudents, canValidate }: Omit<Props, "days" | "header" | "centreName">) {
+function Basket({ basket, students, instructors, canSeeStudents, canValidate }: Omit<Props, "days" | "header" | "weekNav" | "centreName">) {
   const [state, dispatch, pending] = useActionState(reserveAction, INITIAL_RDVPERMIS_STATE);
   const { places, max } = basket;
   const takenBy = new Map(places.flatMap((p) => (p.studentId ? [[p.studentId, p.id] as const] : [])));
   const results = !pending && state.results && state.results.length > 0 ? state.results : null;
 
   return (
-    <section aria-labelledby="rdvpermis-panier" className="space-y-4 rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5 lg:sticky lg:top-[calc(var(--staff-bar-height)+1.5rem)]">
-      <div className="flex items-start justify-between gap-3">
-        <h3 id="rdvpermis-panier" className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-ink">
-          <ShoppingBasket className="size-5 text-brand" aria-hidden />
+    <section aria-labelledby="rdvpermis-panier" className="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-card lg:sticky lg:top-[calc(var(--staff-bar-height)+1rem)]">
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="rdvpermis-panier" className="flex items-center gap-1.5 text-base font-extrabold tracking-tight text-ink">
+          <ShoppingBasket className="size-4 shrink-0 text-brand" aria-hidden />
           Réservations en cours
         </h3>
-        <span className="shrink-0 rounded-full bg-subtle px-2.5 py-1 text-xs font-semibold text-ink-muted tabular-nums">
+        <span className="shrink-0 rounded-full bg-subtle px-2 py-1 text-xs font-semibold text-ink-muted tabular-nums">
           {places.length} / {max} places
         </span>
       </div>
@@ -376,19 +382,22 @@ function Basket({ basket, students, instructors, canSeeStudents, canValidate }: 
 }
 
 /** « Réserver »: the week's fictitious slots on the left, the basket on the right (below on a phone). */
-export function ReserveWorkspace({ header, days, centreName, basket, students, instructors, canSeeStudents, canValidate }: Props) {
+export function ReserveWorkspace({ header, weekNav, days, centreName, basket, students, instructors, canSeeStudents, canValidate }: Props) {
   const basketFull = basket.places.length >= basket.max;
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-      <div className="min-w-0 space-y-6">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+      <div className="min-w-0 space-y-3">
         {header}
         {days && centreName ? (
           // A new week or centre starts without the previous message.
-          <Slots key={`${days[0]?.dayKey ?? ""}-${centreName}`} days={days} basketFull={basketFull} centreName={centreName} />
+          <Slots key={`${days[0]?.dayKey ?? ""}-${centreName}`} days={days} basketFull={basketFull} centreName={centreName} weekNav={weekNav} />
         ) : (
-          <p className="rounded-2xl border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-muted">
-            Choisissez un département et un centre pour afficher les créneaux de démonstration.
-          </p>
+          <>
+            {weekNav}
+            <p className="rounded-xl border border-dashed border-line-strong px-4 py-4 text-center text-sm text-ink-muted">
+              Choisissez un département et un centre pour afficher les créneaux de démonstration.
+            </p>
+          </>
         )}
       </div>
       <Basket basket={basket} students={students} instructors={instructors} canSeeStudents={canSeeStudents} canValidate={canValidate} />

@@ -36,13 +36,12 @@ function TabSkeleton({ tab }: { tab: RdvPermisTab }) {
 /** The panel while the page reads the session: its frame, sub-tabs, banner and the tab's own skeleton. */
 export function RdvPermisPanelSkeleton({ tab }: { tab: RdvPermisTab }) {
   return (
-    <div className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
+    <div className="space-y-3 rounded-2xl border border-line/80 bg-surface p-3 shadow-card sm:p-4">
       <div className="flex gap-1 border-b border-line pb-2">
         {RDVPERMIS_TABS.map((t) => (
           <Skeleton key={t.tab} className="h-9 w-28 rounded-lg" />
         ))}
       </div>
-      <Skeleton className="h-12 rounded-2xl" />
       {tab === "reserver" ? <ReserveTabSkeleton /> : tab === "examens" ? <ExamsTabSkeleton /> : <SlipsTabSkeleton />}
     </div>
   );
@@ -53,33 +52,35 @@ export async function RdvPermisPanel({ tab, searchParams = {} }: Props) {
   if (!can(user, "planning.rdvpermis")) return <AccessDenied what="aux fonctions RdvPermis" />;
 
   return (
-    <section aria-labelledby="rdvpermis-titre" className="space-y-5 rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
+    <section aria-labelledby="rdvpermis-titre" className="space-y-3 rounded-2xl border border-line/80 bg-surface p-3 shadow-card sm:p-4">
       <h2 id="rdvpermis-titre" className="sr-only">
         RdvPermis
       </h2>
-      <nav aria-label="RdvPermis" className="-mx-1 overflow-x-auto border-b border-line px-1">
-        <ul className="flex w-max gap-1">
-          {RDVPERMIS_TABS.map((t) => (
-            <li key={t.tab}>
-              <Link
-                href={rdvPermisHref(t.tab)}
-                aria-current={t.tab === tab ? "page" : undefined}
-                className={cn(
-                  "-mb-px inline-flex h-11 items-center border-b-2 px-3.5 text-sm font-semibold transition-colors",
-                  t.tab === tab ? "border-brand text-brand" : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
-                )}
-              >
-                {t.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <p className="flex items-start gap-2.5 rounded-2xl border border-info/25 bg-info-soft px-4 py-3 text-sm font-medium text-ink">
-        <FlaskConical className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
-        Mode démonstration : créneaux fictifs et brouillons locaux. Aucune donnée n&apos;est transmise.
-      </p>
+      {/* The demo notice sits in the tab row on a wide screen; above the tabs when it wraps, so the tabs stay on the line. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line">
+        <nav aria-label="RdvPermis" className="-mx-1 overflow-x-auto px-1">
+          <ul className="flex w-max gap-1">
+            {RDVPERMIS_TABS.map((t) => (
+              <li key={t.tab}>
+                <Link
+                  href={rdvPermisHref(t.tab)}
+                  aria-current={t.tab === tab ? "page" : undefined}
+                  className={cn(
+                    "-mb-px inline-flex h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors lg:h-9",
+                    t.tab === tab ? "border-brand text-brand" : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  {t.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className="flex items-start gap-1.5 rounded-xl bg-info-soft px-2.5 py-1 text-xs font-medium text-ink max-xl:order-first max-xl:basis-full xl:ml-auto">
+          <FlaskConical className="mt-px size-3.5 shrink-0 text-info" aria-hidden />
+          Mode démonstration : créneaux fictifs et brouillons locaux. Aucune donnée n&apos;est transmise.
+        </p>
+      </div>
 
       <Suspense key={tab} fallback={<TabSkeleton tab={tab} />}>
         {tab === "reserver" ? (

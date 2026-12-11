@@ -2,7 +2,7 @@
 // exams. Render inside <Suspense>.
 
 import Link from "next/link";
-import { CalendarPlus, CalendarX, Clock3, FileClock, ShieldCheck, TriangleAlert } from "lucide-react";
+import { CalendarPlus, CalendarX, FileClock, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,9 +15,9 @@ import { planningDayHref, rdvPermisHref } from "./href";
 
 function Kpi({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-      <dt className="text-sm font-semibold text-ink-muted">{label}</dt>
-      <dd className="mt-0.5 text-2xl font-extrabold tracking-tight text-ink tabular-nums">{value}</dd>
+    <div className="rounded-xl border border-line bg-surface px-3 py-2">
+      <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
+      <dd className="text-xl leading-tight font-extrabold tracking-tight text-ink tabular-nums">{value}</dd>
       <dd className="text-xs text-ink-subtle">{detail}</dd>
     </div>
   );
@@ -28,20 +28,20 @@ function UpcomingExam({ exam, now }: { exam: RdvPermisUpcomingExam; now: string 
     ? `Convocation ${formatTime(exam.convocation)} · passage ${formatTime(exam.start)} · ${exam.centreName ?? "centre fictif"}`
     : `${formatTime(exam.start)} · RDV pris depuis le planning`;
   return (
-    <li className="flex gap-3 py-3">
-      <span aria-hidden className="flex w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-soft py-1.5 text-brand">
-        <span className="text-lg leading-none font-extrabold tabular-nums">{formatDayOfMonth(exam.start)}</span>
-        <span className="text-[0.7rem] font-bold uppercase">{formatMonthShort(exam.start).replace(".", "")}</span>
+    <li className="flex gap-2.5 py-1.5">
+      <span aria-hidden className="flex w-10 shrink-0 flex-col items-center justify-center rounded-lg bg-brand-soft py-1 text-brand">
+        <span className="text-base leading-none font-extrabold tabular-nums">{formatDayOfMonth(exam.start)}</span>
+        <span className="text-[0.65rem] font-bold uppercase">{formatMonthShort(exam.start).replace(".", "")}</span>
       </span>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-semibold text-ink">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-ink">
           {exam.studentName} · Permis {exam.permis}
         </p>
-        <p className="text-sm text-ink-muted">
+        <p className="text-xs text-ink-muted">
           <time dateTime={exam.start}>{formatRelativeDay(exam.start, now)}</time> · {place}
           {exam.instructorName && ` · avec ${exam.instructorName}`}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {exam.kind === "brouillon" ? (
             <Badge tone="info" icon={FileClock}>
               Brouillon local
@@ -55,7 +55,7 @@ function UpcomingExam({ exam, now }: { exam: RdvPermisUpcomingExam; now: string 
             exam.lessonId && (
               <Link
                 href={planningDayHref(exam.start, exam.lessonId)}
-                className="inline-flex h-11 items-center rounded-xl px-2 text-sm font-semibold text-brand underline-offset-2 hover:underline"
+                className="inline-flex h-11 items-center rounded-lg px-2 text-xs font-semibold text-brand underline-offset-2 hover:underline lg:h-6"
               >
                 Voir sur le planning
               </Link>
@@ -78,36 +78,33 @@ export async function ExamsTab() {
     ? `${formatRelativeDay(exams.lastConnectorTest, exams.now).toLowerCase()} à ${formatTime(exams.lastConnectorTest)}`
     : null;
 
+  const heading = (
+    <>
+      <h3 id="rdvpermis-correspondances" className="text-base font-bold text-ink">
+        Élèves et numéros NEPH
+      </h3>
+      <p className="text-xs text-ink-muted">Un NEPH qui ne passe pas le contrôle de format reste «&nbsp;À contrôler&nbsp;»&nbsp;: l&apos;élève ne peut pas prendre de place.</p>
+    </>
+  );
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-subtle/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="text-lg font-extrabold tracking-tight text-ink">Mes examens</h3>
-          <p className="text-sm text-ink-muted">Examens de démonstration et brouillons locaux.</p>
-        </div>
-        <p className="inline-flex items-center gap-2.5 self-start rounded-2xl border border-warning/30 bg-warning-soft px-3.5 py-2 sm:self-auto">
-          <Clock3 className="size-4 shrink-0 text-warning" aria-hidden />
+    <div className="space-y-3">
+      <h3 className="sr-only">Mes examens</h3>
+      {/* One banner, like the dashboard: the pending access (also the « Accès API » KPI) and the demo rule, then the connector test. */}
+      <div className="flex flex-col gap-2 rounded-xl border border-info/25 bg-info-soft px-3 py-2 lg:flex-row lg:items-center lg:justify-between">
+        <p className="flex min-w-0 items-start gap-2 text-xs text-ink-muted">
+          <ShieldCheck className="size-4 shrink-0 text-info" aria-hidden />
           <span>
-            <span className="block text-xs font-semibold text-ink-muted">Connexion officielle</span>
-            <span className="block text-sm font-bold text-ink">Accès en attente</span>
+            <span className="font-semibold text-ink">Mode préparation sécurisé.</span> Accès éditeur RdvPermis en attente : les réservations créent
+            seulement des brouillons locaux et des RDV sur votre planning.
           </span>
         </p>
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-info/25 bg-info-soft p-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex gap-3">
-          <ShieldCheck className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
-          <div>
-            <p className="font-semibold text-ink">Mode préparation sécurisé</p>
-            <p className="text-sm text-ink-muted">Accès éditeur RdvPermis en attente. Aucune donnée n&apos;est transmise.</p>
-          </div>
-        </div>
-        <div className="sm:max-w-sm sm:text-right">
+        <div className="shrink-0 lg:max-w-md">
           <ConnectorTest lastTestLabel={lastTestLabel} />
         </div>
       </div>
 
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           label="Élèves avec NEPH"
           value={`${kpis.studentsWithNeph} / ${kpis.studentsTotal}`}
@@ -118,40 +115,29 @@ export async function ExamsTab() {
         <Kpi label="Accès API" value="En attente" detail="Habilitation éditeur requise" />
       </dl>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] xl:items-start">
-        <section aria-labelledby="rdvpermis-correspondances" className="space-y-3 rounded-2xl border border-line p-4">
-          <div>
-            <p className="eyebrow">Correspondances</p>
-            <h3 id="rdvpermis-correspondances" className="text-base font-bold text-ink">
-              Élèves et numéros NEPH
-            </h3>
-            <p className="text-sm text-ink-muted">
-              Préparez l&apos;association avant la première synchronisation officielle. Un NEPH qui ne passe pas le contrôle de format reste « À
-              contrôler » et l&apos;élève ne peut pas prendre de place.
-            </p>
-          </div>
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
+        <section aria-labelledby="rdvpermis-correspondances" className="space-y-2 rounded-2xl border border-line p-3">
           {exams.correspondences ? (
-            <CorrespondenceTable rows={exams.correspondences} />
+            <CorrespondenceTable rows={exams.correspondences} heading={heading} />
           ) : (
-            <p className="text-sm text-ink-muted">Les correspondances NEPH demandent l&apos;accès aux dossiers élèves.</p>
+            <>
+              <div>{heading}</div>
+              <p className="text-sm text-ink-muted">Les correspondances NEPH demandent l&apos;accès aux dossiers élèves.</p>
+            </>
           )}
         </section>
 
-        <section aria-labelledby="rdvpermis-prochains" className="space-y-2 rounded-2xl border border-line p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="eyebrow">Agenda</p>
-              <h3 id="rdvpermis-prochains" className="text-base font-bold text-ink">
-                Prochains examens
-              </h3>
-              <p className="text-sm text-ink-muted">Brouillons de démonstration et examens du planning.</p>
-            </div>
-            <ButtonLink href={rdvPermisHref("reserver")} size="md" icon={<CalendarPlus className="size-4" aria-hidden />}>
-              Préparer une réservation
+        <section aria-labelledby="rdvpermis-prochains" className="space-y-1 rounded-2xl border border-line p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="rdvpermis-prochains" className="text-base font-bold text-ink">
+              Prochains examens
+            </h3>
+            <ButtonLink href={rdvPermisHref("reserver")} size="sm" className="lg:h-9" icon={<CalendarPlus className="size-4" aria-hidden />}>
+              Réserver
             </ButtonLink>
           </div>
           {exams.upcoming.length === 0 ? (
-            <p className="py-4 text-sm text-ink-muted">Aucun examen à venir. Ajoutez des places depuis « Réserver ».</p>
+            <p className="py-3 text-sm text-ink-muted">Aucun examen à venir. Ajoutez des places depuis « Réserver ».</p>
           ) : (
             <ul className="divide-y divide-line">
               {exams.upcoming.map((exam) => (
@@ -161,26 +147,20 @@ export async function ExamsTab() {
           )}
         </section>
       </div>
-
-      <p className="flex items-start gap-2 text-sm text-ink-muted">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-        Les réservations créent uniquement des brouillons locaux et des RDV sur votre planning tant que l&apos;accès officiel n&apos;est pas ouvert.
-      </p>
     </div>
   );
 }
 
 export function ExamsTabSkeleton() {
   return (
-    <div className="space-y-5">
-      <Skeleton className="h-20 rounded-2xl" />
-      <Skeleton className="h-20 rounded-2xl" />
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-3">
+      <Skeleton className="h-14 rounded-xl" />
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-24 rounded-2xl" />
+          <Skeleton key={i} className="h-16 rounded-xl" />
         ))}
       </div>
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <Skeleton className="h-96 rounded-2xl" />
         <Skeleton className="h-72 rounded-2xl" />
       </div>

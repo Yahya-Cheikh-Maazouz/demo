@@ -20,7 +20,7 @@ function weekLabel(mondayKey: string): string {
 }
 
 const arrowClass =
-  "inline-flex size-11 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink transition-colors hover:bg-subtle";
+  "inline-flex size-11 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink transition-colors hover:bg-subtle lg:size-9";
 
 function WeekNav({ booking }: { booking: RdvPermisBooking }) {
   const { week, selection } = booking;
@@ -34,17 +34,17 @@ function WeekNav({ booking }: { booking: RdvPermisBooking }) {
   const isCurrent = week.start === week.current;
 
   return (
-    <div className="space-y-1.5">
-      <p id="rdvpermis-semaine" className="text-sm font-semibold text-ink">
-        Semaine du
-      </p>
-      <nav aria-labelledby="rdvpermis-semaine" className="flex flex-wrap items-center gap-2">
+    <div className="space-y-1">
+      <nav aria-labelledby="rdvpermis-semaine" className="flex flex-wrap items-center gap-1.5">
+        <span id="rdvpermis-semaine" className="sr-only">
+          Semaine du
+        </span>
         <Link
           href={href(week.current)}
           scroll={false}
           aria-current={isCurrent ? "true" : undefined}
           className={cn(
-            "inline-flex h-11 items-center rounded-xl border px-4 text-sm font-semibold transition-colors",
+            "inline-flex h-11 items-center rounded-lg border px-3 text-sm font-semibold transition-colors lg:h-9",
             isCurrent ? "border-brand/30 bg-brand-soft text-brand" : "border-line-strong bg-surface text-ink hover:bg-subtle",
           )}
         >
@@ -75,7 +75,7 @@ function WeekNav({ booking }: { booking: RdvPermisBooking }) {
           </time>
         </p>
       </nav>
-      {!week.next && <p className="text-sm text-ink-subtle">Les créneaux de démonstration couvrent 12 semaines.</p>}
+      {!week.next && <p className="text-xs text-ink-subtle">Les créneaux de démonstration couvrent 12 semaines.</p>}
     </div>
   );
 }
@@ -86,21 +86,19 @@ export async function ReserveTab({ query }: { query: RdvPermisBookingQuery }) {
   return (
     <ReserveWorkspace
       header={
-        <>
-          <BookingControls
-            permisOptions={booking.permisOptions}
-            departments={booking.departments}
-            centres={booking.centres}
-            favourites={booking.favourites}
-            notifyNewPlaces={booking.notifyNewPlaces}
-            ccEmails={booking.ccEmails}
-            selection={booking.selection}
-            weekStart={booking.week.start}
-            currentWeek={booking.week.current}
-          />
-          <WeekNav booking={booking} />
-        </>
+        <BookingControls
+          permisOptions={booking.permisOptions}
+          departments={booking.departments}
+          centres={booking.centres}
+          favourites={booking.favourites}
+          notifyNewPlaces={booking.notifyNewPlaces}
+          ccEmails={booking.ccEmails}
+          selection={booking.selection}
+          weekStart={booking.week.start}
+          currentWeek={booking.week.current}
+        />
       }
+      weekNav={<WeekNav booking={booking} />}
       days={booking.days}
       centreName={centre?.name ?? null}
       basket={booking.basket}

@@ -74,8 +74,9 @@ export function BookingControls({
   }
 
   return (
-    <div className="space-y-5" aria-busy={navigating || undefined}>
-      <div className="space-y-1.5">
+    <div className="space-y-3" aria-busy={navigating || undefined}>
+      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="space-y-1">
         <label htmlFor="rdvpermis-favori" className={labelClass}>
           Centres favoris
         </label>
@@ -112,29 +113,10 @@ export function BookingControls({
             </SubmitButton>
           </form>
         </div>
-        {shown.centreId === null && <p className="text-sm text-ink-subtle">Choisissez un centre pour l&apos;ajouter à vos favoris.</p>}
+        {shown.centreId === null && <p className="text-xs text-ink-subtle">Choisissez un centre pour l&apos;ajouter à vos favoris.</p>}
       </div>
 
-      <div className="flex items-start gap-3">
-        <input
-          id="rdvpermis-avertir"
-          type="checkbox"
-          className="mt-0.5 size-5 shrink-0 accent-brand"
-          checked={notify}
-          onChange={(event) => toggleNotify(event.target.checked)}
-          aria-describedby="rdvpermis-avertir-aide"
-        />
-        <div>
-          <label htmlFor="rdvpermis-avertir" className={labelClass}>
-            M&apos;avertir des nouvelles places dans mes centres favoris
-          </label>
-          <p id="rdvpermis-avertir-aide" className="text-sm text-ink-subtle">
-            Démonstration : le choix est enregistré, aucune alerte n&apos;est envoyée.
-          </p>
-        </div>
-      </div>
-
-      <form key={state.attempt} action={dispatch} className="space-y-1.5">
+      <form key={state.attempt} action={dispatch} className="space-y-1">
         <input type="hidden" name="intent" value="copies" />
         <label htmlFor="rdvpermis-copies" className={labelClass}>
           Emails en copie
@@ -147,7 +129,7 @@ export function BookingControls({
             inputMode="email"
             autoComplete="off"
             className={inputStyles}
-            placeholder="Adresses e-mail séparées par une espace ou une virgule"
+            placeholder="Séparées par une virgule"
             value={emails}
             onChange={(event) => setEmails(event.target.value)}
             aria-invalid={state.fieldErrors?.emails ? true : undefined}
@@ -158,15 +140,35 @@ export function BookingControls({
           </SubmitButton>
         </div>
         {state.fieldErrors?.emails ? (
-          <p id="rdvpermis-copies-erreur" className="text-sm font-medium text-danger">
+          <p id="rdvpermis-copies-erreur" className="text-xs font-medium text-danger">
             {state.message}
           </p>
         ) : (
-          <p id="rdvpermis-copies-aide" className="text-sm text-ink-subtle">
+          <p id="rdvpermis-copies-aide" className="text-xs text-ink-subtle">
             Elles recevront une copie des réservations une fois l&apos;accès officiel ouvert.
           </p>
         )}
       </form>
+      </div>
+
+      <div className="flex items-start gap-2.5">
+        <input
+          id="rdvpermis-avertir"
+          type="checkbox"
+          className="mt-px size-5 shrink-0 accent-brand"
+          checked={notify}
+          onChange={(event) => toggleNotify(event.target.checked)}
+          aria-describedby="rdvpermis-avertir-aide"
+        />
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <label htmlFor="rdvpermis-avertir" className={labelClass}>
+            M&apos;avertir des nouvelles places dans mes centres favoris
+          </label>
+          <span id="rdvpermis-avertir-aide" className="text-xs text-ink-subtle">
+            Démonstration : le choix est enregistré, aucune alerte n&apos;est envoyée.
+          </span>
+        </p>
+      </div>
 
       {state.status === "success" && !saving && (
         <Alert tone="success" className="py-3">
@@ -179,7 +181,7 @@ export function BookingControls({
         </Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-1.5">
           <label htmlFor="rdvpermis-permis" className={labelClass}>
             Permis
