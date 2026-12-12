@@ -34,6 +34,9 @@ import { assignedVehicleOf, checkRuleInput, instructorName, isoWeekday, nextOccu
 import { INITIAL_UNAVAILABILITY_STATE, type UnavailabilityActionState } from "./unavailability-state";
 import { useRulePreview } from "./use-rule-preview";
 
+/** 36px fields from `lg`: the whole form holds in a laptop screen, without scrolling the dialog. */
+const fieldStyles = cn(inputStyles, "lg:h-9");
+
 type UnavailabilityDialogProps = {
   open: boolean;
   onClose: () => void;
@@ -324,11 +327,10 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
       open={open}
       onClose={onClose}
       title={rule ? "Modifier l'indisponibilité" : "Nouvelle indisponibilité"}
-      description="Replanifiez les rendez-vous concernés ou conservez-les à leur horaire pour les traiter plus tard."
-      className="sm:max-w-2xl!"
+      className="sm:max-w-4xl!"
     >
       {/* React resets a form's DOM after each action: remounting it puts the controlled values back. */}
-      <form key={attempt} ref={formRef} action={formAction} noValidate className="space-y-5">
+      <form key={attempt} ref={formRef} action={formAction} noValidate className="space-y-3">
         <input type="hidden" name="rule" value={JSON.stringify(input)} />
         <input type="hidden" name="confirm" value={confirming ? "1" : "0"} />
         {/* What the person confirms: exactly these lessons (one booked meanwhile makes the server ask again). */}
@@ -389,8 +391,8 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
           </div>
         ) : (
           <>
-            {/* Ressource · Motif */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Ressource · Motif · Moniteur, véhicule ou agence · Précision */}
+            <div className="grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-4">
               <Field label="Ressource" error={fieldError("resource")} required>
                 {({ id, describedBy, invalid, required }) => (
                   <select
@@ -402,7 +404,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                     aria-describedby={describedBy}
                     aria-invalid={invalid || undefined}
                     aria-required={required || undefined}
-                    className={inputStyles}
+                    className={fieldStyles}
                   >
                     {RESOURCES.map((resource) => (
                       <option key={resource} value={resource}>
@@ -424,7 +426,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                     aria-describedby={describedBy}
                     aria-invalid={invalid || undefined}
                     aria-required={required || undefined}
-                    className={inputStyles}
+                    className={fieldStyles}
                   >
                     {UNAVAILABILITY_MOTIFS.map((motif) => (
                       <option key={motif} value={motif}>
@@ -434,77 +436,91 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                   </select>
                 )}
               </Field>
-            </div>
-
-            <Field
-              label="Précision du motif (facultative)"
-              hint="Affichée sur le bloc gris du planning."
-              error={fieldError("detail")}
-            >
-              {({ id, describedBy, invalid }) => (
-                <input
-                  id={id}
-                  value={v.detail}
-                  onChange={(event) => update({ detail: event.target.value })}
-                  maxLength={DETAIL_MAX + 20}
-                  placeholder="Ex. Révision du véhicule"
-                  autoComplete="off"
-                  aria-describedby={describedBy}
-                  aria-invalid={invalid || undefined}
-                  className={inputStyles}
-                />
+              {needsInstructor && (
+                <Field label="Moniteur" error={fieldError("instructorId")} required>
+                  {({ id, describedBy, invalid, required }) => (
+                    <select
+                      id={id}
+                      value={v.instructorId}
+                      onChange={(event) => changeInstructor(event.target.value)}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      aria-required={required || undefined}
+                      className={fieldStyles}
+                    >
+                      {!v.instructorId && <option value="">Choisir un moniteur</option>}
+                      {planning.instructors.map((instructor) => (
+                        <option key={instructor.id} value={instructor.id}>
+                          {instructorName(instructor)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
               )}
-            </Field>
-
-            {/* Resource pickers */}
-            {(needsInstructor || needsVehicle) && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {needsInstructor && (
-                  <Field label="Moniteur" error={fieldError("instructorId")} required>
-                    {({ id, describedBy, invalid, required }) => (
-                      <select
-                        id={id}
-                        value={v.instructorId}
-                        onChange={(event) => changeInstructor(event.target.value)}
-                        aria-describedby={describedBy}
-                        aria-invalid={invalid || undefined}
-                        aria-required={required || undefined}
-                        className={inputStyles}
-                      >
-                        {!v.instructorId && <option value="">Choisir un moniteur</option>}
-                        {planning.instructors.map((instructor) => (
-                          <option key={instructor.id} value={instructor.id}>
-                            {instructorName(instructor)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </Field>
+              {needsVehicle && (
+                <Field label="Véhicule" error={fieldError("vehicleId")} required>
+                  {({ id, describedBy, invalid, required }) => (
+                    <select
+                      id={id}
+                      value={v.vehicleId}
+                      onChange={(event) => update({ vehicleId: event.target.value })}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      aria-required={required || undefined}
+                      className={fieldStyles}
+                    >
+                      {!v.vehicleId && <option value="">Choisir un véhicule</option>}
+                      {planning.vehicles.map((vehicle) => (
+                        <option key={vehicle.id} value={vehicle.id}>
+                          {vehicle.label} · {vehicle.plate}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              )}
+              {v.resource === "agence" && (
+                <Field label="Agence" error={fieldError("office")} required>
+                  {({ id, describedBy, invalid, required }) => (
+                    <select
+                      id={id}
+                      value={v.office}
+                      onChange={(event) => update({ office: event.target.value })}
+                      aria-describedby={describedBy}
+                      aria-invalid={invalid || undefined}
+                      aria-required={required || undefined}
+                      className={fieldStyles}
+                    >
+                      {!v.office && <option value="">Choisir une agence</option>}
+                      {planning.offices.map((office) => (
+                        <option key={office} value={office}>
+                          {officeLabel(office)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              )}
+              <Field
+                label="Précision (facultative)"
+                error={fieldError("detail")}
+              >
+                {({ id, describedBy, invalid }) => (
+                  <input
+                    id={id}
+                    value={v.detail}
+                    onChange={(event) => update({ detail: event.target.value })}
+                    maxLength={DETAIL_MAX + 20}
+                    placeholder="Ex. Révision du véhicule"
+                    autoComplete="off"
+                    aria-describedby={describedBy}
+                    aria-invalid={invalid || undefined}
+                    className={fieldStyles}
+                  />
                 )}
-                {needsVehicle && (
-                  <Field label="Véhicule" error={fieldError("vehicleId")} required>
-                    {({ id, describedBy, invalid, required }) => (
-                      <select
-                        id={id}
-                        value={v.vehicleId}
-                        onChange={(event) => update({ vehicleId: event.target.value })}
-                        aria-describedby={describedBy}
-                        aria-invalid={invalid || undefined}
-                        aria-required={required || undefined}
-                        className={inputStyles}
-                      >
-                        {!v.vehicleId && <option value="">Choisir un véhicule</option>}
-                        {planning.vehicles.map((vehicle) => (
-                          <option key={vehicle.id} value={vehicle.id}>
-                            {vehicle.label} · {vehicle.plate}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </Field>
-                )}
-              </div>
-            )}
+              </Field>
+            </div>
 
             {v.resource === "moniteur" && (
               <CheckboxRow
@@ -524,65 +540,49 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               />
             )}
 
-            {v.resource === "agence" && (
-              <Field label="Agence" error={fieldError("office")} required hint="Aucun rendez-vous ne pourra partir de cette agence pendant la fermeture.">
-                {({ id, describedBy, invalid, required }) => (
-                  <select
-                    id={id}
-                    value={v.office}
-                    onChange={(event) => update({ office: event.target.value })}
-                    aria-describedby={describedBy}
-                    aria-invalid={invalid || undefined}
-                    aria-required={required || undefined}
-                    className={inputStyles}
-                  >
-                    {!v.office && <option value="">Choisir une agence</option>}
-                    {planning.offices.map((office) => (
-                      <option key={office} value={office}>
-                        {officeLabel(office)}
-                      </option>
-                    ))}
-                  </select>
+
+            {/* Temporalité · Toute la journée */}
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-4">
+              <fieldset className="lg:flex-1" aria-describedby={fieldError("temporality") ? ids.temporalityError : undefined} data-invalid={fieldError("temporality") ? true : undefined}>
+                <legend className="text-sm font-semibold text-ink">Temporalité</legend>
+                <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
+                  {TEMPORALITIES.map((temporality) => (
+                    <label
+                      key={temporality}
+                      className={cn(
+                        "flex min-h-11 cursor-pointer items-center gap-2.5 lg:min-h-9 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:flex-auto",
+                        "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
+                        v.temporality === temporality ? "border-brand bg-brand-soft text-ink" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="temporalite"
+                        value={temporality}
+                        checked={v.temporality === temporality}
+                        onChange={() => changeTemporality(temporality)}
+                        className="size-4 shrink-0 accent-brand"
+                      />
+                      {UNAVAILABILITY_TEMPORALITY_LABELS[temporality]}
+                    </label>
+                  ))}
+                </div>
+                {fieldError("temporality") && (
+                  <p id={ids.temporalityError} className="mt-1.5 text-sm font-medium text-danger">
+                    {fieldError("temporality")}
+                  </p>
                 )}
-              </Field>
-            )}
-
-            {/* Temporalité */}
-            <fieldset aria-describedby={fieldError("temporality") ? ids.temporalityError : undefined} data-invalid={fieldError("temporality") ? true : undefined}>
-              <legend className="text-sm font-semibold text-ink">Temporalité</legend>
-              <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-                {TEMPORALITIES.map((temporality) => (
-                  <label
-                    key={temporality}
-                    className={cn(
-                      "flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:flex-auto",
-                      "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
-                      v.temporality === temporality ? "border-brand bg-brand-soft text-ink" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="temporalite"
-                      value={temporality}
-                      checked={v.temporality === temporality}
-                      onChange={() => changeTemporality(temporality)}
-                      className="size-4 shrink-0 accent-brand"
-                    />
-                    {UNAVAILABILITY_TEMPORALITY_LABELS[temporality]}
-                  </label>
-                ))}
+              </fieldset>
+              <div className="lg:pb-2">
+                <CheckboxRow checked={v.allDay} onChange={(checked) => update({ allDay: checked })} label="Toute la journée" />
               </div>
-              {fieldError("temporality") && (
-                <p id={ids.temporalityError} className="mt-1.5 text-sm font-medium text-danger">
-                  {fieldError("temporality")}
-                </p>
-              )}
-            </fieldset>
+            </div>
 
-            {/* Dates */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* Dates · Heures */}
+            <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-4">
               <Field
                 label={v.temporality === "ponctuelle" ? "Date" : v.temporality === "periode" ? "Premier jour" : "Date de début"}
+                className={cn(v.temporality === "ponctuelle" && "col-span-2 lg:col-span-1")}
                 error={fieldError("from")}
                 required
               >
@@ -595,14 +595,13 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                     aria-describedby={describedBy}
                     aria-invalid={invalid || undefined}
                     aria-required={required || undefined}
-                    className={inputStyles}
+                    className={fieldStyles}
                   />
                 )}
               </Field>
               {v.temporality !== "ponctuelle" && (
                 <Field
                   label={v.temporality === "periode" ? "Dernier jour" : "Date de fin (facultative)"}
-                  hint={v.temporality === "hebdomadaire" ? "Sans date de fin, la répétition continue." : undefined}
                   error={fieldError("to")}
                   required={v.temporality === "periode"}
                 >
@@ -616,10 +615,52 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                       aria-describedby={describedBy}
                       aria-invalid={invalid || undefined}
                       aria-required={required || undefined}
-                      className={inputStyles}
+                      className={fieldStyles}
                     />
                   )}
                 </Field>
+              )}
+              {!v.allDay && (
+                <>
+                  <Field label={v.temporality === "periode" ? "Heure de début (premier jour)" : "Heure de début"} error={fieldError("startTime")} required>
+                    {({ id, describedBy, invalid, required }) => (
+                      <select
+                        id={id}
+                        value={v.startTime}
+                        onChange={(event) => update({ startTime: event.target.value })}
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid || undefined}
+                        aria-required={required || undefined}
+                        className={cn(fieldStyles, "tabular-nums")}
+                      >
+                        {START_TIMES.map((time) => (
+                          <option key={time} value={time}>
+                            {time}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                  <Field label={v.temporality === "periode" ? "Heure de fin (dernier jour)" : "Heure de fin"} error={fieldError("endTime")} required>
+                    {({ id, describedBy, invalid, required }) => (
+                      <select
+                        id={id}
+                        value={v.endTime}
+                        onChange={(event) => update({ endTime: event.target.value })}
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid || undefined}
+                        aria-required={required || undefined}
+                        className={cn(fieldStyles, "tabular-nums")}
+                      >
+                        {END_TIMES.map((time) => (
+                          <option key={time} value={time}>
+                            {time}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                </>
               )}
             </div>
 
@@ -640,7 +681,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                           update({ weekdays: toggle(v.weekdays, day) });
                         }}
                         className={cn(
-                          "inline-flex h-11 min-w-13 items-center justify-center rounded-full border px-3 text-sm font-semibold capitalize transition-colors",
+                          "inline-flex h-11 min-w-13 items-center lg:h-9 justify-center rounded-full border px-3 text-sm font-semibold capitalize transition-colors",
                           on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
                         )}
                       >
@@ -658,51 +699,6 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               </fieldset>
             )}
 
-            {/* Hours */}
-            <CheckboxRow checked={v.allDay} onChange={(checked) => update({ allDay: checked })} label="Toute la journée" hint={v.allDay ? "De 00:00 à 24:00 ; le planning l'affiche sur toute la plage horaire." : undefined} />
-            {!v.allDay && (
-              <div className="grid grid-cols-2 gap-4">
-                <Field label={v.temporality === "periode" ? "Heure de début (premier jour)" : "Heure de début"} error={fieldError("startTime")} required>
-                  {({ id, describedBy, invalid, required }) => (
-                    <select
-                      id={id}
-                      value={v.startTime}
-                      onChange={(event) => update({ startTime: event.target.value })}
-                      aria-describedby={describedBy}
-                      aria-invalid={invalid || undefined}
-                      aria-required={required || undefined}
-                      className={cn(inputStyles, "tabular-nums")}
-                    >
-                      {START_TIMES.map((time) => (
-                        <option key={time} value={time}>
-                          {time}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                <Field label={v.temporality === "periode" ? "Heure de fin (dernier jour)" : "Heure de fin"} error={fieldError("endTime")} required>
-                  {({ id, describedBy, invalid, required }) => (
-                    <select
-                      id={id}
-                      value={v.endTime}
-                      onChange={(event) => update({ endTime: event.target.value })}
-                      aria-describedby={describedBy}
-                      aria-invalid={invalid || undefined}
-                      aria-required={required || undefined}
-                      className={cn(inputStyles, "tabular-nums")}
-                    >
-                      {END_TIMES.map((time) => (
-                        <option key={time} value={time}>
-                          {time}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-              </div>
-            )}
-
             {/* Limiter selon le lieu ou le permis */}
             <div className="rounded-2xl border border-line">
               <button
@@ -713,7 +709,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                 data-invalid={limitsError && !limitsOpen ? true : undefined}
                 aria-describedby={limitsError && !limitsOpen ? ids.limitsError : undefined}
                 onClick={() => setLimitsOpen((value) => !value)}
-                className="flex min-h-12 w-full items-center gap-2 rounded-2xl px-3.5 text-left text-sm font-semibold text-ink hover:bg-subtle"
+                className="flex min-h-11 w-full items-center gap-2 rounded-2xl lg:min-h-9 px-3.5 text-left text-sm font-semibold text-ink hover:bg-subtle"
               >
                 <ChevronRight className={cn("size-4 shrink-0 transition-transform", limitsOpen && "rotate-90")} aria-hidden />
                 <span className="flex-1">Limiter l&apos;indisponibilité selon le lieu ou le permis</span>
@@ -728,8 +724,8 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                   {limitsError}
                 </p>
               )}
-              <div id={ids.limits} hidden={!limitsOpen} className="space-y-4 border-t border-line px-3.5 py-3.5">
-                <p className="text-sm text-ink-muted">
+              <div id={ids.limits} hidden={!limitsOpen} className="grid gap-3 border-t border-line px-3.5 py-2.5 lg:grid-cols-2">
+                <p className="text-sm text-ink-muted lg:col-span-2">
                   Les rendez-vous qui remplissent l&apos;une de ces conditions restent autorisés. Sans condition cochée, la règle bloque tout.
                 </p>
                 <ChipGroup
@@ -754,43 +750,6 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               </div>
             </div>
 
-            {/* Récapitulatif (I01: « afficher une synthèse avant enregistrement ») */}
-            <div id={ids.summary} aria-live="polite" className="rounded-2xl border border-line bg-subtle/60 p-4">
-              <p className="eyebrow">Récapitulatif</p>
-              {!locallyValid ? (
-                <p className="mt-1 text-sm text-ink-muted">Complétez les champs signalés pour voir le récapitulatif.</p>
-              ) : !summary ? (
-                preview.result?.status === "error" && preview.current ? (
-                  <p className="mt-1 text-sm font-medium text-danger">{preview.result.message}</p>
-                ) : (
-                  <p className="mt-1 flex items-center gap-2 text-sm text-ink-muted">
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                    Calcul du récapitulatif…
-                  </p>
-                )
-              ) : (
-                <div className={cn("mt-1 space-y-2", !preview.current && "opacity-60")}>
-                  <p className="flex items-start gap-2 text-sm text-ink">
-                    <CalendarRange className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
-                    <span>{summary.summary}</span>
-                  </p>
-                  {summary.impacted.length > 0 ? (
-                    <p className="flex items-start gap-2 text-sm font-medium text-warning">
-                      <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      {summary.impacted.length > 1
-                        ? `${summary.impacted.length} rendez-vous à venir passeront « À replanifier » : vous les verrez avant de confirmer.`
-                        : "1 rendez-vous à venir passera « À replanifier » : vous le verrez avant de confirmer."}
-                    </p>
-                  ) : (
-                    <p className="flex items-start gap-2 text-sm font-medium text-success">
-                      <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      Aucun rendez-vous à venir n&apos;est concerné.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
             {serverAlert && (
               <div ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none">
                 <Alert tone="danger" role="alert" title="L'indisponibilité n'a pas été enregistrée.">
@@ -805,13 +764,50 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
               </p>
             )}
 
-            <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
-              <Button variant="secondary" onClick={onClose}>
-                Annuler
-              </Button>
-              <SubmitButton ref={saveRef} aria-describedby={ids.summary} pendingLabel="Enregistrement…">
-                {rule ? "Enregistrer les modifications" : "Enregistrer l'indisponibilité"}
-              </SubmitButton>
+            <div className="flex flex-col gap-3 border-t border-line pt-3 lg:flex-row lg:items-center">
+              {/* Récapitulatif (I01: « afficher une synthèse avant enregistrement ») */}
+              <div id={ids.summary} aria-live="polite" className="min-w-0 lg:flex-1">
+                {!locallyValid ? (
+                  <p className="text-sm text-ink-muted">Complétez les champs signalés pour voir le récapitulatif.</p>
+                ) : !summary ? (
+                  preview.result?.status === "error" && preview.current ? (
+                    <p className="text-sm font-medium text-danger">{preview.result.message}</p>
+                  ) : (
+                    <p className="flex items-center gap-2 text-sm text-ink-muted">
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Calcul du récapitulatif…
+                    </p>
+                  )
+                ) : (
+                  <div className={cn("space-y-1", !preview.current && "opacity-60")}>
+                    <p className="flex items-start gap-2 text-sm text-ink">
+                      <CalendarRange className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
+                      <span>{summary.summary}</span>
+                    </p>
+                    {summary.impacted.length > 0 ? (
+                      <p className="flex items-start gap-2 text-sm font-medium text-warning">
+                        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        {summary.impacted.length > 1
+                          ? `${summary.impacted.length} rendez-vous à venir passeront « À replanifier » : vous les verrez avant de confirmer.`
+                          : "1 rendez-vous à venir passera « À replanifier » : vous le verrez avant de confirmer."}
+                      </p>
+                    ) : (
+                      <p className="flex items-start gap-2 text-sm font-medium text-success">
+                        <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        Aucun rendez-vous à venir n&apos;est concerné.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button variant="secondary" className="lg:h-9" onClick={onClose}>
+                  Annuler
+                </Button>
+                <SubmitButton ref={saveRef} className="lg:h-9" aria-describedby={ids.summary} pendingLabel="Enregistrement…">
+                  {rule ? "Enregistrer les modifications" : "Enregistrer l'indisponibilité"}
+                </SubmitButton>
+              </div>
             </div>
           </>
         )}
@@ -889,7 +885,7 @@ function ChipGroup({
               <label
                 key={option.value}
                 className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors",
+                  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full lg:min-h-8 border px-3 text-sm font-semibold transition-colors",
                   "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
                   option.removed
                     ? "border-dashed border-warning bg-warning-soft text-ink"
