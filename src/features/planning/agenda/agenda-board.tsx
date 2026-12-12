@@ -28,7 +28,6 @@ import { rdvPermisHref } from "../rdvpermis/href";
 import { instructorAvatarTone, UnavailabilityConflictContext } from "./lesson-card";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
-import { UnavailabilityRules } from "../unavailability/unavailability-rules";
 import { findStudentLessonAction, moveLessonAction, resizeLessonAction } from "./actions";
 import { AgendaList } from "./agenda-list";
 import {
@@ -793,13 +792,6 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           </div>
         </>
       )}
-
-      <UnavailabilityRules
-        planning={planning}
-        canManage={permissions.canUnavailability}
-        onEdit={(rule: UnavailabilityRule) => openUnavailability(rule)}
-        onDone={(message: string) => show({ tone: "success", message })}
-      />
 
       {/* ---- Dialogs (other packages) ---- */}
       <LessonPanel

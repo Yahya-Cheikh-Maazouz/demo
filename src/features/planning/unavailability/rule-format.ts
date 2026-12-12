@@ -129,18 +129,6 @@ export function ruleConditions(rule: Pick<RuleShape, "exceptions">): string | nu
   return parts.length > 0 ? parts.join(", ou ") : null;
 }
 
-/** Last day the rule applies (null: weekly rule without end). */
-export function ruleLastDay(rule: Pick<RuleShape, "temporality" | "from" | "to">): string | null {
-  if (rule.temporality === "ponctuelle") return rule.from;
-  return rule.to;
-}
-
-/** The rule's last day is before `today` (a Paris day key). */
-export function ruleEnded(rule: Pick<RuleShape, "temporality" | "from" | "to">, today: string): boolean {
-  const last = ruleLastDay(rule);
-  return last !== null && last < today;
-}
-
 /** First day on or after `since` the rule blocks; null when it has no occurrence from then on. */
 function occurrenceFrom(rule: Pick<UnavailabilityRuleInput, "temporality" | "from" | "to" | "weekdays">, since: string): string | null {
   const last = rule.temporality === "ponctuelle" ? rule.from : rule.to;
