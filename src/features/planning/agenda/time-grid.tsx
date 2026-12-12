@@ -351,7 +351,7 @@ export function TimeGrid({
     <div
       role="region"
       aria-label="Grille horaire (heure de Paris)"
-      className="relative overflow-clip print:[--planning-column-min:0rem] rounded-2xl border border-line bg-surface shadow-card"
+      className="relative overflow-clip print:[--planning-column-min:0rem] rounded-2xl border border-line bg-surface shadow-card md:rounded-t-none"
     >
       {/* One vertical scroll, the page's (client's review): the days stay pinned under the top of the
           screen (under the phone bar below lg, under the pinned legend from lg); they follow the body's horizontal scroll. Empty corner

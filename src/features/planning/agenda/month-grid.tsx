@@ -54,7 +54,7 @@ export function MonthGrid({
   onSelectUnavailability,
 }: MonthGridProps) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card md:rounded-t-none">
       <div aria-hidden className="grid grid-cols-7 border-b border-line bg-subtle">
         {WEEKDAYS.map((label) => (
           <span key={label} className="px-2 py-2.5 text-center text-xs font-bold text-ink-muted">

@@ -635,31 +635,6 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         )}
       </div>
 
-      <div ref={legendRow} className={cn("flex min-w-0 flex-wrap items-center gap-1 bg-canvas print:static! lg:gap-y-0", !replanOpen && "lg:sticky lg:top-(--staff-bar-height) lg:z-30")}>
-        <ReplanList
-          lessons={planning.toReplan}
-          open={replanOpen}
-          onToggle={() => setReplanOpen((open) => !open)}
-          onOpenLesson={openPanel}
-        />
-        <Legend active={motif} onChange={setMotif} />
-        <div role="group" aria-label="Affichage et impression du planning" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 lg:shrink-0 print:hidden">
-          <PlanningToggle label="Créneaux libres" pressed={showFreeSlots} onClick={() => setShowFreeSlots((value) => !value)} />
-          <PlanningToggle label="Annulés" pressed={showCancelled} onClick={() => setShowCancelled((value) => !value)} />
-          {/* The hour grid only shows from md (a list below). */}
-          <span className="hidden md:contents">
-            <PlanningToggle label="Vue globale" pressed={fitDay} onClick={toggleFitDay} />
-          </span>
-          <PrintButton
-            label="Imprimer"
-            fileName={`Planning · ${period}`}
-            variant="ghost"
-            size="sm"
-            icon={<Printer className="size-4" aria-hidden />}
-            className="h-11 gap-1! px-1! text-xs! lg:h-9"
-          />
-        </div>
-      </div>
       <p className="sr-only" aria-live="polite">
         {motif ? `Filtre « ${CATEGORY_STYLE[motif].label} » : ${visibleCount} créneau${visibleCount > 1 ? "x" : ""} sur cette période.` : ""}
       </p>
@@ -704,6 +679,31 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           {permissions.canCreate && query.view !== "mois" ? " Cliquez sur une demi-heure libre ou sur « Nouveau RDV » pour en créer un." : ""}
         </p>
       )}
+      <div ref={legendRow} className={cn("flex min-w-0 flex-wrap items-center gap-1 bg-canvas print:static! md:mb-0 md:rounded-t-2xl md:border md:border-b-0 md:border-line md:bg-surface md:px-2 lg:gap-y-0", !replanOpen && "lg:sticky lg:top-(--staff-bar-height) lg:z-30")}>
+        <ReplanList
+          lessons={planning.toReplan}
+          open={replanOpen}
+          onToggle={() => setReplanOpen((open) => !open)}
+          onOpenLesson={openPanel}
+        />
+        <Legend active={motif} onChange={setMotif} />
+        <div role="group" aria-label="Affichage et impression du planning" className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 lg:shrink-0 print:hidden">
+          <PlanningToggle label="Créneaux libres" pressed={showFreeSlots} onClick={() => setShowFreeSlots((value) => !value)} />
+          <PlanningToggle label="Annulés" pressed={showCancelled} onClick={() => setShowCancelled((value) => !value)} />
+          {/* The hour grid only shows from md (a list below). */}
+          <span className="hidden md:contents">
+            <PlanningToggle label="Vue globale" pressed={fitDay} onClick={toggleFitDay} />
+          </span>
+          <PrintButton
+            label="Imprimer"
+            fileName={`Planning · ${period}`}
+            variant="ghost"
+            size="sm"
+            icon={<Printer className="size-4" aria-hidden />}
+            className="h-11 gap-1! px-1! text-xs! lg:h-9"
+          />
+        </div>
+      </div>
 
       {query.view === "mois" ? (
         <MonthGrid
@@ -723,24 +723,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       ) : (
         <>
           <div className="hidden space-y-2 md:block print:[display:var(--planning-print-grid,block)]!">
-            {orphanBlocks.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-ink-muted">Autres indisponibilités du jour :</span>
-                {orphanBlocks.map((occurrence) => (
-                  <UnavailabilityChip
-                    key={occurrence.id}
-                    occurrence={occurrence}
-                    lines={describe(occurrence)}
-                    time={occurrence.allDay ? "Journée" : formatTime(occurrence.start)}
-                    range={occurrence.allDay ? "toute la journée" : `${formatTime(occurrence.start)}–${formatTime(occurrence.end)}`}
-                    onOpen={(o) => setRuleDialog({ occurrence: o, open: true })}
-                    className="w-auto max-w-72"
-                  />
-                ))}
-              </div>
-            )}
             {columns.length === 0 ? (
-              <div className="rounded-2xl border border-line bg-surface shadow-card">
+              <div className="rounded-2xl border border-line bg-surface shadow-card md:rounded-t-none">
                 <EmptyState
                   icon={Users}
                   title="Aucun moniteur à afficher"
@@ -770,6 +754,22 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
                 onMove={handleMove}
                 onResize={handleResize}
               />
+            )}
+            {orphanBlocks.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-ink-muted">Autres indisponibilités du jour :</span>
+                {orphanBlocks.map((occurrence) => (
+                  <UnavailabilityChip
+                    key={occurrence.id}
+                    occurrence={occurrence}
+                    lines={describe(occurrence)}
+                    time={occurrence.allDay ? "Journée" : formatTime(occurrence.start)}
+                    range={occurrence.allDay ? "toute la journée" : `${formatTime(occurrence.start)}–${formatTime(occurrence.end)}`}
+                    onOpen={(o) => setRuleDialog({ occurrence: o, open: true })}
+                    className="w-auto max-w-72"
+                  />
+                ))}
+              </div>
             )}
             {permissions.canEdit && (
               <p className="text-xs text-ink-subtle">
