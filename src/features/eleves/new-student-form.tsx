@@ -82,6 +82,7 @@ function RadioCards<T extends string>({
   options,
   error,
   className,
+  stacked = false,
 }: {
   name: string;
   legend: string;
@@ -90,6 +91,7 @@ function RadioCards<T extends string>({
   options: Array<{ value: T; label: string; hint: string; disabled?: boolean }>;
   error?: string;
   className?: string;
+  stacked?: boolean;
 }) {
   const errorId = useId();
   return (
@@ -101,7 +103,7 @@ function RadioCards<T extends string>({
           *
         </span>
       </legend>
-      <div className={cn("mt-2 grid gap-2", options.length === 3 ? "lg:grid-cols-3" : "sm:grid-cols-2")}>
+      <div className={cn("mt-2 grid gap-2", stacked ? "grid-cols-1" : options.length === 3 ? "lg:grid-cols-3" : "sm:grid-cols-2")}>
         {options.map((option) => {
           const checked = value === option.value;
           return (
@@ -260,6 +262,7 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
             value={training}
             onChange={setTraining}
             error={e("training")}
+            stacked
             options={TRAINING_PROFILES.map((key) => {
               const tooYoung = age !== null && age < MINIMUM_AGE[key];
               return {
