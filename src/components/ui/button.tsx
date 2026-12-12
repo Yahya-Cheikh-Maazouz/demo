@@ -16,11 +16,11 @@ const VARIANTS: Record<Variant, string> = {
   "danger-ghost": "text-danger hover:bg-danger-soft active:bg-danger-soft",
 };
 
-// sm stays at 40px: use it only next to other controls on desktop, never as a lone mobile target.
+// Gérant actions share one height across variants; mobile keeps the 44px touch target.
 const SIZES: Record<Size, string> = {
-  sm: "h-10 px-3 text-sm gap-1.5 rounded-lg",
-  md: "h-11 px-4 text-sm gap-2 rounded-xl",
-  lg: "h-12 px-5 text-base gap-2 rounded-xl",
+  sm: "h-10 px-3 text-sm gap-1.5 rounded-lg staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
+  md: "h-11 px-4 text-sm gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
+  lg: "h-12 px-5 text-base gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
 };
 
 export function buttonStyles({ variant = "primary", size = "md", fullWidth, className }: StyleOptions = {}) {
@@ -57,6 +57,7 @@ export function Button({
   return (
     <button
       type={type}
+      data-ui-button=""
       className={buttonStyles({ variant, size, fullWidth, className })}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
@@ -72,7 +73,7 @@ type ButtonLinkProps = ComponentProps<typeof Link> & StyleOptions & { icon?: Rea
 
 export function ButtonLink({ variant, size, fullWidth, className, icon, children, ...props }: ButtonLinkProps) {
   return (
-    <Link className={buttonStyles({ variant, size, fullWidth, className })} {...props}>
+    <Link data-ui-button="" className={buttonStyles({ variant, size, fullWidth, className })} {...props}>
       {icon}
       {children}
     </Link>

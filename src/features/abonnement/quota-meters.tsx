@@ -21,7 +21,7 @@ export function QuotaMeters({ quotas, className }: { quotas: Quota[]; className?
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-semibold text-ink">{quota.label}</span>
               <span className="text-ink-muted tabular-nums">
-                <span className="font-bold text-ink">{quota.used}</span> / {quota.limit}
+                <span className="font-bold text-ink">{quota.used}</span> / {quota.limit} · {percent} %
               </span>
             </div>
             <div

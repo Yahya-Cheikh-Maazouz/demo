@@ -843,8 +843,9 @@ export type StudentRow = {
   isMinor: boolean;
   training: TrainingProfile;
   phase: TrainingPhase;
-  referent: Instructor;
-  balance: Pick<Balance, "state" | "afterReservationsHours" | "toCoverHours">;
+  referent: Instructor | null;
+  nextInstructor: Instructor | null;
+  balance: Pick<Balance, "paidHours" | "state" | "afterReservationsHours" | "toCoverHours">;
   documents: { total: number; validated: number; toReview: number; missing: number; refused: number };
   nextLesson: string | null;
   archived: boolean;
@@ -852,6 +853,19 @@ export type StudentRow = {
   isNew: boolean;
   /** Where the student's training contract stands (chip « Contrat à créer », « Brouillon », « À signer », « Signé »). */
   contract: StudentContractSummary;
+};
+
+export type StudentDirectoryRow = StudentRow & {
+  pipeline: Exclude<DashboardPipelineStatus, "prospect">;
+  pipelineLabel: string;
+  readyForExam: boolean;
+  lowCredit: boolean;
+  completedHours: number;
+  amountDue: number | null;
+  financer: string;
+  blocked: boolean;
+  overdue: boolean;
+  nephStatus: NephStatus;
 };
 
 /** Everything the staff "fiche élève" shows. */
@@ -1207,6 +1221,7 @@ export type PackageOfferInput = Omit<PackageOffer, "id" | "active"> & { id?: str
 export type HourPackInput = Omit<HourPack, "id" | "highlighted"> & { id?: string; highlighted: boolean };
 
 export type SchoolRules = {
+  reminders?: import("./student-reminders").ReminderRules;
   booking: BookingRules;
   /** The balance is "low" at or below this many hours. Also the « seuil d'alerte » of the payment control. */
   lowBalanceThresholdHours: number;
@@ -2662,6 +2677,9 @@ export type BillingListQuery = {
   unit: BillingPeriodUnit;
   /** Paris day "YYYY-MM-DD" inside the period. */
   date: string;
+  /** Month inside annual view, 1–12. */
+  month?: number;
+  page?: number;
   /** Client name or document number. */
   q: string;
   type: BillingTypeFilter;
@@ -2678,6 +2696,9 @@ export type BillingList = {
   to: string;
   /** Latest first. */
   documents: BillingDocument[];
+  /** Counts by month for the active annual filters, before the month selection. */
+  monthCounts?: number[];
+  totalCount?: number;
 };
 
 export type BillingDocumentInput = {
@@ -4226,6 +4247,8 @@ export type ContractListQuery = {
   period: "tout" | "mois" | "annee";
   /** Paris day inside the period ("YYYY-MM-DD"). */
   date: string;
+  /** Pagination index. Zero is reserved for full exports. */
+  page?: number;
 };
 
 export type ContractListRow = {
@@ -4253,6 +4276,7 @@ export type ContractList = {
   rows: ContractListRow[];
   /** Over every contract of the school (not the filters). */
   counts: Record<ContractStatus, number>;
+  totalCount?: number;
 };
 
 /** The contract chip of a student (list, file). */

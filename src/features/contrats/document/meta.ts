@@ -42,11 +42,21 @@ export function pendingAmendmentOf(contract: Pick<ClientContract, "amendments" |
  * (utilities of the component). The dev overlay of Next.js never prints.
  */
 export const CONTRACT_PRINT_CSS = `@media print{
-@page{size:A4;margin:12mm 12mm 14mm}
+@page{size:A4;margin:8mm 15mm 14mm}
 body:has([data-contract-page]){background:none}
 body:has([data-contract-page]) :is(aside,header,nav):not([data-contract-page] *){display:none!important}
 body:has([data-contract-page]) main{max-width:none!important;padding:0!important;margin:0!important}
 body:has([data-contract-page]) nextjs-portal{display:none!important}
+body:has([data-contract-page]) [data-contract-page] article{font-family:Arial,Helvetica,sans-serif!important;font-size:10px!important;line-height:1.32!important;color:#17211d!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+body:has([data-contract-page]) [data-contract-page] article h1{font-size:18px!important;line-height:1.15!important}
+body:has([data-contract-page]) [data-contract-page] article h2{margin-top:10px!important;border-radius:0!important;background:#174f3f!important;padding:5px 8px!important;color:#fff!important;font-size:10px!important;line-height:1.25!important}
+body:has([data-contract-page]) [data-contract-page] article :is(dl,table,[role=group]){border-color:#8bb9a8!important;border-radius:0!important}
+body:has([data-contract-page]) [data-contract-page] article :is(dt,th){background:#e1f1eb!important;color:#142c25!important}
+body:has([data-contract-page]) [data-contract-page] article dl[aria-label^="Décompte"] dt{background:#fff!important;color:#17211d!important}
+body:has([data-contract-page]) [data-contract-page] article dl[aria-label^="Décompte"]>div:last-child dt{background:#e1f1eb!important;color:#142c25!important}
+body:has([data-contract-page]) [data-contract-page] article :is(td,dd){border-color:#8bb9a8!important}
+html:not([data-contract-print-scope="amendments"]) body:has([data-contract-page]) [data-print-scope="amendments"]{display:none!important}
+html[data-contract-print-scope="amendments"] body:has([data-contract-page]) [data-print-scope="contract"]{display:none!important}
 }`;
 
 /** « Ajout d'heures de conduite »… (lists of the student / parent spaces, avenant screen). */

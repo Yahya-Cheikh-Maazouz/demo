@@ -148,8 +148,8 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        {children && <div className="mt-4">{children}</div>}
-        {footer && <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
+        {children && <div className="mt-4 staff:lg:mt-3">{children}</div>}
+        {footer && <div className="mt-6 staff:lg:mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
       </div>
     </dialog>
   );

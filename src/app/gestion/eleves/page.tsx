@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { parseStudentQuery } from "@/features/eleves/student-filters";
 import { StudentList } from "@/features/eleves/student-list";
-import { getStaffNow, getStaffUser, getStudentRows } from "@/lib/api/gestion";
+import { getStaffUser, getStudentDirectory } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Élèves" };
@@ -16,8 +16,8 @@ export const metadata: Metadata = { title: "Élèves" };
 async function StudentsContent({ searchParams }: { searchParams: PageProps<"/gestion/eleves">["searchParams"] }) {
   const user = await getStaffUser();
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
-  const [rows, now, params] = await Promise.all([getStudentRows(), getStaffNow(), searchParams]);
-  return <StudentList rows={rows} now={now} query={parseStudentQuery(params)} />;
+  const [directory, params] = await Promise.all([getStudentDirectory(), searchParams]);
+  return <StudentList {...directory} query={parseStudentQuery(params)} />;
 }
 
 /** "Nouvel élève", for the people who enrol students. */

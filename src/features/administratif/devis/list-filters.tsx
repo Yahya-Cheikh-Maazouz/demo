@@ -19,6 +19,7 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
   return (
     <Form action={LIST_PATH} replace scroll={false} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem] lg:grid-cols-[minmax(0,1fr)_14rem_auto] lg:items-end">
       {query.unit !== "mois" && <input type="hidden" name="unite" value={query.unit} />}
+      {query.unit === "annee" && query.month && <input type="hidden" name="mois" value={query.month} />}
       <input type="hidden" name="date" value={query.date} />
       <div>
         <label htmlFor="recherche-documents" className="text-sm font-semibold text-ink">

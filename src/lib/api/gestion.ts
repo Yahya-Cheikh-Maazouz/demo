@@ -21,6 +21,7 @@ import * as planningStaff from "@/lib/mock/planning-staff";
 import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
+import { readStudentDirectory } from "@/lib/mock/student-directory";
 import * as studentsAdmin from "@/lib/mock/students-admin";
 import * as unavailability from "@/lib/mock/unavailability";
 import { can } from "@/lib/permissions";
@@ -219,6 +220,11 @@ export async function findFreeSlots(query: FreeSlotQuery): Promise<FreeSlotResul
 export async function getStudentRows(): Promise<StudentRow[]> {
   const { tenant, now } = await readContext("eleves.voir");
   return store.readStudentRows(tenant, now);
+}
+
+export async function getStudentDirectory() {
+  const { user, tenant, now } = await readContext("eleves.voir");
+  return readStudentDirectory(tenant, now, can(user, "finances.voir"));
 }
 
 /** Null when the student does not exist in this auto-école. */

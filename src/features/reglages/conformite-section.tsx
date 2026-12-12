@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { CircleAlert, CircleCheck, FileCheck2 } from "lucide-react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
@@ -29,7 +28,6 @@ export async function ComplianceSection() {
   const missing = compliance.missing;
 
   return (
-    <Disclosure title="Conformité">
       <section id="conformite" aria-labelledby="conformite-titre" className="scroll-mt-24">
         <Card>
           <CardHeader
@@ -60,7 +58,7 @@ export async function ComplianceSection() {
                         <>
                           {" "}
                           —{" "}
-                          <Link href="#identite" className="font-semibold text-brand underline-offset-2 hover:underline">
+                          <Link href="/gestion/reglages?section=identite#identite" className="font-semibold text-brand underline-offset-2 hover:underline">
                             à saisir dans l&apos;identité
                           </Link>
                         </>
@@ -74,6 +72,5 @@ export async function ComplianceSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

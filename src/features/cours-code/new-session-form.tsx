@@ -81,7 +81,7 @@ export function NewSessionForm({
   const duration = v("durationHours", DEFAULT_DURATION);
 
   return (
-    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="space-y-4">
+    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="space-y-3">
       {state.status === "error" && (
         <div ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none">
           <Alert tone="danger" role="alert" title={state.code === "conflit" ? "Créneau indisponible" : "La séance n'a pas été créée"}>
@@ -117,61 +117,59 @@ export function NewSessionForm({
         </Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <TextField label="Date" name="date" type="date" min={today} defaultValue={v("date", defaultDate)} required error={e("date")} />
         <TextField label="Heure de début" name="time" type="time" step={900} defaultValue={v("time", DEFAULT_TIME)} required error={e("time")} />
-      </div>
 
-      <fieldset aria-describedby={e("durationHours") ? "code-session-duration-error" : undefined}>
-        <legend className="text-sm font-semibold text-ink">
-          Durée
-          <span className="text-danger" aria-hidden>
-            {" "}
-            *
-          </span>
-        </legend>
-        <div className="mt-1.5 grid grid-cols-3 gap-2">
-          {DURATIONS.map((value) => (
-            <label
-              key={value}
-              className={cn(
-                "flex h-12 cursor-pointer items-center justify-center rounded-xl border border-line-strong bg-surface text-sm font-semibold text-ink transition-colors",
-                "hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand",
-                "has-focus-visible:ring-4 has-focus-visible:ring-brand/25",
-              )}
-            >
-              <input type="radio" name="durationHours" value={value} defaultChecked={duration === value} className="sr-only" />
-              {formatSessionDuration(Number(value))}
-            </label>
+        <fieldset aria-describedby={e("durationHours") ? "code-session-duration-error" : undefined}>
+          <legend className="text-sm font-semibold text-ink">
+            Durée
+            <span className="text-danger" aria-hidden>
+              {" "}
+              *
+            </span>
+          </legend>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            {DURATIONS.map((value) => (
+              <label
+                key={value}
+                className={cn(
+                  "flex h-11 cursor-pointer items-center justify-center rounded-lg border border-line-strong bg-surface text-sm font-semibold text-ink transition-colors",
+                  "hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand",
+                  "has-focus-visible:ring-4 has-focus-visible:ring-brand/25",
+                )}
+              >
+                <input type="radio" name="durationHours" value={value} defaultChecked={duration === value} className="sr-only" />
+                {formatSessionDuration(Number(value))}
+              </label>
+            ))}
+          </div>
+          {e("durationHours") && (
+            <p id="code-session-duration-error" className="mt-1.5 text-sm font-medium text-danger">
+              {e("durationHours")}
+            </p>
+          )}
+        </fieldset>
+
+        <SelectField label="Thème" name="theme" defaultValue={v("theme", "")} error={e("theme")}>
+          <option value="" disabled>
+            Choisir un thème
+          </option>
+          {themes.map((theme) => (
+            <option key={theme} value={theme}>
+              {theme}
+            </option>
           ))}
-        </div>
-        {e("durationHours") && (
-          <p id="code-session-duration-error" className="mt-1.5 text-sm font-medium text-danger">
-            {e("durationHours")}
-          </p>
-        )}
-      </fieldset>
+        </SelectField>
 
-      <SelectField label="Thème" name="theme" defaultValue={v("theme", "")} error={e("theme")}>
-        <option value="" disabled>
-          Choisir un thème
-        </option>
-        {themes.map((theme) => (
-          <option key={theme} value={theme}>
-            {theme}
-          </option>
-        ))}
-      </SelectField>
+        <SelectField label="Moniteur" name="instructorId" defaultValue={v("instructorId", instructors[0]?.id ?? "")} error={e("instructorId")}>
+          {instructors.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.firstName} {i.lastName}
+            </option>
+          ))}
+        </SelectField>
 
-      <SelectField label="Moniteur" name="instructorId" defaultValue={v("instructorId", instructors[0]?.id ?? "")} error={e("instructorId")}>
-        {instructors.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.firstName} {i.lastName}
-          </option>
-        ))}
-      </SelectField>
-
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
         <SelectField label="Agence" name="office" defaultValue={v("office", offices[0] ?? "")} error={e("office")}>
           {offices.map((office) => (
             <option key={office} value={office}>
@@ -179,25 +177,27 @@ export function NewSessionForm({
             </option>
           ))}
         </SelectField>
+
         <TextField label="Salle" name="room" defaultValue={v("room", DEFAULT_ROOM)} maxLength={60} autoComplete="off" required error={e("room")} />
+        <TextField
+          label="Nombre de places"
+          name="capacity"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={60}
+          defaultValue={v("capacity", DEFAULT_CAPACITY)}
+          required
+          error={e("capacity")}
+          hint="Les élèves réservent jusqu'à cette limite."
+        />
       </div>
 
-      <TextField
-        label="Nombre de places"
-        name="capacity"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        max={60}
-        defaultValue={v("capacity", DEFAULT_CAPACITY)}
-        required
-        error={e("capacity")}
-        hint="Les élèves s'inscrivent depuis leur planning jusqu'à ce nombre."
-      />
-
-      <SubmitButton fullWidth icon={<CalendarPlus className="size-4" aria-hidden />} pendingLabel="Création…">
-        Créer la séance
-      </SubmitButton>
+      <div className="flex justify-end border-t border-line pt-3">
+        <SubmitButton icon={<CalendarPlus className="size-4" aria-hidden />} pendingLabel="Création…">
+          Créer la séance
+        </SubmitButton>
+      </div>
     </form>
   );
 }

@@ -117,7 +117,16 @@ async function Toolbar({ id, print }: { id: Promise<string>; print: Promise<bool
       <ContractBackLink href={contractHref(contract.id)}>Contrat {contract.reference}</ContractBackLink>
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <PrintButton fileName={fileName} className="w-full sm:w-auto" />
+          <PrintButton fileName={fileName} label="Télécharger le contrat" className="w-full sm:w-auto" />
+          {contract.amendments.length > 0 && (
+            <PrintButton
+              fileName={`${fileName} - avenants`}
+              label={`Télécharger les avenants (${contract.amendments.length})`}
+              printScope="amendments"
+              className="w-full sm:w-auto"
+              variant="secondary"
+            />
+          )}
           {contract.status === "signe_verrouille" && pending && (
             <ButtonLink href={contractAmendmentHref(contract.id)} variant="secondary" icon={<FilePen className="size-4" aria-hidden />}>
               Reprendre l&apos;avenant {pending.reference.split("-").at(-1)}

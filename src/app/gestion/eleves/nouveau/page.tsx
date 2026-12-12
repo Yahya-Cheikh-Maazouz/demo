@@ -20,7 +20,7 @@ async function NewStudentContent() {
 
 function NewStudentSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <LoadingLabel>Chargement du formulaire…</LoadingLabel>
       <Skeleton className="h-96 rounded-3xl" />
       <Skeleton className="h-96 rounded-3xl" />

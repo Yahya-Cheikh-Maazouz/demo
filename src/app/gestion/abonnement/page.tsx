@@ -5,7 +5,7 @@ import { AccessDenied } from "@/components/gestion/access-denied";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { TONE_BORDER } from "@/components/ui/tone";
+import { TONE_BORDER, TONE_SOFT, TONE_TEXT } from "@/components/ui/tone";
 import { QuotaMeters } from "@/features/abonnement/quota-meters";
 import { RegularizeButton } from "@/features/abonnement/regularize-button";
 import { SUBSCRIPTION_STATUS_META, quotaLevel } from "@/features/abonnement/status-meta";
@@ -69,57 +69,68 @@ async function SubscriptionContent() {
   const canChangePlan = sub.status !== "lecture_seule" && sub.status !== "suspendu";
   const offer = nearLimit && canChangePlan ? sub.upgradePlan : null;
 
+  const StatusIcon = meta.icon;
+
   return (
-    // min-w-0: a grid item otherwise grows to its widest unbreakable content (390 px phones).
-    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3 [&>*]:min-w-0">
-      <div className="space-y-6 lg:col-span-2">
-        <Card className={cn("border-2", TONE_BORDER[meta.tone])}>
-          <CardBody className="space-y-5">
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">{title}</h2>
-                <SubscriptionStatusBadge status={sub.status} className="px-3 py-1.5 text-sm" />
-              </div>
-              <p className="mt-2 text-ink-muted">{text}</p>
+    <div className="space-y-3">
+      <Card className={cn("border-2", TONE_BORDER[meta.tone])}>
+        <CardBody className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,0.9fr)] lg:items-start lg:gap-6">
+          <section className="min-w-0" aria-labelledby="subscription-status-title">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", TONE_SOFT[meta.tone], TONE_TEXT[meta.tone])}>
+                <StatusIcon className="size-5" aria-hidden />
+              </span>
+              <h2 id="subscription-status-title" className="text-lg font-bold tracking-[-0.02em] text-ink">{title}</h2>
+              <SubscriptionStatusBadge status={sub.status} />
             </div>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-ink-muted">{text}</p>
             {sub.suspension === "plateforme" && (
               <a
                 href={`mailto:${sub.supportEmail}`}
-                className="inline-flex min-h-11 items-center gap-2 font-semibold break-all text-brand hover:underline"
+                className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold break-all text-brand underline-offset-4 hover:underline"
               >
                 <Mail className="size-5 shrink-0" aria-hidden />
                 {sub.supportEmail}
               </a>
             )}
-            <RegularizeButton amount={sub.amountDue} planName={sub.plan.name} />
-          </CardBody>
-        </Card>
+            <div className={sub.amountDue === null ? "" : "mt-3"}>
+              <RegularizeButton amount={sub.amountDue} planName={sub.plan.name} />
+            </div>
+          </section>
 
-        <Card>
-          <CardHeader
-            title="Utilisation de la formule"
-            description="Avertissement à 80 % d'une limite ; une fois la limite atteinte, en ajouter demande la formule supérieure. L'existant n'est jamais bloqué."
-            icon={<Gauge className="size-5" aria-hidden />}
-          />
-          <CardBody>
-            <QuotaMeters quotas={sub.quotas} className="grid gap-x-8 gap-y-5 sm:grid-cols-3" />
-          </CardBody>
-        </Card>
-      </div>
+          <section id="formules" className="min-w-0 border-t border-line pt-3 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6" aria-labelledby="subscription-plan-title">
+            <div className="flex items-start gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-subtle text-brand">
+                <Landmark className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <h2 id="subscription-plan-title" className="text-sm font-semibold text-ink-muted">Formule actuelle</h2>
+                <p className="mt-0.5 text-xl font-extrabold tracking-[-0.02em] text-ink">{sub.plan.name}</p>
+              </div>
+            </div>
+            <p className="mt-2 tabular-nums text-sm font-semibold text-ink">
+              {formatCurrency(sub.plan.monthlyPrice, { round: true })}<span className="font-normal text-ink-muted"> / mois</span>
+            </p>
+            <p className="mt-1 text-sm leading-5 text-ink-muted">
+              {plural(sub.plan.limits.students, "élève actif", "élèves actifs")} · {plural(sub.plan.limits.instructors, "moniteur", "moniteurs")} ·{" "}
+              {plural(sub.plan.limits.offices, "site", "sites")}
+            </p>
+          </section>
+        </CardBody>
+      </Card>
 
-      <Card id="formules" className="scroll-mt-24">
-        <CardHeader title="Formule" icon={<Landmark className="size-5" aria-hidden />} />
+      <Card>
+        <CardHeader
+          title="Capacité de la formule"
+          description="Alerte dès 80 % ; seul l’ajout au-delà de la limite demande la formule supérieure."
+          icon={<Gauge className="size-5" aria-hidden />}
+        />
         <CardBody>
-          <p className="text-2xl font-extrabold tracking-[-0.02em] text-ink">{sub.plan.name}</p>
-          <p className="text-ink-muted tabular-nums">{formatCurrency(sub.plan.monthlyPrice, { round: true })} par mois</p>
-          <p className="mt-2 text-sm text-ink-muted">
-            {plural(sub.plan.limits.students, "élève actif", "élèves actifs")} · {plural(sub.plan.limits.instructors, "moniteur", "moniteurs")} ·{" "}
-            {plural(sub.plan.limits.offices, "site", "sites")}
-          </p>
+          <QuotaMeters quotas={sub.quotas} className="grid gap-x-8 gap-y-4 sm:grid-cols-3" />
           <UpgradePlan current={sub.plan} offer={offer} />
           {nearLimit && !canChangePlan && sub.upgradePlan && (
-            <p className="mt-4 text-sm text-ink-muted">
-              Pour passer à la formule {sub.upgradePlan.name}, régularisez d&apos;abord l&apos;abonnement.
+            <p className="mt-3 rounded-xl bg-subtle px-3 py-2 text-sm leading-5 text-ink-muted">
+              Régularisez l&apos;abonnement pour passer à la formule {sub.upgradePlan.name}.
             </p>
           )}
         </CardBody>
@@ -130,13 +141,10 @@ async function SubscriptionContent() {
 
 function SubscriptionSkeleton() {
   return (
-    <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
+    <div className="space-y-3">
       <LoadingLabel>Chargement de l&apos;abonnement…</LoadingLabel>
-      <div className="space-y-6 lg:col-span-2">
-        <Skeleton className="h-36 rounded-3xl" />
-        <Skeleton className="h-48 rounded-3xl" />
-      </div>
-      <Skeleton className="h-80 rounded-3xl" />
+      <Skeleton className="h-56 rounded-3xl" />
+      <Skeleton className="h-36 rounded-3xl" />
     </div>
   );
 }
@@ -144,7 +152,7 @@ function SubscriptionSkeleton() {
 export default function SubscriptionPage() {
   return (
     <>
-      <PageHeader eyebrow="Mon auto-école" title="Abonnement" description="Votre formule et l'état de votre abonnement à la plateforme." />
+      <PageHeader title="Abonnement" description="Gérez votre formule, vos limites et vos échéances." />
       <Suspense fallback={<SubscriptionSkeleton />}>
         <SubscriptionContent />
       </Suspense>

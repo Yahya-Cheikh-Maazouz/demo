@@ -316,7 +316,7 @@ const isFollowUp = (l: Lesson) => motifsOf(l).some((m) => FOLLOW_UP_MOTIFS.has(m
 const isExam = (l: Lesson) => motifsOf(l).includes("examen");
 const isFuture = (l: Lesson, now: Date) => Date.parse(l.start) > now.getTime();
 
-function lessonsByStudent(t: TenantState): Map<string, Lesson[]> {
+export function lessonsByStudent(t: TenantState): Map<string, Lesson[]> {
   const map = new Map<string, Lesson[]>();
   for (const l of t.lessons) map.set(l.studentId, [...(map.get(l.studentId) ?? []), l]);
   return map;
@@ -334,7 +334,7 @@ const hasPlannedExam = (lessons: Lesson[], now: Date) => lessons.some((l) => isE
  * - inscrit: enrolled, nothing started yet;
  * - prospect: no prospect store yet → always 0 (kept so the bar's order matches the client's).
  */
-function pipelineStatusOf(t: TenantState, s: StudentRecord, lessons: Lesson[], now: Date): Exclude<DashboardPipelineStatus, "prospect"> {
+export function pipelineStatusOf(t: TenantState, s: StudentRecord, lessons: Lesson[], now: Date): Exclude<DashboardPipelineStatus, "prospect"> {
   if (hasPlannedExam(lessons, now)) return "examen_planifie";
   if (lessons.some((l) => isDriving(l) && (l.status === "effectue" || isActive(l)))) return "conduite";
   const codeStarted =
@@ -375,7 +375,7 @@ function inactiveStudentsOf(t: TenantState, now: Date): Array<{ s: StudentRecord
  * to come and no « admis » result. AAC / CS: only once the AFFI is validated (accompaniment phase):
  * before it, the student is still in formation initiale and cannot sit the exam.
  */
-function readyWithoutExamOf(t: TenantState, now: Date): StudentRecord[] {
+export function readyWithoutExamOf(t: TenantState, now: Date): StudentRecord[] {
   const lessons = lessonsByStudent(t);
   const office = officeState(t, now);
   const passed = new Set(examResultsOf(t).filter((r) => r.result === "admis").map((r) => r.studentId));
@@ -688,7 +688,7 @@ export function readDashboardExamsPlaces(tenantSlug: string, now: Date, can: Das
   };
 }
 
-const STATUS_LABELS: Record<DashboardPipelineStatus, string> = {
+export const PIPELINE_LABELS: Record<DashboardPipelineStatus, string> = {
   prospect: "Prospect",
   inscrit: "Inscrit",
   code: "Code",
@@ -709,7 +709,7 @@ export function readDashboardStudentStatuses(tenantSlug: string, now: Date): Das
     total: active.length,
     statuses: STATUS_ORDER.map((key) => {
       const students = groups.get(key)!;
-      return { key, label: STATUS_LABELS[key], count: students.length, students: students.map(studentRef) };
+      return { key, label: PIPELINE_LABELS[key], count: students.length, students: students.map(studentRef) };
     }),
     licencesLast12Months: licencesOf(t, now),
   };

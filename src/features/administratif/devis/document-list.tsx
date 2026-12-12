@@ -35,7 +35,7 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
     query.unit === unit && (unit === "jour" ? query.date === today : unit === "mois" ? query.date.slice(0, 7) === today.slice(0, 7) : query.date.slice(0, 4) === today.slice(0, 4));
 
   return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-center gap-1">
         <Link href={at({ date: shiftPeriod(query.unit, query.date, -1) })} aria-label={PREVIOUS[query.unit]} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-subtle">
           <ChevronLeft className="size-5" aria-hidden />
@@ -82,21 +82,36 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
 export function DocumentList({ list, readOnly = false }: { list: BillingList; readOnly?: boolean }) {
   const { query, documents } = list;
   const today = dayKey(list.now);
-  const count = documents.length;
+  const count = list.totalCount ?? documents.length;
+  const page = query.page ?? 1;
+  const pageCount = Math.max(1, Math.ceil(count / 20));
+  const firstShown = count === 0 ? 0 : (page - 1) * 20 + 1;
+  const lastShown = Math.min(page * 20, count);
   const word = query.type === "devis" ? "devis" : query.type === "factures" ? (count > 1 ? "factures et avoirs" : "facture ou avoir") : count > 1 ? "documents" : "document";
 
   return (
     <Card>
-      <div className="space-y-5 border-b border-line p-5">
+      <div className="space-y-3 border-b border-line p-3">
         <PeriodNav query={query} today={today} />
+        {query.unit === "annee" && <nav aria-label="Filtrer par mois" className="flex flex-wrap gap-1.5">
+          <Link href={listHref({ ...query, month: undefined, page: 1 })} aria-current={!query.month ? "true" : undefined} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold", !query.month ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>Toute l’année <span className={!query.month ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.reduce((sum, value) => sum + value, 0) ?? count}</span></Link>
+          {Array.from({ length: 12 }, (_, index) => {
+            const month = index + 1;
+            const label = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2020, index, 1))).replace(".", "");
+            const active = query.month === month;
+            return <Link key={month} href={listHref({ ...query, month, page: 1 })} aria-current={active ? "true" : undefined} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold capitalize", active ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>
+              {label}<span className={active ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.[index] ?? 0}</span>
+            </Link>;
+          })}
+        </nav>}
         <div key={listSearch(query)}>
           <ListFilters query={query} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3">
         <p role="status" className="text-sm font-semibold text-ink-muted">
-          {count === 0 ? `Aucun ${query.type === "devis" ? "devis" : "document"} trouvé` : `${count} ${word} trouvé${count > 1 && query.type !== "devis" ? "s" : ""}`}
+          {count === 0 ? `Aucun ${query.type === "devis" ? "devis" : "document"} trouvé` : `${firstShown}–${lastShown} sur ${count} ${word}`}
         </p>
         <a
           href={`${LIST_PATH}/export${listSearch(query)}`}
@@ -116,7 +131,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
           description={query.q ? "Aucun document ne correspond à cette recherche. Essayez une autre période ou effacez la recherche." : "Changez de période, ou créez un devis ou une facture."}
         />
       ) : (
-        <ul className="grid gap-2 p-3 xl:grid-cols-2" aria-label="Documents de la période, du plus récent au plus ancien">
+        <ul className="grid gap-1.5 p-2 xl:grid-cols-2" aria-label="Documents de la période, du plus récent au plus ancien">
           {documents.map((doc) => {
             const status = STATUS_META[doc.status];
             const cancelled = doc.status === "annulee";
@@ -124,7 +139,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
               <li
                 key={doc.id}
                 data-document={doc.number}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-4"
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 rounded-lg border border-line p-2.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center sm:gap-x-3"
               >
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">
@@ -165,6 +180,13 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
           })}
         </ul>
       )}
+      {count > 20 && <nav aria-label="Pages de documents" className="flex items-center justify-between border-t border-line px-3 py-2.5">
+        <p className="text-xs font-medium text-ink-muted">Page {page} sur {pageCount}</p>
+        <div className="flex gap-2">
+          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={listHref({ ...query, page: Math.max(1, page - 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
+          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={listHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
+        </div>
+      </nav>}
     </Card>
   );
 }
@@ -173,20 +195,20 @@ export function DocumentListSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement des devis et factures…</LoadingLabel>
-      <div className="space-y-5 border-b border-line p-5">
+      <div className="space-y-3 border-b border-line p-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:justify-between">
           <Skeleton className="h-11 w-full max-w-72 rounded-xl" />
           <Skeleton className="h-11 w-full max-w-md rounded-xl" />
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
-      <div className="flex justify-between px-5 pt-4">
+      <div className="flex justify-between px-3 pt-3">
         <Skeleton className="h-5 w-40" />
         <Skeleton className="h-11 w-28 rounded-xl" />
       </div>
-      <div className="divide-y divide-line px-5">
+      <div className="divide-y divide-line px-3">
         {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex items-center gap-4 py-4">
+          <div key={i} className="flex items-center gap-3 py-3">
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-32" />
               <Skeleton className="h-5 w-44" />

@@ -7,7 +7,7 @@ import { parseContractListParams } from "@/features/contrats/meta";
 import { exportContracts } from "@/lib/api/contrats";
 
 export async function GET(request: NextRequest) {
-  const query = parseContractListParams(Object.fromEntries(request.nextUrl.searchParams));
+  const query = { ...parseContractListParams(Object.fromEntries(request.nextUrl.searchParams)), page: 0 };
   try {
     const file = await exportContracts(query);
     return new Response(file.content, {

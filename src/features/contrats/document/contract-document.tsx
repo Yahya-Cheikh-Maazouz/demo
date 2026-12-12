@@ -31,12 +31,12 @@ import { amendmentAnchor } from "./meta";
 // Shared styles
 
 /** Small capitals of the table headings (« ÉTABLISSEMENT », « CODE »…). */
-const caps = "text-[0.76em] font-bold tracking-[0.08em] uppercase";
+const caps = "text-[0.76em] font-bold tracking-[0.08em] uppercase print:text-[0.8em]";
 /** Label cells: the brand's soft tint, like the model's light green. */
-const labelCell = "bg-brand-soft text-ink";
+const labelCell = "bg-brand-soft text-ink print:bg-[#e1f1eb] print:text-[#142c25]";
 /** Grid whose 1px gaps draw the cell borders (gap on a `bg-line` grid). */
-const ruledGrid = "grid gap-px overflow-hidden rounded-xl border border-line bg-line print:rounded-md";
-const cellPad = "px-3 py-2 print:px-2.5 print:py-1.5";
+const ruledGrid = "grid gap-px overflow-hidden rounded-xl border border-line bg-line print:rounded-none print:border-[#8bb9a8] print:bg-[#8bb9a8]";
+const cellPad = "px-3 py-2 print:px-[0.4rem] print:py-[0.35rem]";
 
 function Lines({ lines, emphasisFirst = false }: { lines: string[]; emphasisFirst?: boolean }) {
   return (
@@ -55,16 +55,16 @@ function ArticleTitle({ id, children }: { id: string; children: ReactNode }) {
   return (
     <h2
       id={id}
-      className="mt-8 rounded-lg bg-sidebar px-3.5 py-2 text-[0.82em] leading-snug font-bold tracking-[0.06em] text-white uppercase break-after-avoid print:mt-5 print:rounded-sm print:px-3 print:py-1.5"
+      className="mt-8 rounded-lg bg-sidebar px-3.5 py-2 text-[0.82em] leading-snug font-bold tracking-[0.06em] text-white uppercase break-after-avoid print:mt-2.5 print:rounded-none print:bg-[#174f3f] print:px-2 print:py-[0.28rem] print:text-[0.9em] print:text-white"
     >
       {children}
     </h2>
   );
 }
 
-function SubTitle({ id, children }: { id?: string; children: ReactNode }) {
+function SubTitle({ id, children, uppercase = true }: { id?: string; children: ReactNode; uppercase?: boolean }) {
   return (
-    <h3 id={id} className="mt-4 text-[0.82em] font-bold tracking-[0.04em] text-ink uppercase break-after-avoid print:mt-3">
+    <h3 id={id} className={cn("mt-4 text-[0.82em] font-bold tracking-[0.04em] text-ink break-after-avoid print:mt-1.5", uppercase && "uppercase")}>
       {children}
     </h3>
   );
@@ -74,7 +74,7 @@ function SubTitle({ id, children }: { id?: string; children: ReactNode }) {
 function RowsTable({ rows, label }: { rows: DocumentRow[]; label: string }) {
   const odd = rows.length % 2 === 1;
   return (
-    <dl aria-label={label} className={cn(ruledGrid, "mt-2 sm:grid-cols-2 print:grid-cols-2")}>
+    <dl aria-label={label} className={cn(ruledGrid, "mt-2 sm:grid-cols-2 print:mt-1 print:grid-cols-2")}>
       {rows.map((row, i) => (
         <div
           key={`${row.label}-${i}`}
@@ -117,7 +117,7 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
           </li>
         ))}
       </ul>
-      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:block print:rounded-md">
+      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:mt-1 print:block print:rounded-none print:border-[#8bb9a8]">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -142,7 +142,7 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody className="divide-y divide-line print:divide-[#8bb9a8]">
             {rows.map((row) => (
               <tr key={row.code} className="break-inside-avoid align-top">
                 <td className={cn(cellPad, "whitespace-nowrap text-ink-muted")}>{row.code}</td>
@@ -165,7 +165,7 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
 function TotalsTable({ totals, label }: { totals: DocumentTotalRow[]; label: string }) {
   if (totals.length === 0) return null;
   return (
-    <dl aria-label={label} className="mt-3 ml-auto w-full max-w-sm overflow-hidden rounded-xl border border-line break-inside-avoid sm:w-80 print:w-[42%] print:rounded-md">
+    <dl aria-label={label} className="mt-3 ml-auto w-full max-w-sm overflow-hidden rounded-xl border border-line break-inside-avoid sm:w-80 print:mt-1 print:w-[42%] print:rounded-none print:border-[#8bb9a8]">
       {totals.map((row) => (
         <div
           key={row.label}
@@ -184,7 +184,7 @@ function UnitPrices({ text }: { text: string }) {
   if (!text) return null;
   const at = text.indexOf(" : ");
   return (
-    <p className="mt-3">
+    <p className="mt-3 print:mt-1">
       {at > 0 ? (
         <>
           <strong className="font-bold">{text.slice(0, at)} :</strong>
@@ -244,7 +244,7 @@ function InstalmentsTable({ rows, caption }: { rows: DocumentInstalmentRow[]; ca
           </li>
         ))}
       </ul>
-      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:block print:rounded-md">
+      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:mt-1 print:block print:rounded-none print:border-[#8bb9a8]">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -263,7 +263,7 @@ function InstalmentsTable({ rows, caption }: { rows: DocumentInstalmentRow[]; ca
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody className="divide-y divide-line print:divide-[#8bb9a8]">
             {rows.map((row) => (
               <tr key={row.instalment} className="break-inside-avoid align-top">
                 <th scope="row" className={cn(cellPad, "font-bold tabular-nums")}>
@@ -293,22 +293,22 @@ function SignatureColumns({ columns, label }: { columns: DocumentSignatureColumn
     <div
       role="group"
       aria-label={label}
-      className={cn(ruledGrid, "mt-3 break-inside-avoid", columns.length >= 3 ? "sm:grid-cols-3 print:grid-cols-3" : "sm:grid-cols-2 print:grid-cols-2")}
+      className={cn(ruledGrid, "mt-3 break-inside-avoid print:mt-1", columns.length >= 3 ? "sm:grid-cols-3 print:grid-cols-3" : "sm:grid-cols-2 print:grid-cols-2")}
     >
       {columns.map((column) => (
         <section key={column.heading} aria-label={column.heading} className="flex min-w-0 flex-col bg-surface">
           <h3 className={cn(cellPad, labelCell, caps)}>{column.heading}</h3>
-          <div className="flex flex-1 flex-col px-3 py-3 print:px-2.5 print:py-2">
+          <div className="flex flex-1 flex-col px-3 py-3 print:px-2 print:py-1.5">
             <p className="font-bold wrap-break-word">{column.name || "À renseigner"}</p>
             <p className="text-[0.88em] text-ink-muted">
               <Lines lines={column.lines} />
             </p>
             {column.mention && <p className="mt-1.5 text-[0.88em]">{column.mention}</p>}
-            <div className="mt-2 flex min-h-[5.5em] flex-1 items-center">
+            <div className="mt-2 flex min-h-[5.5em] flex-1 items-center print:mt-1 print:min-h-[3em]">
               {column.drawing ? (
                 <SignatureDrawing drawing={column.drawing} label={`Signature de ${column.name}`} className="max-h-[6.5em] w-auto max-w-full" />
               ) : (
-                <p className="flex min-h-[5.5em] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong px-2 text-center text-[0.85em] font-semibold text-ink-subtle">
+                <p className="flex min-h-[5.5em] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong px-2 text-center text-[0.85em] font-semibold text-ink-subtle print:min-h-[3em]">
                   <Clock className="size-[1.1em] shrink-0" aria-hidden />
                   En attente de signature
                 </p>
@@ -325,7 +325,7 @@ function SignatureColumns({ columns, label }: { columns: DocumentSignatureColumn
 function Certification({ certification, reference, id }: { certification: DocumentCertification | null; reference: string; id: string }) {
   if (!certification) {
     return (
-      <section aria-labelledby={id} className="mt-4 rounded-xl border border-dashed border-line-strong px-3 py-3 break-inside-avoid print:rounded-md">
+      <section aria-labelledby={id} className="mt-4 rounded-xl border border-dashed border-line-strong px-3 py-3 break-inside-avoid print:mt-2 print:rounded-none print:border-[#8bb9a8]">
         <h3 id={id} className={cn(caps, "text-ink-muted")}>
           Certification numérique et scellement d&apos;intégrité — {reference}
         </h3>
@@ -337,11 +337,11 @@ function Certification({ certification, reference, id }: { certification: Docume
   }
   const Verified = certification.verified ? ShieldCheck : ShieldAlert;
   return (
-    <section aria-labelledby={id} className="mt-4 overflow-hidden rounded-xl border border-brand/40 break-inside-avoid print:rounded-md">
+    <section aria-labelledby={id} className="mt-4 overflow-hidden rounded-xl border border-brand/40 break-inside-avoid print:mt-2 print:rounded-none print:border-[#8bb9a8]">
       <h3 id={id} className={cn(cellPad, labelCell, caps)}>
         {certification.title}
       </h3>
-      <div className={cn(cellPad, "border-b border-line")}>
+      <div className={cn(cellPad, "border-b border-line print:border-[#8bb9a8]")}>
         <p className="font-bold">Empreinte SHA-256 :</p>
         <p className="font-mono text-[0.88em] leading-relaxed break-all">{certification.sha256}</p>
       </div>
@@ -401,12 +401,13 @@ export function ContractDocument({ model, status, className }: { model: Contract
   const [firstLine, ...otherLines] = model.schoolLines;
 
   return (
+    <div className={cn("space-y-6", className)}>
     <article
+      data-print-scope="contract"
       aria-labelledby="contrat-titre"
       className={cn(
         "relative overflow-hidden rounded-3xl border border-line bg-surface px-4 py-6 text-[14px] leading-normal text-ink shadow-card [print-color-adjust:exact] sm:px-8 sm:py-9 sm:text-[15px] lg:px-10",
-        "print:overflow-visible print:rounded-none print:border-0 print:p-0 print:text-[11px] print:leading-[1.45] print:shadow-none",
-        className,
+        "print:overflow-visible print:rounded-none print:border-0 print:p-0 print:text-[10px] print:leading-[1.32] print:shadow-none",
       )}
     >
       {watermark && <Watermark text={watermark} />}
@@ -425,7 +426,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
 
       <dl
         aria-label="Établissement, référence, statut et validité du contrat"
-        className={cn(ruledGrid, "mt-6 grid-cols-2 sm:grid-cols-[1.6fr_1fr_1.15fr_1fr] print:mt-4 print:grid-cols-[1.6fr_1fr_1.15fr_1fr]")}
+        className={cn(ruledGrid, "mt-6 grid-cols-2 sm:grid-cols-[1.6fr_1fr_1.15fr_1fr] print:mt-2.5 print:grid-cols-[1.6fr_1fr_1.15fr_1fr]")}
       >
         <div className="col-span-2 bg-surface sm:col-span-1 print:col-span-1">
           <dt className={cn(cellPad, labelCell, caps)}>Établissement</dt>
@@ -452,7 +453,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
         </div>
       </dl>
 
-      <div className="mt-4 space-y-1 text-[0.9em] text-ink-muted print:mt-3 print:space-y-0.5">
+      <div className="mt-4 space-y-1 text-[0.9em] text-ink-muted print:mt-1.5 print:space-y-0">
         {firstLine && (
           <p>
             {legalName && firstLine.startsWith(legalName) ? (
@@ -480,11 +481,11 @@ export function ContractDocument({ model, status, className }: { model: Contract
 
       <section aria-labelledby="contrat-article-2">
         <ArticleTitle id="contrat-article-2">{model.article2.title}</ArticleTitle>
-        <p className="mt-3">{model.article2.paragraph}</p>
+        <p className="mt-3 print:mt-1.5">{model.article2.paragraph}</p>
         <div
           className={cn(
             ruledGrid,
-            "mt-3 break-inside-avoid",
+            "mt-3 break-inside-avoid print:mt-1",
             model.article2.boxes.length >= 3 ? "sm:grid-cols-3 print:grid-cols-3" : "sm:grid-cols-2 print:grid-cols-2",
           )}
         >
@@ -497,7 +498,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
             </section>
           ))}
         </div>
-        <p className="mt-3">{model.article2.forecast}</p>
+        <p className="mt-3 print:mt-1.5">{model.article2.forecast}</p>
       </section>
 
       <section aria-labelledby="contrat-article-3">
@@ -511,23 +512,23 @@ export function ContractDocument({ model, status, className }: { model: Contract
         <TotalsTable totals={model.article3.totals} label="Décompte financier" />
       </section>
 
-      <section aria-labelledby="contrat-article-4">
+      <section aria-labelledby="contrat-article-4" className="print:break-before-page">
         <ArticleTitle id="contrat-article-4">{model.article4.title}</ArticleTitle>
         <InstalmentsTable rows={model.article4.rows} caption="Échéancier de paiement" />
-        <p className="mt-2 text-[0.85em] text-ink-muted">{model.article4.note}</p>
+        <p className="mt-2 text-[0.85em] text-ink-muted print:mt-1">{model.article4.note}</p>
       </section>
 
       <section aria-labelledby="contrat-article-5">
         <ArticleTitle id="contrat-article-5">{model.article5.title}</ArticleTitle>
-        <SubTitle>{model.article5.cancellation.title}</SubTitle>
-        <p className="mt-1">{model.article5.cancellation.text}</p>
-        <SubTitle>{model.article5.validity.title}</SubTitle>
-        <p className="mt-1">{model.article5.validity.text}</p>
+          <SubTitle uppercase={false}>{model.article5.cancellation.title}</SubTitle>
+        <p className="mt-1 print:mt-0.5">{model.article5.cancellation.text}</p>
+          <SubTitle uppercase={false}>{model.article5.validity.title}</SubTitle>
+        <p className="mt-1 print:mt-0.5">{model.article5.validity.text}</p>
       </section>
 
       <section aria-labelledby="contrat-article-6">
         <ArticleTitle id="contrat-article-6">{model.article6.title}</ArticleTitle>
-        <p className="mt-3">{model.article6.text}</p>
+        <p className="mt-3 print:mt-1">{model.article6.text}</p>
       </section>
 
       {model.specialConditions && (
@@ -537,22 +538,27 @@ export function ContractDocument({ model, status, className }: { model: Contract
         </section>
       )}
 
-      <section aria-labelledby="contrat-signatures" className="break-inside-avoid">
+      <section aria-labelledby="contrat-signatures">
         <ArticleTitle id="contrat-signatures">{model.signatures.title}</ArticleTitle>
         <SignatureColumns columns={model.signatures.columns} label="Signatures du contrat" />
         <Certification certification={model.certification} reference={summary.reference} id="contrat-certification" />
       </section>
+      </article>
 
       {model.amendments.map((amendment) => {
         const anchor = amendmentAnchor(amendment.reference);
         const AmendmentIcon = statusIconOf(amendment.status);
         return (
-          <section
+          <article
             key={amendment.reference}
-            id={anchor}
-            aria-labelledby={`${anchor}-titre`}
-            className="mt-12 scroll-mt-24 border-t-2 border-dashed border-line-strong pt-2 print:mt-0 print:break-before-page print:border-0 print:pt-0"
+            data-print-scope="amendments"
+            className="relative overflow-hidden rounded-3xl border border-line bg-surface px-4 py-6 text-[14px] leading-normal text-ink shadow-card [print-color-adjust:exact] sm:px-8 sm:py-9 sm:text-[15px] lg:px-10 print:overflow-visible print:rounded-none print:border-0 print:p-0 print:text-[10px] print:leading-[1.32] print:shadow-none"
           >
+            <section
+              id={anchor}
+              aria-labelledby={`${anchor}-titre`}
+              className="mt-12 scroll-mt-24 border-t-2 border-dashed border-line-strong pt-2 print:mt-0 print:border-0 print:pt-0"
+            >
             <ArticleTitle id={`${anchor}-titre`}>{amendment.title}</ArticleTitle>
             <dl className={cn(ruledGrid, "mt-3 grid-cols-2 sm:grid-cols-[1fr_1.2fr_2.4fr] print:grid-cols-[1fr_1.2fr_2.4fr]")}>
               <div className="bg-surface">
@@ -589,10 +595,11 @@ export function ContractDocument({ model, status, className }: { model: Contract
             <SubTitle>Signatures</SubTitle>
             <SignatureColumns columns={amendment.signatures} label={`Signatures de l'avenant ${amendment.reference}`} />
             <Certification certification={amendment.certification} reference={amendment.reference} id={`${anchor}-certification`} />
-          </section>
+            </section>
+          </article>
         );
       })}
-    </article>
+    </div>
   );
 }
 

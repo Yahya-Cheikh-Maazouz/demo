@@ -51,13 +51,13 @@ export function CashEntries({ entries, canValidate }: { entries: CashEntry[]; ca
         const method = PAYMENT_METHOD_META[entry.method];
         const status = STATUS_META[entry.status];
         return (
-          <li key={entry.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-subtle text-ink-muted">
-              <method.icon className="size-5" aria-hidden />
+          <li key={entry.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-start">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-ink-muted">
+              <method.icon className="size-4" aria-hidden />
             </span>
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-lg font-bold text-ink tabular-nums">{formatCurrency(entry.amount)}</span>
+                <span className="text-base font-bold text-ink tabular-nums">{formatCurrency(entry.amount)}</span>
                 <Badge tone={status.tone} icon={status.icon}>
                   {status.label}
                 </Badge>

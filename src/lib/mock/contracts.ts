@@ -952,17 +952,22 @@ export function readContractList(tenantSlug: string, rawQuery: Partial<ContractL
     status: rawQuery.status && (STATUSES as string[]).includes(rawQuery.status) ? rawQuery.status : "tous",
     period: rawQuery.period === "mois" || rawQuery.period === "annee" ? rawQuery.period : "tout",
     date,
+    page: Number.isInteger(rawQuery.page) && rawQuery.page! >= 0 ? rawQuery.page : 1,
   };
   const all = stateOf(t).contracts;
   const counts = Object.fromEntries(STATUSES.map((st) => [st, all.filter((c) => c.status === st).length])) as Record<ContractStatus, number>;
   const q = normalize(query.q);
-  const rows = all
+  const filteredRows = all
     .filter((c) => query.status === "tous" || c.status === query.status)
     .filter((c) => inPeriod(c.seal?.sealedAt ?? c.createdAt, query.period, query.date))
     .map((c) => rowOf(t, c, now))
     .filter((r) => !q || normalize(`${r.studentName} ${r.reference}`).includes(q) || normalize(r.studentName.split(" ").reverse().join(" ")).includes(q))
     .sort((a, b) => b.reference.localeCompare(a.reference));
-  return { now: now.toISOString(), query, rows, counts };
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const page = query.page === 0 ? 0 : Math.min(query.page ?? 1, pageCount);
+  const rows = page === 0 ? filteredRows : filteredRows.slice((page - 1) * pageSize, page * pageSize);
+  return { now: now.toISOString(), query: { ...query, page }, rows, counts, totalCount: filteredRows.length };
 }
 
 /** « Contrats » export: one line per contract of the list, « ; » separated, UTF-8 with BOM (Excel). */

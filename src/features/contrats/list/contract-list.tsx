@@ -28,7 +28,7 @@ import { ContractListFilters } from "./list-filters";
 
 const chip = (active: boolean) =>
   cn(
-    "inline-flex h-11 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
+    "inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors",
     active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
   );
 
@@ -76,7 +76,7 @@ function PeriodNav({ list }: { list: ContractListData }) {
       <Link
         href={at(shiftPeriod(query.period, query.date, -1))}
         aria-label={`${unit} précédent${query.period === "annee" ? "e" : ""}`}
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-subtle"
+        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-subtle"
       >
         <ChevronLeft className="size-5" aria-hidden />
       </Link>
@@ -86,7 +86,7 @@ function PeriodNav({ list }: { list: ContractListData }) {
       <Link
         href={at(shiftPeriod(query.period, query.date, 1))}
         aria-label={`${unit} suivant${query.period === "annee" ? "e" : ""}`}
-        className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-subtle"
+        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-subtle"
       >
         <ChevronRight className="size-5" aria-hidden />
       </Link>
@@ -97,11 +97,14 @@ function PeriodNav({ list }: { list: ContractListData }) {
 export function ContractList({ list, createAction }: { list: ContractListData; createAction?: ReactNode }) {
   const { query, rows, counts } = list;
   const total = Object.values(counts).reduce((s, n) => s + n, 0);
+  const count = list.totalCount ?? rows.length;
+  const page = query.page ?? 1;
+  const pageCount = Math.max(1, Math.ceil(count / 20));
   const filtered = query.q !== "" || query.status !== "tous" || query.period !== "tout";
 
   return (
     <Card>
-      <div className="space-y-5 border-b border-line p-5">
+      <div className="space-y-3 border-b border-line p-3">
         <nav aria-label="Statut des contrats" className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
           <ul className="flex w-max gap-2">
             {STATUS_FILTERS.map(({ key, label }) => {
@@ -109,7 +112,7 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
               const count = key === "tous" ? total : counts[key];
               return (
                 <li key={key}>
-                  <Link href={contractListHref({ ...query, status: key })} aria-current={active ? "true" : undefined} className={chip(active)}>
+                  <Link href={contractListHref({ ...query, status: key, page: 1 })} aria-current={active ? "true" : undefined} className={chip(active)}>
                     {label}
                     <span className={chipCount(active)}>{count}</span>
                   </Link>
@@ -124,9 +127,9 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
         <PeriodNav list={list} />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3">
         <p role="status" className="text-sm font-semibold text-ink-muted">
-          {rows.length === 0 ? "Aucun contrat trouvé" : `${rows.length} contrat${rows.length > 1 ? "s" : ""}`}
+          {count === 0 ? "Aucun contrat trouvé" : `${(page - 1) * 20 + 1}–${Math.min(page * 20, count)} sur ${count} contrats`}
         </p>
         {rows.length > 0 && (
           <a href={`${CONTRACTS_PATH}/export${contractListSearch(query)}`} download className={buttonStyles({ variant: "secondary" })}>
@@ -160,11 +163,11 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
           />
         )
       ) : (
-        <ul className="divide-y divide-line px-5 pb-2" aria-label="Contrats, du plus récent au plus ancien">
+        <ul className="divide-y divide-line px-3 pb-1" aria-label="Contrats, du plus récent au plus ancien">
           {rows.map((row) => {
             const status = CONTRACT_STATUS_META[row.status];
             return (
-              <li key={row.id} data-contract={row.reference} className="relative grid gap-x-4 gap-y-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <li key={row.id} data-contract={row.reference} className="relative grid gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">
                     <span className="font-semibold text-ink tabular-nums">{row.reference}</span>
@@ -207,6 +210,13 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
           })}
         </ul>
       )}
+      {count > 20 && <nav aria-label="Pages de contrats" className="flex items-center justify-between border-t border-line px-3 py-2.5">
+        <p className="text-xs font-medium text-ink-muted">Page {page} sur {pageCount}</p>
+        <div className="flex gap-2">
+          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={contractListHref({ ...query, page: Math.max(1, page - 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
+          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={contractListHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
+        </div>
+      </nav>}
     </Card>
   );
 }
@@ -215,7 +225,7 @@ export function ContractListSkeleton() {
   return (
     <Card>
       <LoadingLabel>Chargement des contrats…</LoadingLabel>
-      <div className="space-y-5 border-b border-line p-5">
+      <div className="space-y-3 border-b border-line p-3">
         <div className="flex gap-2">
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-11 w-24 rounded-xl" />
@@ -223,13 +233,13 @@ export function ContractListSkeleton() {
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
-      <div className="flex justify-between px-5 pt-4">
+      <div className="flex justify-between px-3 pt-3">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-11 w-28 rounded-xl" />
       </div>
-      <div className="divide-y divide-line px-5">
+      <div className="divide-y divide-line px-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="flex items-center gap-4 py-4">
+          <div key={i} className="flex items-center gap-3 py-3">
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-5 w-48" />

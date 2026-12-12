@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useActionState, useEffect, useId, useRef, useState } from "react";
 import { CircleAlert, History, Info } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { saveRolePermissionsAction } from "./permissions-actions";
 import { INITIAL_ROLE_PERMISSIONS_STATE, type RolePermissionsState } from "./permissions-state";
 
 type Role = "gerant" | "assistante";
+type PermissionGroup = (typeof ROLE_RIGHT_GROUPS)[number]["group"];
 type Values = Record<Role, Permission[]>;
 
 const ROLES: Array<{ key: Role; label: string; short: string }> = [
@@ -40,13 +41,12 @@ function changesBetween(values: Values, saved: PlanningRoleMatrix): number {
 }
 
 /**
- * Réglages → Rôles et permissions (D01–D02, P2; dashboard D20): two groups of rights, « Planning »
- * and « Tableau de bord et finances », one row per right with its explanation, a « Gérant » and an
- * « Assistante (secrétariat) » column of checkboxes, one « Enregistrer » for both groups. The gérant
- * cannot lose « Consulter » the planning (field error, also refused by the API).
+ * Settings permissions are edited one module at a time; hidden inputs retain every other group's
+ * current choices when the form is saved. The gérant cannot lose « Consulter » the planning.
  */
 export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
   const [values, setValues] = useState<Values>(() => valuesOf(matrix));
+  const [activeGroup, setActiveGroup] = useState<PermissionGroup>("planning");
   const [state, formAction] = useActionState(async (previous: RolePermissionsState, formData: FormData) => {
     const attempt = (previous.attempt ?? 0) + 1;
     if (!formData.getAll("gerant").includes(VIEW)) {
@@ -68,6 +68,8 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
 
   const ids = { error: useId(), status: useId(), heading: useId() };
   const groups = ROLE_RIGHT_GROUPS.map((g) => ({ ...g, rows: matrix.rows.filter((row) => row.group === g.group) })).filter((g) => g.rows.length > 0);
+  const activeGroupData = groups.find((group) => group.group === activeGroup) ?? groups[0];
+  const hiddenRows = groups.flatMap((group) => group.rows.filter((row) => row.group !== activeGroupData?.group));
   const gerantLosesView = !values.gerant.includes(VIEW);
   const viewError = gerantLosesView ? KEEP_VIEW : undefined;
   const assistanteWithoutView = !values.assistante.includes(VIEW) && values.assistante.length > 0;
@@ -106,13 +108,35 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
         </div>
       )}
 
-      {groups.map((group) => (
-        <div key={group.group} className="overflow-hidden rounded-2xl border border-line">
+      <div role="group" aria-label="Choisir le module de permissions" className="flex flex-wrap gap-2">
+        {groups.map((group) => (
+          <button
+            key={group.group}
+            type="button"
+            aria-pressed={activeGroupData?.group === group.group}
+            disabled={gerantLosesView && group.group !== "planning"}
+            title={gerantLosesView && group.group !== "planning" ? "Rétablissez le droit Consulter du gérant pour changer de module." : undefined}
+            onClick={() => setActiveGroup(group.group)}
+            className={cn(
+              "inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-45",
+              activeGroupData?.group === group.group
+                ? "border-brand/40 bg-brand-soft text-brand"
+                : "border-line-strong bg-surface text-ink-muted hover:bg-subtle",
+            )}
+          >
+            {group.title}
+            <span className="rounded-full bg-surface/80 px-2 py-0.5 text-xs tabular-nums">{group.rows.length}</span>
+          </button>
+        ))}
+      </div>
+
+      {activeGroupData && (
+        <div key={activeGroupData.group} className="overflow-hidden rounded-2xl border border-line">
           <div className="border-b border-line bg-subtle/60 px-3.5 py-3 sm:px-4">
-            <h3 id={`${ids.heading}-${group.group}`} className="eyebrow">
-              {group.title}
+            <h3 id={`${ids.heading}-${activeGroupData.group}`} className="eyebrow">
+              {activeGroupData.title}
             </h3>
-            <p className="mt-0.5 text-sm text-ink-muted">{group.hint}</p>
+            <p className="mt-0.5 text-sm text-ink-muted">{activeGroupData.hint}</p>
           </div>
           {/* Column titles for sighted users on wide screens; each checkbox carries its own full label. */}
           <div aria-hidden className="hidden border-b border-line px-4 py-2.5 text-sm font-semibold text-ink-muted sm:grid sm:grid-cols-[1fr_6rem_9rem] sm:gap-3">
@@ -123,8 +147,8 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
               </span>
             ))}
           </div>
-          <ul aria-labelledby={`${ids.heading}-${group.group}`} className="divide-y divide-line text-sm">
-            {group.rows.map((row) => {
+          <ul aria-labelledby={`${ids.heading}-${activeGroupData.group}`} className="divide-y divide-line text-sm">
+            {activeGroupData.rows.map((row) => {
               const isView = row.key === VIEW;
               return (
                 <li key={row.key} className="grid gap-2.5 px-3.5 py-3 sm:grid-cols-[1fr_6rem_9rem] sm:items-start sm:gap-3 sm:px-4">
@@ -181,6 +205,13 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
             })}
           </ul>
         </div>
+      )}
+
+      {hiddenRows.map((row) => (
+        <Fragment key={row.key}>
+          {values.gerant.includes(row.key) && <input type="hidden" name="gerant" value={row.key} />}
+          {values.assistante.includes(row.key) && <input type="hidden" name="assistante" value={row.key} />}
+        </Fragment>
       ))}
 
       <div className="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">

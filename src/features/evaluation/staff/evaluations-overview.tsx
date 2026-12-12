@@ -1,6 +1,6 @@
 import { Disclosure } from "@/components/ui/disclosure";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, FilePlus2, FileText, Info, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, FilePlus2, FileText, Inbox, Info, type LucideIcon } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,12 +9,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getEvaluationsOverview } from "@/lib/api/evaluation";
 import { getStaffUser } from "@/lib/api/gestion";
-import { formatDate, formatHours, formatPercent } from "@/lib/format";
+import { formatDate, formatHours, formatPercent, initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { EvaluationStatus, EvaluationsOverviewRow } from "@/lib/types";
 import { rangeLabel } from "../meta";
 import { ACCOMPANIMENT_LABEL, quoteHref, STAFF_STATUS_META, studentEvaluationHref, TEMPLATE_SHORT } from "./meta";
 import { TemplateLibrary } from "./template-library";
+import { DashboardCard, DashboardCardHeader } from "@/features/tableau-de-bord/card-header";
+import { EvaluationStatusTabs } from "./evaluation-status-tabs";
 
 type Row = EvaluationsOverviewRow;
 
@@ -69,21 +71,29 @@ export async function EvaluationsOverviewContent() {
   const groups: Record<EvaluationStatus, Row[]> = { a_realiser: [], terminee: [], signee: [], validee: [] };
   for (const row of overview.rows) groups[row.status].push(row);
 
-  return (
-    <div className="grid items-start gap-3 xl:gap-4 xl:grid-cols-2 xl:[&>details[open]]:col-span-full">
-      {ORDER.map((status) => (
-        <StatusSection key={status} status={status} rows={groups[status]} canQuote={canQuote} canValidate={canValidate} />
-      ))}
+  const tabs = ORDER.map((status) => {
+    const section = SECTIONS[status];
+    const rows = groups[status];
+    return {
+      id: section.id,
+      title: section.title,
+      count: rows.length,
+      panel: <StatusPanel status={status} rows={rows} canQuote={canQuote} canValidate={canValidate} />,
+    };
+  });
+  const waiting = groups.a_realiser.length + groups.terminee.length + groups.signee.length;
 
-      <div className="xl:col-span-full">
+  return (
+    <div className="space-y-3">
+      <DashboardCard labelledBy="evaluations-a-traiter">
+        <DashboardCardHeader id="evaluations-a-traiter" icon={Inbox} title="Suivi des évaluations" chip={`${waiting} à traiter`} action={waiting === 0 && <span className="inline-flex items-center gap-1 text-xs font-semibold text-success"><Check aria-hidden className="size-3.5" />À jour</span>} />
+        <EvaluationStatusTabs tabs={tabs} />
+      </DashboardCard>
+      <div>
         <Disclosure title={`Modèles par catégorie de permis (${overview.templates.length})`}>
           <section id={LIBRARY_ID} aria-label="Modèles par catégorie de permis" className="scroll-mt-24 space-y-4">
-            <Alert tone="info" icon={Info} title="Le questionnaire est choisi automatiquement">
-              D&apos;après la catégorie de permis et la boîte de vitesses indiquées à l&apos;inscription de l&apos;élève : 28 critères
-              d&apos;auto-évaluation en 4 dimensions, chacun noté de 0 à 3 points. Les élèves en conduite accompagnée (AAC) ou supervisée
-              (CS) répondent en plus à l&apos;étape « Cadre de l&apos;accompagnement », qui ne compte ni dans le score ni dans les heures. Le
-              minimum légal n&apos;est jamais proposé tel quel. Les critères moto et remorque / poids lourds sont provisoires, en attente
-              des questions définitives. Lecture seule.
+            <Alert tone="info" icon={Info} title="Questionnaire automatique">
+              Choisi selon le permis et la boîte de vitesses. Le volet AAC / CS est hors score. Critères moto et remorque provisoires.
             </Alert>
             <TemplateLibrary templates={overview.templates} />
           </section>
@@ -95,40 +105,40 @@ export async function EvaluationsOverviewContent() {
 
 type RowRights = { canQuote: boolean; canValidate: boolean };
 
-function StatusSection({ status, rows, canQuote, canValidate }: { status: EvaluationStatus; rows: Row[] } & RowRights) {
+function StatusPanel({ status, rows, canQuote, canValidate }: { status: EvaluationStatus; rows: Row[] } & RowRights) {
   const section = SECTIONS[status];
   return (
-    <Disclosure
-      title={<><section.icon aria-hidden className="size-5 text-brand" />{section.title} ({rows.length})</>}
-      open={status === "signee" && rows.length > 0}
-      compact
-    >
-      <section id={section.id} aria-label={section.title} className="scroll-mt-24">
-        <p className="max-w-3xl text-xs leading-5 text-ink-muted">{section.description}</p>
-        {rows.length === 0 ? (
-          <EmptyState icon={section.icon} title={section.empty} />
-        ) : (
-          <ul className="mt-3 divide-y divide-line border-t border-line">
-            {rows.map((row) => (
-              <StudentRow key={row.studentId} row={row} canQuote={canQuote} canValidate={canValidate} />
-            ))}
-          </ul>
-        )}
-      </section>
-    </Disclosure>
+    <section id={section.id} aria-label={section.title} className="scroll-mt-24">
+      {status !== "a_realiser" && <p className="max-w-3xl text-xs leading-5 text-ink-muted">{section.description}</p>}
+      {rows.length === 0 ? <EmptyState icon={section.icon} title={section.empty} /> : status === "a_realiser" ? (
+        <ul aria-label="Élèves à démarrer" className="flex flex-wrap gap-1.5">
+          {rows.map((row) => <li key={row.studentId}>
+            <Link href={studentEvaluationHref(row.studentId)} title={`${row.firstName} ${row.lastName} · Permis ${TEMPLATE_SHORT[row.templateId]}`} aria-label={`Ouvrir le dossier de ${row.firstName} ${row.lastName}, permis ${TEMPLATE_SHORT[row.templateId]}, évaluation à démarrer`} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface pr-3 pl-1 text-sm font-medium text-ink transition-[background-color,border-color,scale] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-brand motion-reduce:active:scale-100 lg:min-h-8">
+              <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand lg:size-5">{initials(row.firstName, row.lastName)}</span>
+              {row.firstName} {row.lastName}
+            </Link>
+          </li>)}
+        </ul>
+      ) : (
+        <ul className="mt-3 divide-y divide-line border-t border-line">
+          {rows.map((row) => <StudentRow key={row.studentId} row={row} canQuote={canQuote} canValidate={canValidate} />)}
+        </ul>
+      )}
+    </section>
   );
 }
 
 function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
   const name = `${row.firstName} ${row.lastName}`;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-1.5">
+    <li className={`gap-x-4 gap-y-2 border-b border-line py-2 last:border-0 ${row.status === "validee" ? "grid grid-cols-1 items-center lg:grid-cols-[minmax(0,1fr)_minmax(14rem,auto)_auto]" : "flex flex-wrap items-center"}`}>
       <div className="min-w-0 flex-1 basis-56">
         <Link href={studentEvaluationHref(row.studentId)} className="font-semibold text-ink underline-offset-4 hover:underline">
           {name}
         </Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
           <span title={row.templateLabel}>Permis : {TEMPLATE_SHORT[row.templateId]}</span>
+          {row.status === "a_realiser" && <Badge tone="info">À démarrer</Badge>}
           {row.withAccompaniment && <Badge tone="info">{ACCOMPANIMENT_LABEL}</Badge>}
           {canQuote && row.quoteToPrepare && (
             <Badge tone="warning" icon={FilePlus2}>
@@ -142,7 +152,7 @@ function StudentRow({ row, canQuote, canValidate }: { row: Row } & RowRights) {
           )}
         </p>
       </div>
-      <div className="min-w-0 basis-48 text-sm sm:text-right">
+      <div className={`min-w-0 text-sm sm:text-right ${row.status === "validee" ? "lg:min-w-56" : "basis-48"}`}>
         <RowFacts row={row} />
       </div>
       <RowActions row={row} name={name} canQuote={canQuote} canValidate={canValidate} />
@@ -160,7 +170,7 @@ function RowFacts({ row }: { row: Row }) {
     ) : null;
   switch (row.status) {
     case "a_realiser":
-      return <p className="text-ink-muted">Pas encore passée</p>;
+      return null;
     case "terminee":
       return (
         <>
@@ -177,13 +187,16 @@ function RowFacts({ row }: { row: Row }) {
       );
     case "validee":
       return (
-        <>
-          <p className="font-semibold text-ink tabular-nums">
+        <div className="lg:text-right">
+          <p className="text-base font-extrabold tracking-tight text-ink tabular-nums">
             {row.finalHours !== null ? `${formatHours(row.finalHours)} retenues` : "—"}
-            {row.range && <span className="font-normal text-ink-muted"> (estimées {rangeLabel(row.range)})</span>}
           </p>
-          {row.validatedAt && <p className="text-ink-muted">Validation : {formatDate(row.validatedAt)}</p>}
-        </>
+          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+            {row.range && <>Estimées {rangeLabel(row.range)}</>}
+            {row.range && row.validatedAt && <span aria-hidden> · </span>}
+            {row.validatedAt && <>Validée le {formatDate(row.validatedAt)}</>}
+          </p>
+        </div>
       );
   }
 }
@@ -198,7 +211,7 @@ function RowActions({ row, name, canQuote, canValidate }: { row: Row; name: stri
   switch (row.status) {
     case "signee":
       return (
-    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           {quote}
           {canValidate ? (
             <ButtonLink href={studentEvaluationHref(row.studentId)} icon={<BadgeCheck className="size-4" aria-hidden />} className="w-full sm:w-auto">
@@ -236,7 +249,7 @@ function RowActions({ row, name, canQuote, canValidate }: { row: Row; name: stri
           icon={<ArrowRight className="size-4" aria-hidden />}
           className="w-full sm:w-auto"
         >
-          Dossier{forName}
+          {row.status === "a_realiser" ? "Ouvrir le dossier" : "Dossier"}{forName}
         </ButtonLink>
       );
   }

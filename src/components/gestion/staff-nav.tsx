@@ -30,7 +30,8 @@ const SECTIONS: Record<StaffSection, { href: string; section?: string; label: st
 /** Staff navigation, limited to the sections the person has the right to see. */
 export function StaffNav({ sections, variant }: { sections: StaffSection[]; variant: "sidebar" | "tabbar" }) {
   const pathname = usePathname();
-  const collapsed = useSidebarCollapsed();
+  const sidebarCollapsed = useSidebarCollapsed();
+  const collapsed = variant === "sidebar" && sidebarCollapsed;
   // The phone tab bar is already full: the home stays one tap away through the logo of the top bar,
   // and the evaluations through the dashboard's « Demandes à traiter » and each student file.
   const items = sections
@@ -84,7 +85,7 @@ export function StaffNav({ sections, variant }: { sections: StaffSection[]; vari
               aria-current={active ? "page" : undefined}
               title={collapsed ? label : undefined}
               className={cn(
-                "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
+                "group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0 relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
                 active
                   ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
                   : "text-ink-muted hover:bg-brand/10 hover:text-ink",

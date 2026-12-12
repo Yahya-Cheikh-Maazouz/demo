@@ -1,5 +1,57 @@
 @import "tailwindcss";
 
+/* Denser content across staff pages, with dashboard and planning left at their own density. */
+@layer utilities {
+  .staff-density .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+  .staff-density .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
+  .staff-density .space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.625rem; }
+  .staff-density .gap-6 { gap: 0.75rem; }
+  .staff-density .gap-5 { gap: 0.625rem; }
+  .staff-density .gap-4 { gap: 0.625rem; }
+  .staff-density .gap-3 { gap: 0.5rem; }
+  .staff-density [data-card-header]:not([class*="px-3"]) { padding: 0.625rem 0.75rem 0; gap: 0.5rem; }
+  .staff-density [data-card-header] > div { gap: 0.5rem; }
+  .staff-density [data-card-icon] { width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; }
+  .staff-density [data-card-icon] > svg { width: 0.875rem; height: 0.875rem; }
+  .staff-density [data-card-action] { min-width: 0; }
+  .staff-density [data-card-header] h2,
+  .staff-density [data-card-header] h3 { font-size: 0.875rem; line-height: 1.25rem; }
+  .staff-density [data-card-header] p { font-size: 0.75rem; line-height: 1rem; }
+  .staff-density [data-card-header] p.mt-0\.5 { margin-top: 0.125rem; }
+  .staff-density [data-card-header] + div:not([data-card-details]) { padding: 0.625rem 0.75rem; }
+  .staff-density [data-card-header] + div:not([data-card-details]) > * { min-width: 0; }
+  .staff-density li.rounded-2xl { border-radius: 0.75rem; }
+  .staff-density .rounded-3xl { border-radius: 1rem; }
+  .staff-density .rounded-2xl { border-radius: 0.75rem; }
+  .staff-density li.rounded-2xl.p-4,
+  .staff-density li.rounded-2xl.p-5 { padding: 0.625rem; }
+  .staff-density .rounded-2xl.p-4,
+  .staff-density .rounded-2xl.p-5,
+  .staff-density .rounded-3xl.p-5,
+  .staff-density .rounded-3xl.p-6 { padding: 0.75rem; }
+  .staff-density [class*="grid-cols"] { min-width: 0; }
+  .staff-density [data-settings-density] > nav { padding: 0.5rem; }
+  .staff-density [data-settings-density] > nav ul { margin-top: 0.375rem; gap: 0.375rem; }
+  .staff-density [data-settings-density] > nav a { min-height: 2.25rem; padding-inline: 0.5rem; font-size: 0.8125rem; }
+  .staff-density [data-settings-density] .rounded-2xl.border.border-line.bg-surface.shadow-card > h2 { min-height: 2.5rem; padding: 0.5rem 0.75rem; font-size: 0.875rem; }
+  .staff-density [data-settings-density] .rounded-2xl.border.border-line.bg-surface.shadow-card > .border-t { padding: 0.5rem; }
+  .staff-density [data-settings-density] fieldset[class*="sm:rounded-2xl"] { padding: 0; }
+  .staff-density [data-settings-density] fieldset > p { margin-bottom: 0.75rem; }
+  .staff-density [data-settings-density] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { max-width: 100%; }
+  [data-space="staff"] [data-ui-button] { min-height: 2.75rem; height: 2.75rem; }
+}
+
+@media (min-width: 40rem) {
+  .staff-density [data-settings-density] fieldset[class*="sm:rounded-2xl"] { padding: 0.75rem; }
+}
+
+@media (min-width: 64rem) {
+  [data-space="staff"] [data-ui-button] { min-height: 2.5rem; height: 2.5rem; }
+}
+
+/* Gérant / assistante space (StaffShell): denser controls and cards on desktop, the other spaces keep their touch sizes. */
+@custom-variant staff (&:where([data-space="staff"], [data-space="staff"] *));
+
 /*
  * Design tokens. Components use these semantic names, never raw palette values.
  * The brand color comes from the tenant (auto-école) and is injected at runtime

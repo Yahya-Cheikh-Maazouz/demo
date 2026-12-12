@@ -119,8 +119,9 @@ async function AgencyLine() {
 /** The Bureau view (marker in its static frame) keeps the sidebar from `lg`, the Terrain view from `xl`. */
 const SIDEBAR_FROM_XL_OR_BUREAU: SidebarBreakpoint = {
   show: "xl:flex lg:group-has-[[data-bureau]]/shell:flex",
+  hide: "xl:hidden lg:group-has-[[data-bureau]]/shell:hidden",
+  toggle: "xl:flex lg:group-has-[[data-bureau]]/shell:flex",
   pad: "xl:pl-64 lg:group-has-[[data-bureau]]/shell:pl-64",
-  padCollapsed: "xl:pl-18 lg:group-has-[[data-bureau]]/shell:pl-18",
 };
 
 export function InstructorShell({ children }: { children: ReactNode }) {

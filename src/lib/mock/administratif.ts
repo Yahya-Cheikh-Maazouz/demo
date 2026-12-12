@@ -449,6 +449,8 @@ function normalizeQuery(query: BillingListQuery, now: Date): BillingListQuery {
   return {
     unit: UNITS.includes(query.unit) ? query.unit : "mois",
     date: validDate ? query.date : today,
+    month: query.unit === "annee" && Number.isInteger(query.month) && query.month! >= 1 && query.month! <= 12 ? query.month : undefined,
+    page: Number.isInteger(query.page) && query.page! >= 0 ? query.page : 1,
     q: query.q.trim().slice(0, 80),
     type: TYPES.includes(query.type) ? query.type : "tous",
     showCancelled: query.showCancelled === true,
@@ -459,7 +461,7 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
   const query = normalizeQuery(rawQuery, now);
   const { from, to } = periodBounds(query.unit, query.date);
   const needle = normalize(query.q.trim());
-  const documents = allDocuments(tenantSlug, now).filter((d) => {
+  const matches = allDocuments(tenantSlug, now).filter((d) => {
     if (d.issuedAt < from || d.issuedAt >= to) return false;
     if (query.type === "devis" && d.kind !== "devis") return false;
     if (query.type === "factures" && d.kind === "devis") return false;
@@ -467,7 +469,13 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
     if (!needle) return true;
     return normalize(`${d.client.name} ${d.number} ${d.title}`).includes(needle);
   });
-  return { now: now.toISOString(), query, from, to, documents };
+  const monthCounts = query.unit === "annee" ? Array.from({ length: 12 }, (_, index) => matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === index + 1).length) : undefined;
+  const filtered = query.month ? matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === query.month) : matches;
+  const pageSize = 20;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = query.page === 0 ? 0 : Math.min(query.page ?? 1, pageCount);
+  const documents = page === 0 ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize);
+  return { now: now.toISOString(), query: { ...query, page }, from, to, documents, monthCounts, totalCount: filtered.length };
 }
 
 /** Every quote, invoice and credit note of the school (payment invoices included), latest first. Amounts in cents. */

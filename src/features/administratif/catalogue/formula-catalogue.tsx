@@ -1,6 +1,6 @@
 "use client";
 
-import { Car, CircleCheck, CirclePause, Cog, Copy, GraduationCap, Package, Pencil, Plus, Power, PowerOff, Search, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
+import { Car, ChevronLeft, ChevronRight, CircleCheck, CirclePause, Cog, Copy, GraduationCap, Package, Pencil, Plus, Power, PowerOff, Search, ShieldCheck, Trash2, TriangleAlert } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +34,7 @@ const GEARBOX_LABELS: Record<TrainingGearbox, string> = { manuelle: "Manuelle", 
 
 type TrackFilter = "toutes" | TrainingProfile | "hors_formation";
 type StateFilter = "toutes" | "actives" | "inactives";
+const PAGE_SIZE = 6;
 
 const normalize = (text: string) =>
   text
@@ -66,6 +67,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
   const [query, setQuery] = useState("");
   const [track, setTrack] = useState<TrackFilter>("toutes");
   const [stateFilter, setStateFilter] = useState<StateFilter>("toutes");
+  const [page, setPage] = useState(1);
   const filtersId = useId();
 
   // Duplicate / deactivate / reactivate, from the list. A copy opens in the editor.
@@ -109,6 +111,10 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
   const active = formulas.filter((f) => f.active).length;
   const training = formulas.filter((f) => f.tracks.length > 0).length;
   const shown = formulas.filter((f) => f.id === editing || matches(f, query, track, stateFilter));
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const editingPosition = editing && editing !== "new" ? shown.findIndex((f) => f.id === editing) : -1;
+  const currentPage = editingPosition >= 0 ? Math.floor(editingPosition / PAGE_SIZE) + 1 : Math.min(page, pageCount);
+  const pageShown = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const filtered = query.trim() !== "" || track !== "toutes" || stateFilter !== "toutes";
 
   return (
@@ -162,7 +168,10 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
                   type="search"
                   aria-describedby={describedBy}
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="Nom ou code, par exemple B20"
                   autoComplete="off"
                   className={cn(inputStyles, "pl-10")}
@@ -172,7 +181,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
           </Field>
           <Field label="Filière">
             {({ id }) => (
-              <select id={id} value={track} onChange={(e) => setTrack(e.target.value as TrackFilter)} className={inputStyles}>
+            <select id={id} value={track} onChange={(e) => { setTrack(e.target.value as TrackFilter); setPage(1); }} className={inputStyles}>
                 <option value="toutes">Toutes</option>
                 {TRACKS.map((t) => (
                   <option key={t.value} value={t.value}>
@@ -185,7 +194,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
           </Field>
           <Field label="État">
             {({ id }) => (
-              <select id={id} value={stateFilter} onChange={(e) => setStateFilter(e.target.value as StateFilter)} className={inputStyles}>
+            <select id={id} value={stateFilter} onChange={(e) => { setStateFilter(e.target.value as StateFilter); setPage(1); }} className={inputStyles}>
                 <option value="toutes">Toutes</option>
                 <option value="actives">Actives</option>
                 <option value="inactives">Inactives</option>
@@ -212,7 +221,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
         </p>
       ) : (
         <ul className="space-y-3" aria-label="Formules du catalogue">
-          {shown.map((formula) =>
+          {pageShown.map((formula) =>
             editing === formula.id ? (
               <li key={formula.id} data-formula={formula.id}>
                 <FormulaEditor
@@ -239,6 +248,34 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
             ),
           )}
         </ul>
+      )}
+
+      {shown.length > PAGE_SIZE && (
+        <nav aria-label="Pagination du catalogue" className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <p aria-live="polite" className="text-sm font-medium text-ink-muted">
+            Page {currentPage} sur {pageCount}
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage === 1 || editing !== null}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+              Précédente
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage === pageCount || editing !== null}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Suivante
+              <ChevronRight className="size-4" aria-hidden />
+            </button>
+          </div>
+        </nav>
       )}
 
       <p className="flex items-start gap-2.5 rounded-2xl border border-line bg-subtle/60 p-4 text-sm text-ink-muted">

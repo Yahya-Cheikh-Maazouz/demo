@@ -117,6 +117,7 @@ export function parseContractListParams(params: Params): Partial<ContractListQue
     status: STATUSES.includes(status) ? status : "tous",
     period: PERIODS.includes(period) ? period : "tout",
     ...(/^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
+    page: /^[1-9]\d*$/.test(one(params.page)) ? Number(one(params.page)) : 1,
   };
 }
 
@@ -124,6 +125,7 @@ export function parseContractListParams(params: Params): Partial<ContractListQue
 export function contractListSearch(query: Partial<ContractListQuery>): string {
   const params = new URLSearchParams();
   if (query.q) params.set("q", query.q);
+  if (query.page && query.page > 1) params.set("page", String(query.page));
   if (query.status && query.status !== "tous") params.set("statut", query.status);
   if (query.period && query.period !== "tout") {
     params.set("periode", query.period);

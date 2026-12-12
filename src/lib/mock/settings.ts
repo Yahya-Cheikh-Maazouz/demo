@@ -4,6 +4,7 @@
 // Every successful write adds an audit entry (logAudit in store.ts) describing the change in
 // French, e.g. "Tarif horaire : 60 € → 62 €", "Lucie Bernard : droit « Valider la caisse » ouvert".
 
+import { defaultReminderRules, reminderLabels, reminderReasons } from "@/lib/student-reminders";
 import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatHours } from "@/lib/format";
 import type {
@@ -237,6 +238,14 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
   if (typeof cash !== "number" || !Number.isFinite(cash) || cash < 0 || cash > 10_000) {
     fieldErrors.cashValidationThreshold = "Indiquez un montant entre 0 et 10 000 €.";
   }
+  const reminders = rules?.reminders ?? t.settings.rules.reminders ?? defaultReminderRules();
+  for (const reason of reminderReasons) {
+    const rule = reminders[reason];
+    if (!rule || !Number.isInteger(rule.days) || rule.days < 1 || rule.days > 30 ||
+        typeof rule.automatic !== "boolean" || !["SMS", "E-mail"].includes(rule.channel)) {
+      fieldErrors[`reminders.${reason}`] = "Choisissez un canal et une cadence de 1 à 30 jours.";
+    }
+  }
   const control = rules?.paymentControl ?? t.settings.rules.paymentControl;
   if (!PAYMENT_CONTROL_MODES.includes(control?.mode)) fieldErrors["paymentControl.mode"] = "Choisissez le contrôle des réservations.";
   if (typeof control?.blockAtZeroWhenPaymentDue !== "boolean") fieldErrors["paymentControl.blockAtZeroWhenPaymentDue"] = "Choisissez oui ou non.";
@@ -247,6 +256,7 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
 
   // Only the known fields are kept (the input is validated above).
   const next: SchoolRules = {
+    reminders: structuredClone(reminders),
     booking: {
       minNoticeHours: booking.minNoticeHours!,
       freeCancellationHours: booking.freeCancellationHours!,
@@ -272,6 +282,14 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
   };
   const before = t.settings.rules;
   const actorName = fullName(actor);
+  const previousRules = before.reminders ?? defaultReminderRules();
+  for (const reason of reminderReasons) {
+    const rule = reminders[reason];
+    const old = previousRules[reason];
+    if (rule.days !== old.days || rule.channel !== old.channel || rule.automatic !== old.automatic) {
+      logAudit(t, actorName, "regles", `${reminderLabels[reason]} · ${rule.automatic ? "Automatique" : "Manuelle"} · ${rule.days} j · ${rule.channel}`, now);
+    }
+  }
   for (const sentence of RULE_SENTENCES) {
     const summary = sentence(before, next);
     if (summary) logAudit(t, actorName, "regles", summary, now);

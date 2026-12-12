@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { ListChecks } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getFormulaCatalogue, getStaffUser } from "@/lib/api/gestion";
@@ -14,7 +13,6 @@ export async function CatalogueSection() {
   if (!can(user, "tarifs.gerer")) return null;
   const { formulas, packages, defaultVatRate } = await getFormulaCatalogue();
   return (
-    <Disclosure title="Catalogue des formules">
       <section id="formules" aria-labelledby="formules-titre" className="scroll-mt-24">
         <Card>
           <CardHeader
@@ -27,6 +25,5 @@ export async function CatalogueSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

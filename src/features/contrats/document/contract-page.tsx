@@ -8,7 +8,7 @@ import { CONTRACT_PRINT_CSS } from "./meta";
 
 export function ContractPage({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div data-contract-page className={cn("mx-auto w-full max-w-4xl", className)}>
+    <div data-contract-page className={cn("w-full min-w-0 max-w-none", className)}>
       <style>{CONTRACT_PRINT_CSS}</style>
       {children}
     </div>

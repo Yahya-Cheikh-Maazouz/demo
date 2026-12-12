@@ -4,7 +4,9 @@ import { Banknote, BookOpen, CalendarCheck, CalendarX, Info, Sparkles, WalletCar
 import { useActionState, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { TextField } from "@/components/ui/field";
+import { defaultReminderRules, reminderReasons, reminderLabels, type ReminderChannel } from "@/lib/student-reminders";
+import { Field, inputStyles, TextField } from "@/components/ui/field";
+import { cn } from "@/lib/cn";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
@@ -14,15 +16,29 @@ import { INITIAL_RULES_STATE } from "./regles-action-state";
 import { saveRulesAction } from "./regles-actions";
 import { FinancedHoursCalculator } from "./regles-payment-calculator";
 
-function Group({ title, icon, description, children }: { title: string; icon: ReactNode; description: string; children: ReactNode }) {
+function Group({
+  title,
+  icon,
+  description,
+  children,
+  columns = 2,
+  className,
+}: {
+  title: string;
+  icon: ReactNode;
+  description: string;
+  children: ReactNode;
+  columns?: 2 | 4;
+  className?: string;
+}) {
   return (
-    <fieldset className="border-0 p-0 sm:rounded-2xl sm:border sm:border-line sm:p-5">
+    <fieldset className={cn("min-w-0 border-0 p-0 sm:rounded-2xl sm:border sm:border-line sm:p-4", className)}>
       <legend className="mb-1 flex items-center gap-2 text-base font-bold text-ink sm:mb-0 sm:px-1 sm:text-sm">
         <span className="text-brand">{icon}</span>
         {title}
       </legend>
-      <p className="-mt-1 mb-4 text-sm text-ink-muted">{description}</p>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+      <p className="-mt-1 mb-3 text-sm text-ink-muted">{description}</p>
+      <div className={cn("grid gap-3", columns === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>{children}</div>
     </fieldset>
   );
 }
@@ -35,6 +51,7 @@ function RuleToggle({
   checked,
   onChange,
   error,
+  className,
 }: {
   name: string;
   label: string;
@@ -42,10 +59,11 @@ function RuleToggle({
   checked: boolean;
   onChange: (checked: boolean) => void;
   error?: string;
+  className?: string;
 }) {
   const id = useId();
   return (
-    <div className="sm:col-span-2">
+    <div className={cn("sm:col-span-2", className)}>
       <label
         htmlFor={id}
         className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-3 has-checked:border-brand has-checked:bg-brand-soft"
@@ -170,6 +188,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
   const policyErrorId = useId();
   useFocusAfterError(formRef, state);
 
+  const [reminders, setReminders] = useState(() => rules.reminders ?? defaultReminderRules());
   const [values, setValues] = useState<Values>({
     minNoticeHours: String(rules.booking.minNoticeHours),
     freeCancellationHours: String(rules.booking.freeCancellationHours),
@@ -215,7 +234,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
   const deadline = Number.isInteger(freeHours) && values.freeCancellationHours !== "" ? formatHours(freeHours) : "… h";
 
   return (
-    <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="space-y-5">
+    <form ref={formRef} key={state.attempt ?? 0} action={formAction} noValidate className="space-y-3">
       {state.status === "success" && <Alert tone="success">{state.message}</Alert>}
       {state.status === "error" && (
         <Alert tone="danger" role="alert">
@@ -223,140 +242,160 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
         </Alert>
       )}
 
-      <Group
-        title="Réservation en ligne"
-        icon={<CalendarCheck className="size-4" aria-hidden />}
-        description="Ce que l'élève peut réserver lui-même depuis son espace. Au-delà, le secrétariat réserve pour lui."
-      >
-        <TextField
-          label="Délai minimum avant la leçon (heures)"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={3}
-          hint="Un créneau qui commence plus tôt n'est pas proposé à l'élève. Entre 0 et 168 h."
-          {...text("minNoticeHours", "booking.minNoticeHours")}
-        />
-        <TextField
-          label="Rendez-vous par semaine (maximum)"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={2}
-          hint="Demandes et leçons confondues. Entre 1 et 14."
-          {...text("maxLessonsPerWeek", "booking.maxLessonsPerWeek")}
-        />
-        <TextField
-          label="Heures de conduite par semaine (maximum)"
-          required
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={4}
-          hint="Par demi-heure, par exemple 4 ou 4,5. Entre 1 et 40 h."
-          {...text("maxHoursPerWeek", "booking.maxHoursPerWeek")}
-        />
-        <RuleToggle
-          label="Les réservations en ligne doivent être confirmées par le moniteur"
-          hint="La leçon reste « En attente du moniteur » jusqu'à sa confirmation. Sinon, elle est confirmée dès que l'élève la réserve."
-          {...toggle("requireInstructorConfirmation")}
-        />
-        <RuleToggle
-          label="Réservation limitée au moniteur référent"
-          hint="L'élève ne voit que les créneaux de son moniteur référent."
-          {...toggle("restrictedToReferent")}
-        />
-        <RuleToggle
-          label="Réservation possible seulement après l'évaluation de départ validée"
-          hint="Tant que l'évaluation n'est pas validée par l'agence, l'élève est invité à la passer, à signer sa fiche ou à attendre la validation."
-          {...toggle("requireValidatedEvaluation")}
-        />
-        <RuleToggle
-          label="Réservation possible seulement après l'obtention du code"
-          hint="L'élève ne peut pas réserver de leçon de conduite avant d'avoir obtenu l'ETG."
-          {...toggle("requireTheoryExam")}
-        />
-      </Group>
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <div className="space-y-3">
+          <Group
+            title="Réservation en ligne"
+            icon={<CalendarCheck className="size-4" aria-hidden />}
+            description="Ce que l'élève peut réserver lui-même depuis son espace. Au-delà, le secrétariat réserve pour lui."
+          >
+            <TextField
+              label="Délai minimum avant la leçon (heures)"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={3}
+              hint="Un créneau qui commence plus tôt n'est pas proposé à l'élève. Entre 0 et 168 h."
+              {...text("minNoticeHours", "booking.minNoticeHours")}
+            />
+            <TextField
+              label="Rendez-vous par semaine (maximum)"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={2}
+              hint="Demandes et leçons confondues. Entre 1 et 14."
+              {...text("maxLessonsPerWeek", "booking.maxLessonsPerWeek")}
+            />
+            <TextField
+              label="Heures de conduite par semaine (maximum)"
+              required
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={4}
+              hint="Par demi-heure, par exemple 4 ou 4,5. Entre 1 et 40 h."
+              {...text("maxHoursPerWeek", "booking.maxHoursPerWeek")}
+            />
+            <RuleToggle
+              label="Les réservations en ligne doivent être confirmées par le moniteur"
+              hint="La leçon reste « En attente du moniteur » jusqu'à sa confirmation. Sinon, elle est confirmée dès que l'élève la réserve."
+              {...toggle("requireInstructorConfirmation")}
+            />
+            <RuleToggle
+              label="Réservation limitée au moniteur référent"
+              hint="L'élève ne voit que les créneaux de son moniteur référent."
+              {...toggle("restrictedToReferent")}
+            />
+            <RuleToggle
+              label="Réservation possible seulement après l'évaluation de départ validée"
+              hint="Tant que l'évaluation n'est pas validée par l'agence, l'élève est invité à la passer, à signer sa fiche ou à attendre la validation."
+              {...toggle("requireValidatedEvaluation")}
+            />
+            <RuleToggle
+              label="Réservation possible seulement après l'obtention du code"
+              hint="L'élève ne peut pas réserver de leçon de conduite avant d'avoir obtenu l'ETG."
+              {...toggle("requireTheoryExam")}
+            />
+          </Group>
 
-      <Group
-        title="Annulations"
-        icon={<CalendarX className="size-4" aria-hidden />}
-        description="Le délai d'une leçon est fixé au moment où elle est réservée : le changer ne touche pas les leçons déjà réservées."
-      >
-        <TextField
-          label="Annulation gratuite jusqu'à (heures avant la leçon)"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={3}
-          hint="Avant ce délai, l'heure est recréditée et le créneau libéré. Entre 0 et 168 h."
-          className="sm:col-span-2"
-          {...text("freeCancellationHours", "booking.freeCancellationHours")}
-        />
-        <fieldset className="sm:col-span-2" aria-describedby={policyError ? policyErrorId : undefined}>
-          <legend className="mb-1.5 text-sm font-semibold text-ink">
-            Annulation tardive par l&apos;élève <span className="font-normal text-ink-muted">(moins de {deadline} avant la leçon)</span>{" "}
-            <span className="text-danger" aria-hidden>
-              *
-            </span>
-          </legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {LATE_POLICIES.map((policy) => (
-              <label
-                key={policy.value}
-                className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-2.5 has-checked:border-brand has-checked:bg-brand-soft"
-              >
-                <input
-                  type="radio"
-                  name="booking.lateCancellationPolicy"
-                  value={policy.value}
-                  checked={values.lateCancellationPolicy === policy.value}
-                  onChange={() => setValues((v) => ({ ...v, lateCancellationPolicy: policy.value }))}
-                  aria-invalid={policyError ? true : undefined}
-                  className="mt-1 size-4 shrink-0 accent-brand"
-                />
-                <span>
-                  <span className="block text-sm font-semibold text-ink">{policy.label}</span>
-                  <span className="block text-xs text-ink-muted">{policy.hint}</span>
+        </div>
+        <div className="space-y-3">
+          <Group
+            title="Annulations"
+            icon={<CalendarX className="size-4" aria-hidden />}
+            description="Le délai d'une leçon est fixé au moment où elle est réservée : le changer ne touche pas les leçons déjà réservées."
+          >
+            <TextField
+              label="Annulation gratuite jusqu'à (heures avant la leçon)"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={3}
+              hint="Avant ce délai, l'heure est recréditée et le créneau libéré. Entre 0 et 168 h."
+              className="sm:col-span-2"
+              {...text("freeCancellationHours", "booking.freeCancellationHours")}
+            />
+            <fieldset className="sm:col-span-2" aria-describedby={policyError ? policyErrorId : undefined}>
+              <legend className="mb-1.5 text-sm font-semibold text-ink">
+                Annulation tardive par l&apos;élève <span className="font-normal text-ink-muted">(moins de {deadline} avant la leçon)</span>{" "}
+                <span className="text-danger" aria-hidden>
+                  *
                 </span>
-              </label>
-            ))}
-          </div>
-          {policyError && (
-            <p id={policyErrorId} className="mt-1.5 text-sm font-medium text-danger">
-              {policyError}
-            </p>
-          )}
-        </fieldset>
-        <RuleToggle
-          label="Décompter les heures quand l'agence annule après ce délai"
-          hint="Pour les annulations saisies au planning par l'agence (à la demande de l'élève). Une absence non justifiée est toujours décomptée."
-          {...toggle("lateCancellationCharged")}
-        />
-      </Group>
+              </legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {LATE_POLICIES.map((policy) => (
+                  <label
+                    key={policy.value}
+                    className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-2.5 has-checked:border-brand has-checked:bg-brand-soft"
+                  >
+                    <input
+                      type="radio"
+                      name="booking.lateCancellationPolicy"
+                      value={policy.value}
+                      checked={values.lateCancellationPolicy === policy.value}
+                      onChange={() => setValues((v) => ({ ...v, lateCancellationPolicy: policy.value }))}
+                      aria-invalid={policyError ? true : undefined}
+                      className="mt-1 size-4 shrink-0 accent-brand"
+                    />
+                    <span>
+                      <span className="block text-sm font-semibold text-ink">{policy.label}</span>
+                      <span className="block text-xs text-ink-muted">{policy.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {policyError && (
+                <p id={policyErrorId} className="mt-1.5 text-sm font-medium text-danger">
+                  {policyError}
+                </p>
+              )}
+            </fieldset>
+            <RuleToggle
+              label="Décompter les heures quand l'agence annule après ce délai"
+              hint="Pour les annulations saisies au planning par l'agence (à la demande de l'élève). Une absence non justifiée est toujours décomptée."
+              {...toggle("lateCancellationCharged")}
+            />
+          </Group>
 
-      <Group
-        title="Cours de code"
-        icon={<BookOpen className="size-4" aria-hidden />}
-        description="Les séances en salle ne consomment pas d'heures de conduite."
-      >
-        <TextField
-          label="Désinscription des cours de code jusqu'à (heures avant)"
-          required
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={3}
-          hint="Passé ce délai, l'élève reste inscrit et voit « Désinscription close ». Entre 0 et 168 h."
-          className="sm:col-span-2"
-          {...text("codeUnregisterHours", "booking.codeUnregisterHours")}
-        />
-      </Group>
+          <Group
+            title="Cours de code"
+            icon={<BookOpen className="size-4" aria-hidden />}
+            description="Les séances en salle ne consomment pas d'heures de conduite."
+          >
+            <TextField
+              label="Désinscription des cours de code jusqu'à (heures avant)"
+              required
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={3}
+              hint="Passé ce délai, l'élève reste inscrit et voit « Désinscription close ». Entre 0 et 168 h."
+              className="sm:col-span-2"
+              {...text("codeUnregisterHours", "booking.codeUnregisterHours")}
+            />
+          </Group>
+
+          <Group title="Caisse du jour" icon={<Banknote className="size-4" aria-hidden />} description="Contrôle des encaissements faits à l'agence.">
+            <TextField
+              label="Validation de la caisse au-delà de (€)"
+              required
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={9}
+              hint="Un encaissement plus élevé attend la validation du gérant."
+              className="sm:col-span-2"
+              {...text("cashValidationThreshold", "cashValidationThreshold")}
+            />
+          </Group>
+        </div>
+      </div>
 
       <Group
         title="Contrôle selon les paiements"
         icon={<WalletCards className="size-4" aria-hidden />}
         description="Adaptez les heures de conduite que l'élève peut réserver à ce qu'il a réellement payé. L'agence garde la décision finale."
+        columns={4}
       >
-        <fieldset className="sm:col-span-2" aria-describedby={controlModeError ? controlModeErrorId : undefined}>
+        <fieldset className="sm:col-span-2 xl:col-span-4" aria-describedby={controlModeError ? controlModeErrorId : undefined}>
           <legend className="mb-1.5 text-sm font-semibold text-ink">
             Réservations de conduite en ligne{" "}
             <span className="text-danger" aria-hidden>
@@ -398,7 +437,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
           )}
         </fieldset>
 
-        <FinancedHoursCalculator className="sm:col-span-2" />
+        <FinancedHoursCalculator className="sm:col-span-2 xl:col-span-3" />
 
         <TextField
           label="Seuil d'alerte (heures)"
@@ -407,26 +446,57 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
           autoComplete="off"
           maxLength={4}
           hint="L'équipe et l'élève sont alertés (solde en orange) quand le solde est inférieur ou égal à ce seuil. Entre 0 et 10 h."
+          className="sm:col-span-2 xl:col-span-1"
           {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
         />
+        <div className="space-y-2 sm:col-span-2 xl:col-span-4">
+          <h3 className="font-semibold">Relances des élèves</h3>
+          <div className="grid gap-2 xl:grid-cols-2">
+            {reminderReasons.map((reason) => {
+              const rule = reminders[reason];
+              const prefix = `reminders.${reason}`;
+              const change = (patch: Partial<typeof rule>) => setReminders((prev) => ({
+                ...prev, [reason]: { ...prev[reason], ...patch },
+              }));
+              return (
+                <fieldset key={reason} className="grid items-end gap-2 rounded-xl border border-line p-3 xl:grid-cols-3">
+                  <legend className="px-1 text-sm font-semibold">{reminderLabels[reason]}</legend>
+                  <label className="flex min-h-11 items-center gap-2 text-sm">
+                    <input type="checkbox" role="switch" name={`${prefix}.automatic`} value="oui" checked={rule.automatic}
+                      onChange={(e) => change({ automatic: e.target.checked })} />
+                    Relance automatique
+                  </label>
+                  <TextField label="Cadence (jours)" type="number" min={1} max={30} name={`${prefix}.days`}
+                    value={rule.days || ""} onChange={(e) => change({ days: Number(e.target.value) })} error={errors?.[prefix]} />
+                  <Field label="Canal">{({ id }) => <select id={id} className={inputStyles} name={`${prefix}.channel`}
+                    value={rule.channel} onChange={(e) => change({ channel: e.target.value as ReminderChannel })}>
+                    <option>E-mail</option><option>SMS</option>
+                  </select>}</Field>
+                </fieldset>
+              );
+            })}
+          </div>
+        </div>
         <RuleToggle
           label="Bloquer à zéro si un paiement reste dû"
           hint="Quand le crédit ne couvre plus une heure de conduite et qu'une échéance ou une partie du forfait reste à payer, l'élève ne peut plus demander de leçon en ligne. Forfait soldé : jamais bloqué, les heures en plus apparaissent « à couvrir »."
+          className="sm:col-span-2 xl:col-span-2"
           {...controlToggle("blockAtZeroWhenPaymentDue")}
         />
         <RuleToggle
           label="Autoriser le déblocage manuel par le gérant"
           hint="Depuis la fiche de l'élève, le gérant peut lui permettre de réserver malgré le blocage, même avec un solde négatif."
+          className="sm:col-span-2 xl:col-span-2"
           {...controlToggle("allowManualUnblock")}
         />
         {values.controlMode === "sans_blocage" && (
-          <p className="text-sm text-ink-muted sm:col-span-2">
+          <p className="text-sm text-ink-muted sm:col-span-2 xl:col-span-4">
             Ces deux options s&apos;appliquent seulement avec le « Contrôle selon les paiements ». Elles restent enregistrées pour le jour où vous le
             choisirez.
           </p>
         )}
 
-        <section aria-labelledby={`${controlModeErrorId}-comportement`} className="flex gap-3 rounded-2xl border border-info/25 bg-info-soft p-4 sm:col-span-2">
+        <section aria-labelledby={`${controlModeErrorId}-comportement`} className="flex gap-3 rounded-2xl border border-info/25 bg-info-soft p-3 sm:col-span-2 xl:col-span-4">
           <Info className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
           <div className="min-w-0">
             <h4 id={`${controlModeErrorId}-comportement`} className="text-sm font-semibold text-ink">
@@ -438,18 +508,6 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
             </p>
           </div>
         </section>
-      </Group>
-
-      <Group title="Caisse du jour" icon={<Banknote className="size-4" aria-hidden />} description="Contrôle des encaissements faits à l'agence.">
-        <TextField
-          label="Validation de la caisse au-delà de (€)"
-          required
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={9}
-          hint="Un encaissement plus élevé attend la validation du gérant."
-          {...text("cashValidationThreshold", "cashValidationThreshold")}
-        />
       </Group>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -33,7 +33,7 @@ function Section({ title, description, children }: { title: string; description?
   return (
     <Card>
       <CardHeader title={title} description={description} />
-      <CardBody className="grid gap-4 sm:grid-cols-2">{children}</CardBody>
+      <CardBody className="grid gap-3 sm:grid-cols-2">{children}</CardBody>
     </Card>
   );
 }
@@ -180,7 +180,7 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
   }
 
   return (
-    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="grid items-start gap-6 xl:grid-cols-2">
+    <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="grid items-start gap-3 xl:grid-cols-2">
       {state.status === "error" && (
         <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none xl:col-span-full">
           <Alert key={state.attempt} tone="danger" role="alert" title="L'élève n'a pas été inscrit">
@@ -253,7 +253,7 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
 
       <Card>
         <CardHeader title="Formation" description="Le profil détermine l'espace de l'élève : « Mon parcours » apparaît en AAC et en CS." />
-        <CardBody className="space-y-5">
+        <CardBody className="space-y-3">
           <RadioCards<TrainingProfile>
             name="training"
             legend="Profil de formation"
@@ -283,7 +283,7 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
               hint: GEARBOX_META[key].hint,
             }))}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <SelectField label="Formule" name="packageId" defaultValue={v("packageId", options.packages[0]?.id ?? "")} required error={e("packageId")}>
               {options.packages.map((p) => (
                 <option key={p.id} value={p.id}>

@@ -1,7 +1,9 @@
+"use client";
+
 import Link from "next/link";
-import { ChevronRight, CircleSlash, ClipboardCheck, ClipboardList, Radio, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ChevronRight, CircleSlash, ClipboardCheck, ClipboardList, Radio } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { formatDayOfMonth, formatMonthShort, formatTimeRange, formatWeekdayShort } from "@/lib/format";
 import type { CodeSessionAttendance, StaffCodeSession } from "@/lib/types";
 import { attendanceCounts, formatSessionDuration, remainingPlaces } from "./session-meta";
@@ -79,59 +81,99 @@ export function StaffSessionList({
   sessions,
   now,
   empty,
+  compact = false,
+  pageSize,
 }: {
   sessions: StaffCodeSession[];
   now: string;
-  empty: { icon: LucideIcon; title: string; description: string };
+  empty: ReactNode;
+  compact?: boolean;
+  /** When set, keep long histories to a few rows at a time. */
+  pageSize?: number;
 }) {
-  if (sessions.length === 0) return <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />;
+  const [page, setPage] = useState(0);
+  if (sessions.length === 0) return empty;
+  const safePageSize = pageSize ? Math.max(1, pageSize) : sessions.length;
+  const pageCount = Math.ceil(sessions.length / safePageSize);
+  const currentPage = Math.min(page, pageCount - 1);
+  const visibleSessions = sessions.slice(currentPage * safePageSize, (currentPage + 1) * safePageSize);
   return (
-    <ul className="grid gap-3 2xl:grid-cols-2">
-      {sessions.map((session) => {
-        const started = session.start <= now;
-        const inProgress = started && session.end > now;
-        return (
-          <li
-            key={session.id}
-            className="relative flex min-w-0 flex-wrap items-center gap-4 rounded-2xl border border-line p-4 transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle"
-          >
-            <span className="flex w-14 shrink-0 flex-col items-center rounded-xl bg-brand-soft py-2 text-brand">
-              <span className="text-[0.6875rem] font-bold uppercase">{formatWeekdayShort(session.start)}</span>
-              <span className="text-xl leading-none font-extrabold tabular-nums">{formatDayOfMonth(session.start)}</span>
-              <span className="text-[0.6875rem] font-semibold">{formatMonthShort(session.start)}</span>
+    <div className="space-y-2.5">
+      <ul className={`grid ${compact ? "gap-2" : "gap-3 2xl:grid-cols-2"}`}>
+        {visibleSessions.map((session) => {
+          const started = session.start <= now;
+          const inProgress = started && session.end > now;
+          return (
+            <li
+              key={session.id}
+              className={`relative flex min-w-0 flex-wrap items-center rounded-xl border border-line transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle ${compact ? "gap-2.5 p-2.5" : "gap-4 rounded-2xl p-4"}`}
+            >
+              <span className={`flex shrink-0 flex-col items-center rounded-lg bg-brand-soft text-brand ${compact ? "w-11 py-1.5" : "w-14 rounded-xl py-2"}`}>
+                <span className="text-[0.6875rem] font-bold uppercase">{formatWeekdayShort(session.start)}</span>
+                <span className={`${compact ? "text-lg" : "text-xl"} leading-none font-extrabold tabular-nums`}>{formatDayOfMonth(session.start)}</span>
+                <span className="text-[0.6875rem] font-semibold">{formatMonthShort(session.start)}</span>
+              </span>
+              <div className="grid min-w-0 flex-1 gap-2 max-sm:contents xl:max-2xl:grid-cols-[minmax(0,1fr)_auto] xl:max-2xl:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-ink">
+                    <Link
+                      href={`/gestion/cours-code/${session.id}`}
+                      className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
+                    >
+                      {session.theme}
+                    </Link>
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    {formatTimeRange(session.start, session.end)} · {formatSessionDuration(session.durationHours)} · {session.instructor.firstName}{" "}
+                    {session.instructor.lastName}
+                  </p>
+                  <p className="text-sm text-ink-subtle">
+                    {session.room} · {session.office}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:*:whitespace-normal xl:max-2xl:justify-end">
+                  {inProgress && (
+                    <Badge tone="info" icon={Radio}>
+                      En cours
+                    </Badge>
+                  )}
+                  <Filling session={session} />
+                  {started && <SheetStatus session={session} />}
+                </div>
+              </div>
+              <ChevronRight className="size-5 shrink-0 text-ink-subtle" aria-hidden />
+            </li>
+          );
+        })}
+      </ul>
+      {pageCount > 1 && (
+        <nav aria-label="Pagination des séances passées" className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+          <p className="text-sm text-ink-muted tabular-nums">
+            {currentPage * safePageSize + 1}–{Math.min((currentPage + 1) * safePageSize, sessions.length)} sur {sessions.length} séances
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((value) => Math.max(0, value - 1))}
+              disabled={currentPage === 0}
+              className="h-10 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Précédent
+            </button>
+            <span className="text-sm text-ink-muted tabular-nums" aria-live="polite">
+              {currentPage + 1} / {pageCount}
             </span>
-            <div className="grid min-w-0 flex-1 gap-2 max-sm:contents xl:max-2xl:grid-cols-[minmax(0,1fr)_auto] xl:max-2xl:items-center">
-              <div className="min-w-0 flex-1">
-                <p className="font-bold text-ink">
-                  <Link
-                    href={`/gestion/cours-code/${session.id}`}
-                    className="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
-                  >
-                    {session.theme}
-                  </Link>
-                </p>
-                <p className="text-sm text-ink-muted">
-                  {formatTimeRange(session.start, session.end)} · {formatSessionDuration(session.durationHours)} · {session.instructor.firstName}{" "}
-                  {session.instructor.lastName}
-                </p>
-                <p className="text-sm text-ink-subtle">
-                  {session.room} · {session.office}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full max-sm:*:whitespace-normal xl:max-2xl:justify-end">
-                {inProgress && (
-                  <Badge tone="info" icon={Radio}>
-                    En cours
-                  </Badge>
-                )}
-                <Filling session={session} />
-                {started && <SheetStatus session={session} />}
-              </div>
-            </div>
-            <ChevronRight className="size-5 shrink-0 text-ink-subtle" aria-hidden />
-          </li>
-        );
-      })}
-    </ul>
+            <button
+              type="button"
+              onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+              disabled={currentPage >= pageCount - 1}
+              className="h-10 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Suivant
+            </button>
+          </div>
+        </nav>
+      )}
+    </div>
   );
 }

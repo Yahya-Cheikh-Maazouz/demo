@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { CalendarX, Tags } from "lucide-react";
 import Link from "next/link";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -19,7 +18,6 @@ export async function ContractDefaultsSection() {
   const [defaults, rules] = await Promise.all([getContractDefaults(), canRules ? getRules() : Promise.resolve(null)]);
 
   return (
-    <Disclosure title="Tarifs hors forfait et contrat">
       <section id="tarifs-hors-forfait" aria-labelledby="tarifs-hors-forfait-titre" className="scroll-mt-24">
         <Card>
           <CardHeader
@@ -35,7 +33,7 @@ export async function ContractDefaultsSection() {
                 <span>
                   Les conditions d&apos;annulation du contrat reprennent les règles de réservation : annulation gratuite jusqu&apos;à{" "}
                   <strong className="font-semibold text-ink">{formatHours(rules.booking.freeCancellationHours)}</strong> avant la leçon.{" "}
-                  <Link href="#regles" className="font-semibold text-brand underline-offset-2 hover:underline">
+                  <Link href="/gestion/reglages?section=reservations#regles" className="font-semibold text-brand underline-offset-2 hover:underline">
                     Modifier les règles
                   </Link>
                 </span>
@@ -44,6 +42,5 @@ export async function ContractDefaultsSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

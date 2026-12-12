@@ -16,15 +16,14 @@ const PERIODS: Array<ContractListQuery["period"]> = ["tout", "mois", "annee"];
  */
 export function ContractListFilters({ query }: { query: ContractListQuery }) {
   return (
-    <Form action={CONTRACTS_PATH} replace scroll={false} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem] sm:items-end">
+    <Form action={CONTRACTS_PATH} replace scroll={false} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_14rem] sm:items-end">
       {query.status !== "tous" && <input type="hidden" name="statut" value={query.status} />}
       <input type="hidden" name="date" value={query.date} />
       <div>
         <label htmlFor="recherche-contrats" className="text-sm font-semibold text-ink">
           Élève ou référence
         </label>
-        <div className="mt-1.5 flex gap-2">
-          <div className="relative min-w-0 flex-1">
+        <div className="relative mt-1.5 min-w-0">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4.5 -translate-y-1/2 text-ink-subtle" aria-hidden />
             <input
               id="recherche-contrats"
@@ -36,13 +35,9 @@ export function ContractListFilters({ query }: { query: ContractListQuery }) {
               placeholder="Nom de l'élève, CTR-2026-…"
               className={cn(inputStyles, "pl-10")}
             />
-          </div>
-          <Button type="submit" variant="secondary" size="lg" aria-label="Rechercher" className="px-4">
-            <Search className="size-4 sm:hidden" aria-hidden />
-            <span className="hidden sm:inline">Rechercher</span>
-          </Button>
         </div>
       </div>
+      <Button type="submit" variant="secondary" size="md" aria-label="Rechercher" className="w-full max-w-none">Rechercher</Button>
       <div>
         <label htmlFor="periode-contrats" className="text-sm font-semibold text-ink">
           Période

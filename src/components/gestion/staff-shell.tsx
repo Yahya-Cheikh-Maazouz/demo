@@ -14,6 +14,7 @@ import { initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { Permission, Role, SubscriptionStatus, User } from "@/lib/types";
 import { SidebarFrame } from "@/components/sidebar-frame";
+import { StaffDensity } from "@/components/gestion/staff-density";
 import { GlobalStudentSearch, type GlobalStudentSearchRow } from "./global-student-search";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
@@ -118,7 +119,7 @@ function LogoutButton() {
 async function SidebarUser() {
   const user = await getStaffUser();
   return (
-    <div className="flex min-w-0 items-center gap-3 p-1.5">
+    <div className="group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:p-0 flex min-w-0 items-center gap-3 p-1.5">
       <Avatar initials={initials(user.firstName, user.lastName)} solid />
       {/* Reduced sidebar: only the avatar stays. Logout lives in the top bar. */}
       <span className="min-w-0 group-data-[collapsed]/sidebar:hidden">
@@ -159,7 +160,7 @@ async function HeaderUser() {
  */
 export function StaffShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh [--staff-bar-height:calc(3.5rem+env(safe-area-inset-top))] [&_#tdb-alertes]:scroll-mt-20 print:[&>div>aside]:hidden print:[&>div>div]:pl-0!">
+    <div data-space="staff" className="min-h-dvh [--staff-bar-height:calc(3.5rem+env(safe-area-inset-top))] [&_#tdb-alertes]:scroll-mt-20 print:[&>div>aside]:hidden print:[&>div>div]:pl-0!">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-raised"
@@ -168,6 +169,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
       </a>
 
       <SidebarFrame
+        iconRail
         brand={
           <Suspense fallback={<TenantBrandSkeleton />}>
             <TenantBrand subtitle="Espace gestion" href="/gestion" />
@@ -211,7 +213,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
           </Suspense>
-          {children}
+          <StaffDensity>{children}</StaffDensity>
         </main>
       </SidebarFrame>
 

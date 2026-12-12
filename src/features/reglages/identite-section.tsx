@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { BadgeCheck, Building2, CircleAlert, CircleCheck, Image as ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -19,7 +18,6 @@ export async function IdentitySection() {
   const [identity, compliance, tenant] = await Promise.all([getSchoolIdentity(), getSchoolCompliance(), getTenant()]);
 
   return (
-    <Disclosure title="Identité de l'auto-école">
       <section id="identite" aria-labelledby="identite-titre" className="scroll-mt-24 space-y-6">
         <Card>
           <CardHeader
@@ -71,6 +69,5 @@ export async function IdentitySection() {
           </Card>
         </div>
       </section>
-    </Disclosure>
   );
 }

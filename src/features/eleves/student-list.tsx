@@ -1,292 +1,136 @@
 import Link from "next/link";
-import { ChevronRight, FileWarning, Search, SearchX, Sparkles } from "lucide-react";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { SearchX } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { inputStyles } from "@/components/ui/field";
-import { StudentContractChip } from "@/features/contrats/student/contract-entry";
 import { TrainingBadge } from "@/features/parcours/training-badge";
-import { BalanceStateBadge } from "@/features/solde/balance-summary";
 import { cn } from "@/lib/cn";
-import { formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
-import type { StudentRow } from "@/lib/types";
-import {
-  STUDENT_FILTERS,
-  TRAINING_FILTERS,
-  countByFilter,
-  countByTraining,
-  filterStudents,
-  studentsHref,
-  type StudentQuery,
-} from "./student-filters";
+import { withInstructorLabel } from "@/lib/planning-motifs";
+import { formatCurrency, formatDayMonthShortYear, formatHours, formatTime, maskNeph } from "@/lib/format";
+import type { Instructor, StudentDirectoryRow } from "@/lib/types";
+import { STUDENT_FILTERS, TRAINING_FILTERS, administrativeReasons, filterStudents, studentsHref, type StudentQuery } from "./student-filters";
 
-const chip = (active: boolean) =>
-  cn(
-    "inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
-    active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
-  );
+const columns = "lg:grid-cols-[1.15fr_1.25fr_1.2fr_.8fr_1.65fr]";
+const chip = (active: boolean) => cn(
+  "inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold lg:h-9",
+  active ? "bg-brand text-on-brand" : "border border-line bg-surface text-ink-muted hover:bg-subtle",
+);
 
-const chipCount = (active: boolean) =>
-  cn("rounded-full px-1.5 text-xs tabular-nums", active ? "bg-on-brand/20 text-on-brand" : "bg-subtle text-ink-subtle");
+type Props = { rows: StudentDirectoryRow[]; instructors: Instructor[]; query: StudentQuery; showFinances: boolean };
 
-const SEARCH_INPUT = inputStyles.replace("px-3.5", "pr-3.5 pl-11");
-
-function DocumentsCell({ documents }: { documents: StudentRow["documents"] }) {
-  const toSend = documents.missing + documents.refused;
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-sm font-semibold text-ink tabular-nums">
-        {documents.validated}/{documents.total}
-      </span>
-      {documents.toReview > 0 && (
-        <Badge tone="info" icon={FileWarning}>
-          {documents.toReview} à vérifier
-        </Badge>
-      )}
-      {toSend > 0 && (
-        <Badge tone="warning">
-          {toSend} {toSend > 1 ? "manquantes" : "manquante"}
-        </Badge>
-      )}
-    </div>
-  );
-}
-
-function NextLesson({ iso, now }: { iso: string | null; now: string }) {
-  if (!iso) return <span className="text-ink-subtle">Aucune</span>;
-  return (
-    <span className="text-ink-muted">
-      {formatRelativeDay(iso, now)} · <span className="tabular-nums">{formatTime(iso)}</span>
-    </span>
-  );
-}
-
-/** « Nouveau »: enrolled less than 7 days ago and still without a contract (C2). */
-function NewBadge() {
-  return (
-    <Badge tone="info" icon={Sparkles}>
-      Nouveau
-    </Badge>
-  );
-}
-
-/** Staff student list: search, filters, a table on desktop and cards on a phone. */
-export function StudentList({ rows, now, query }: { rows: StudentRow[]; now: string; query: StudentQuery }) {
+export function StudentList({ rows, instructors, query, showFinances }: Props) {
   const visible = filterStudents(rows, query);
   const perPage = 8;
   const lastPage = Math.max(1, Math.ceil(visible.length / perPage));
   const page = Math.min(query.page ?? 1, lastPage);
   const pageRows = visible.slice((page - 1) * perPage, page * perPage);
-  const counts = countByFilter(rows, query.training);
-  const trainingCounts = countByTraining(rows, query.filter);
+  const headings = ["Élève", "Parcours · heures", "Prochaine leçon", showFinances ? "Reste dû" : "Financeur", "Dossier"];
 
   return (
-    <div className="space-y-4">
-      <form action="/gestion/eleves" role="search" className="flex max-w-xl gap-2">
+    <div className="min-w-0 space-y-3">
+      <form key={studentsHref(query)} action="/gestion/eleves" role="search" className="flex flex-wrap items-center gap-2">
         {query.filter !== "tous" && <input type="hidden" name="filtre" value={query.filter} />}
         {query.training !== "toutes" && <input type="hidden" name="formation" value={query.training} />}
-        <label htmlFor="recherche-eleve" className="sr-only">
-          Rechercher un élève
+        <label className="w-full sm:w-64">
+          <span className="sr-only">Rechercher un élève</span>
+          <input className={inputStyles} type="search" name="q" defaultValue={query.q} placeholder="Nom, e-mail, NEPH ou téléphone" />
         </label>
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-ink-subtle" aria-hidden />
-          <input
-            id="recherche-eleve"
-            type="search"
-            name="q"
-            defaultValue={query.q}
-            placeholder="Nom, e-mail, NEPH ou téléphone"
-            className={SEARCH_INPUT}
-          />
-        </div>
-        <Button type="submit" variant="secondary" size="lg">
-          Rechercher
-        </Button>
+        <label className="w-full sm:w-52">
+          <span className="sr-only">Moniteur référent</span>
+          <select name="moniteur" className={inputStyles} defaultValue={query.instructor}>
+            <option value="">Tous les référents</option>
+            <option value="non_affecte">Non affecté</option>
+            {instructors.map((i) => <option key={i.id} value={i.id}>{i.firstName} {i.lastName}</option>)}
+          </select>
+        </label>
+        <Button type="submit" variant="secondary">Appliquer</Button>
+        <ButtonLink href="/gestion/eleves" variant="ghost">Réinitialiser</ButtonLink>
       </form>
-
-      <nav aria-label="Filtres" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <ul className="flex w-max gap-2">
-          {STUDENT_FILTERS.map(({ key, label }) => {
-            const active = query.filter === key;
-            return (
-              <li key={key}>
-                <Link
-                  href={studentsHref({ ...query, page: 1, filter: key })}
-                  aria-current={active ? "true" : undefined}
-                  className={chip(active)}
-                >
-                  {label}
-                  <span className={chipCount(active)}>{counts[key]}</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+      <nav aria-label="Statut des élèves" className="flex flex-wrap gap-1.5">
+        {STUDENT_FILTERS.map(({ key, label }) => {
+          const target = { ...query, filter: key, page: 1 };
+          const active = query.filter === key;
+          return (
+            <Link key={key} href={studentsHref(target)} aria-current={active || undefined} className={chip(active)}>
+              {label} <span className="tabular-nums">{filterStudents(rows, target).length}</span>
+            </Link>
+          );
+        })}
       </nav>
-
-      <nav aria-label="Formation" className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <span aria-hidden className="shrink-0 text-xs font-bold tracking-[0.12em] text-ink-subtle uppercase">
-          Formation
-        </span>
-        <ul className="flex w-max gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label="Formation" className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-semibold text-ink-muted">Formation</span>
           {TRAINING_FILTERS.map(({ key, label, title }) => {
+            const target = { ...query, training: key, page: 1 };
             const active = query.training === key;
             return (
-              <li key={key}>
-                <Link
-                  href={studentsHref({ ...query, page: 1, training: key })}
-                  aria-current={active ? "true" : undefined}
-                  aria-label={`${title} (${trainingCounts[key]})`}
-                  title={title}
-                  className={chip(active)}
-                >
-                  {label}
-                  <span aria-hidden className={chipCount(active)}>
-                    {trainingCounts[key]}
-                  </span>
-                </Link>
-              </li>
+              <Link key={key} href={studentsHref(target)} title={title} aria-current={active || undefined} className={chip(active)}>
+                {label} <span className="tabular-nums">{filterStudents(rows, target).length}</span>
+              </Link>
             );
           })}
-        </ul>
-      </nav>
-
-      <p className="text-sm text-ink-muted">
-        {visible.length} {visible.length > 1 ? "élèves" : "élève"}
-        {query.q.trim() && <> pour « {query.q.trim()} »</>}
-      </p>
-
+        </nav>
+        <p className="text-sm text-ink-muted">{visible.length} élève{visible.length > 1 ? "s" : ""}</p>
+      </div>
       {visible.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={SearchX}
-            title="Aucun élève trouvé"
-            description="Vérifiez l'orthographe, ou cherchez par e-mail, NEPH ou téléphone."
-          />
-        </Card>
+        <Card><EmptyState icon={SearchX} title="Aucun élève trouvé" description="Modifiez la recherche ou réinitialisez les filtres." /></Card>
       ) : (
-        <>
-          <div className="relative hidden overflow-x-auto rounded-2xl border border-line bg-surface shadow-card md:block">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Élèves de l&apos;auto-école</caption>
-              <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-subtle uppercase">
-                <tr>
-                  <th scope="col" className="px-4 py-3">Élève</th>
-                  <th scope="col" className="px-4 py-3">NEPH</th>
-                  <th scope="col" className="px-4 py-3">Référent·e</th>
-                  <th scope="col" className="px-4 py-3">Contrat</th>
-                  <th scope="col" className="px-4 py-3">Solde</th>
-                  <th scope="col" className="px-4 py-3">Dossier</th>
-                  <th scope="col" className="px-4 py-3">Prochaine leçon</th>
-                  <th scope="col" className="w-10 px-2 py-3">
-                    <span className="sr-only">Ouvrir</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {pageRows.map((row) => (
-                  <tr key={row.id} className="relative transition-colors hover:bg-subtle">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <Avatar initials={initials(row.firstName, row.lastName)} size="sm" />
-                        <div className="min-w-0">
-                          <Link
-                            href={`/gestion/eleves/${row.id}`}
-                            className="font-semibold text-ink after:absolute after:inset-0 hover:underline"
-                          >
-                            {row.lastName} {row.firstName}
-                          </Link>
-                          {row.isNew && (
-                            <span className="ml-2">
-                              <NewBadge />
-                            </span>
-                          )}
-                          {row.isMinor && (
-                            <Badge tone="brand" className="ml-2">
-                              Mineur
-                            </Badge>
-                          )}
-                          <p className="truncate text-xs text-ink-subtle">{row.email}</p>
-                          <TrainingBadge profile={row.training} phase={row.phase} className="mt-1" />
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-medium tracking-wider text-ink-muted tabular-nums">
-                      {row.neph ? maskNeph(row.neph) : <span className="font-normal tracking-normal text-ink-subtle italic">En attente</span>}
-                    </td>
-                    <td className="px-4 py-3 text-ink-muted">
-                      {row.referent.firstName} {row.referent.lastName}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StudentContractChip summary={row.contract} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-col items-start gap-1">
-                        <BalanceStateBadge state={row.balance.state} />
-                        <span className="text-xs text-ink-subtle tabular-nums">
-                          {formatHours(row.balance.afterReservationsHours)} après réservations
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <DocumentsCell documents={row.documents} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <NextLesson iso={row.nextLesson} now={now} />
-                    </td>
-                    <td className="px-2 py-3 text-ink-subtle">
-                      <ChevronRight className="size-5" aria-hidden />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="lg:rounded-xl lg:border lg:border-line lg:bg-surface">
+          <div aria-hidden className={cn("hidden gap-3 rounded-t-xl bg-subtle px-3 py-2 text-xs font-semibold text-ink-muted lg:grid", columns)}>
+            {headings.map((heading) => <span key={heading}>{heading}</span>)}
           </div>
-
-          <ul className="space-y-3 md:hidden">
-            {pageRows.map((row) => (
-              <li key={row.id}>
-                <Link
-                  href={`/gestion/eleves/${row.id}`}
-                  className="flex gap-3 rounded-2xl border border-line bg-surface p-4 shadow-card hover:bg-subtle"
-                >
-                  <Avatar initials={initials(row.firstName, row.lastName)} />
-                  <span className="min-w-0 flex-1 space-y-2">
-                    <span className="block">
-                      <span className="block font-semibold text-ink">
-                        {row.lastName} {row.firstName}
-                      </span>
-                      <span className="block text-sm text-ink-muted">
-                        Référent·e : {row.referent.firstName} {row.referent.lastName}
-                      </span>
-                    </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      {row.isNew && <NewBadge />}
+          <ul className="space-y-2 lg:space-y-0 lg:divide-y lg:divide-line">
+            {pageRows.map((row) => {
+              const reasons = [
+                ...(row.blocked ? ["Réservation bloquée"] : []),
+                ...(row.overdue ? ["Impayé"] : []),
+                ...administrativeReasons(row),
+              ];
+              return (
+                <li key={row.id}>
+                  <Link href={`/gestion/eleves/${row.id}`} className={cn(
+                    "grid min-w-0 gap-2 rounded-xl border border-line bg-surface p-3 text-sm text-ink hover:bg-subtle lg:items-center lg:gap-3 lg:rounded-none lg:border-0 lg:py-2",
+                    columns,
+                  )}>
+                    <div className="min-w-0">
+                      <p className="font-semibold">{row.lastName} {row.firstName}</p>
+                      <p className="text-xs text-ink-subtle">
+                        {[row.archived ? "Archivé" : row.readyForExam ? "Prêt à l’examen" : row.pipelineLabel, row.isNew && "Nouveau", row.isMinor && "Mineur"].filter(Boolean).join(" · ")}
+                      </p>
+                      {row.neph && <p className="text-xs text-ink-subtle">NEPH {maskNeph(row.neph)}</p>}
+                    </div>
+                    <div>
                       <TrainingBadge profile={row.training} phase={row.phase} />
-                      <BalanceStateBadge state={row.balance.state} />
-                      {row.isMinor && <Badge tone="brand">Mineur</Badge>}
-                      <StudentContractChip summary={row.contract} />
-                    </span>
-                    <DocumentsCell documents={row.documents} />
-                    <span className="block text-sm">
-                      Prochaine leçon : <NextLesson iso={row.nextLesson} now={now} />
-                    </span>
-                  </span>
-                  <ChevronRight className="size-5 shrink-0 self-center text-ink-subtle" aria-hidden />
-                </Link>
-              </li>
-            ))}
+                      <p className="text-xs tabular-nums">{formatHours(row.completedHours)} / {formatHours(row.balance.paidHours)} <span className="text-ink-muted">achetées</span></p>
+                    </div>
+                    <div className="text-xs">
+                      <p className="font-semibold"><span className="lg:sr-only">Prochaine leçon · </span>
+                        {row.nextLesson ? <time dateTime={row.nextLesson}>{formatDayMonthShortYear(row.nextLesson)} · {formatTime(row.nextLesson)}</time> : "Aucune leçon prévue"}
+                      </p>
+                      {row.nextLesson && (!row.nextInstructor || row.nextInstructor.id !== row.referent?.id) && (
+                        <p className="first-letter:uppercase">{withInstructorLabel({ instructor: row.nextInstructor })}</p>
+                      )}
+                      <p className="text-ink-muted">Référent · {row.referent ? `${row.referent.firstName} ${row.referent.lastName}` : "Non affecté"}</p>
+                    </div>
+                    <div className="text-xs">
+                      {row.amountDue !== null && <p className="font-semibold tabular-nums"><span className="lg:sr-only">Reste dû · </span>{formatCurrency(row.amountDue)}</p>}
+                      {row.financer && <p className="text-ink-muted"><span className="lg:sr-only">Financeur · </span>{row.financer}</p>}
+                    </div>
+                    <p className="text-xs leading-snug">{reasons.length ? reasons.join(" · ") : <span className="text-success">Dossier à jour</span>}</p>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
-          {lastPage > 1 && (
-            <nav aria-label="Pages des élèves" className="flex flex-wrap items-center justify-end gap-3 text-sm">
-              {page > 1 && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page - 1 })}>Précédente</ButtonLink>}
-              <span>Page {page} sur {lastPage}</span>
-              {page < lastPage && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page + 1 })}>Suivante</ButtonLink>}
-            </nav>
-          )}
-        </>
+        </div>
+      )}
+      {lastPage > 1 && (
+        <nav aria-label="Pages des élèves" className="flex flex-wrap items-center justify-end gap-3 text-sm">
+          {page > 1 && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page - 1 })}>Précédente</ButtonLink>}
+          <span>Page {page} sur {lastPage}</span>
+          {page < lastPage && <ButtonLink variant="secondary" href={studentsHref({ ...query, page: page + 1 })}>Suivante</ButtonLink>}
+        </nav>
       )}
     </div>
   );

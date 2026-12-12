@@ -84,7 +84,18 @@ export function ClientContractView({ contract, nowIso, child, print }: ClientCon
   return (
     <>
       <div className="mb-6 space-y-4 print:hidden">
-        <PrintButton fileName={fileName} className="w-full sm:w-auto" />
+        <div className="flex flex-wrap gap-2">
+          <PrintButton fileName={fileName} label="Télécharger le contrat" className="w-full sm:w-auto" />
+          {contract.amendments.length > 0 && (
+            <PrintButton
+              fileName={`${fileName} - avenants`}
+              label={`Télécharger les avenants (${contract.amendments.length})`}
+              printScope="amendments"
+              className="w-full sm:w-auto"
+              variant="secondary"
+            />
+          )}
+        </div>
         <Notice contract={contract} child={child} />
       </div>
       <ContractDocument model={buildContractDocument(contract, nowIso)} status={contract.status} />

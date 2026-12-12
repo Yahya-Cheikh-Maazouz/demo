@@ -36,7 +36,7 @@ export function FinancedHoursCalculator({ className }: { className?: string }) {
   };
 
   return (
-    <section aria-labelledby={headingId} className={cn("rounded-2xl border border-line bg-subtle/60 p-4 sm:p-5", className)}>
+    <section aria-labelledby={headingId} className={cn("rounded-2xl border border-line bg-subtle/60 p-3 sm:p-4", className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow">H × M ÷ P</p>
@@ -51,7 +51,7 @@ export function FinancedHoursCalculator({ className }: { className?: string }) {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <TextField
           label="Heures du forfait (H)"
           inputMode="decimal"
@@ -86,7 +86,7 @@ export function FinancedHoursCalculator({ className }: { className?: string }) {
 
       <output
         aria-live="polite"
-        className="mt-4 flex flex-col gap-1 rounded-xl border border-brand/25 bg-brand-soft px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
+        className="mt-3 flex flex-col gap-1 rounded-xl border border-brand/25 bg-brand-soft px-3 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4"
       >
         {example === null ? (
           <span className="text-sm text-ink-muted">Saisissez des heures, un montant payé et un prix de forfait supérieur à 0.</span>

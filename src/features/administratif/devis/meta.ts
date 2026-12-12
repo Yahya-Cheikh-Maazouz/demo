@@ -66,6 +66,8 @@ export function parseListParams(params: Params): BillingListQuery {
   return {
     unit: UNITS.includes(unit) ? unit : "mois",
     date: one(params.date).slice(0, 10),
+    month: /^([1-9]|1[0-2])$/.test(one(params.mois)) ? Number(one(params.mois)) : undefined,
+    page: /^[1-9]\d*$/.test(one(params.page)) ? Number(one(params.page)) : 1,
     q: one(params.q).slice(0, 80),
     type: TYPES.includes(type) ? type : "tous",
     showCancelled: one(params.annulees) === "1",
@@ -77,6 +79,8 @@ export function listSearch(query: BillingListQuery): string {
   const params = new URLSearchParams();
   if (query.unit !== "mois") params.set("unite", query.unit);
   if (query.date) params.set("date", query.date);
+  if (query.unit === "annee" && query.month) params.set("mois", String(query.month));
+  if (query.page && query.page > 1) params.set("page", String(query.page));
   if (query.q) params.set("q", query.q);
   if (query.type !== "tous") params.set("type", query.type);
   if (query.showCancelled) params.set("annulees", "1");

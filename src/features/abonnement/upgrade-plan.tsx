@@ -43,7 +43,7 @@ export function UpgradePlan({ current, offer }: { current: PlatformPlan; offer: 
       )}
       {offer && (
         <div className="mt-5 border-t border-line pt-5">
-          <p className="eyebrow">Formule supérieure</p>
+          <p className="text-sm font-semibold text-brand">Formule supérieure</p>
           <p className="mt-1 text-lg font-extrabold tracking-[-0.02em] text-ink">
             {offer.name} · <span className="tabular-nums">{formatCurrency(offer.monthlyPrice, { round: true })}</span> / mois
           </p>

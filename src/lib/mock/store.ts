@@ -322,6 +322,7 @@ export function verifyTotp(userId: string, code: string): boolean {
 export type StudentPackage = { id: string; name: string; hours: number; price: number };
 
 export type StudentRecord = {
+  journal?: import("../student-reminders").JournalEntry[];
   profile: StudentProfile;
   package: StudentPackage;
   payments: Payment[];
@@ -389,6 +390,7 @@ export type ImportRecord = ImportSession & {
 };
 
 export type TenantState = {
+  reminderHistorySeeded?: boolean;
   slug: string;
   staff: Staff;
   settings: {
@@ -1323,9 +1325,13 @@ export function withHourBalanceChange(t: TenantState, studentId: string, now: Da
 // registration fee: none), and paidHours is their sum. The bookable hours are paid − consumed −
 // reserved (Balance.afterReservationsHours): nothing is recomputed elsewhere.
 
+export function remainingPackageAmount(s: StudentRecord, balance: Balance): number {
+  return Math.max(0, balance.packagePrice - balance.paidAmount);
+}
+
 /** A payment is still due: an unpaid instalment of the plan, or the package not fully paid. */
 export function paymentDueOf(s: StudentRecord, balance: Balance): boolean {
-  return s.installments.some((i) => i.status !== "payee") || balance.paidAmount < balance.packagePrice;
+  return s.installments.some((i) => i.status !== "payee") || remainingPackageAmount(s, balance) > 0;
 }
 
 /**
@@ -2641,48 +2647,51 @@ export function readInstructorWeek(tenantSlug: string, instructorId: string, wee
   });
 }
 
+export function studentRowOf(t: TenantState, record: StudentRecord, now: Date, balance: Balance): StudentRow {
+  const { profile: p, requiredDocuments: docs } = record;
+  const nowIso = now.toISOString();
+  const next = t.lessons
+    .filter((l) => l.studentId === p.id && isActive(l) && l.start > nowIso)
+    .sort((a, b) => a.start.localeCompare(b.start))[0];
+  const count = (status: DocumentStatus) => docs.filter((d) => d.status === status).length;
+  const contract = readStudentContractSummary(t, p.id, now);
+  return {
+    id: p.id,
+    firstName: p.firstName,
+    lastName: p.lastName,
+    neph: p.neph,
+    phone: p.phone,
+    email: p.email,
+    office: p.office,
+    isMinor: p.isMinor,
+    training: p.training,
+    phase: phaseOf(record),
+    referent: p.referentInstructor?.id ? p.referentInstructor : null,
+    nextInstructor: next?.instructor ?? null,
+    balance: {
+      paidHours: balance.paidHours,
+      state: balance.state,
+      afterReservationsHours: balance.afterReservationsHours,
+      toCoverHours: balance.toCoverHours,
+    },
+    documents: {
+      total: docs.length,
+      validated: count("valide"),
+      toReview: count("en_verification"),
+      missing: count("manquant"),
+      refused: count("refuse"),
+    },
+    nextLesson: next?.start ?? null,
+    archived: p.archived,
+    isNew: contract.state === "a_creer" && now.getTime() - Date.parse(p.enrolledAt) < 7 * 24 * HOUR_MS,
+    contract,
+  };
+}
+
 export function readStudentRows(tenantSlug: string, now: Date): StudentRow[] {
   const t = tenantState(tenantSlug, now);
-  const nowIso = now.toISOString();
   return [...t.students.values()]
-    .map((record) => {
-      const { profile: p, requiredDocuments: docs } = record;
-      const balance = computeBalance(t, p.id, now);
-      const next = t.lessons
-        .filter((l) => l.studentId === p.id && isActive(l) && l.start > nowIso)
-        .sort((a, b) => a.start.localeCompare(b.start))[0];
-      const count = (status: DocumentStatus) => docs.filter((d) => d.status === status).length;
-      const contract = readStudentContractSummary(t, p.id, now);
-      return {
-        id: p.id,
-        firstName: p.firstName,
-        lastName: p.lastName,
-        neph: p.neph,
-        phone: p.phone,
-        email: p.email,
-        office: p.office,
-        isMinor: p.isMinor,
-        training: p.training,
-        phase: phaseOf(record),
-        referent: p.referentInstructor,
-        balance: {
-          state: balance.state,
-          afterReservationsHours: balance.afterReservationsHours,
-          toCoverHours: balance.toCoverHours,
-        },
-        documents: {
-          total: docs.length,
-          validated: count("valide"),
-          toReview: count("en_verification"),
-          missing: count("manquant"),
-          refused: count("refuse"),
-        },
-        nextLesson: next?.start ?? null,
-        archived: p.archived,
-        isNew: contract.state === "a_creer" && now.getTime() - Date.parse(p.enrolledAt) < 7 * 24 * HOUR_MS,
-        contract,
-      };
-    })
+    .map((s) => studentRowOf(t, s, now, computeBalance(t, s.profile.id, now)))
     .sort((a, b) => a.lastName.localeCompare(b.lastName, "fr"));
 }
 

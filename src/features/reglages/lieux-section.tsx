@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { MapPin } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getAgencyPlaces, getMeetingPlaces, getStaffUser } from "@/lib/api/gestion";
@@ -16,7 +15,6 @@ export async function MeetingPlacesSection() {
   const [places, agencies] = await Promise.all([getMeetingPlaces(), getAgencyPlaces()]);
 
   return (
-    <Disclosure title="Lieux de rendez-vous">
       <section id="lieux" aria-labelledby="lieux-titre" className="scroll-mt-24">
         <Card>
           <CardHeader
@@ -29,6 +27,5 @@ export async function MeetingPlacesSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

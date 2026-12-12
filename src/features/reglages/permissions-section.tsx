@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { ShieldCheck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getRolePermissions, getStaffUser } from "@/lib/api/gestion";
@@ -6,9 +5,8 @@ import { can } from "@/lib/permissions";
 import { PermissionsForm } from "./permissions-form";
 
 /**
- * « Rôles et permissions » (D02, dashboard D20): the configurable rights of the Gérant and
- * Assistante profiles in two groups (« Planning », « Tableau de bord et finances »), one row per
- * right with its explanation. Needs "equipe.gerer" (the gérant who manages the accounts); nothing
+ * « Rôles et permissions » (D02, dashboard D20): configurable rights of the Gérant and Assistante
+ * profiles, selected by module. Needs "equipe.gerer"; nothing
  * for the others. Anchor #droits. Render inside <Suspense>.
  */
 export async function PermissionsSection() {
@@ -17,7 +15,6 @@ export async function PermissionsSection() {
   const matrix = await getRolePermissions();
 
   return (
-    <Disclosure title="Rôles et permissions">
       <section id="droits" aria-labelledby="droits-titre" className="scroll-mt-24">
         <Card>
           <CardHeader
@@ -30,6 +27,5 @@ export async function PermissionsSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

@@ -6,7 +6,7 @@ import type { NextRequest } from "next/server";
 import { exportFileName, KIND_LABEL, parseListParams, STATUS_META } from "@/features/administratif/devis/meta";
 import { getBillingList } from "@/lib/api/gestion";
 import { formatDateShort } from "@/lib/format";
-import type { BillingDocument } from "@/lib/types";
+import type { BillingDocument, BillingListQuery } from "@/lib/types";
 
 const HEADER = ["Date", "Type", "Numéro", "Client", "Titre", "Statut", "Montant HT", "TVA", "Montant TTC", "Document lié", "Origine"];
 
@@ -36,9 +36,9 @@ function row(doc: BillingDocument): string {
 }
 
 export async function GET(request: NextRequest) {
-  const query = parseListParams(Object.fromEntries(request.nextUrl.searchParams));
+  const query = { ...parseListParams(Object.fromEntries(request.nextUrl.searchParams)), page: 0 };
   let documents: BillingDocument[];
-  let normalized = query;
+  let normalized: BillingListQuery = query;
   try {
     const list = await getBillingList(query);
     documents = list.documents;

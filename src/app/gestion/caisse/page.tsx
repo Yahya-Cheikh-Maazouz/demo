@@ -30,13 +30,13 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
   const byMethod = (method: CashMethod) => validated.filter((e) => e.method === method).reduce((sum, e) => sum + e.amount, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <p className="-mt-4 text-base text-ink-muted sm:-mt-6">{formatDateLong(day.now)}</p>
 
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        <div className="rounded-2xl bg-brand p-4 text-on-brand shadow-card sm:col-span-2 xl:col-span-2">
+      <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="rounded-xl bg-brand p-3 text-on-brand shadow-card sm:col-span-2 xl:col-span-2">
           <dt className="text-sm font-medium opacity-90">Total encaissé aujourd&apos;hui</dt>
-          <dd className="mt-1 text-3xl font-bold tabular-nums">{formatCurrency(total)}</dd>
+          <dd className="mt-0.5 text-2xl font-bold tabular-nums">{formatCurrency(total)}</dd>
           <dd className="text-sm opacity-90">
             {validated.length} {validated.length > 1 ? "encaissements validés" : "encaissement validé"}
           </dd>
@@ -44,25 +44,25 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
         {METHODS.map((method) => {
           const meta = PAYMENT_METHOD_META[method];
           return (
-            <div key={method} className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+            <div key={method} className="rounded-xl border border-line bg-surface p-3 shadow-card">
               <dt className="flex items-center gap-1.5 text-sm text-ink-muted">
                 <meta.icon className="size-4" aria-hidden />
                 {meta.label}
               </dt>
-              <dd className="mt-1 text-xl font-bold text-ink tabular-nums">{formatCurrency(byMethod(method))}</dd>
+              <dd className="mt-0.5 text-lg font-bold text-ink tabular-nums">{formatCurrency(byMethod(method))}</dd>
             </div>
           );
         })}
       </dl>
 
-      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-5">
+      <div className="grid items-start gap-2 xl:grid-cols-5">
         <Card className="xl:col-span-2 xl:self-start">
           <CardHeader
             title="Nouvel encaissement"
             description="Paiement reçu à l'agence : la facture est générée et envoyée à l'élève."
             icon={<HandCoins className="size-5" aria-hidden />}
           />
-          <CardBody>
+          <CardBody compact>
             <CashForm
               students={students}
               defaultStudentId={students.some((s) => s.id === preselected) ? preselected : undefined}
@@ -83,7 +83,7 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
             }
             icon={pending.length > 0 ? <Clock className="size-5" aria-hidden /> : <ListChecks className="size-5" aria-hidden />}
           />
-          <CardBody>
+          <CardBody compact>
             <CashEntries entries={day.entries} canValidate={can(user, "caisse.valider")} />
           </CardBody>
         </Card>
@@ -94,7 +94,7 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
 
 function CashSkeleton() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <LoadingLabel>Chargement de la caisse…</LoadingLabel>
       <Skeleton className="h-5 w-48" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
@@ -103,7 +103,7 @@ function CashSkeleton() {
           <Skeleton key={m} className="h-24 rounded-2xl" />
         ))}
       </div>
-      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-5">
+      <div className="grid items-start gap-2 xl:grid-cols-5">
         <Skeleton className="h-[34rem] rounded-2xl xl:col-span-2" />
         <Skeleton className="h-96 rounded-2xl xl:col-span-3" />
       </div>

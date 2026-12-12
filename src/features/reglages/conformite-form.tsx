@@ -145,7 +145,7 @@ export function ComplianceForm({ compliance, approvalNumber }: { compliance: Sch
                 Non renseigné
               </span>
             )}
-            <Link href="#identite" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-semibold text-brand hover:underline">
+            <Link href="/gestion/reglages?section=identite#identite" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-semibold text-brand hover:underline">
               <Pencil className="size-3.5" aria-hidden />
               Modifier dans l&apos;identité
             </Link>

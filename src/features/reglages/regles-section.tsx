@@ -1,4 +1,3 @@
-import { Disclosure } from "@/components/ui/disclosure";
 import { ScrollText, SlidersHorizontal } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getAuditLog, getRules, getStaffUser } from "@/lib/api/gestion";
@@ -20,8 +19,7 @@ export async function RulesSection() {
   const latest = journal.slice(0, JOURNAL_LIMIT);
 
   return (
-    <Disclosure title="Réservations et annulations">
-      <section id="regles" aria-labelledby="regles-titre" className="scroll-mt-24 space-y-6">
+      <section id="regles" aria-labelledby="regles-titre" className="scroll-mt-24 space-y-3">
         <Card>
           <CardHeader
             title={<span id="regles-titre">Réservations et annulations</span>}
@@ -61,6 +59,5 @@ export async function RulesSection() {
           </CardBody>
         </Card>
       </section>
-    </Disclosure>
   );
 }

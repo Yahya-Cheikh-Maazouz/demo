@@ -60,7 +60,7 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
 
   return (
     // Remounted on every result: React resets a form's DOM after an action, even controlled fields.
-    <form key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
+    <form key={state.attempt ?? 0} action={formAction} className="space-y-3" noValidate>
       {state.status === "success" && state.message && (
         <Alert tone={state.code === "a_valider" ? "warning" : "success"}>{state.message}</Alert>
       )}
@@ -94,7 +94,7 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
         )}
       </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Montant (€)" required error={errors?.amount}>
           {({ id, describedBy, invalid }) => (
             <input

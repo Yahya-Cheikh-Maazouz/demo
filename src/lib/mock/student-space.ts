@@ -263,7 +263,7 @@ function ensureLivret(t: TenantState, s: StudentRecord, now: Date): LivretRecord
  * of the tablet, the Bureau and the staff « Suivi terrain ». Never the balance's consumed hours,
  * which also count the charged absences and late cancellations.
  */
-function doneDrivingHours(t: TenantState, studentId: string): number {
+export function doneDrivingHours(t: TenantState, studentId: string): number {
   return t.lessons
     .filter((l) => l.studentId === studentId && l.status === "effectue" && countsHours(l))
     .reduce((sum, l) => sum + l.durationHours, 0);

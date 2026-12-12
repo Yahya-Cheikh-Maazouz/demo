@@ -102,7 +102,8 @@ function NavGroups({
   onNavigate?: () => void;
 }) {
   const inSidebar = variant === "sidebar";
-  const collapsed = useSidebarCollapsed();
+  const sidebarCollapsed = useSidebarCollapsed();
+  const collapsed = inSidebar && sidebarCollapsed;
   return (
     <div className="space-y-5">
       {PARENT_NAV_GROUPS.map((group) => (
