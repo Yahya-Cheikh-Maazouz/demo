@@ -24,6 +24,9 @@ import { homonymIds, StudentCombobox, studentLabel } from "./lesson-form/student
 import { useDraftCheck } from "./lesson-form/use-draft-check";
 import type { PlanningPermissions } from "./planning-permissions";
 
+/** 36px fields from `lg`: the whole form holds in a laptop screen, without scrolling the dialog. */
+const fieldStyles = cn(inputStyles, "lg:h-9");
+
 /**
  * How the form opens. `create`: from « + Nouveau RDV » (the displayed day), a free slot of the
  * grid (`startTime`, the instructor column; null: the « En salle » column) or the student file
@@ -239,10 +242,6 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
   const needs = motifNeeds(v.motifs);
   const codeAlone = v.motifs.length > 0 && !needs.instructor;
   const referentId = student?.referentInstructorId ?? null;
-  const instructorName = (id: string | null) => {
-    const instructor = planning.instructors.find((i) => i.id === id);
-    return instructor ? `${instructor.firstName} ${instructor.lastName}` : null;
-  };
   const selectedInstructor = planning.instructors.find((i) => i.id === v.instructorId) ?? null;
   const studentOffice = student?.office ?? editing?.student.office ?? "";
   const effectiveOffice = v.office || studentOffice || planning.offices[0] || "";
@@ -392,9 +391,8 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
   // ---------------------------------------------------------------------------
   // Texts
 
-  let description: string;
-  if (!editing) description = "Les disponibilités sont vérifiées à chaque changement, avant l'enregistrement.";
-  else {
+  let description: string | undefined;
+  if (editing) {
     const who = `${editing.student.firstName} ${editing.student.lastName} · ${motifsLabel(editing)}`;
     const current = `actuellement le ${formatDateLong(editing.start).toLowerCase()} à ${formatTime(editing.start)}`;
     description =
@@ -404,13 +402,6 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
           ? `${who}, ${current}. Choisissez un nouveau créneau ou une autre ressource.`
           : `${who}, ${current}.`;
   }
-
-  let instructorHint: string | undefined;
-  if (!student) instructorHint = v.instructorId ? undefined : editing ? "Choisissez le moniteur de la séance." : "Choisissez l'élève : son moniteur attitré sera proposé.";
-  else if (!referentId) instructorHint = "Cet élève n'a pas de moniteur attitré : choisissez le moniteur de la séance.";
-  else if (v.instructorId === referentId) instructorHint = "Moniteur attitré. Vous pouvez choisir un remplaçant.";
-  else if (v.instructorId) instructorHint = `Remplaçant : le moniteur attitré de l'élève est ${instructorName(referentId) ?? "un autre moniteur"}.`;
-  else instructorHint = "Choisissez le moniteur de la séance.";
 
   const hiddenFieldErrors = (["office", "licence", "vehicle"] as const)
     .filter((key) => !optionsOpen || (key === "office" ? !showAgency : !needs.vehicle))
@@ -430,24 +421,31 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
       onClose={onClose}
       title={mode.kind === "create" ? "Nouveau RDV" : mode.kind === "edit" ? "Modifier le rendez-vous" : "Replanifier le rendez-vous"}
       description={description}
-      className="sm:max-w-xl!"
+      className="sm:max-w-4xl!"
     >
       {/* React resets a form's DOM after each action: remounting it puts the controlled values back. */}
-      <form key={attempt} ref={formRef} action={formAction} noValidate className="space-y-5">
+      <form key={attempt} ref={formRef} action={formAction} noValidate className="space-y-3">
         <input type="hidden" name="draft" value={JSON.stringify({ ...draft, financialException: draft.financialException && financialAlert })} />
         <input type="hidden" name="lessonId" value={editing?.id ?? ""} />
         <input type="hidden" name="mode" value={mode.kind} />
 
-        {/* 1. Date, right under the title. */}
-        <div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-subtle px-3.5 py-2.5">
-            <label htmlFor={ids.date} className="text-sm font-semibold text-ink">
-              Date
-              <span className="text-danger" aria-hidden>
-                {" "}
-                *
-              </span>
-            </label>
+        <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-x-5">
+          {/* 1. Date, right under the title. */}
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3">
+              <label htmlFor={ids.date} className="text-sm font-semibold text-ink">
+                Date
+                <span className="text-danger" aria-hidden>
+                  {" "}
+                  *
+                </span>
+              </label>
+              {dateValid && (
+                <span id={`${ids.date}-long`} className="text-sm text-ink-muted">
+                  {formatDateLong(noonOf(v.date))}
+                </span>
+              )}
+            </div>
             <input
               id={ids.date}
               type="date"
@@ -458,233 +456,233 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               aria-invalid={fieldError("date") ? true : undefined}
               aria-describedby={fieldError("date") ? `${ids.date}-error` : `${ids.date}-long`}
               onChange={(event) => update({ date: event.target.value })}
-              className={cn(inputStyles, "h-10 w-auto bg-surface")}
+              className={cn(fieldStyles, "tabular-nums")}
             />
-            {dateValid && (
-              <span id={`${ids.date}-long`} className="text-sm text-ink-muted">
-                {formatDateLong(noonOf(v.date))}
-              </span>
+            {fieldError("date") && (
+              <p id={`${ids.date}-error`} className="flex items-start gap-1.5 text-sm font-medium text-danger">
+                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {fieldError("date")}
+              </p>
             )}
           </div>
-          {fieldError("date") && (
-            <p id={`${ids.date}-error`} className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-danger">
-              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {fieldError("date")}
-            </p>
-          )}
-        </div>
 
-        {/* 2. Motifs. */}
-        <MotifPicker
-          motifs={v.motifs}
-          adminTopic={v.adminTopic}
-          open={motifsOpen}
-          onOpenChange={setMotifsOpen}
-          onToggleMotif={toggleMotif}
-          onToggleDesk={toggleDesk}
-          toggleRef={motifToggleRef}
-          // « Choisissez au moins un motif. » comes back from « Enregistrer » (none is preselected).
-          error={fieldError("motifs")}
-        />
+          {/* 2. Motifs. */}
+          <MotifPicker
+            motifs={v.motifs}
+            adminTopic={v.adminTopic}
+            open={motifsOpen}
+            onOpenChange={setMotifsOpen}
+            onToggleMotif={toggleMotif}
+            onToggleDesk={toggleDesk}
+            toggleRef={motifToggleRef}
+            // « Choisissez au moins un motif. » comes back from « Enregistrer » (none is preselected).
+            error={fieldError("motifs")}
+          />
 
-        {/* 3. Student and balance pill (R02). */}
-        {editing ? (
-          <div>
-            <p className="text-sm font-semibold text-ink">Élève</p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="text-base font-bold text-ink">{v.query}</span>
-              {balance && <BalancePill pill={balance} showDetail />}
-            </div>
-            <p className="mt-1 text-sm text-ink-subtle">L&apos;élève d&apos;un rendez-vous ne change pas : annulez-le puis créez-en un autre.</p>
-          </div>
-        ) : (
-          <Field
-            label="Élève"
-            required
-            error={fieldError("studentId")}
-            hint={
-              student && homonyms.has(student.id)
-                ? `${student.disambiguation}.`
-                : student
-                  ? undefined
-                  : "Tapez une partie du nom ou le numéro de dossier."
-            }
-          >
-            {({ id, describedBy, invalid }) => (
-              // The combobox sets aria-required itself.
-              <div className="flex flex-wrap items-start gap-x-3 gap-y-2 sm:flex-nowrap">
-                <StudentCombobox
-                  id={id}
-                  describedBy={[describedBy, balance ? `${id}-balance` : null].filter(Boolean).join(" ") || undefined}
-                  invalid={invalid}
-                  students={students}
-                  homonyms={homonyms}
-                  selectedId={v.studentId}
-                  query={v.query}
-                  onQueryChange={changeQuery}
-                  onSelect={selectStudent}
-                  inputRef={studentRef}
-                />
-                {student && balance && <BalancePill id={`${id}-balance`} pill={balance} showDetail className="shrink-0 sm:mt-2.5 sm:max-w-[45%]" />}
+          {/* 3. Student and balance pill (R02). */}
+          {editing ? (
+            <div>
+              <p className="text-sm font-semibold text-ink">Élève</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="text-base font-bold text-ink">{v.query}</span>
+                {balance && <BalancePill pill={balance} showDetail />}
               </div>
-            )}
-          </Field>
-        )}
+              <p className="mt-1 text-sm text-ink-subtle">L&apos;élève d&apos;un rendez-vous ne change pas : annulez-le puis créez-en un autre.</p>
+            </div>
+          ) : (
+            <Field
+              label="Élève"
+              required
+              error={fieldError("studentId")}
+              hint={student && homonyms.has(student.id) ? `${student.disambiguation}.` : undefined}
+            >
+              {({ id, describedBy, invalid }) => (
+                // The combobox sets aria-required itself.
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-2 sm:flex-nowrap">
+                  <StudentCombobox
+                    id={id}
+                    describedBy={[describedBy, balance ? `${id}-balance` : null].filter(Boolean).join(" ") || undefined}
+                    invalid={invalid}
+                    students={students}
+                    homonyms={homonyms}
+                    selectedId={v.studentId}
+                    query={v.query}
+                    onQueryChange={changeQuery}
+                    onSelect={selectStudent}
+                    inputRef={studentRef}
+                  />
+                  {student && balance && <BalancePill id={`${id}-balance`} pill={balance} showDetail className="shrink-0 sm:mt-2.5 sm:max-w-[45%]" />}
+                </div>
+              )}
+            </Field>
+          )}
 
-        {/* 4–5. Duration and start. */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Durée" error={fieldError("durationMinutes")}>
+          {/* 4–5. Duration and start. */}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Durée" error={fieldError("durationMinutes")}>
+              {({ id, describedBy, invalid }) => (
+                <select
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid || undefined}
+                  className={fieldStyles}
+                  value={v.durationMinutes}
+                  onChange={(event) => update({ durationMinutes: Number(event.target.value), durationTouched: true })}
+                >
+                  {durations.map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {formatDuration(minutes / 60)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label="Heure de début" required error={fieldError("startTime")}>
+              {({ id, describedBy, invalid, required }) => (
+                <select
+                  ref={startTimeRef}
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid || undefined}
+                  aria-required={required || undefined}
+                  className={cn(fieldStyles, "tabular-nums")}
+                  value={v.startTime}
+                  onChange={(event) => update({ startTime: event.target.value })}
+                >
+                  {times.map((time) => (
+                    <option key={time} value={time}>
+                      {time}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
+
+          {/* 6. Instructor, or « En salle » for code alone (F-2). */}
+          {codeAlone ? (
+            <div>
+              <p className="text-sm font-semibold text-ink">Type de séance</p>
+              <p className="mt-1.5 flex h-11 items-center gap-2 rounded-xl border border-line bg-subtle px-3.5 lg:h-9 text-base font-semibold text-ink">
+                <School className="size-4 text-ink-subtle" aria-hidden />
+                En salle
+              </p>
+              <p className="mt-1.5 text-sm text-ink-subtle">Code de la route seul : ni moniteur ni véhicule, seul le créneau de l&apos;élève est réservé.</p>
+            </div>
+          ) : (
+            <Field label="Moniteur" required error={fieldError("instructorId")}>
+              {({ id, describedBy, invalid, required }) => (
+                <select
+                  ref={instructorRef}
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid || undefined}
+                  aria-required={required || undefined}
+                  className={fieldStyles}
+                  value={v.instructorId}
+                  onChange={(event) => changeInstructor(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Choisir un moniteur
+                  </option>
+                  {planning.instructors.map((instructor) => (
+                    <option key={instructor.id} value={instructor.id}>
+                      {instructor.firstName} {instructor.lastName}
+                      {instructor.id === referentId ? " · moniteur attitré" : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+
+          {/* Status (V-2): creation only. */}
+          {!editing && (
+            <fieldset>
+              <legend className="text-sm font-semibold text-ink">Statut</legend>
+              <div className="mt-1.5 grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: "confirme", label: "Confirmé" },
+                    { value: "a_confirmer", label: "À confirmer" },
+                  ] as const
+                ).map((option) => (
+                  <label
+                    key={option.value}
+                    className={cn(
+                      "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold text-ink transition-colors lg:min-h-9",
+                      v.status === option.value ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="statut-rdv"
+                      value={option.value}
+                      checked={v.status === option.value}
+                      onChange={() => update({ status: option.value })}
+                      className="size-4 shrink-0 accent-brand"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {/* 7. Meeting place (R07). */}
+          <Field label="Lieu de rendez-vous" error={fieldError("meetingPoint")}>
             {({ id, describedBy, invalid }) => (
               <select
                 id={id}
                 aria-describedby={describedBy}
                 aria-invalid={invalid || undefined}
-                className={inputStyles}
-                value={v.durationMinutes}
-                onChange={(event) => update({ durationMinutes: Number(event.target.value), durationTouched: true })}
+                className={cn(fieldStyles, "truncate")}
+                value={v.meetingPoint}
+                onChange={(event) => update({ meetingPoint: event.target.value })}
               >
-                {durations.map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {formatDuration(minutes / 60)}
-                  </option>
-                ))}
+                <option value="">{defaultPlace ? `${defaultPlace.label} (par défaut)` : "Agence de l'élève (par défaut)"}</option>
+                {legacyPlace && <option value={legacyPlace}>{legacyPlace} (lieu actuel)</option>}
+                {otherPlaces.some((p) => p.kind === "agence") && (
+                  <optgroup label="Autres agences">
+                    {otherPlaces
+                      .filter((p) => p.kind === "agence")
+                      .map((place) => (
+                        <option key={place.id} value={place.label}>
+                          {place.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+                {otherPlaces.some((p) => p.kind === "lieu") && (
+                  <optgroup label="Lieux enregistrés">
+                    {otherPlaces
+                      .filter((p) => p.kind === "lieu")
+                      .map((place) => (
+                        <option key={place.id} value={place.label}>
+                          {place.label}
+                          {place.office && place.office !== effectiveOffice ? ` (${place.office})` : ""}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
             )}
           </Field>
-          <Field label="Heure de début" required error={fieldError("startTime")}>
-            {({ id, describedBy, invalid, required }) => (
-              <select
-                ref={startTimeRef}
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                aria-required={required || undefined}
-                className={cn(inputStyles, "tabular-nums")}
-                value={v.startTime}
-                onChange={(event) => update({ startTime: event.target.value })}
-              >
-                {times.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
 
-        {/* 6. Instructor, or « En salle » for code alone (F-2). */}
-        {codeAlone ? (
-          <div>
-            <p className="text-sm font-semibold text-ink">Type de séance</p>
-            <p className="mt-1.5 flex h-12 items-center gap-2 rounded-xl border border-line bg-subtle px-3.5 text-base font-semibold text-ink">
-              <School className="size-4 text-ink-subtle" aria-hidden />
-              En salle
-            </p>
-            <p className="mt-1.5 text-sm text-ink-subtle">Code de la route seul : ni moniteur ni véhicule, seul le créneau de l&apos;élève est réservé.</p>
-          </div>
-        ) : (
-          <Field label="Moniteur" required error={fieldError("instructorId")} hint={instructorHint}>
-            {({ id, describedBy, invalid, required }) => (
-              <select
-                ref={instructorRef}
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                aria-required={required || undefined}
-                className={inputStyles}
-                value={v.instructorId}
-                onChange={(event) => changeInstructor(event.target.value)}
-              >
-                <option value="" disabled>
-                  Choisir un moniteur
-                </option>
-                {planning.instructors.map((instructor) => (
-                  <option key={instructor.id} value={instructor.id}>
-                    {instructor.firstName} {instructor.lastName}
-                    {instructor.id === referentId ? " · moniteur attitré" : ""}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        )}
-
-        {/* Status (V-2): creation only. */}
-        {!editing && (
-          <fieldset>
-            <legend className="text-sm font-semibold text-ink">Statut</legend>
-            <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  { value: "confirme", label: "Confirmé", hint: "Le rendez-vous est planifié." },
-                  { value: "a_confirmer", label: "À confirmer", hint: "Le créneau est retenu, à confirmer plus tard." },
-                ] as const
-              ).map((option) => (
-                <label
-                  key={option.value}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-2.5 transition-colors",
-                    v.status === option.value ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="statut-rdv"
-                    value={option.value}
-                    checked={v.status === option.value}
-                    onChange={() => update({ status: option.value })}
-                    className="mt-0.5 size-4 shrink-0 accent-brand"
-                  />
-                  <span>
-                    <span className="block text-sm font-semibold text-ink">{option.label}</span>
-                    <span className="block text-xs text-ink-muted">{option.hint}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        {/* 7. Meeting place (R07). */}
-        <Field label="Lieu de rendez-vous" error={fieldError("meetingPoint")} hint="Les lieux enregistrés servent aux départs fréquents.">
-          {({ id, describedBy, invalid }) => (
-            <select
-              id={id}
-              aria-describedby={describedBy}
-              aria-invalid={invalid || undefined}
-              className={inputStyles}
-              value={v.meetingPoint}
-              onChange={(event) => update({ meetingPoint: event.target.value })}
-            >
-              <option value="">{defaultPlace ? `${defaultPlace.label} (par défaut)` : "Agence de l'élève (par défaut)"}</option>
-              {legacyPlace && <option value={legacyPlace}>{legacyPlace} (lieu actuel)</option>}
-              {otherPlaces.some((p) => p.kind === "agence") && (
-                <optgroup label="Autres agences">
-                  {otherPlaces
-                    .filter((p) => p.kind === "agence")
-                    .map((place) => (
-                      <option key={place.id} value={place.label}>
-                        {place.label}
-                      </option>
-                    ))}
-                </optgroup>
-              )}
-              {otherPlaces.some((p) => p.kind === "lieu") && (
-                <optgroup label="Lieux enregistrés">
-                  {otherPlaces
-                    .filter((p) => p.kind === "lieu")
-                    .map((place) => (
-                      <option key={place.id} value={place.label}>
-                        {place.label}
-                        {place.office && place.office !== effectiveOffice ? ` (${place.office})` : ""}
-                      </option>
-                    ))}
-                </optgroup>
-              )}
-            </select>
+          {/* 9. Weekly series (R06, F-4): creation only. */}
+          {!editing && (
+            <SeriesFields
+              repeat={v.repeat}
+              weekdays={v.weekdays}
+              weeks={v.weeks}
+              onRepeatChange={toggleRepeat}
+              onToggleWeekday={(day) => update({ weekdays: v.weekdays.includes(day) ? v.weekdays.filter((d) => d !== day) : [...v.weekdays, day] })}
+              onWeeksChange={(weeks) => update({ weeks })}
+              occurrences={occurrences}
+              error={fieldError("series") ?? (v.repeat && v.weekdays.length === 0 ? "Choisissez au moins un jour." : undefined)}
+            />
           )}
-        </Field>
+        </div>
 
         {/* 8. « Options du rendez-vous »: only the fields the motifs need. */}
         {showOptions && (
@@ -694,11 +692,11 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               aria-expanded={optionsOpen}
               aria-controls={ids.options}
               onClick={() => setOptionsOpen((o) => !o)}
-              className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left hover:bg-subtle"
+              className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 py-2 text-left lg:min-h-9 hover:bg-subtle"
             >
               <SlidersHorizontal className="size-4 shrink-0 text-ink-subtle" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-ink">Options du rendez-vous</span>
+              <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
+                <span className="block text-sm font-semibold text-ink lg:shrink-0">Options du rendez-vous</span>
                 <span className="block truncate text-xs text-ink-muted">
                   {[
                     showAgency ? effectiveOffice || null : null,
@@ -719,7 +717,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               </span>
               <ChevronDown className={cn("size-5 shrink-0 text-ink-subtle transition-transform", optionsOpen && "rotate-180")} aria-hidden />
             </button>
-            <div id={ids.options} hidden={!optionsOpen} className="space-y-4 border-t border-line p-3.5">
+            <div id={ids.options} hidden={!optionsOpen} className="space-y-3 border-t border-line p-3">
               {showAgency && (
                 <Field label="Agence" error={fieldError("office")}>
                   {({ id, describedBy, invalid }) => (
@@ -727,7 +725,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
                       id={id}
                       aria-describedby={describedBy}
                       aria-invalid={invalid || undefined}
-                      className={inputStyles}
+                      className={fieldStyles}
                       value={v.office}
                       onChange={(event) => update({ office: event.target.value })}
                     >
@@ -743,14 +741,14 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               )}
               {needs.vehicle && (
                 <>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Catégorie de permis" error={fieldError("licence")}>
                       {({ id, describedBy, invalid }) => (
                         <select
                           id={id}
                           aria-describedby={describedBy}
                           aria-invalid={invalid || undefined}
-                          className={inputStyles}
+                          className={fieldStyles}
                           value={v.licence}
                           // A new category takes its own gearbox (B78: automatic) unless « Boîte » is chosen again.
                           onChange={(event) => update({ licence: event.target.value, gearbox: "" })}
@@ -769,7 +767,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
                         <select
                           id={id}
                           aria-describedby={describedBy}
-                          className={inputStyles}
+                          className={fieldStyles}
                           value={v.gearbox}
                           onChange={(event) => update({ gearbox: event.target.value as Values["gearbox"], vehicleTouched: true })}
                         >
@@ -795,7 +793,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
                         id={id}
                         aria-describedby={describedBy}
                         aria-invalid={invalid || undefined}
-                        className={inputStyles}
+                        className={fieldStyles}
                         value={v.vehicle}
                         onChange={(event) => update({ vehicle: event.target.value, vehicleTouched: true })}
                       >
@@ -820,20 +818,6 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               )}
             </div>
           </div>
-        )}
-
-        {/* 9. Weekly series (R06, F-4): creation only. */}
-        {!editing && (
-          <SeriesFields
-            repeat={v.repeat}
-            weekdays={v.weekdays}
-            weeks={v.weeks}
-            onRepeatChange={toggleRepeat}
-            onToggleWeekday={(day) => update({ weekdays: v.weekdays.includes(day) ? v.weekdays.filter((d) => d !== day) : [...v.weekdays, day] })}
-            onWeeksChange={(weeks) => update({ weeks })}
-            occurrences={occurrences}
-            error={fieldError("series") ?? (v.repeat && v.weekdays.length === 0 ? "Choisissez au moins un jour." : undefined)}
-          />
         )}
 
         {/* 10. Financial exception (V-1): only when the alert blocks a driving motif, and by right. */}
@@ -890,11 +874,11 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
         </div>
 
         {/* 12. Buttons. */}
-        <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose}>
+        <div className="flex flex-col-reverse gap-2 border-t border-line pt-3 sm:flex-row sm:justify-end">
+          <Button variant="secondary" className="lg:h-9" onClick={onClose}>
             Annuler
           </Button>
-          <SubmitButton disabled={saveDisabled} aria-describedby={saveDisabled ? ids.availability : undefined} pendingLabel="Enregistrement…">
+          <SubmitButton className="lg:h-9" disabled={saveDisabled} aria-describedby={saveDisabled ? ids.availability : undefined} pendingLabel="Enregistrement…">
             {submitLabel}
           </SubmitButton>
         </div>

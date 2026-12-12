@@ -146,7 +146,7 @@ export function StudentCombobox({
           aria-invalid={invalid || undefined}
           aria-required
           placeholder="Rechercher un élève (nom, dossier)"
-          className={cn(inputStyles, "pr-11 pl-10")}
+          className={cn(inputStyles, "pr-11 pl-10 lg:h-9")}
           value={query}
           onChange={(event) => {
             onQueryChange(event.target.value);
@@ -165,7 +165,7 @@ export function StudentCombobox({
           aria-label={open ? "Fermer la liste des élèves" : "Afficher la liste des élèves"}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => (open ? setOpen(false) : openList())}
-          className="absolute top-1/2 right-1.5 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-ink-subtle hover:bg-subtle hover:text-ink"
+          className="absolute top-1/2 right-1.5 flex size-9 -translate-y-1/2 lg:size-8 items-center justify-center rounded-lg text-ink-subtle hover:bg-subtle hover:text-ink"
         >
           <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
         </button>
