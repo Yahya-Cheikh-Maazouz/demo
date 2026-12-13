@@ -47,7 +47,12 @@ export default function LoginPage({ searchParams }: PageProps<"/connexion">) {
     <RequireTenant>
       {/* Every sign-out and lost session lands here: the instructor pages saved offline go away. */}
       <ForgetOfflinePages />
-      <PageHeader title="Connexion" description="Connectez-vous pour accéder à votre espace." />
+      <PageHeader
+        eyebrow="Votre auto-école, en ligne"
+        title="Connexion"
+        description="Retrouvez votre parcours et vos services en vous connectant à votre espace."
+        className="mb-7 sm:mb-8"
+      />
       <Suspense fallback={<FormSkeleton />}>
         <LoginSection searchParams={searchParams} />
       </Suspense>

@@ -21,14 +21,16 @@ type SidebarFrameProps = {
   breakpoint?: SidebarBreakpoint;
   /** First click reduces the sidebar to icons; a second control can still hide it completely. */
   iconRail?: boolean;
+  /** Reserves the opener's space for roles without a desktop header when the sidebar is hidden. */
+  hiddenContentPad?: string;
   children: ReactNode;
 };
 
 /**
- * Desktop sidebar of every space (from `lg` by default). The gérant space can reduce it to an icon
+ * Desktop sidebar of every space (from `lg` by default). Account spaces can reduce it to an icon
  * rail, then hide it completely to give the page the full viewport width.
  */
-export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail = false, children }: SidebarFrameProps) {
+export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail = false, hiddenContentPad, children }: SidebarFrameProps) {
   const [mode, setMode] = useState<SidebarMode>("expanded");
   const toggleRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -68,14 +70,21 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
             </button>
             <div className="min-w-0 group-data-[collapsed]/sidebar:hidden">{brand}</div>
           </div>
-          <nav aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex min-h-0 flex-1 overflow-hidden px-3 py-2">
+          <nav aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2">
             {nav}
           </nav>
           <div className={cn("border-t border-line p-3", mode === "rail" && "flex justify-center p-2")}>
             {user}
           </div>
         </aside>
-        <div className={mode === "expanded" ? breakpoint.pad : mode === "rail" ? breakpoint.railPad ?? "" : ""}>{children}</div>
+        <div
+          className={cn(
+            mode === "expanded" ? breakpoint.pad : mode === "rail" ? breakpoint.railPad ?? "" : "",
+            mode === "hidden" && hiddenContentPad,
+          )}
+        >
+          {children}
+        </div>
         {mode === "hidden" && (
           <button
             ref={openerRef}

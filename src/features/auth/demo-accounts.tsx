@@ -1,11 +1,11 @@
 "use client";
 
-import type { RefObject } from "react";
-import { FlaskConical } from "lucide-react";
+import { useState, type RefObject } from "react";
+import { ArrowRight, ChevronDown, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { DemoAccount } from "@/lib/api/auth";
 
-/** Development helper: lists the demo accounts of the current auto-école and fills the form. */
+/** Development helper: choose a profile, then explicitly prefill the sign-in form. */
 export function DemoAccounts({
   accounts,
   formRef,
@@ -13,9 +13,13 @@ export function DemoAccounts({
   accounts: DemoAccount[];
   formRef: RefObject<HTMLFormElement | null>;
 }) {
-  function fill(account: DemoAccount) {
+  const [selectedEmail, setSelectedEmail] = useState(accounts[0]?.email ?? "");
+
+  function fill() {
+    const account = accounts.find((item) => item.email === selectedEmail);
     const form = formRef.current;
-    if (!form) return;
+    if (!account || !form) return;
+
     const email = form.elements.namedItem("email");
     const password = form.elements.namedItem("password");
     if (email instanceof HTMLInputElement) email.value = account.email;
@@ -24,50 +28,55 @@ export function DemoAccounts({
   }
 
   return (
-    <section
-      aria-labelledby="demo-accounts-title"
-      className="rounded-2xl border border-dashed border-line-strong bg-subtle/60 p-4"
-    >
-      <div className="flex items-start gap-2.5">
-        <FlaskConical className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
-        <div>
-          <h2 id="demo-accounts-title" className="text-sm font-semibold text-ink">
-            Comptes de démonstration
-          </h2>
-          <p className="text-xs text-ink-subtle">Visible en développement uniquement.</p>
-        </div>
-      </div>
-      <ul className="mt-2 divide-y divide-line">
-        {accounts.map((account) => (
-          <li key={account.email} className="flex items-center justify-between gap-3 py-3 last:pb-0">
-            <div className="min-w-0 text-sm">
-              <p className="font-semibold text-ink">
-                {account.label}
-                {account.totpCode && <span className="font-normal text-ink-muted"> · double authentification</span>}
-              </p>
-              <p className="truncate text-ink-muted">{account.email}</p>
-              {/* Wraps as whole items: no separator left dangling at the start of a line on mobile. */}
-              <p className="flex flex-wrap gap-x-3 text-ink-subtle">
-                <span className="whitespace-nowrap">
-                  Mot de passe <span className="font-medium text-ink-muted tabular-nums">{account.password}</span>
-                </span>
-                {account.totpCode && (
-                  <span className="whitespace-nowrap">
-                    Code <span className="font-medium text-ink-muted tabular-nums">{account.totpCode}</span>
-                  </span>
-                )}
-              </p>
-            </div>
+    <section aria-labelledby="demo-accounts-title" className="overflow-hidden rounded-2xl border border-line bg-subtle/45 shadow-card">
+      <details className="group">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 outline-none marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand [&::-webkit-details-marker]:hidden">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+            <FlaskConical className="size-4.5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span id="demo-accounts-title" className="block text-sm font-semibold text-ink">
+              Accès de démonstration
+            </span>
+            <span className="block text-xs text-ink-subtle">Choisissez un profil pour préremplir la connexion.</span>
+          </span>
+          <span className="hidden rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-muted ring-1 ring-line sm:inline-flex">
+            Développement
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-ink-subtle transition-transform duration-200 group-open:rotate-180" aria-hidden />
+        </summary>
+
+        <div className="border-t border-line px-4 py-4 sm:px-5">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <label className="block min-w-0 space-y-1.5" htmlFor="demo-profile">
+              <span className="block text-xs font-semibold text-ink-muted">Profil à tester</span>
+              <select
+                id="demo-profile"
+                value={selectedEmail}
+                onChange={(event) => setSelectedEmail(event.target.value)}
+                className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/15"
+              >
+                {accounts.map((account) => (
+                  <option key={account.email} value={account.email}>
+                    {account.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <Button
               variant="secondary"
-              onClick={() => fill(account)}
-              aria-label={`Utiliser le compte ${account.label.toLowerCase()} ${account.email}`}
+              size="md"
+              onClick={fill}
+              icon={<ArrowRight className="size-4" aria-hidden />}
             >
-              Utiliser
+              Remplir le formulaire
             </Button>
-          </li>
-        ))}
-      </ul>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-ink-subtle">
+            Les identifiants de test restent masqués jusqu&apos;au choix du profil.
+          </p>
+        </div>
+      </details>
     </section>
   );
 }

@@ -70,7 +70,7 @@ function IdentitySkeleton() {
 async function SidebarUser() {
   const user = await getInstructorUser();
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 group-data-[collapsed]/sidebar:justify-center">
       <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
         <Avatar initials={initials(user.firstName, user.lastName)} solid />
         <span className="min-w-0">
@@ -98,7 +98,8 @@ async function AgencyLine() {
   return (
     <a
       href={`tel:${tenant.phone.replace(/\s/g, "")}`}
-      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+      title="Appeler l'accueil"
+      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:p-0"
     >
       <CircleHelp className="size-5 shrink-0 text-brand" aria-hidden />
       <span className="min-w-0 group-data-[collapsed]/sidebar:sr-only">
@@ -122,6 +123,7 @@ const SIDEBAR_FROM_XL_OR_BUREAU: SidebarBreakpoint = {
   hide: "xl:hidden lg:group-has-[[data-bureau]]/shell:hidden",
   toggle: "xl:flex lg:group-has-[[data-bureau]]/shell:flex",
   pad: "xl:pl-64 lg:group-has-[[data-bureau]]/shell:pl-64",
+  railPad: "xl:pl-[4.5rem] lg:group-has-[[data-bureau]]/shell:pl-[4.5rem]",
 };
 
 export function InstructorShell({ children }: { children: ReactNode }) {
@@ -136,7 +138,9 @@ export function InstructorShell({ children }: { children: ReactNode }) {
       </a>
 
       <SidebarFrame
+        iconRail
         breakpoint={SIDEBAR_FROM_XL_OR_BUREAU}
+        hiddenContentPad="lg:pt-16"
         brand={
           <Suspense fallback={<TenantBrandSkeleton />}>
             <TenantBrand subtitle="Espace moniteur" href="/moniteur" />
@@ -167,7 +171,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
               </Suspense>
             </div>
             <p className="eyebrow hidden xl:block lg:group-has-[[data-bureau]]/shell:block">Espace moniteur</p>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3 group-data-[sidebar-mode=hidden]/sidebar:ml-auto">
               {/* Network / sync state and « File d'attente (N) » (M9); hidden in the Bureau view. */}
               <SyncBadge />
               <Suspense fallback={<IdentitySkeleton />}>

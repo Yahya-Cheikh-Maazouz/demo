@@ -47,7 +47,7 @@ export function LoginForm({
   const title = locked ? "Connexion temporairement bloquée" : suspended ? "Espace momentanément suspendu" : state.message;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {state.status === "error" && state.message ? (
         <div key={state.attempt} ref={alertRef} tabIndex={-1} className="rounded-2xl outline-none">
           <Alert
@@ -77,7 +77,7 @@ export function LoginForm({
         )
       )}
 
-      <form ref={formRef} action={formAction} noValidate className="space-y-5">
+      <form ref={formRef} action={formAction} noValidate className="space-y-4">
         {suite && <input type="hidden" name="suite" value={suite} />}
         <TextField
           label="E-mail"

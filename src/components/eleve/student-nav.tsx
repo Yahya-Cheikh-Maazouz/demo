@@ -135,7 +135,7 @@ function NavGroups({
   const sidebarCollapsed = useSidebarCollapsed();
   const collapsed = inSidebar && sidebarCollapsed;
   return (
-    <div className="space-y-5">
+    <div className={cn("space-y-5", collapsed && "space-y-2")}>
       {NAV_GROUPS.map((group) => (
         <div key={group.label}>
           <p
@@ -159,7 +159,7 @@ function NavGroups({
                     aria-label={count > 0 ? `${label}${unreadLabel(count)}` : undefined}
                     title={collapsed ? label : undefined}
                     className={cn(
-                      "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors",
+                      "relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0 group-data-[collapsed]/sidebar:h-10",
                       inSidebar
                         ? current
                           ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"

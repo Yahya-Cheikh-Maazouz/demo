@@ -37,7 +37,8 @@ async function HelpLine() {
   return (
     <a
       href={`tel:${tenant.phone.replace(/\s/g, "")}`}
-      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+      title="Appeler l'accueil"
+      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:p-0"
     >
       <CircleHelp className="size-5 shrink-0 text-brand" aria-hidden />
       <span className="min-w-0 group-data-[collapsed]/sidebar:sr-only">
@@ -94,7 +95,7 @@ function LogoutButton() {
 async function SidebarUser() {
   const person = await getStudentProfile();
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 group-data-[collapsed]/sidebar:justify-center">
       <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
         <Avatar initials={initials(person.firstName, person.lastName)} solid />
         <span className="min-w-0">
@@ -125,6 +126,8 @@ export function StudentShell({ children }: { children: ReactNode }) {
       </a>
 
       <SidebarFrame
+        iconRail
+        hiddenContentPad="lg:pt-16"
         brand={
           <Suspense fallback={<TenantBrandSkeleton />}>
             <TenantBrand subtitle="Espace élève" href="/eleve" />

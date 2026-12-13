@@ -27,7 +27,7 @@ function LogoutButton() {
 async function SidebarUser() {
   const user = await getSuperAdmin();
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 group-data-[collapsed]/sidebar:justify-center">
       <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
         <Avatar initials={initials(user.firstName, user.lastName)} solid />
         <span className="min-w-0">
@@ -74,6 +74,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </a>
 
       <SidebarFrame
+        iconRail
+        hiddenContentPad="lg:pt-16"
         brand={<PlatformBrand subtitle="Back-office" href="/admin" />}
         nav={
           <Suspense fallback={<AdminNavFallback variant="sidebar" />}>

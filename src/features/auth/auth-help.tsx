@@ -8,7 +8,7 @@ export async function AuthHelp() {
   // No school (platform host), or a school created a moment ago that has not set its phone yet.
   if (!tenant?.phone) return null;
   return (
-    <p className="flex flex-wrap items-center justify-center gap-x-1 text-sm text-ink-muted lg:justify-start">
+    <p className="flex min-h-10 flex-wrap items-center justify-center gap-x-1 border-t border-line/80 pt-2 text-sm text-ink-muted lg:justify-start">
       <span>Un souci pour vous connecter&nbsp;?</span>
       <a
         href={`tel:${tenant.phone.replace(/\s/g, "")}`}
@@ -25,7 +25,7 @@ export async function AuthHelp() {
 /** Same height as the help line, so the footer does not pop in. */
 export function AuthHelpSkeleton() {
   return (
-    <div className="flex min-h-11 items-center justify-center lg:justify-start">
+    <div className="flex min-h-11 items-center justify-center border-t border-line/80 pt-2 lg:justify-start">
       <Skeleton className="h-5 w-72 max-w-full" />
     </div>
   );
