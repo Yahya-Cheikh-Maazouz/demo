@@ -47,7 +47,7 @@ export const TRAINING_FILTERS: Array<{ key: TrainingFilter; label: string; title
   { key: "CS", label: "CS", title: "Conduite supervisée (CS)" },
 ];
 
-export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; instructor: string; page?: number; q: string };
+export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; instructor: string; financer: string; page?: number; q: string };
 
 export function parseStudentQuery(params: Record<string, string | string[] | undefined>): StudentQuery {
   const filter = STUDENT_FILTERS.some((f) => f.key === params.filtre) ? (params.filtre as StudentFilter) : "tous";
@@ -55,7 +55,8 @@ export function parseStudentQuery(params: Record<string, string | string[] | und
   const q = typeof params.q === "string" ? params.q.slice(0, 80) : "";
   const page = Number(params.page);
   const instructor = typeof params.moniteur === "string" ? params.moniteur : "";
-  return { filter, training, instructor, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
+  const financer = typeof params.financeur === "string" ? params.financeur : "";
+  return { filter, training, instructor, financer, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
 }
 
 export function studentsHref(query: StudentQuery): string {
@@ -63,6 +64,7 @@ export function studentsHref(query: StudentQuery): string {
   if (query.filter !== "tous") params.set("filtre", query.filter);
   if (query.training !== "toutes") params.set("formation", query.training);
   if (query.instructor) params.set("moniteur", query.instructor);
+  if (query.financer) params.set("financeur", query.financer);
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
@@ -90,6 +92,7 @@ export function filterStudents(rows: StudentDirectoryRow[], query: StudentQuery)
     row.archived === (query.filter === "archives") && MATCHERS[query.filter](row) &&
     (query.training === "toutes" || row.training === query.training) &&
     (!query.instructor || (row.referent?.id ?? "non_affecte") === query.instructor) &&
+    (!query.financer || row.financer === query.financer) &&
     matchesSearch(row, query.q)
   );
 }
