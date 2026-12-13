@@ -94,7 +94,7 @@ async function HomeOrFirstSection() {
           places={<Suspense fallback={<ExamsPlacesCardSkeleton />}><ExamsPlacesCard /></Suspense>}
         />
 
-        <section aria-labelledby="titre-statistiques" className="grid gap-2 not-has-[.dashboard-card]:hidden">
+        <section aria-labelledby="titre-statistiques" className="mt-1 grid gap-3 not-has-[.dashboard-card]:hidden">
           <h2 id="titre-statistiques" className="text-base leading-tight font-semibold text-ink">Statistiques des élèves et chiffre d’affaires</h2>
           <CardRow>
             <Suspense fallback={<StudentStatusesCardSkeleton />}>

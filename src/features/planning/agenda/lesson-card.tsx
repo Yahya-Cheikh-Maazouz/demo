@@ -124,6 +124,8 @@ export function densityFor(minutes: number): CardDensity {
 type LessonCardProps = {
   lesson: PlanningLesson;
   density: CardDensity;
+  /** Tighter card padding in the normal agenda; global view keeps its existing spacing. */
+  compactMargins?: boolean;
   style?: CSSProperties;
   className?: string;
   /**
@@ -157,6 +159,7 @@ type LessonCardProps = {
 export function LessonCard({
   lesson,
   density,
+  compactMargins = false,
   style,
   className,
   instructorInColumn = false,
@@ -184,7 +187,11 @@ export function LessonCard({
         "transition-[box-shadow,transform] duration-150",
         cardFrame(lesson),
         inRoom && "border-dashed",
-        density === "mini" ? "justify-center px-1.5" : "px-2 py-1",
+        density === "mini"
+          ? cn("justify-center", compactMargins ? "px-1" : "px-1.5")
+          : compactMargins
+            ? "px-1.5 py-0.5"
+            : "px-2 py-1",
         draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
         highlighted
           ? cn(HIGHLIGHT_CLASS, "z-20")

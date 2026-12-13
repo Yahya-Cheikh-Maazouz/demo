@@ -569,11 +569,21 @@ export function TimeGrid({
                   const minutes = ((span.end - span.start) * hourPx) / HOUR_PX;
                   // Half a narrow (week) column: under 1 h 30 the full card's zone 2 no longer fits, the compact one does.
                   const narrowLane = blockBands && place.lanes === 2 && minutes >= 45 && minutes < 90;
+                  // The global grid can shrink a two-hour slot to about 90 effective minutes.
+                  // Keep that card compact so a wrapped motif (e.g. « Examen blanc ») doesn't push
+                  // the signature status into the bottom border.
+                  const compactInGlobal = fit && minutes > 60 && minutes <= 90;
+                  const density = place.lanes > 2
+                    ? "mini"
+                    : narrowLane || compactInGlobal
+                      ? "compact"
+                      : densityFor(minutes);
                   return (
                     <LessonCard
                       key={item.id}
                       lesson={lesson}
-                      density={place.lanes > 2 ? "mini" : narrowLane ? "compact" : densityFor(minutes)}
+                      density={density}
+                      compactMargins={!fit}
                       instructorInColumn={column.namesInstructor}
                       // Past slots step back: muted colours, full colours again under the pointer.
                       className={Date.parse(lesson.end) <= nowMs ? "saturate-50 hover:saturate-100" : undefined}

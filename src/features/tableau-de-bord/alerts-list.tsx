@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleCheck } from "lucide-react";
+import { ChevronDown, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -49,6 +49,8 @@ const DETAILS: Partial<Record<DashboardAlertKind, { description: string; srActio
 };
 
 const hasDialog = (item: DashboardAlert) => item.details.length > 0 && DETAILS[item.kind] !== undefined;
+const PREVIEW_COUNT = 3;
+const ALERT_LIST_ID = "tdb-alertes-liste";
 
 /**
  * Rows of « Alertes à traiter »: a link to the page or to the « Demandes à traiter » card it is
@@ -56,8 +58,10 @@ const hasDialog = (item: DashboardAlert) => item.details.length > 0 && DETAILS[i
  */
 export function AlertRows({ items }: { items: DashboardAlert[] }) {
   const [openKind, setOpenKind] = useState<DashboardAlertKind | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const open = items.find((item) => item.kind === openKind) ?? null;
   const meta = open ? DETAILS[open.kind] : undefined;
+  const visibleItems = expanded ? items : items.slice(0, PREVIEW_COUNT);
 
   if (items.length === 0) {
     return (
@@ -72,8 +76,8 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
 
   return (
     <>
-      <ul className="mt-1 mb-1 divide-y divide-line">
-        {items.map((item) => {
+      <ul id={ALERT_LIST_ID} className="mt-1 divide-y divide-line">
+        {visibleItems.map((item) => {
           const content = (
             <>
               <span
@@ -88,7 +92,7 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
               <span className="min-w-0 flex-1 text-sm leading-tight text-ink">{item.label}</span>
             </>
           );
-          const rowClass = "flex w-full items-center gap-2 px-3 py-1 text-left transition-colors hover:bg-subtle";
+          const rowClass = "flex w-full items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-subtle";
           return (
             <li key={item.kind}>
               {hasDialog(item) ? (
@@ -110,6 +114,29 @@ export function AlertRows({ items }: { items: DashboardAlert[] }) {
           );
         })}
       </ul>
+      {items.length > PREVIEW_COUNT && (
+        <div className="flex flex-1 items-end px-3 py-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={ALERT_LIST_ID}
+            onClick={() => setExpanded((value) => !value)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border border-line bg-subtle/45 px-3 py-2 text-left transition-colors hover:border-brand/30 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-brand"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-ink">
+                {expanded ? "Réduire la liste" : `${items.length - PREVIEW_COUNT} autres alertes à vérifier`}
+              </span>
+              <span className="block text-xs text-ink-muted">
+                {expanded ? "Revenir aux priorités" : "Afficher toutes les alertes"}
+              </span>
+            </span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface text-brand">
+              <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} aria-hidden />
+            </span>
+          </button>
+        </div>
+      )}
 
       <Dialog
         open={open !== null}

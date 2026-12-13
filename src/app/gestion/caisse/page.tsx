@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Clock, HandCoins, ListChecks } from "lucide-react";
+import { CalendarDays, Clock, HandCoins, ListChecks } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -31,8 +31,15 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
 
   return (
     <div className="space-y-3">
-      <p className="-mt-4 text-base text-ink-muted sm:-mt-6">{formatDateLong(day.now)}</p>
-
+      <PageHeader
+        title="Caisse du jour"
+        actions={(
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-muted shadow-sm">
+            <CalendarDays aria-hidden className="size-4 text-brand" />
+            {formatDateLong(day.now)}
+          </span>
+        )}
+      />
       <dl className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
         <div className="rounded-xl bg-brand p-3 text-on-brand shadow-card sm:col-span-2 xl:col-span-2">
           <dt className="text-sm font-medium opacity-90">Total encaissé aujourd&apos;hui</dt>
@@ -95,8 +102,8 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
 function CashSkeleton() {
   return (
     <div className="space-y-3">
+      <PageHeader title="Caisse du jour" actions={<Skeleton className="h-8 w-40 rounded-full" />} />
       <LoadingLabel>Chargement de la caisse…</LoadingLabel>
-      <Skeleton className="h-5 w-48" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <Skeleton className="h-28 rounded-2xl sm:col-span-2" />
         {METHODS.map((m) => (
@@ -113,11 +120,8 @@ function CashSkeleton() {
 
 export default function GestionCashPage({ searchParams }: PageProps<"/gestion/caisse">) {
   return (
-    <>
-      <PageHeader title="Caisse du jour" />
-      <Suspense fallback={<CashSkeleton />}>
-        <CashContent searchParams={searchParams} />
-      </Suspense>
-    </>
+    <Suspense fallback={<CashSkeleton />}>
+      <CashContent searchParams={searchParams} />
+    </Suspense>
   );
 }
