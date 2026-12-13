@@ -29,6 +29,7 @@ const SECTION_PATHS: Record<StaffSection, string> = {
   evaluations: "/gestion/evaluations",
   caisse: "/gestion/caisse",
   administratif: "/gestion/administratif/devis-factures",
+  contrats: "/gestion/administratif/contrats",
   reglages: "/gestion/reglages",
   abonnement: "/gestion/abonnement",
 };
