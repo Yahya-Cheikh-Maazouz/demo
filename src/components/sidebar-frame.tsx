@@ -33,7 +33,7 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
   const toggleRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const reduced = mode !== "expanded";
-  const ToggleIcon = mode === "expanded" ? (iconRail ? PanelLeftClose : Menu) : PanelLeftOpen;
+  const ToggleIcon = mode === "hidden" ? PanelLeftOpen : mode === "rail" ? PanelLeftClose : iconRail ? PanelLeftClose : Menu;
   const changeMode = (next: SidebarMode, focusRef: RefObject<HTMLButtonElement | null>) => {
     setMode(next);
     window.requestAnimationFrame(() => focusRef.current?.focus());
@@ -54,35 +54,23 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
             <button
               ref={toggleRef}
               type="button"
-              onClick={() => changeMode(mode === "expanded" ? (iconRail ? "rail" : "hidden") : "expanded", toggleRef)}
+              onClick={() => {
+                if (mode === "expanded") changeMode(iconRail ? "rail" : "hidden", toggleRef);
+                else if (mode === "rail") changeMode("hidden", openerRef);
+              }}
               aria-expanded={mode === "expanded"}
               aria-controls="primary-sidebar"
-              aria-label={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Afficher le menu complet"}
-              title={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Afficher le menu complet"}
+              aria-label={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Masquer le menu et agrandir la page"}
+              title={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Masquer le menu et agrandir la page"}
               className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand/10 hover:text-ink"
             >
               <ToggleIcon className="size-5" aria-hidden />
             </button>
             <div className="min-w-0 group-data-[collapsed]/sidebar:hidden">{brand}</div>
           </div>
-          <nav aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex-1 overflow-y-auto px-3 py-2">
+          <nav aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex min-h-0 flex-1 overflow-hidden px-3 py-2">
             {nav}
           </nav>
-          {mode === "rail" && (
-            <div className="px-2 pb-2">
-              <button
-                type="button"
-                onClick={() => changeMode("hidden", openerRef)}
-                aria-expanded={true}
-                aria-controls="primary-sidebar"
-                aria-label="Masquer le menu et agrandir la page"
-                title="Masquer le menu et agrandir la page"
-                className="flex size-10 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2"
-              >
-                <PanelLeftClose className="size-5" aria-hidden />
-              </button>
-            </div>
-          )}
           <div className={cn("border-t border-line p-3", mode === "rail" && "flex justify-center p-2")}>
             {user}
           </div>

@@ -106,7 +106,7 @@ import {
   type StudentFixture,
 } from "./data";
 import { addDays, mondayOf, parisDateTime, parisMinutes, parisTime, parisWeekday, parisWeekKey, weekdayOf } from "@/lib/paris-time";
-import { notifyStudent } from "./student-space";
+import { notifyStudent, readStudentMessages, readStudentReminderHistory } from "./student-space";
 import { seedGuardians, trainingSuspension } from "./guardian";
 import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, welcomeGuardianAsAccompagnateur, type TrackRecord } from "./parcours-seed";
 // Import cycles: code-sessions.ts and evaluation.ts import this file too (and evaluation.ts imports
@@ -121,6 +121,7 @@ import { readStudentContractSummary, seedContracts } from "./contracts";
 import { instructorUnavailable, seedRule, unavailabilityIssues, vehicleUnavailable } from "./unavailability";
 import { seedPlanningDemo } from "./planning-seed";
 import { seedDashboardDemo, seedDashboardStudents } from "./dashboard-seed";
+import { seedReminderHistoryDemo } from "./student-reminder-seed";
 
 export { DEFAULT_TENANT_SLUG };
 
@@ -323,6 +324,8 @@ export type StudentPackage = { id: string; name: string; hours: number; price: n
 
 export type StudentRecord = {
   journal?: import("../student-reminders").JournalEntry[];
+  /** Private staff memos; never exposed through the student mailbox. */
+  internalNotes?: import("@/lib/types").StudentInternalNote[];
   profile: StudentProfile;
   package: StudentPackage;
   payments: Payment[];
@@ -1250,6 +1253,7 @@ function seedTenant(slug: string, now: Date): TenantState {
   // The staff dashboard's demo (6 Dec 2026): vehicles' contrôle technique, this month's exams and
   // their results, the former students' results. Last, for the same reason.
   if (!created) seedDashboardDemo(t, now);
+  if (!created) seedReminderHistoryDemo(t, now);
   return t;
 }
 
@@ -2704,6 +2708,21 @@ export function readStudentFile(tenantSlug: string, studentId: string, now: Date
   const upcoming = lessons.filter((l) => l.start > nowIso && isActive(l));
   const history = lessons.filter((l) => !(l.start > nowIso && isActive(l))).reverse();
   const balance = computeBalance(t, studentId, now);
+  const completedDriving = lessons.filter((lesson) => lesson.status === "effectue" && countsHours(lesson));
+  const completed = lessons.filter((lesson) => lesson.status === "effectue");
+  const noShows = lessons.filter((lesson) => lesson.noShow).length;
+  const attendedOrMissed = completed.length + noShows;
+  const monthCursor = new Date(`${dayKey(nowIso).slice(0, 7)}-01T12:00:00Z`);
+  const hoursByMonth = Array.from({ length: 6 }, (_, index) => {
+    const month = new Date(Date.UTC(monthCursor.getUTCFullYear(), monthCursor.getUTCMonth() - (5 - index), 15));
+    const key = `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, "0")}`;
+    return {
+      month: new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(month).replace(".", ""),
+      hours: completedDriving
+        .filter((lesson) => dayKey(lesson.start).slice(0, 7) === key)
+        .reduce((sum, lesson) => sum + lesson.durationHours, 0),
+    };
+  });
   return {
     now: nowIso,
     profile: s.profile,
@@ -2712,10 +2731,21 @@ export function readStudentFile(tenantSlug: string, studentId: string, now: Date
     history,
     documents: s.requiredDocuments,
     payments: [...s.payments].sort((a, b) => b.date.localeCompare(a.date)),
+    invoices: t.invoices.filter((invoice) => invoice.studentId === studentId).sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)),
+    installments: [...s.installments].sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
+    internalNotes: [...(s.internalNotes ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    communications: readStudentMessages(tenantSlug, studentId, now),
+    reminders: readStudentReminderHistory(tenantSlug, studentId, now),
     stats: {
       lastLesson: history.find((l) => l.status === "effectue") ?? null,
       nextLesson: upcoming[0] ?? null,
-      noShows: lessons.filter((l) => l.noShow).length,
+      noShows,
+      completedLessons: completed.length,
+      completedHours: completedDriving.reduce((sum, lesson) => sum + lesson.durationHours, 0),
+      cancellations: lessons.filter((lesson) => lesson.status === "annule" && !lesson.noShow).length,
+      lateCancellations: lessons.filter((lesson) => lesson.status === "annule" && lesson.cancellation?.late).length,
+      attendanceRate: attendedOrMissed > 0 ? Math.round((completed.length / attendedOrMissed) * 100) : null,
+      hoursByMonth,
     },
     contract: readStudentContractSummary(t, studentId, now),
     bookingControl: bookingControlOf(t, s, now, balance),

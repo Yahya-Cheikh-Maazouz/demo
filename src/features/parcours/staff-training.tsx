@@ -19,18 +19,20 @@ type StaffTrainingProps = {
   canManage: boolean;
   /** Relationships offered for a new accompagnateur (empty without "eleves.gerer"). */
   relationships: string[];
+  /** Livret overview already shows the milestones; keep this panel for AAC/CS-specific actions. */
+  compactLivret?: boolean;
 };
 
 /**
  * The training in the staff student file. B: the code (ETG) and the minimum hours. AAC / CS: the
  * 5 steps before the conduite accompagnée / supervisée, the log book state and the accompagnateurs.
  */
-export function StaffTraining({ studentId, firstName, track, readiness, canManage, relationships }: StaffTrainingProps) {
+export function StaffTraining({ studentId, firstName, track, readiness, canManage, relationships, compactLivret = false }: StaffTrainingProps) {
   if (track.profile === "B") {
     return (
-      <section aria-label="Code et heures obligatoires" className="grid gap-4 md:grid-cols-2">
-        <CodeStatusCard codeObtainedAt={track.codeObtainedAt} profile={track.profile} audience="equipe" />
-        <MinimumHoursCard hours={track.hours} gearbox={track.gearbox} />
+      <section aria-label="Code et heures obligatoires" className="grid gap-2.5 md:grid-cols-2">
+        <CodeStatusCard codeObtainedAt={track.codeObtainedAt} profile={track.profile} audience="equipe" compact />
+        <MinimumHoursCard hours={track.hours} gearbox={track.gearbox} compact />
       </section>
     );
   }
@@ -38,14 +40,14 @@ export function StaffTraining({ studentId, firstName, track, readiness, canManag
   const meta = TRAINING_PROFILE_META[track.profile];
   const missing = track.affi ? [] : missingLines(readiness);
   return (
-    <Card>
-      <CardHeader
+    <Card className="rounded-2xl">
+      <CardHeader compact
         icon={<meta.icon className="size-5" aria-hidden />}
         title={meta.full}
         description={`${phaseLabel(track.profile, track.phase)} · ${GEARBOX_META[track.gearbox].label.toLowerCase()}`}
         action={<TrainingBadge profile={track.profile} phase={track.phase} className="hidden sm:inline-flex" />}
       />
-      <CardBody className="space-y-6">
+      <CardBody compact={compactLivret} className={compactLivret ? "space-y-2.5" : "space-y-4"}>
         {missing.length > 0 && (
           <Alert tone="info" title="Avant l'AFFI, il reste :">
             <ul className="list-disc space-y-0.5 pl-5">
@@ -55,9 +57,9 @@ export function StaffTraining({ studentId, firstName, track, readiness, canManag
             </ul>
           </Alert>
         )}
-        <ParcoursChecklist steps={parcoursSteps(track, readiness, "equipe")} />
+        {!compactLivret && <ParcoursChecklist steps={parcoursSteps(track, readiness, "equipe")} />}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-subtle/70 px-4 py-3">
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/70 ${compactLivret ? "px-2.5 py-2" : "px-3 py-2.5"}`}>
           <p className="text-sm">
             <span className="font-semibold text-ink">Carnet de bord de l&apos;élève</span>
             <span className="block text-ink-muted">
@@ -75,7 +77,7 @@ export function StaffTraining({ studentId, firstName, track, readiness, canManag
           )}
         </div>
 
-        <section aria-labelledby={`accompagnateurs-${studentId}`} className="space-y-3">
+        <section aria-labelledby={`accompagnateurs-${studentId}`} className="space-y-1.5">
           <h3 id={`accompagnateurs-${studentId}`} className="flex items-center gap-2 font-bold text-ink">
             <Users className="size-4 text-brand" aria-hidden />
             Accompagnateurs

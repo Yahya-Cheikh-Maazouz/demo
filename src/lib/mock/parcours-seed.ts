@@ -60,6 +60,8 @@ export type TrackRecord = {
   rdvPrealable: RdvPrealableRecord | null;
   lessonKinds: Record<string, RecordedLessonKind>;
   offRoadLessonIds: string[];
+  /** School-side target dates for the steps shown on the student's livret. */
+  plannedStepDates?: Partial<Record<import("@/lib/types").TrainingStepId, string>>;
 };
 
 const EMPTY_TRACK: TrackRecord = Object.freeze({
@@ -69,6 +71,7 @@ const EMPTY_TRACK: TrackRecord = Object.freeze({
   rdvPrealable: null,
   lessonKinds: Object.freeze({}) as Record<string, RecordedLessonKind>,
   offRoadLessonIds: Object.freeze([]) as unknown as string[],
+  plannedStepDates: Object.freeze({}),
 });
 
 /** The student's record, or an empty one (read-only: do not mutate). */
@@ -78,7 +81,8 @@ export function trackOf(s: StudentRecord): TrackRecord {
 
 /** The student's record, created on the first write. */
 export function ensureTrack(s: StudentRecord): TrackRecord {
-  s.track ??= { codeObtainedAt: null, accompagnateurs: [], affi: null, rdvPrealable: null, lessonKinds: {}, offRoadLessonIds: [] };
+  s.track ??= { codeObtainedAt: null, accompagnateurs: [], affi: null, rdvPrealable: null, lessonKinds: {}, offRoadLessonIds: [], plannedStepDates: {} };
+  s.track.plannedStepDates ??= {};
   return s.track;
 }
 

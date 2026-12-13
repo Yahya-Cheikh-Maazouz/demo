@@ -450,7 +450,25 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
           {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
         />
         <div className="space-y-2 sm:col-span-2 xl:col-span-4">
-          <h3 className="font-semibold">Relances des élèves</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-brand-soft/35 p-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-ink">Relances des élèves</span>
+              <span className="block text-xs text-ink-muted">Le moteur d’envoi n’est pas connecté : cette préférence ne programme aucun message.</span>
+            </span>
+            <label className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink">
+              <input type="checkbox" role="switch" name="reminders.enabled" value="oui" checked={reminders.enabled}
+                onChange={(event) => setReminders((previous) => ({ ...previous, enabled: event.target.checked }))} />
+              Activer les règles automatiques
+            </label>
+            <label className="flex min-h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink">
+              Seuil d’inactivité
+              <input type="number" min={7} max={180} name="reminders.inactivityDays" value={reminders.inactivityDays}
+                onChange={(event) => setReminders((previous) => ({ ...previous, inactivityDays: Number(event.target.value) }))}
+                aria-label="Nombre de jours sans leçon avant de signaler une inactivité" className={`${inputStyles} h-8 w-20`} />
+              jours sans leçon
+            </label>
+            {errors?.["reminders.inactivityDays"] && <p className="text-xs font-medium text-danger">{errors["reminders.inactivityDays"]}</p>}
+          </div>
           <div className="grid gap-2 xl:grid-cols-2">
             {reminderReasons.map((reason) => {
               const rule = reminders[reason];

@@ -70,6 +70,8 @@ export async function saveRulesAction(prev: RulesActionState, formData: FormData
 
   try {
     const reminders = defaultReminderRules();
+    reminders.enabled = checked(formData, "reminders.enabled");
+    reminders.inactivityDays = Number(read(formData, "reminders.inactivityDays"));
     for (const reason of reminderReasons) {
       const prefix = `reminders.${reason}`;
       reminders[reason] = {

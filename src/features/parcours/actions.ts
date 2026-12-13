@@ -2,9 +2,9 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { addAccompagnateur, removeAccompagnateur, updateStudentTraining } from "@/lib/api/gestion";
+import { addAccompagnateur, removeAccompagnateur, updateStudentTraining, updateStudentTrainingStepDate } from "@/lib/api/gestion";
 import { recordRdvPrealable, setLessonKind, validateAffi } from "@/lib/api/moniteur";
-import type { LessonKindChoice, TrainingGearbox, TrainingProfile } from "@/lib/types";
+import type { LessonKindChoice, TrainingGearbox, TrainingProfile, TrainingStepId } from "@/lib/types";
 import { OTHER_ACCOMPAGNATEUR, type ParcoursActionState } from "./action-state";
 
 // Ids are opaque to the UI: only check they look like ids before calling the API.
@@ -13,6 +13,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PROFILES: TrainingProfile[] = ["B", "AAC", "CS"];
 const GEARBOXES: TrainingGearbox[] = ["manuelle", "automatique"];
 const LESSON_KINDS: LessonKindChoice[] = ["conduite", "conduite_accompagnateur", "rdv_pedagogique"];
+const TRAINING_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "affi", "rdv_prealable"];
 const KIND_LABELS: Record<LessonKindChoice, string> = {
   conduite: "leçon de conduite",
   conduite_accompagnateur: "leçon de conduite avec accompagnateur",
@@ -74,6 +75,32 @@ export async function updateTrainingAction(prev: ParcoursActionState, formData: 
   if (!result.data.changed) return { status: "info", message: "Aucun changement : la formation est déjà celle-ci.", attempt };
   refresh();
   return { status: "success", message: `Formation enregistrée : ${PROFILE_NAMES[result.data.track.profile]}.`, attempt };
+}
+
+/** Selecting a calendar date immediately marks a student-livret milestone as planned. */
+export async function setJourneyStepDateAction(prev: ParcoursActionState, formData: FormData): Promise<ParcoursActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const studentId = read(formData, "studentId");
+  const stepId = read(formData, "stepId") as TrainingStepId;
+  const targetDate = read(formData, "targetDate");
+  if (!ID.test(studentId)) return { status: "error", code: "introuvable", message: "Élève introuvable.", attempt };
+  if (!TRAINING_STEPS.includes(stepId)) return { status: "error", code: "etape", message: "Cette étape ne peut pas être planifiée.", attempt };
+  if (targetDate && !DAY.test(targetDate)) return { status: "error", code: "date", message: "Choisissez une date valide dans le calendrier.", attempt };
+
+  try {
+    const result = await updateStudentTrainingStepDate(studentId, stepId, targetDate || null);
+    if (!result.ok) return { status: "error", code: result.code, message: result.error, attempt };
+    if (!result.data.changed) return { status: "info", message: "Cette date est déjà enregistrée.", attempt };
+    refresh();
+    return {
+      status: "success",
+      message: targetDate ? "Étape planifiée." : "Date cible retirée.",
+      attempt,
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
 }
 
 export async function addAccompagnateurAction(prev: ParcoursActionState, formData: FormData): Promise<ParcoursActionState> {

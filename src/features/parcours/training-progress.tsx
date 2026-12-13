@@ -27,36 +27,38 @@ export function MinimumHoursCard({
   gearbox,
   headingLevel: Heading = "h2",
   className,
+  compact = false,
 }: {
   hours: TrainingHours;
   gearbox: TrainingGearbox;
   headingLevel?: "h2" | "h3";
   className?: string;
+  compact?: boolean;
 }) {
   const met = minimumHoursMet(hours);
   const openRoadMet = hours.requiredOpenRoad === null || (hours.openRoad ?? 0) >= hours.requiredOpenRoad;
   return (
-    <Card className={cn("flex flex-col p-5", className)}>
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
-          <Gauge className="size-5" aria-hidden />
+    <Card className={cn("flex flex-col", compact ? "rounded-2xl p-3" : "p-5", className)}>
+      <div className={cn("flex items-start", compact ? "gap-2" : "gap-3")}>
+        <span className={cn("flex shrink-0 items-center justify-center bg-brand-soft text-brand", compact ? "size-8 rounded-xl" : "size-10 rounded-2xl")}>
+          <Gauge className={compact ? "size-4" : "size-5"} aria-hidden />
         </span>
         <div className="min-w-0">
           <p className="eyebrow">Formation pratique</p>
-          <Heading className="mt-1 text-lg leading-snug font-extrabold tracking-[-0.02em] text-ink">{minimumHoursTitle(hours)}</Heading>
-          <Badge tone={met ? "success" : "info"} icon={met ? CircleCheck : TrendingUp} className="mt-2">
+          <Heading className={cn("leading-snug font-extrabold tracking-[-0.02em] text-ink", compact ? "mt-0.5 text-base" : "mt-1 text-lg")}>{minimumHoursTitle(hours)}</Heading>
+          <Badge tone={met ? "success" : "info"} icon={met ? CircleCheck : TrendingUp} className={compact ? "mt-1" : "mt-2"}>
             {met ? "Minimum atteint" : "En cours"}
           </Badge>
         </div>
       </div>
 
-      <div className="mt-5 space-y-4">
+      <div className={cn("space-y-3", compact ? "mt-3" : "mt-5 space-y-4")}>
         <div>
           <p className="flex items-baseline justify-between gap-3">
-            <span className="text-sm font-semibold text-ink-muted">Heures de conduite en auto-école</span>
-            <span className="text-xl font-extrabold whitespace-nowrap text-ink tabular-nums">
+            <span className={cn("font-semibold text-ink-muted", compact ? "text-xs" : "text-sm")}>Heures de conduite en auto-école</span>
+            <span className={cn("font-extrabold whitespace-nowrap text-ink tabular-nums", compact ? "text-lg" : "text-xl")}>
               {formatHours(hours.done)}
-              <span className="text-sm font-semibold text-ink-subtle"> / {formatHours(hours.required)}</span>
+              <span className={cn("font-semibold text-ink-subtle", compact ? "text-xs" : "text-sm")}> / {formatHours(hours.required)}</span>
             </span>
           </p>
           <div className="mt-2">
@@ -66,10 +68,10 @@ export function MinimumHoursCard({
         {hours.requiredOpenRoad !== null && (
           <div>
             <p className="flex items-baseline justify-between gap-3">
-              <span className="text-sm font-semibold text-ink-muted">Dont sur voies ouvertes à la circulation</span>
+              <span className={cn("font-semibold text-ink-muted", compact ? "text-xs" : "text-sm")}>Dont sur voies ouvertes à la circulation</span>
               <span className="font-extrabold whitespace-nowrap text-ink tabular-nums">
                 {formatHours(hours.openRoad ?? 0)}
-                <span className="text-sm font-semibold text-ink-subtle"> / {formatHours(hours.requiredOpenRoad)}</span>
+                <span className={cn("font-semibold text-ink-subtle", compact ? "text-xs" : "text-sm")}> / {formatHours(hours.requiredOpenRoad)}</span>
               </span>
             </p>
             <div className="mt-2">
@@ -79,7 +81,7 @@ export function MinimumHoursCard({
         )}
       </div>
 
-      <p className="mt-auto pt-4 text-sm text-ink-subtle">
+      <p className={cn("mt-auto text-ink-subtle", compact ? "pt-2 text-xs" : "pt-4 text-sm")}>
         {GEARBOX_META[gearbox].label} : {GEARBOX_META[gearbox].hint.charAt(0).toLowerCase() + GEARBOX_META[gearbox].hint.slice(1)} Seules
         les leçons effectuées avec l&apos;auto-école comptent.
       </p>
@@ -94,6 +96,7 @@ export function CodeStatusCard({
   audience = "eleve",
   headingLevel: Heading = "h2",
   className,
+  compact = false,
 }: {
   codeObtainedAt: string | null;
   profile: TrainingProfile;
@@ -101,31 +104,32 @@ export function CodeStatusCard({
   audience?: "eleve" | "equipe";
   headingLevel?: "h2" | "h3";
   className?: string;
+  compact?: boolean;
 }) {
   return (
-    <Card className={cn("flex flex-col p-5", className)}>
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
-          <GraduationCap className="size-5" aria-hidden />
+    <Card className={cn("flex flex-col", compact ? "rounded-2xl p-3" : "p-5", className)}>
+      <div className={cn("flex items-start", compact ? "gap-2" : "gap-3")}>
+        <span className={cn("flex shrink-0 items-center justify-center bg-brand-soft text-brand", compact ? "size-8 rounded-xl" : "size-10 rounded-2xl")}>
+          <GraduationCap className={compact ? "size-4" : "size-5"} aria-hidden />
         </span>
         <div className="min-w-0">
           <p className="eyebrow">Code de la route</p>
-          <Heading className="mt-1 text-lg leading-snug font-extrabold tracking-[-0.02em] text-ink">Examen du code (ETG)</Heading>
+          <Heading className={cn("leading-snug font-extrabold tracking-[-0.02em] text-ink", compact ? "mt-0.5 text-base" : "mt-1 text-lg")}>Examen du code (ETG)</Heading>
           {codeObtainedAt ? (
-            <Badge tone="success" icon={CircleCheck} className="mt-2">
+            <Badge tone="success" icon={CircleCheck} className={compact ? "mt-1" : "mt-2"}>
               Obtenu
             </Badge>
           ) : (
-            <Badge icon={CircleDashed} className="mt-2">
+            <Badge icon={CircleDashed} className={compact ? "mt-1" : "mt-2"}>
               Pas encore obtenu
             </Badge>
           )}
         </div>
       </div>
-      <p className="mt-5 text-xl font-extrabold text-ink">
+      <p className={cn("font-extrabold text-ink", compact ? "mt-3 text-lg" : "mt-5 text-xl")}>
         {codeObtainedAt ? `Obtenu le ${formatDate(codeObtainedAt)}` : "À obtenir"}
       </p>
-      <p className="mt-auto pt-4 text-sm text-ink-subtle">
+      <p className={cn("mt-auto text-ink-subtle", compact ? "pt-2 text-xs" : "pt-4 text-sm")}>
         {codeObtainedAt
           ? "Le code est valable 5 ans pour passer l'examen de conduite."
           : `${profile === "B" ? "" : "Indispensable avant l'AFFI. "}${

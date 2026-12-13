@@ -48,8 +48,12 @@ const id = (suffix: string) => `${EVALUATION_ANCHOR}-${suffix}`;
  * `#evaluation-depart` (links from the « À traiter » block and /gestion/evaluations). Renders
  * nothing for an unknown student. Needs "eleves.voir" (checked by the page). Render inside <Suspense>.
  */
-export async function StudentEvaluationCard({ studentId }: { studentId: string }) {
-  const [evaluation, user, readOnly] = await Promise.all([getStudentEvaluation(studentId), getStaffUser(), isReadOnly()]);
+export async function StudentEvaluationCard({ studentId, evaluation: providedEvaluation }: { studentId: string; evaluation?: StaffEvaluation | null }) {
+  const [evaluation, user, readOnly] = await Promise.all([
+    providedEvaluation === undefined ? getStudentEvaluation(studentId) : Promise.resolve(providedEvaluation),
+    getStaffUser(),
+    isReadOnly(),
+  ]);
   if (!evaluation) return null;
   const { status, result, student } = evaluation;
   const meta = STAFF_STATUS_META[status];
@@ -57,7 +61,7 @@ export async function StudentEvaluationCard({ studentId }: { studentId: string }
 
   return (
     <Card id={EVALUATION_ANCHOR} className="scroll-mt-24">
-      <CardHeader
+      <CardHeader compact
         title="Évaluation de départ"
         icon={<ClipboardCheck className="size-5" aria-hidden />}
         description={
@@ -67,7 +71,7 @@ export async function StudentEvaluationCard({ studentId }: { studentId: string }
           </>
         }
       />
-      <CardBody className="space-y-6">
+      <CardBody className="space-y-4 px-3 py-3 staff:lg:px-3 staff:lg:py-3">
         <p className="flex flex-wrap gap-2">
           <span className="sr-only">Statut : </span>
           <Badge tone={meta.tone} icon={meta.icon}>
@@ -87,7 +91,7 @@ export async function StudentEvaluationCard({ studentId }: { studentId: string }
             <Timeline evaluation={evaluation} result={result} />
             <StatusAlert evaluation={evaluation} result={result} readOnly={readOnly} />
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-3 lg:grid-cols-2">
               <DimensionScores result={result} headingId={id("aptitudes")} />
               <Plan evaluation={evaluation} result={result} />
             </div>
@@ -95,7 +99,7 @@ export async function StudentEvaluationCard({ studentId }: { studentId: string }
             <AttentionPoints points={result.attentionPoints} />
 
             {result.accompaniment && (
-              <section aria-labelledby={id("accompagnement")} className="rounded-2xl bg-subtle p-4">
+              <section aria-labelledby={id("accompagnement")} className="rounded-xl bg-subtle p-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <h3 id={id("accompagnement")} className="flex items-center gap-2 text-sm font-bold text-ink">
                     <Users className="size-4 text-ink-subtle" aria-hidden />
@@ -128,7 +132,7 @@ export async function StudentEvaluationCard({ studentId }: { studentId: string }
         {evaluation.previousAttempts.length > 0 && <CancelledAttempts attempts={evaluation.previousAttempts} />}
 
         {evaluation.canReset && status !== "a_realiser" && !readOnly && (
-          <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-ink-muted">
               L&apos;évaluation est verrouillée pour {student.firstName}. En cas d&apos;erreur, vous pouvez la faire repasser (motif
               obligatoire, enregistré dans le journal d&apos;activité).
@@ -175,20 +179,20 @@ function NotTaken({ evaluation }: { evaluation: StaffEvaluation }) {
 function Estimate({ evaluation, result }: { evaluation: StaffEvaluation; result: EvaluationResult }) {
   const { validation } = evaluation;
   return (
-    <dl className="grid gap-3 sm:grid-cols-3">
-      <div className="rounded-2xl bg-brand p-4 text-on-brand">
+    <dl className="grid gap-2 sm:grid-cols-3">
+      <div className="rounded-xl bg-brand p-3 text-on-brand">
         <dt className="text-xs font-bold tracking-[0.14em] uppercase">Volume prévisionnel</dt>
         <dd className="mt-1 text-3xl font-extrabold tracking-[-0.02em] tabular-nums">{rangeLabel(result.range)}</dd>
         <dd className="text-sm">Forfait {formatHours(result.packageHours)} pré-sélectionné</dd>
       </div>
-      <div className="rounded-2xl bg-subtle p-4">
+      <div className="rounded-xl bg-subtle p-3">
         <dt className="text-xs font-semibold text-ink-muted">Profil global</dt>
         <dd className="mt-1 text-2xl font-extrabold text-ink tabular-nums">{formatPercent(result.percent)}</dd>
         <dd className="text-sm text-ink-muted tabular-nums">
           {result.points} / {result.maxPoints} points
         </dd>
       </div>
-      <div className={cn("rounded-2xl p-4", validation ? "bg-success-soft" : "bg-subtle")}>
+      <div className={cn("rounded-xl p-3", validation ? "bg-success-soft" : "bg-subtle")}>
         <dt className="text-xs font-semibold text-ink-muted">Volume retenu</dt>
         <dd className="mt-1 text-2xl font-extrabold text-ink tabular-nums">{validation ? formatHours(validation.finalHours) : "À fixer"}</dd>
         <dd className="text-sm text-ink-muted">
@@ -346,7 +350,7 @@ function StatusAlert({ evaluation, result, readOnly }: { evaluation: StaffEvalua
 function Plan({ evaluation, result }: { evaluation: StaffEvaluation; result: EvaluationResult }) {
   const { validation } = evaluation;
   return (
-    <section aria-labelledby={id("plan")} className="rounded-2xl border border-line p-4 sm:p-5">
+    <section aria-labelledby={id("plan")} className="rounded-xl border border-line p-3">
       <p className="eyebrow">Plan de formation suggéré</p>
       <h3 id={id("plan")} className="mt-1 text-lg font-extrabold tracking-[-0.01em] text-ink">
         Un calendrier réaliste
@@ -383,7 +387,7 @@ function Plan({ evaluation, result }: { evaluation: StaffEvaluation; result: Eva
 function AttentionPoints({ points }: { points: string[] }) {
   if (points.length === 0) return null;
   return (
-    <section aria-labelledby={id("attention")} className="rounded-2xl border border-line p-4 sm:p-5">
+    <section aria-labelledby={id("attention")} className="rounded-xl border border-line p-3">
       <p className="eyebrow">Points d&apos;attention pédagogiques</p>
       <h3 id={id("attention")} className="mt-1 text-lg font-extrabold tracking-[-0.01em] text-ink">
         À vérifier pendant le bilan pratique
@@ -413,7 +417,7 @@ function QuoteAndSheet({ evaluation, canSeeQuotes }: { evaluation: StaffEvaluati
   if (!evaluation.sheetHref && !canSeeQuotes) return null;
 
   return (
-    <section aria-labelledby={id("devis")} className="space-y-3 rounded-2xl bg-subtle/70 p-4">
+    <section aria-labelledby={id("devis")} className="space-y-2 rounded-xl bg-subtle/70 p-3">
       <h3 id={id("devis")} className="text-sm font-bold text-ink">
         Fiche et devis
       </h3>

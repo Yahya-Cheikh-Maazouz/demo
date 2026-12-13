@@ -858,14 +858,19 @@ export type StudentRow = {
 export type StudentDirectoryRow = StudentRow & {
   pipeline: Exclude<DashboardPipelineStatus, "prospect">;
   pipelineLabel: string;
+  lastLessonAt: string | null;
   readyForExam: boolean;
   lowCredit: boolean;
   completedHours: number;
   amountDue: number | null;
+  /** Next unpaid scheduled instalment (null when no future due date is recorded). */
+  nextPaymentDueAt: string | null;
   financer: string;
   blocked: boolean;
   overdue: boolean;
   nephStatus: NephStatus;
+  /** Most recent reminder record, used for the list's contextual follow-up summary. */
+  lastReminder: import("./student-reminders").JournalEntry | null;
 };
 
 /** Everything the staff "fiche élève" shows. */
@@ -877,7 +882,25 @@ export type StudentFile = {
   history: Lesson[];
   documents: RequiredDocument[];
   payments: Payment[];
-  stats: { lastLesson: Lesson | null; nextLesson: Lesson | null; noShows: number };
+  invoices: Invoice[];
+  installments: Installment[];
+  /** Private staff notes, newest first. */
+  internalNotes: StudentInternalNote[];
+  /** Internal in-app messages and notifications, newest first. */
+  communications: Message[];
+  /** Recorded manual reminders and explicitly marked local demo simulations. */
+  reminders: import("./student-reminders").JournalEntry[];
+  stats: {
+    lastLesson: Lesson | null;
+    nextLesson: Lesson | null;
+    noShows: number;
+    completedLessons: number;
+    completedHours: number;
+    cancellations: number;
+    lateCancellations: number;
+    attendanceRate: number | null;
+    hoursByMonth: Array<{ month: string; hours: number }>;
+  };
   /** The student's training contract: header button « Créer / Reprendre / Faire signer / Voir le contrat ». */
   contract: StudentContractSummary;
   /** Booking control by the payments (Réglages > Règles), as it applies to this student today. */
@@ -1450,6 +1473,14 @@ export type Message = {
   sentAt: string;
   /** Received messages only: null while unread. */
   readAt: string | null;
+};
+
+/** Private staff memo attached to one student file; never included in the student mailbox. */
+export type StudentInternalNote = {
+  id: string;
+  body: string;
+  author: string;
+  createdAt: string;
 };
 
 export type Mailbox = {
@@ -2278,6 +2309,16 @@ export type GuardianDecisions = {
 /** Chosen by the school at enrolment (client's PDF, 4.A); separate from the gearbox. */
 export type TrainingProfile = "B" | "AAC" | "CS";
 
+/** Milestones the school may give a target date in the staff-side student livret. */
+export type TrainingStepId =
+  | "evaluation_initiale"
+  | "code"
+  | "conduite"
+  | "rdv_pedagogique"
+  | "livret_remc"
+  | "affi"
+  | "rdv_prealable";
+
 /** BM ("manuelle"): 20 h minimum, 15 h of them on roads open to traffic. BA ("automatique"): 13 h minimum. */
 export type TrainingGearbox = Vehicle["gearbox"];
 
@@ -2359,6 +2400,8 @@ export type TrainingTrack = {
   affi: AffiRecord | null;
   rdvPrealable: RdvPrealableRecord | null;
   carnetUnlocked: boolean;
+  /** Per-milestone target dates set by the school; selecting one marks that milestone as planned. */
+  plannedStepDates: Partial<Record<TrainingStepId, string>>;
 };
 
 /** Access to the log book; "profil": a B student has none, "affi": AAC / CS before the AFFI. */

@@ -38,17 +38,17 @@ const sectionTitle = "text-sm font-bold text-ink";
 
 function Stat({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
   return (
-    <div className="rounded-2xl bg-subtle/70 px-4 py-3">
+    <div className="rounded-xl bg-subtle/70 px-3 py-2.5">
       <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-xl font-extrabold tracking-[-0.02em] text-ink tabular-nums">{value}</dd>
+      <dd className="mt-0.5 text-lg font-extrabold tracking-[-0.02em] text-ink tabular-nums">{value}</dd>
       {detail && <dd className="mt-0.5 text-xs text-ink-subtle">{detail}</dd>}
     </div>
   );
 }
 
 /** Render inside <Suspense>. Nothing for an unknown student. */
-export async function FieldRecordCard({ studentId }: { studentId: string }) {
-  const record = await getStudentFieldRecord(studentId);
+export async function FieldRecordCard({ studentId, record: providedRecord }: { studentId: string; record?: StaffFieldRecord | null }) {
+  const record = providedRecord === undefined ? await getStudentFieldRecord(studentId) : providedRecord;
   if (!record) return null;
   const { hours, remc, schemas, observations, mockExams, proofs, student } = record;
   const lastExam = mockExams[0] ?? null;
@@ -58,7 +58,7 @@ export async function FieldRecordCard({ studentId }: { studentId: string }) {
 
   return (
     <Card id={FIELD_RECORD_ANCHOR} className="scroll-mt-24">
-      <CardHeader
+      <CardHeader compact
         title="Suivi terrain"
         description={`Saisi par les moniteurs sur la tablette et au bureau · ${FILIERE_LABELS[student.filiere]}`}
         icon={<TabletSmartphone className="size-5" aria-hidden />}
@@ -70,7 +70,7 @@ export async function FieldRecordCard({ studentId }: { studentId: string }) {
           ) : undefined
         }
       />
-      <CardBody className="space-y-7">
+      <CardBody className="space-y-2.5 px-3 py-2.5 staff:lg:px-3 staff:lg:py-2.5">
         {record.openConflicts > 0 && (
           <p className="text-sm text-ink-muted">
             Une saisie de tablette sur ce dossier attend votre décision :{" "}
@@ -81,7 +81,7 @@ export async function FieldRecordCard({ studentId }: { studentId: string }) {
           </p>
         )}
 
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
           <Stat label="Heures réalisées" value={formatHours(hours.done)} detail="Leçons de conduite et examens blancs effectués" />
           <Stat
             label="Heures évaluées"
@@ -168,11 +168,11 @@ export async function FieldRecordCard({ studentId }: { studentId: string }) {
 function RemcGridSummary({ grid }: { grid: RemcGrid }) {
   return (
     <>
-      <ul className="mt-2.5 grid gap-3 lg:grid-cols-2">
+      <ul className="mt-2 grid gap-2 lg:grid-cols-2">
         {grid.competences.map((competence) => {
           const status = COMPETENCE_STATUS_META[competence.status];
           return (
-            <li key={competence.code} className="rounded-2xl border border-line p-3.5">
+            <li key={competence.code} className="rounded-xl border border-line p-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h4 className="min-w-0 text-sm font-bold text-ink">
                   {competence.code} · {competence.title}
@@ -190,7 +190,7 @@ function RemcGridSummary({ grid }: { grid: RemcGrid }) {
                   {status.label}
                 </Badge>
               </p>
-              <ul className="mt-3 space-y-2 border-t border-line pt-3">
+              <ul className="mt-1.5 space-y-1 border-t border-line pt-1.5">
                 {competence.skills.map((skill) => (
                   <li key={skill.id} className="flex items-start justify-between gap-3 text-sm">
                     <span className="min-w-0 text-ink-muted">{skill.label}</span>

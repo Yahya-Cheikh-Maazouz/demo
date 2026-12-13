@@ -31,7 +31,7 @@ import type {
 } from "@/lib/types";
 import * as platform from "./platform";
 import { CONFIGURABLE_PLANNING_PERMISSIONS, ROLE_RIGHT_GROUPS } from "@/lib/permissions";
-import { fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { DEFAULT_TENANT_SLUG, fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
 import { relabelRulePlaces } from "./unavailability";
 
 // ---------------------------------------------------------------------------
@@ -111,7 +111,16 @@ export function writeDeleteHourPack(tenantSlug: string, actor: User, packId: str
 // Rules
 
 export function readRules(tenantSlug: string, now: Date): SchoolRules {
-  return structuredClone(tenantState(tenantSlug, now).settings.rules);
+  const t = tenantState(tenantSlug, now);
+  // The default demo school starts with every reminder rule visible in simulation, matching the
+  // walkthrough. The mock backend never sends e-mail or SMS; other schools keep manual defaults.
+  if (tenantSlug === DEFAULT_TENANT_SLUG && !t.settings.rules.reminders) {
+    const reminders = defaultReminderRules();
+    reminders.enabled = true;
+    for (const reason of reminderReasons) reminders[reason].automatic = true;
+    t.settings.rules.reminders = reminders;
+  }
+  return structuredClone(t.settings.rules);
 }
 
 const yesNo = (value: boolean) => (value ? "oui" : "non");
@@ -239,6 +248,10 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
     fieldErrors.cashValidationThreshold = "Indiquez un montant entre 0 et 10 000 €.";
   }
   const reminders = rules?.reminders ?? t.settings.rules.reminders ?? defaultReminderRules();
+  if (typeof reminders.enabled !== "boolean") fieldErrors["reminders.enabled"] = "Choisissez le mode de relance.";
+  if (!Number.isInteger(reminders.inactivityDays) || reminders.inactivityDays < 7 || reminders.inactivityDays > 180) {
+    fieldErrors["reminders.inactivityDays"] = "Indiquez un seuil entre 7 et 180 jours.";
+  }
   for (const reason of reminderReasons) {
     const rule = reminders[reason];
     if (!rule || !Number.isInteger(rule.days) || rule.days < 1 || rule.days > 30 ||
@@ -283,6 +296,12 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
   const before = t.settings.rules;
   const actorName = fullName(actor);
   const previousRules = before.reminders ?? defaultReminderRules();
+  if (previousRules.enabled !== reminders.enabled) {
+    logAudit(t, actorName, "regles", `Relances automatiques · ${reminders.enabled ? "activées" : "désactivées"}`, now);
+  }
+  if (previousRules.inactivityDays !== reminders.inactivityDays) {
+    logAudit(t, actorName, "regles", `Seuil d’inactivité · ${reminders.inactivityDays} jours`, now);
+  }
   for (const reason of reminderReasons) {
     const rule = reminders[reason];
     const old = previousRules[reason];

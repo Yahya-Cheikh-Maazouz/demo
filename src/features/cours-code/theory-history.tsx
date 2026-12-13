@@ -88,7 +88,7 @@ function EntryBadge({ entry, now }: { entry: TheoryHistoryEntry; now: string }) 
  * can check every theme was covered before the code exam. Render inside <Suspense> with
  * <TheoryHistoryCardSkeleton />; the page has already checked eleves.voir.
  */
-export async function TheoryHistoryCard({ studentId }: { studentId: string }) {
+export async function TheoryHistoryCard({ studentId, compact = false }: { studentId: string; compact?: boolean }) {
   const [history, user] = await Promise.all([getStudentTheoryHistory(studentId), getStaffUser()]);
   if (!history) return null;
   const { now, entries, themes } = history;
@@ -98,8 +98,8 @@ export async function TheoryHistoryCard({ studentId }: { studentId: string }) {
   const ratio = themes.length > 0 ? followed / themes.length : 0;
 
   return (
-    <Card>
-      <CardHeader
+    <Card className={compact ? "overflow-hidden rounded-2xl" : undefined}>
+      <CardHeader compact={compact}
         title="Formation théorique"
         description={`Cours de code en salle · ${followed}/${themes.length} thèmes officiels suivis`}
         icon={<GraduationCap className="size-5" aria-hidden />}
@@ -111,7 +111,7 @@ export async function TheoryHistoryCard({ studentId }: { studentId: string }) {
           ) : undefined
         }
       />
-      <CardBody className="space-y-5">
+      <CardBody compact={compact} className={compact ? "space-y-2.5" : "space-y-5"}>
         <div>
           <div aria-hidden className="h-2 overflow-hidden rounded-full bg-subtle">
             <div className="h-full rounded-full bg-success" style={{ width: `${Math.round(ratio * 100)}%` }} />
@@ -134,7 +134,7 @@ export async function TheoryHistoryCard({ studentId }: { studentId: string }) {
             {rows.map(({ theme, status, entry }) => {
               const meta = THEME_META[status];
               return (
-                <li key={theme} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+            <li key={theme} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${compact ? "px-2.5 py-1.5" : "px-4 py-2.5"}`}>
                   <span className="min-w-0 text-sm font-medium text-ink">{theme}</span>
                   <span className="flex items-center gap-2">
                     {entry && <span className="text-xs text-ink-subtle tabular-nums">{formatDateShort(entry.start)}</span>}
@@ -155,7 +155,7 @@ export async function TheoryHistoryCard({ studentId }: { studentId: string }) {
           ) : (
             <ul className="mt-2 space-y-2">
               {entries.map((entry) => (
-                <li key={entry.sessionId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-subtle px-4 py-2.5">
+                <li key={entry.sessionId} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-subtle ${compact ? "px-2.5 py-1.5" : "px-4 py-2.5"}`}>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-ink">{entry.theme}</span>
                     <span className="block text-xs text-ink-muted">

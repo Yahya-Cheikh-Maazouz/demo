@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { UserPlus } from "lucide-react";
 import { AccessDenied } from "@/components/gestion/access-denied";
-import { ButtonLink } from "@/components/ui/button";
 import { QuotaNotice } from "@/features/abonnement/quota-notice";
-import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { parseStudentQuery } from "@/features/eleves/student-filters";
 import { StudentList } from "@/features/eleves/student-list";
@@ -27,18 +24,10 @@ async function StudentsContent({ searchParams }: { searchParams: PageProps<"/ges
       query={parseStudentQuery(params)}
       reminders={rules?.reminders}
       canManageReminders={can(user, "regles.gerer")}
+      canAddStudents={can(user, "eleves.gerer")}
+      canPlanLessons={can(user, "planning.gerer")}
+      canCollectPayments={can(user, "caisse.encaisser")}
     />
-  );
-}
-
-/** "Nouvel élève", for the people who enrol students. */
-async function NewStudentLink() {
-  const user = await getStaffUser();
-  if (!can(user, "eleves.gerer")) return null;
-  return (
-    <ButtonLink href="/gestion/eleves/nouveau" icon={<UserPlus className="size-4" aria-hidden />}>
-      Nouvel élève
-    </ButtonLink>
   );
 }
 
@@ -57,15 +46,6 @@ function StudentsSkeleton() {
 export default function GestionStudentsPage({ searchParams }: PageProps<"/gestion/eleves">) {
   return (
     <>
-      <PageHeader
-        title="Élèves"
-        description="Dossiers, soldes d'heures et pièces de vos élèves."
-        actions={
-          <Suspense fallback={<Skeleton className="h-11 w-36 rounded-xl" />}>
-            <NewStudentLink />
-          </Suspense>
-        }
-      />
       {/* From 80 % of the plan's active students: the gérant is warned where he enrols them. */}
       <Suspense fallback={null}>
         <QuotaNotice keys={["students"]} />

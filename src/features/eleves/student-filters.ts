@@ -4,10 +4,10 @@ import type { StudentDirectoryRow, TrainingProfile } from "@/lib/types";
 export const STUDENT_FILTERS = [
   { key: "tous", label: "Tous" },
   { key: "conduite", label: "Conduite" },
-  { key: "code", label: "Code" },
+  { key: "code", label: "Code de la route" },
   { key: "incomplet", label: "Dossier incomplet" },
   { key: "solde", label: "Forfait bientôt épuisé" },
-  { key: "pret", label: "Prêt à l’examen" },
+  { key: "pret", label: "Prêt pour l’examen" },
   { key: "examen_planifie", label: "Examen planifié" },
   { key: "archives", label: "Archivés" },
 ] as const;
@@ -47,7 +47,8 @@ export const TRAINING_FILTERS: Array<{ key: TrainingFilter; label: string; title
   { key: "CS", label: "CS", title: "Conduite supervisée (CS)" },
 ];
 
-export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; instructor: string; financer: string; page?: number; q: string };
+export type StudentSort = "nom" | "heures" | "solde";
+export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; instructor: string; financer: string; sort: StudentSort; direction: "asc" | "desc"; page?: number; q: string };
 
 export function parseStudentQuery(params: Record<string, string | string[] | undefined>): StudentQuery {
   const filter = STUDENT_FILTERS.some((f) => f.key === params.filtre) ? (params.filtre as StudentFilter) : "tous";
@@ -56,7 +57,9 @@ export function parseStudentQuery(params: Record<string, string | string[] | und
   const page = Number(params.page);
   const instructor = typeof params.moniteur === "string" ? params.moniteur : "";
   const financer = typeof params.financeur === "string" ? params.financeur : "";
-  return { filter, training, instructor, financer, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
+  const sort = params.tri === "heures" || params.tri === "solde" ? params.tri : "nom";
+  const direction = params.sens === "desc" ? "desc" : "asc";
+  return { filter, training, instructor, financer, sort, direction, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
 }
 
 export function studentsHref(query: StudentQuery): string {
@@ -65,6 +68,8 @@ export function studentsHref(query: StudentQuery): string {
   if (query.training !== "toutes") params.set("formation", query.training);
   if (query.instructor) params.set("moniteur", query.instructor);
   if (query.financer) params.set("financeur", query.financer);
+  if (query.sort !== "nom") params.set("tri", query.sort);
+  if (query.direction !== "asc") params.set("sens", query.direction);
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();

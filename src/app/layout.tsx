@@ -26,7 +26,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fr" className={`${bricolage.variable} h-full antialiased`}>
+    <html lang="fr" className={`${bricolage.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-dvh">
         <Suspense fallback={null}>
           <TenantTheme />

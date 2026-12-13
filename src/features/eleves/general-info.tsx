@@ -15,8 +15,8 @@ import { ArchiveButton } from "./archive-button";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-line px-5 py-4">
-      <h3 className="mb-3 text-xs font-bold tracking-wide text-ink-subtle uppercase">{title}</h3>
+    <section className="border-t border-line px-3.5 py-2">
+      <h3 className="mb-1.5 text-[10px] font-bold tracking-wide text-ink-subtle uppercase">{title}</h3>
       {children}
     </section>
   );
@@ -24,9 +24,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 py-1.5">
-      <dt className="shrink-0 text-sm text-ink-subtle">{label}</dt>
-      <dd className="text-right text-sm font-semibold text-ink">{children}</dd>
+    <div className="flex items-start justify-between gap-2 py-0.5">
+      <dt className="shrink-0 text-xs text-ink-subtle">{label}</dt>
+      <dd className="text-right text-xs font-semibold leading-snug text-ink">{children}</dd>
     </div>
   );
 }
@@ -51,16 +51,16 @@ export function GeneralInfo({
 }) {
   const phoneHref = `tel:${profile.phone.replace(/\s/g, "")}`;
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-col items-center gap-3 bg-brand-soft/60 px-6 pt-6 pb-5 text-center">
-        <span className="rounded-full bg-surface p-1 shadow-card">
-          <Avatar initials={initials(profile.firstName, profile.lastName)} size="lg" />
+    <Card className="overflow-hidden rounded-2xl">
+      <div className="flex flex-col items-center gap-1.5 bg-brand-soft/60 px-3.5 pt-3 pb-2.5 text-center">
+        <span className="rounded-full bg-surface p-0.5 shadow-card">
+          <Avatar initials={initials(profile.firstName, profile.lastName)} size="md" />
         </span>
         <div>
-          <h2 className="text-xl font-bold text-ink">
+          <h2 className="text-base font-bold text-ink">
             {profile.firstName} {profile.lastName}
           </h2>
-          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+          <div className="mt-1 flex flex-wrap justify-center gap-1">
             {profile.archived ? (
               <Badge icon={CircleMinus}>Archivé</Badge>
             ) : (
@@ -152,7 +152,7 @@ export function GeneralInfo({
 
         <Section title="Représentant légal">
           {profile.legalGuardian ? (
-            <div className="space-y-1 text-sm">
+            <div className="space-y-0.5 text-xs">
               <p className="font-semibold text-ink">
                 {profile.legalGuardian.name}
                 {profile.legalGuardian.quality && (
@@ -163,18 +163,18 @@ export function GeneralInfo({
               <p className="break-all text-ink-muted">{profile.legalGuardian.email}</p>
             </div>
           ) : (
-            <p className="rounded-xl bg-subtle px-3 py-2.5 text-sm text-ink-muted">Non concerné · élève majeur</p>
+            <p className="rounded-lg bg-subtle px-2.5 py-2 text-xs text-ink-muted">Non concerné · élève majeur</p>
           )}
         </Section>
 
         <Section title="Moniteur référent">
-          <div className="flex items-center gap-3">
-            <Avatar initials={initials(profile.referentInstructor.firstName, profile.referentInstructor.lastName)} />
+          <div className="flex items-center gap-2">
+            <Avatar initials={initials(profile.referentInstructor.firstName, profile.referentInstructor.lastName)} size="sm" />
             <div>
-              <p className="font-semibold text-ink">
+              <p className="text-xs font-semibold text-ink">
                 {profile.referentInstructor.firstName} {profile.referentInstructor.lastName}
               </p>
-              <p className="text-sm text-ink-muted">Référent·e pédagogique</p>
+              <p className="text-[11px] text-ink-muted">Référent·e pédagogique</p>
             </div>
           </div>
           <Row label="Réservation limitée au référent">{profile.restrictedToReferent ? "Oui" : "Non"}</Row>
@@ -182,11 +182,11 @@ export function GeneralInfo({
 
         <Section title="Disponibilités">
           {profile.availabilities.length === 0 ? (
-            <p className="text-sm text-ink-subtle">Non renseignées</p>
+            <p className="text-xs text-ink-subtle">Non renseignées</p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="space-y-1">
               {profile.availabilities.map((a) => (
-                <li key={`${a.day}-${a.from}`} className="flex justify-between rounded-xl bg-subtle px-3 py-2 text-sm">
+                <li key={`${a.day}-${a.from}`} className="flex justify-between rounded-lg bg-subtle px-2.5 py-1.5 text-xs">
                   <span className="font-semibold text-ink">{a.day}</span>
                   <span className="text-ink-muted tabular-nums">
                     {a.from} – {a.to}
@@ -199,7 +199,7 @@ export function GeneralInfo({
       </dl>
 
       {canManage && (
-        <div className="flex justify-center border-t border-line px-5 py-4">
+        <div className="flex justify-center border-t border-line px-3 py-2">
           <ArchiveButton studentId={profile.id} archived={profile.archived} name={`${profile.firstName} ${profile.lastName}`} />
         </div>
       )}

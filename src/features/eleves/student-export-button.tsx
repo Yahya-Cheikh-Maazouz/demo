@@ -4,6 +4,7 @@ import { ArrowDownToLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, formatHours, formatTime, maskNeph } from "@/lib/format";
 import type { StudentDirectoryRow } from "@/lib/types";
+import { useStudentSelection } from "./student-selection";
 
 const csvCell = (value: string | number) => {
   const text = String(value).replace(/[\r\n]+/g, " ");
@@ -12,9 +13,11 @@ const csvCell = (value: string | number) => {
 };
 
 export function StudentExportButton({ rows }: { rows: StudentDirectoryRow[] }) {
+  const { selectedIds } = useStudentSelection();
+  const selectedRows = selectedIds.length ? rows.filter((row) => selectedIds.includes(row.id)) : rows;
   const download = () => {
     const headings = ["Nom", "Prénom", "Formation", "Statut", "Heures effectuées", "Heures financées", "Heures disponibles", "Prochaine leçon", "Moniteur", "Solde dû", "Financeur", "NEPH"];
-    const records = rows.map((row) => [
+    const records = selectedRows.map((row) => [
       row.lastName,
       row.firstName,
       row.training,
@@ -46,8 +49,8 @@ export function StudentExportButton({ rows }: { rows: StudentDirectoryRow[] }) {
       size="sm"
       icon={<ArrowDownToLine className="size-3.5" aria-hidden />}
       onClick={download}
-      disabled={rows.length === 0}
-      aria-label={`Exporter les ${rows.length} élèves filtrés au format CSV`}
+      disabled={selectedRows.length === 0}
+      aria-label={`Exporter les ${selectedRows.length} élèves au format CSV`}
     >
       Exporter
     </Button>

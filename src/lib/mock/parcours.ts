@@ -26,6 +26,7 @@ import type {
   RdvPrealableRecord,
   StudentParcours,
   TrainingInput,
+  TrainingStepId,
   TrainingTrack,
   User,
 } from "@/lib/types";
@@ -95,6 +96,7 @@ function trackView(t: TenantState, s: StudentRecord): TrainingTrack {
     affi: track.affi,
     rdvPrealable: track.rdvPrealable,
     carnetUnlocked: s.profile.training !== "B" && track.affi !== null,
+    plannedStepDates: track.plannedStepDates ?? {},
   };
 }
 
@@ -177,6 +179,51 @@ export function readStaffTraining(
 }
 
 const PROFILE_NAMES = { B: "formation traditionnelle (B)", AAC: "conduite accompagnée (AAC)", CS: "conduite supervisée (CS)" } as const;
+const PLANNABLE_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "affi", "rdv_prealable"];
+
+/** Saves or removes a target date for a milestone in the staff-side student livret. */
+export function writeTrainingStepDate(
+  tenantSlug: string,
+  actor: User,
+  studentId: string,
+  stepId: TrainingStepId,
+  targetDate: string | null,
+  now: Date,
+): ActionResult<{ changed: boolean }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return NOT_FOUND_STUDENT;
+  if (s.profile.archived) return { ok: false, code: "archive", error: "Le dossier est archivé : ses étapes ne peuvent plus être planifiées." };
+  if (!PLANNABLE_STEPS.includes(stepId) || (s.profile.training === "B" && (stepId === "affi" || stepId === "rdv_prealable"))) {
+    return { ok: false, code: "etape", error: "Cette étape ne peut pas être planifiée pour ce parcours." };
+  }
+
+  let normalizedDate: string | null = null;
+  if (targetDate !== null) {
+    normalizedDate = normalizeDate(targetDate);
+    if (!normalizedDate || normalizedDate !== targetDate) {
+      return { ok: false, code: "date", error: "Choisissez une date valide dans le calendrier." };
+    }
+    if (normalizedDate < dayKey(now.toISOString())) {
+      return { ok: false, code: "date_passee", error: "La date cible doit être aujourd’hui ou dans le futur." };
+    }
+  }
+
+  const track = ensureTrack(s);
+  const currentDate = track.plannedStepDates?.[stepId] ?? null;
+  if (currentDate === normalizedDate) return { ok: true, data: { changed: false } };
+  track.plannedStepDates ??= {};
+  if (normalizedDate) track.plannedStepDates[stepId] = normalizedDate;
+  else delete track.plannedStepDates[stepId];
+  logAudit(
+    t,
+    fullName(actor),
+    "eleves",
+    `Étape « ${stepId} » de ${fullName(s.profile)} ${normalizedDate ? `planifiée au ${formatDate(parisDateTime(normalizedDate, 12).toISOString())}` : "retirée du planning"}`,
+    now,
+  );
+  return { ok: true, data: { changed: true } };
+}
 
 /**
  * Profile, gearbox and code (ETG) of a student. Codes: "introuvable", "invalide" (fieldErrors

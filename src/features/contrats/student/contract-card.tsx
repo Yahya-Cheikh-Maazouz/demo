@@ -29,8 +29,8 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
   const contract = detail?.contract ?? null;
 
   return (
-    <Card id={CONTRACT_CARD_ANCHOR} className="scroll-mt-24">
-      <CardHeader
+    <Card id={CONTRACT_CARD_ANCHOR} className="scroll-mt-24 rounded-2xl">
+      <CardHeader compact
         title="Contrat de formation"
         icon={<FileSignature className="size-5" aria-hidden />}
         description={contract ? `Contrat d'enseignement de la conduite · ${contract.reference}` : "Contrat d'enseignement de la conduite"}
@@ -42,9 +42,9 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
           )
         }
       />
-      <CardBody className="space-y-4">
+      <CardBody className="space-y-3 px-3 py-3 staff:lg:px-3 staff:lg:py-3">
         {!contract ? (
-          <div className="flex flex-col gap-4 rounded-2xl border border-dashed border-line-strong p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl border border-dashed border-line-strong p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-ink-muted">
               Aucun contrat pour l&apos;instant. Préparez-le en 6 étapes à partir de cette fiche, puis faites-le signer sur place ou à distance.
             </p>
@@ -162,7 +162,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
 
 function Summary({ formula, hours, total }: { formula: string | null; hours: number | null; total: number | null }) {
   return (
-    <dl className={cn("grid gap-3 rounded-2xl border border-line p-3.5 text-sm sm:grid-cols-3")}>
+    <dl className={cn("grid gap-2 rounded-xl border border-line p-3 text-sm sm:grid-cols-3")}>
       <div className="min-w-0">
         <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Formule</dt>
         <dd className="mt-0.5 font-semibold text-ink">{formula ?? <span className="font-medium text-ink-subtle italic">À choisir</span>}</dd>

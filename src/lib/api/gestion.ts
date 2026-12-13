@@ -21,9 +21,11 @@ import * as planningStaff from "@/lib/mock/planning-staff";
 import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
+import * as studentSpace from "@/lib/mock/student-space";
 import { readStudentDirectory } from "@/lib/mock/student-directory";
 import * as studentsAdmin from "@/lib/mock/students-admin";
 import * as unavailability from "@/lib/mock/unavailability";
+import type { JournalEntry, ReminderChannel, ReminderReason } from "@/lib/student-reminders";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
@@ -86,6 +88,7 @@ import type {
   AccompagnateurInput,
   AffiReadiness,
   TrainingInput,
+  TrainingStepId,
   TrainingTrack,
   ActionResult,
   AuditEntry,
@@ -100,6 +103,7 @@ import type {
   ImportRow,
   ImportSession,
   Lesson,
+  Message,
   NewStudentInput,
   PackageOffer,
   PackageOfferInput,
@@ -229,8 +233,67 @@ export async function getStudentDirectory() {
 
 /** Null when the student does not exist in this auto-école. */
 export async function getStudentFile(studentId: string): Promise<StudentFile | null> {
+  const { user, tenant, now } = await readContext("eleves.voir");
+  const file = store.readStudentFile(tenant, studentId, now);
+  if (file && !can(user, "eleves.gerer")) file.internalNotes = [];
+  return file;
+}
+
+/** Reminder events are scoped to one student and visible only to staff who can open the file. */
+export async function getStudentReminderHistory(studentId: string): Promise<JournalEntry[]> {
   const { tenant, now } = await readContext("eleves.voir");
-  return store.readStudentFile(tenant, studentId, now);
+  return studentSpace.readStudentReminderHistory(tenant, studentId, now);
+}
+
+/** Saves a manual reminder as prepared; the external mail or SMS client is opened only by the user. */
+export async function prepareStudentReminder(
+  studentId: string,
+  input: { reason: ReminderReason; channel: ReminderChannel; message: string; comment?: string },
+): Promise<ActionResult<{ entry: JournalEntry }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  const rules = settings.readRules(tenant, now).reminders;
+  if (rules?.enabled && rules[input.reason]?.automatic) {
+    return { ok: false, code: "mode_automatique", error: "Cette relance suit une règle automatique. Consultez son historique." };
+  }
+  await settle();
+  return studentSpace.writeManualReminder(tenant, studentId, `${user.firstName} ${user.lastName}`, input, now);
+}
+
+/** Billing documents visible to this school's staff for one student; drafts are handled by the billing module's visibility rules. */
+export async function getStudentBillingDocuments(studentId: string): Promise<import("@/lib/types").BillingDocument[]> {
+  const { tenant, now } = await readContext("finances.voir");
+  return administratif.readAllBillingDocuments(tenant, now)
+    .filter((document) => document.client.kind === "eleve" && document.client.refId === studentId)
+    .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt) || b.number.localeCompare(a.number));
+}
+
+/** Message to the student's in-app inbox. This does not send an external e-mail or SMS. */
+export async function sendInternalStudentMessage(
+  studentId: string,
+  input: { subject: string; body: string },
+): Promise<ActionResult<{ message: Message }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return studentSpace.writeStaffMessageToStudent(tenant, studentId, input, now);
+}
+
+/** A private staff memo; requires edit rights and is never added to the student's inbox. */
+export async function addStudentInternalNote(
+  studentId: string,
+  input: { body: string },
+): Promise<ActionResult<{ note: import("@/lib/types").StudentInternalNote }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return studentSpace.writeInternalStudentNote(tenant, studentId, `${user.firstName} ${user.lastName}`, input, now);
 }
 
 /**
@@ -981,6 +1044,20 @@ export async function updateStudentTraining(
   if (blocked) return blocked;
   await settle();
   return parcours.writeTraining(tenant, user, studentId, input, now);
+}
+
+/** Saves a target date for one eligible milestone in the staff-side student livret. */
+export async function updateStudentTrainingStepDate(
+  studentId: string,
+  stepId: TrainingStepId,
+  targetDate: string | null,
+): Promise<ActionResult<{ changed: boolean }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeTrainingStepDate(tenant, user, studentId, stepId, targetDate, now);
 }
 
 /** Codes: "introuvable", "profil", "limite", "invalide" (fieldErrors name, relationship, phone), "doublon". */

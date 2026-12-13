@@ -1,20 +1,23 @@
 import { Suspense, type ReactNode } from "react";
-import Link from "next/link";
-import { Bell, CreditCard, LogOut } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HiddenOnPath } from "@/features/abonnement/hidden-on-path";
-import { logout } from "@/features/auth/logout";
-import { getStaffUser, getStudentRows } from "@/lib/api/gestion";
+import { getStaffUser, getStudentDirectory, getStudentRows } from "@/lib/api/gestion";
+import { getDashboardAlerts } from "@/lib/api/tableau-de-bord";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
-import { initials } from "@/lib/format";
+import { formatCurrency, formatDayMonthShortYear, formatTime, initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { getTenant } from "@/lib/tenant";
 import type { Permission, Role, SubscriptionStatus, User } from "@/lib/types";
 import { SidebarFrame } from "@/components/sidebar-frame";
 import { StaffDensity } from "@/components/gestion/staff-density";
+import { StaffNotifications } from "@/components/gestion/staff-notifications";
+import { StaffPhone, type IncomingCallPreview } from "@/components/gestion/staff-phone";
+import { StaffAccountMenu } from "@/components/gestion/staff-account-menu";
 import { GlobalStudentSearch, type GlobalStudentSearchRow } from "./global-student-search";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
@@ -38,6 +41,7 @@ export function staffSections(user: User, status?: SubscriptionStatus | null): S
   if (!suspended && can(user, "eleves.voir")) sections.push("evaluations");
   if (!suspended && can(user, "caisse.encaisser")) sections.push("caisse");
   if (!suspended && can(user, "administratif.gerer")) sections.push("administratif");
+  if (!suspended && can(user, "contrats.gerer")) sections.push("contrats");
   if (!suspended && SETTINGS_PERMISSIONS.some((p) => can(user, p))) sections.push("reglages");
   if (can(user, "abonnement.gerer")) sections.push("abonnement");
   return sections;
@@ -101,21 +105,6 @@ function NavSkeleton() {
   );
 }
 
-function LogoutButton() {
-  return (
-    <form action={logout}>
-      <button
-        type="submit"
-        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
-        aria-label="Se déconnecter"
-        title="Se déconnecter"
-      >
-        <LogOut className="size-5" aria-hidden />
-      </button>
-    </form>
-  );
-}
-
 async function SidebarUser() {
   const user = await getStaffUser();
   return (
@@ -133,22 +122,33 @@ async function SidebarUser() {
 }
 
 async function HeaderUser() {
-  const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
+  const [user, status, tenant] = await Promise.all([getStaffUser(), getSubscriptionStatus(), getTenant()]);
+  const canSeeAlerts = staffSections(user, status).includes("accueil");
+  const canSeeStudents = can(user, "eleves.voir");
+  const [alerts, directory] = await Promise.all([
+    canSeeAlerts ? getDashboardAlerts() : Promise.resolve(null),
+    canSeeStudents ? getStudentDirectory() : Promise.resolve(null),
+  ]);
+  const callRow = directory?.rows.find((row) => !row.archived && row.phone.trim() && row.nextLesson && (row.amountDue ?? 0) > 0)
+    ?? directory?.rows.find((row) => !row.archived && row.phone.trim())
+    ?? null;
+  const callStudent: IncomingCallPreview | null = callRow ? {
+    id: callRow.id,
+    name: `${callRow.firstName} ${callRow.lastName}`,
+    initials: initials(callRow.firstName, callRow.lastName),
+    phone: callRow.phone,
+    permit: `Permis ${callRow.training}`,
+    nextLesson: callRow.nextLesson
+      ? `${formatDayMonthShortYear(callRow.nextLesson)} · ${formatTime(callRow.nextLesson)}`
+      : null,
+    dueLabel: callRow.amountDue === null ? "Non consultable" : callRow.amountDue > 0 ? formatCurrency(callRow.amountDue, { round: true }) : null,
+    dueTone: callRow.amountDue !== null && callRow.amountDue > 0,
+  } : null;
   return (
-    <div className="flex shrink-0 items-center gap-1">
-      {staffSections(user, status).includes("accueil") && (
-        <Link href="/gestion#tdb-alertes" aria-label="Notifications : alertes à traiter" title="Alertes à traiter" className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-brand/10 hover:text-ink">
-          <Bell className="size-5" aria-hidden />
-        </Link>
-      )}
-      <span className="hidden text-right sm:block">
-        <span className="block text-sm font-semibold">
-          {user.firstName} {user.lastName}
-        </span>
-        <span className="block text-xs text-ink-muted">{ROLE_LABELS[user.role]}</span>
-      </span>
-      <Avatar initials={initials(user.firstName, user.lastName)} size="sm" solid />
-      <LogoutButton />
+    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      {alerts && <StaffNotifications alerts={alerts} />}
+      {tenant && <StaffPhone student={callStudent} />}
+      <StaffAccountMenu user={user} schoolName={tenant?.name ?? "Espace gestion"} schoolInitials={tenant?.logoInitials ?? "EG"} />
     </div>
   );
 }
@@ -213,7 +213,9 @@ export function StaffShell({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
           </Suspense>
-          <StaffDensity>{children}</StaffDensity>
+          <Suspense fallback={<div aria-hidden className="staff-density min-h-96" />}>
+            <StaffDensity>{children}</StaffDensity>
+          </Suspense>
         </main>
       </SidebarFrame>
 

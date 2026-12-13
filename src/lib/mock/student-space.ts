@@ -4,6 +4,7 @@
 
 import { formatDateLong, formatTime } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
+import { reminderLabels, reminderReasons, type JournalEntry, type ReminderChannel, type ReminderReason } from "@/lib/student-reminders";
 import type {
   ActionResult,
   Availability,
@@ -16,18 +17,21 @@ import type {
   MessageParty,
   RemcGrid,
   RemcLevel,
+  StudentInternalNote,
 } from "@/lib/types";
 import {
   computeBalance,
   countsHours,
   findTenantBySlug,
   fullName,
+  logAudit,
   nextId,
   studentContext,
   tenantState,
   type StudentRecord,
   type TenantState,
 } from "./store";
+import { seedReminderHistoryDemo } from "./student-reminder-seed";
 import {
   applyPercentEdit,
   derivedGlobalPercent,
@@ -63,6 +67,61 @@ export function notifyStudent(t: TenantState, studentId: string, subject: string
     sentAt: now.toISOString(),
     readAt: null,
   });
+}
+
+/** Internal staff-to-student inbox message. It stays in Autozen and never sends e-mail or SMS. */
+export function writeStaffMessageToStudent(
+  tenantSlug: string,
+  studentId: string,
+  input: { subject: string; body: string },
+  now: Date,
+): ActionResult<{ message: Message }> {
+  const t = tenantState(tenantSlug, now);
+  const student = t.students.get(studentId);
+  if (!student || student.profile.archived) return { ok: false, code: "introuvable", error: "Cet élève n'est pas disponible." };
+  const subject = cleanText(input.subject, 120) ?? "";
+  const body = input.body.trim();
+  const fieldErrors: Record<string, string> = {};
+  if (!subject) fieldErrors.subject = "Indiquez l'objet du message.";
+  if (subject.length > 120) fieldErrors.subject = "120 caractères au maximum.";
+  if (!body) fieldErrors.body = "Écrivez votre message.";
+  if (body.length > 2000) fieldErrors.body = "2 000 caractères au maximum.";
+  if (Object.keys(fieldErrors).length) return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
+
+  const school = findTenantBySlug(tenantSlug);
+  const message: Message = {
+    id: nextId(t, "msg"),
+    direction: "recu",
+    correspondent: { kind: "ecole", name: school?.name ?? "Votre auto-école" },
+    subject,
+    body,
+    sentAt: now.toISOString(),
+    readAt: null,
+  };
+  ensureMailbox(t, student, now).push(message);
+  return { ok: true, data: { message } };
+}
+
+/** Private staff note on the student file. It is deliberately kept out of the student mailbox. */
+export function writeInternalStudentNote(
+  tenantSlug: string,
+  studentId: string,
+  author: string,
+  input: { body: string },
+  now: Date,
+): ActionResult<{ note: StudentInternalNote }> {
+  const t = tenantState(tenantSlug, now);
+  const student = t.students.get(studentId);
+  if (!student || student.profile.archived) return { ok: false, code: "introuvable", error: "Cet élève n'est pas disponible." };
+  const body = input.body.trim().replace(/\r\n?/g, "\n");
+  if (!body || body.length > 2000) {
+    return { ok: false, code: "invalide", error: "La note doit contenir de 1 à 2 000 caractères.", fieldErrors: { body: "Écrivez une note de 2 000 caractères maximum." } };
+  }
+  const note: StudentInternalNote = { id: nextId(t, "note"), body, author, createdAt: now.toISOString() };
+  student.internalNotes ??= [];
+  student.internalNotes.unshift(note);
+  logAudit(t, author, "eleves", `Note interne ajoutée au dossier de ${fullName(student.profile)}`, now);
+  return { ok: true, data: { note } };
 }
 
 /** A few messages so the mailbox of a demo student is not empty. */
@@ -113,6 +172,68 @@ export function readMailbox(userId: string, now: Date): Mailbox {
     sent: messages.filter((m) => m.direction === "envoye"),
     recipients: recipients(t, s),
   };
+}
+
+/** Staff view of the same internal inbox, scoped to this school and student. */
+export function readStudentMessages(tenantSlug: string, studentId: string, now: Date): Message[] {
+  const t = tenantState(tenantSlug, now);
+  const student = t.students.get(studentId);
+  if (!student) return [];
+  return [...ensureMailbox(t, student, now)].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
+}
+
+/** Reminder history belongs to the student file; local demo entries are visibly marked as simulations. */
+export function readStudentReminderHistory(tenantSlug: string, studentId: string, now: Date): JournalEntry[] {
+  const tenant = tenantState(tenantSlug, now);
+  seedReminderHistoryDemo(tenant, now);
+  const student = tenant.students.get(studentId);
+  if (!student) return [];
+  return [...(student.journal ?? [])]
+    .filter((entry) => entry.category === "Relance")
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Records a manually prepared reminder; it does not claim that the selected channel delivered it. */
+export function writeManualReminder(
+  tenantSlug: string,
+  studentId: string,
+  author: string,
+  input: { reason: ReminderReason; channel: ReminderChannel; message: string; comment?: string },
+  now: Date,
+): ActionResult<{ entry: JournalEntry }> {
+  const t = tenantState(tenantSlug, now);
+  const student = t.students.get(studentId);
+  if (!student || student.profile.archived) return { ok: false, code: "introuvable", error: "Cet élève n'est pas disponible." };
+
+  const fieldErrors: Record<string, string> = {};
+  if (!reminderReasons.includes(input.reason)) fieldErrors.reason = "Choisissez un motif de relance.";
+  if (input.channel !== "E-mail" && input.channel !== "SMS") fieldErrors.channel = "Choisissez un canal disponible.";
+  if (input.channel === "E-mail" && !student.profile.email) fieldErrors.channel = "Aucune adresse e-mail n'est enregistrée pour cet élève.";
+  if (input.channel === "SMS" && !student.profile.phone) fieldErrors.channel = "Aucun numéro de téléphone n'est enregistré pour cet élève.";
+  const message = input.message.trim();
+  const comment = input.comment?.trim() ?? "";
+  if (!message) fieldErrors.message = "Le message de relance est obligatoire.";
+  if (message.length > 2000) fieldErrors.message = "Le message est limité à 2 000 caractères.";
+  if (comment.length > 500) fieldErrors.comment = "Le commentaire est limité à 500 caractères.";
+  if (Object.keys(fieldErrors).length) return { ok: false, code: "invalide", error: "Vérifiez les champs de la relance.", fieldErrors };
+
+  const entry: JournalEntry = {
+    id: nextId(t, "relance"),
+    date: now.toISOString(),
+    category: "Relance",
+    reason: input.reason,
+    origin: "manuelle",
+    label: reminderLabels[input.reason],
+    channel: input.channel,
+    author,
+    result: "Préparée · transmission manuelle non confirmée",
+    message,
+    ...(comment ? { comment } : {}),
+  };
+  student.journal ??= [];
+  student.journal.unshift(entry);
+  logAudit(t, author, "eleves", `Relance préparée pour ${fullName(student.profile)} · ${entry.label} · ${entry.channel}`, now);
+  return { ok: true, data: { entry } };
 }
 
 export function readUnreadCount(userId: string, now: Date): number {
