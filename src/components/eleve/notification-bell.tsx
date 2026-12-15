@@ -19,7 +19,7 @@ export function NotificationBell({ items, now }: { items: NotificationItem[]; no
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={count > 0 ? `Notifications (${count} ${count > 1 ? "nouvelles" : "nouvelle"})` : "Notifications"}
-        className="relative flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink-muted shadow-card transition-colors hover:text-ink"
+        className="relative flex size-11 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
       >
         <Bell className="size-5" aria-hidden />
         {count > 0 && <span aria-hidden className="absolute top-2.5 right-2.5 size-2.5 rounded-full bg-danger ring-2 ring-surface" />}

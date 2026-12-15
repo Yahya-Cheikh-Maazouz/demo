@@ -31,7 +31,7 @@ function SectionHeading() {
   return (
     <div>
       <p className="eyebrow mb-2">Formation théorique</p>
-      <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-2xl">
+      <h2 className="text-xl leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-2xl lg:text-lg">
         <span className="text-brand">2.</span> Cours de code en salle
       </h2>
       <p className="mt-1 text-sm text-ink-muted">Choisissez une séance et inscrivez-vous selon les places disponibles.</p>
@@ -94,7 +94,7 @@ export async function CodeSessionsSection() {
   }));
 
   return (
-    <Card id="cours-code" className="scroll-mt-24 p-5">
+    <Card id="cours-code" className="scroll-mt-24 p-5 lg:p-3 xl:flex xl:flex-col">
       <SectionHeading />
 
       {readOnly && (
@@ -134,35 +134,36 @@ export async function CodeSessionsSection() {
           </ul>
 
           {/* From `sm`: the client's table. */}
-          <div className="mt-5 hidden overflow-x-auto sm:block">
-            <table className="w-full text-sm">
+          <div className="mt-5 hidden overflow-x-auto sm:block lg:mt-2 xl:flex-1">
+            {/* On the planning the card matches the column beside it: the rows share the extra height. */}
+            <table className="w-full text-sm xl:h-full">
               <caption className="sr-only">Prochains cours de code en salle et vos inscriptions</caption>
               <thead className="border-b border-line">
                 <tr>
-                  <HeaderCell className="pl-0">Date et heure</HeaderCell>
-                  <HeaderCell>Thème</HeaderCell>
-                  <HeaderCell>Places disponibles</HeaderCell>
-                  <HeaderCell className="pr-0">Action</HeaderCell>
+                  <HeaderCell className="pl-0 lg:pb-1">Date et heure</HeaderCell>
+                  <HeaderCell className="lg:pb-1">Thème</HeaderCell>
+                  <HeaderCell className="lg:pb-1">Places</HeaderCell>
+                  <HeaderCell className="w-px pr-0 lg:pb-1">Action</HeaderCell>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {rows.map(({ session, kind, context }) => (
-                  <tr key={session.id} className="align-top">
-                    <td className="py-4 pr-3">
+                  <tr key={session.id} className="align-middle">
+                    <td className="py-4 pr-3 lg:py-1.5">
                       <span className="font-semibold whitespace-nowrap text-ink">{formatSessionStart(session.start)}</span>
                       <InProgress session={session} now={now} />
                       <span className="block text-xs text-ink-subtle">{formatSessionDuration(session.durationHours)}</span>
                     </td>
-                    <td className="px-3 py-4">
+                    <td className="px-3 py-4 lg:py-1.5">
                       <span className="font-medium text-ink">{session.theme}</span>
                       <span className="block text-xs text-ink-subtle">
                         {session.instructor.firstName} {session.instructor.lastName} · {session.room}
                       </span>
                     </td>
-                    <td className="px-3 py-4">
+                    <td className="px-3 py-4 lg:py-1.5">
                       <Places session={session} />
                     </td>
-                    <td className="py-4 pl-3">
+                    <td className="whitespace-nowrap py-4 pl-3 lg:py-1.5">
                       <CodeSessionAction sessionId={session.id} kind={kind} context={context} size="sm" />
                     </td>
                   </tr>
@@ -173,7 +174,7 @@ export async function CodeSessionsSection() {
         </>
       )}
 
-      <p className="mt-5 flex items-start gap-2 text-sm text-ink-muted">
+      <p className="mt-5 flex items-start gap-2 text-sm text-ink-muted lg:mt-2 lg:text-xs">
         <Info className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
         <span>
           Les cours de code ne sont pas décomptés de votre crédit d&apos;heures de conduite. Désinscription possible jusqu&apos;à{" "}

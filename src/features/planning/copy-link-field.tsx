@@ -32,7 +32,7 @@ export function CopyLinkField({ url, label = "Lien d'abonnement" }: { url: strin
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-2 lg:space-y-0">
       <Field
         label={label}
         hint={
@@ -57,7 +57,7 @@ export function CopyLinkField({ url, label = "Lien d'abonnement" }: { url: strin
         variant="secondary"
         fullWidth
         onClick={copy}
-        className={cn(status === "copied" && "border-success/40 text-success")}
+        className={cn("lg:h-10", status === "copied" && "border-success/40 text-success")}
         icon={
           status === "copied" ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />
         }

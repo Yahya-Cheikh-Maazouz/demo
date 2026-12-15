@@ -106,28 +106,28 @@ function ReservationRow({ item, highlighted, onOpen }: { item: Reservation; high
   const pendingPayment = item.kind === "lesson" && !item.ended && item.lesson.status === "attente_paiement";
 
   return (
-    <li id={`rdv-${item.id}`} className="scroll-mt-24 py-1.5">
+    <li id={`rdv-${item.id}`} className="scroll-mt-24 py-1.5 lg:py-0.5">
       <button
         type="button"
         onClick={onOpen}
         aria-haspopup="dialog"
         className={cn(
-          "group flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors sm:gap-5 sm:px-3",
+          "group flex w-full items-center gap-3 rounded-2xl px-2 py-3 text-left transition-colors sm:gap-5 sm:px-3 lg:gap-2 lg:py-1 lg:px-2",
           highlighted ? "bg-brand-soft/50 ring-2 ring-brand/30 ring-inset hover:bg-brand-soft/70" : "hover:bg-subtle",
         )}
       >
         <span className="sr-only">
           {highlighted ? "Demande que vous venez d'envoyer. " : ""}Détails du rendez-vous :{" "}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-5">
-          <span className="flex shrink-0 items-center gap-2 font-bold text-ink sm:w-36">
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-5 lg:gap-2">
+          <span className="flex shrink-0 items-center gap-2 font-bold whitespace-nowrap text-ink sm:w-36 lg:w-32">
             <CalendarDays className="size-5 shrink-0 text-brand" aria-hidden />
             <time dateTime={item.start}>{shortDay(item.start)}</time>
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-bold text-ink">{title}</span>
-            <span className="mt-0.5 block text-sm text-ink-muted tabular-nums">{subline}</span>
-            {status.hint && <span className="mt-0.5 block text-sm text-ink-muted">{status.hint}</span>}
+            <span className="mt-0.5 block text-sm text-ink-muted tabular-nums lg:text-xs">{subline}</span>
+            {status.hint && <span className="mt-0.5 block text-sm text-ink-muted lg:text-xs">{status.hint}</span>}
           </span>
           <span className="shrink-0">
             <Badge tone={status.tone} icon={status.icon}>
@@ -135,7 +135,7 @@ function ReservationRow({ item, highlighted, onOpen }: { item: Reservation; high
             </Badge>
           </span>
         </span>
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors group-hover:bg-surface group-hover:text-ink">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors group-hover:bg-surface group-hover:text-ink lg:size-8">
           <ArrowRight className="size-5 transition-transform group-hover:translate-x-0.5" aria-hidden />
         </span>
       </button>

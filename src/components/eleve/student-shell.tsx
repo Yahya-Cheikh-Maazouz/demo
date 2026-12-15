@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { ChevronRight, CircleHelp, LogOut } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { SubscriptionBanner } from "@/components/subscription-banner";
+import { AccountMenu, CallAgencyButton } from "@/components/top-bar";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
 import { Avatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { logout } from "@/features/auth/logout";
 import { getMailbox, getStudentProfile, getTrainingTrack, getUnreadMessagesCount } from "@/lib/api/eleve";
 import { SidebarFrame } from "@/components/sidebar-frame";
 import { initials } from "@/lib/format";
@@ -30,25 +29,6 @@ async function TabBar() {
   return <StudentTabBar unread={unread} menu={<MobileMenu unread={unread} parcours={parcours} />} />;
 }
 
-/** "Besoin d'aide ?" with the agency's phone number, at the bottom of the sidebar. */
-async function HelpLine() {
-  const tenant = await getTenant();
-  if (!tenant) return null;
-  return (
-    <a
-      href={`tel:${tenant.phone.replace(/\s/g, "")}`}
-      title="Appeler l'accueil"
-      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:p-0"
-    >
-      <CircleHelp className="size-5 shrink-0 text-brand" aria-hidden />
-      <span className="min-w-0 group-data-[collapsed]/sidebar:sr-only">
-        <span className="block text-sm font-semibold text-ink">Besoin d&apos;aide ?</span>
-        <span className="block text-xs tabular-nums">{tenant.phone}</span>
-      </span>
-    </a>
-  );
-}
-
 async function Bell() {
   const mailbox = await getMailbox();
   const items = mailbox.received
@@ -58,66 +38,45 @@ async function Bell() {
   return <NotificationBell items={items} now={mailbox.now} />;
 }
 
-/** Avatar, name and licence; links to the profile. */
-async function UserChip() {
-  const profile = await getStudentProfile();
+/** Account menu of the top bar, limited to what a student may open. */
+async function StudentAccount() {
+  const [profile, tenant] = await Promise.all([getStudentProfile(), getTenant()]);
   return (
-    <div className="flex items-center gap-1">
-      <Link
-        href="/eleve/profil"
-        className="flex items-center gap-3 rounded-full border border-line bg-surface py-1 pr-3 pl-1 shadow-card transition-colors hover:bg-subtle sm:rounded-2xl sm:pr-4"
-        aria-label={`Mon profil (${profile.firstName} ${profile.lastName})`}
-      >
-        <Avatar initials={initials(profile.firstName, profile.lastName)} size="sm" solid />
-        <span className="hidden min-w-0 sm:block">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {profile.firstName} {profile.lastName}
-          </span>
-          <span className="block truncate text-xs text-ink-subtle">{profile.licence}</span>
-        </span>
-        <ChevronRight className="hidden size-4 text-ink-subtle sm:block" aria-hidden />
-      </Link>
-    </div>
+    <AccountMenu
+      name={`${profile.firstName} ${profile.lastName}`}
+      initials={initials(profile.firstName, profile.lastName)}
+      role={`Élève · ${profile.licence}`}
+      subtitle={profile.licence}
+      home={tenant ? { href: "/eleve", label: tenant.name, initials: tenant.logoInitials } : undefined}
+      links={[{ label: "Mon profil", href: "/eleve/profil", icon: UserRound }]}
+    />
   );
 }
 
-function LogoutButton() {
-  return (
-    <form action={logout}>
-      <button type="submit" className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger" aria-label="Se déconnecter" title="Se déconnecter">
-        <LogOut className="size-5" aria-hidden />
-      </button>
-    </form>
-  );
-}
-
-/** Name and logout at the bottom of the sidebar, as in the gestion space; reduced, only the logout stays. */
+/** Avatar and name at the bottom of the sidebar, as in the staff space; logout lives in the top bar. */
 async function SidebarUser() {
   const person = await getStudentProfile();
   return (
-    <div className="flex items-center gap-3 group-data-[collapsed]/sidebar:justify-center">
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
-        <Avatar initials={initials(person.firstName, person.lastName)} solid />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {person.firstName} {person.lastName}
-          </span>
-          <span className="block truncate text-xs text-ink-muted">{person.licence}</span>
+    <div className="flex min-w-0 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:p-0">
+      <Avatar initials={initials(person.firstName, person.lastName)} solid />
+      <span className="min-w-0 group-data-[collapsed]/sidebar:hidden">
+        <span className="block truncate text-sm font-semibold text-ink">
+          {person.firstName} {person.lastName}
         </span>
-      </div>
-      <LogoutButton />
+        <span className="block truncate text-xs text-ink-muted">{person.licence}</span>
+      </span>
     </div>
   );
 }
 
 /**
  * Layout of the student space (after the client's reference prototype): light grouped sidebar from
- * `lg` (« ☰ » reduces it to its icons); below `lg` a top bar with the notifications and the profile,
- * and a bottom tab bar + "Menu" on mobile.
+ * `lg` (« ☰ » reduces it to its icons); a top bar on every size, as in the staff space, with the
+ * notifications, the call to the agency and the account menu (logout); a bottom tab bar + "Menu" on mobile.
  */
 export function StudentShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh">
+    <div data-dense className="min-h-dvh">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-raised"
@@ -127,7 +86,6 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
       <SidebarFrame
         iconRail
-        hiddenContentPad="lg:pt-16"
         brand={
           <Suspense fallback={<TenantBrandSkeleton />}>
             <TenantBrand subtitle="Espace élève" href="/eleve" />
@@ -139,31 +97,27 @@ export function StudentShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
         user={
-          <div className="space-y-2">
-            <Suspense fallback={<div className="h-16 rounded-2xl bg-surface/60" />}>
-              <HelpLine />
-            </Suspense>
-            <Suspense fallback={<div className="h-13 rounded-xl bg-surface/60" />}>
-              <SidebarUser />
-            </Suspense>
-          </div>
+          <Suspense fallback={<div className="h-13 w-full rounded-xl bg-surface/60" />}>
+            <SidebarUser />
+          </Suspense>
         }
       >
-
-        {/* Phone and tablet only: on a computer the sidebar holds the name, the logout and the unread count. */}
-        <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/85 pt-[env(safe-area-inset-top)] backdrop-blur-md lg:hidden">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="min-w-0">
+        <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
+          <div className="flex h-14 items-center gap-2 px-4 sm:gap-3 sm:px-6">
+            <div className="min-w-0 lg:hidden">
               <Suspense fallback={<TenantBrandSkeleton />}>
                 <TenantBrand href="/eleve" />
               </Suspense>
             </div>
-            <div className="flex items-center gap-2">
-              <Suspense fallback={<Skeleton className="size-11 rounded-full" />}>
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+              <Suspense fallback={<Skeleton className="size-11 rounded-xl" />}>
                 <Bell />
               </Suspense>
-              <Suspense fallback={<Skeleton className="h-11 w-11 rounded-full sm:w-48 sm:rounded-2xl" />}>
-                <UserChip />
+              <Suspense fallback={<Skeleton className="size-11 rounded-xl" />}>
+                <CallAgencyButton />
+              </Suspense>
+              <Suspense fallback={<Skeleton className="h-11 w-11 rounded-xl sm:w-48" />}>
+                <StudentAccount />
               </Suspense>
             </div>
           </div>
@@ -173,7 +127,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
           id="contenu"
           tabIndex={-1}
           data-premium-layout
-          className="w-full px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-6 lg:pb-12"
+          className="staff-density w-full px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-3 lg:pb-10"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />

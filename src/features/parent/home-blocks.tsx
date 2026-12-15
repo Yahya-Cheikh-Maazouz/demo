@@ -121,7 +121,7 @@ function NextLesson({ overview, planningHref }: { overview: ChildOverview; plann
   const instructor = withInstructorLabel(lesson);
 
   return (
-    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
+    <Card className="relative flex flex-col justify-between overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
       <p className="eyebrow flex items-center gap-2">
         <span aria-hidden className="size-2 rounded-full bg-brand" />
         Prochaine leçon de {child.firstName}

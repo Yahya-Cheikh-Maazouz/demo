@@ -71,7 +71,7 @@ export async function NextLessonHero() {
 
   if (!lesson) {
     return (
-      <Card className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center sm:justify-between lg:gap-2 lg:p-3">
         <div>
           <p className="eyebrow">Prochaine leçon</p>
           <p className="mt-2 text-xl font-extrabold tracking-[-0.02em] text-ink">Aucune leçon prévue</p>
@@ -308,7 +308,7 @@ export async function Shortcuts() {
         <li key={item.href}>
           <Link
             href={item.href}
-            className="flex h-full flex-col gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/30 hover:bg-brand-soft/30 2xl:flex-row 2xl:items-center 2xl:py-3"
+            className="flex h-full flex-col gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand/30 hover:bg-brand-soft/30 lg:flex-row lg:items-center lg:gap-2 lg:p-2"
           >
             <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", item.tone)}>
               <item.icon className="size-4.5" aria-hidden />
@@ -353,7 +353,7 @@ export async function FreeSlotBanner() {
   if (!slot) return null;
 
   return (
-    <Card className="flex flex-col gap-4 border-brand/15 bg-brand-soft/40 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="flex flex-col gap-4 border-brand/15 bg-brand-soft/40 p-5 sm:flex-row sm:items-center sm:justify-between lg:gap-2 lg:p-3">
       <div className="flex items-start gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-surface text-brand">
           <Sparkles className="size-5" aria-hidden />
@@ -377,7 +377,7 @@ export async function FreeSlotBanner() {
 export async function ParcoursCard() {
   const livret = await getLivret();
   return (
-    <Card className="h-full p-5">
+    <Card className="flex h-full flex-col p-5 lg:p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-bold text-ink">Mon parcours</h2>
@@ -387,7 +387,7 @@ export async function ParcoursCard() {
           Voir le livret
         </Link>
       </div>
-      <ul className="mt-3 space-y-3">
+      <ul className="mt-3 flex flex-1 flex-col justify-around gap-3 lg:mt-1 lg:gap-1.5">
         {livret.competences.map((c) => (
           <li key={c.code}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -409,7 +409,7 @@ export async function NewsCard() {
   const mailbox = await getMailbox();
   const latest = mailbox.received.slice(0, 3);
   return (
-    <Card className="h-full p-5">
+    <Card className="h-full p-5 lg:p-3">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-bold text-ink">Actualités</h2>
@@ -459,7 +459,7 @@ export async function DossierBanner() {
   const complete = validated === total;
 
   return (
-    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
+    <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center lg:gap-2 lg:p-3">
       <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
         <FileText className="size-5" aria-hidden />
       </span>

@@ -3,7 +3,7 @@
 // Small pieces of the Terrain screens: status badge, balance light, « Itinéraire » (Google Maps /
 // Waze), « Appeler », local-sync note. Big targets (48 px and more): the tablet is used in the car.
 
-import { useId, useState } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { ChevronDown, CloudUpload, FileWarning, Navigation, Phone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
@@ -12,6 +12,15 @@ import { callTarget, telHref } from "@/features/moniteur/lesson-card";
 import { cn } from "@/lib/cn";
 import type { InstructorStudent, StudentBalanceLight } from "@/lib/types";
 import { BALANCE_LOOK, TERRAIN_STATUS_META, googleMapsHref, plural, wazeHref, type TerrainStatus } from "./model";
+
+/** A computer where the page is wide (the shell's xl:pointer-fine): a list shows as lines, the selected one's card beside. */
+const DESK_MEDIA = "(min-width: 80rem) and (pointer: fine)";
+const watchDesk = (onChange: () => void) => {
+  const media = window.matchMedia(DESK_MEDIA);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+};
+export const useDeskLayout = () => useSyncExternalStore(watchDesk, () => window.matchMedia(DESK_MEDIA).matches, () => false);
 
 /** Height of the Terrain action buttons (48 px minimum, one hand in the car). */
 export const TOUCH = "h-12 rounded-xl text-base";

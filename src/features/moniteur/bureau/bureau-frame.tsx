@@ -35,18 +35,21 @@ async function TabsWithCounts() {
 
 /**
  * Header, tabs, then the tab's content. `data-bureau` widens the instructor shell's column (the
- * Terrain screens stay in one narrow column).
+ * Terrain screens stay in one narrow column). The Bureau is the computer view, so it takes the
+ * density of the other spaces (`data-dense`); the Terrain screens keep the tablet's touch sizes.
  */
 export function BureauFrame({ children }: { children: ReactNode }) {
   return (
-    <div data-bureau="">
-      <Suspense fallback={<BureauHeaderSkeleton />}>
-        <HeaderOrDenied />
-      </Suspense>
-      <Suspense fallback={<BureauTabsFallback />}>
-        <TabsWithCounts />
-      </Suspense>
-      {children}
+    <div data-bureau="" data-dense>
+      <div className="staff-density">
+        <Suspense fallback={<BureauHeaderSkeleton />}>
+          <HeaderOrDenied />
+        </Suspense>
+        <Suspense fallback={<BureauTabsFallback />}>
+          <TabsWithCounts />
+        </Suspense>
+        {children}
+      </div>
     </div>
   );
 }

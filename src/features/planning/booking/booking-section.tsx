@@ -29,7 +29,7 @@ const CREDIT_TONE: Record<BalanceState, string> = {
 /** « CRÉDIT DISPONIBLE 4 h »: the balance after reservations, as the API computes it. */
 function CreditPill({ credit }: { credit: BookingMonth["credit"] }) {
   return (
-    <p className="inline-flex shrink-0 items-center gap-2.5 self-start h-12 rounded-xl border border-line bg-surface px-3.5 shadow-sm lg:mt-6">
+    <p className="inline-flex shrink-0 items-center gap-2.5 self-start h-12 rounded-xl border border-line bg-surface px-3.5 shadow-sm lg:mt-0 lg:h-9 lg:px-2">
       <Clock3 className="size-4 shrink-0 text-brand" aria-hidden />
       <span className="text-[11px] font-bold tracking-[0.12em] text-ink-subtle uppercase">Crédit disponible</span>
       <strong className={cn("text-lg leading-none font-extrabold tabular-nums", CREDIT_TONE[credit.state])}>
@@ -169,14 +169,14 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
   ];
 
   return (
-    <Card className="p-4 sm:p-5">
+    <Card className="p-4 sm:p-5 lg:p-3">
       <p className="eyebrow">Mon planning</p>
       <h2 className="mt-2 text-xl leading-tight font-extrabold tracking-[-0.02em] text-ink sm:text-2xl">
         <span className="text-brand">1.</span> Réserver une leçon
       </h2>
       <p className="mt-1 text-sm text-ink-muted">Choisissez une date, sélectionnez un créneau libre, puis confirmez votre réservation.</p>
 
-      <div className="mt-5 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div className="mt-5 flex flex-col gap-4 lg:mt-2 lg:flex-row lg:items-center lg:justify-between lg:gap-2">
         <BookingSelects
           query={query}
           instructors={instructors}
@@ -189,15 +189,15 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
         <CreditPill credit={booking.credit} />
       </div>
 
-      <div className="@container mt-4 border-t border-line pt-4">
+      <div className="@container mt-4 border-t border-line pt-4 lg:mt-2 lg:pt-2">
         <div className="flex items-start gap-3">
           <div className="min-w-0">
-            <h3 className="text-lg font-bold tracking-[-0.01em] text-ink">Sélectionnez la date et l&apos;heure</h3>
+            <h3 className="text-lg font-bold tracking-[-0.01em] text-ink lg:text-base">Sélectionnez la date et l&apos;heure</h3>
             <p className="text-sm text-ink-muted">Seuls les créneaux libres de {instructorName} sont proposés.</p>
           </div>
         </div>
 
-        <div className="mt-3 grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="mt-3 grid gap-4 lg:mt-1 lg:gap-2 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="min-w-0 @3xl:pr-5">
             <MonthCalendar booking={booking} query={query} />
           </div>
@@ -209,7 +209,7 @@ export async function BookingSection({ query }: { query: PlanningQuery }) {
         </div>
       </div>
 
-      <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 text-xs text-ink-muted">
+      <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 text-xs text-ink-muted lg:mt-2 lg:gap-x-3">
         {reassurances.map((text) => (
           <li key={text} className="flex items-center gap-1.5">
             <Check className="size-3.5 shrink-0 text-success" aria-hidden />

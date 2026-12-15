@@ -44,21 +44,21 @@ export function CalendarFeedHeader() {
 export async function CalendarFeedBody() {
   const url = await getCalendarFeedUrl();
   return (
-    <CardBody className="space-y-4">
-      <p className="text-sm text-ink-muted">
+    <CardBody className="space-y-4 lg:space-y-2">
+      <p className="text-sm text-ink-muted lg:text-xs">
         Abonnez votre agenda à ce lien : vos leçons s&apos;y affichent et se mettent à jour toutes seules, en
         lecture seule.
       </p>
       <CopyLinkField url={url} />
       <details className="group rounded-xl border border-line">
-        <summary className="flex min-h-11 items-center justify-between gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink marker:content-none hover:bg-subtle [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 items-center justify-between gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink marker:content-none lg:min-h-9 lg:px-2 lg:text-xs hover:bg-subtle [&::-webkit-details-marker]:hidden">
           Comment l&apos;ajouter ?
           <ChevronDown
             className="size-4 text-ink-subtle transition-transform duration-150 group-open:rotate-180"
             aria-hidden
           />
         </summary>
-        <ul className="space-y-2 border-t border-line px-3.5 py-3 text-sm text-ink-muted">
+        <ul className="space-y-2 border-t border-line px-3.5 py-2 text-sm text-ink-muted lg:px-2 lg:py-1.5 lg:text-xs">
           <li>
             <span className="font-semibold text-ink">Google Agenda</span> : Autres agendas, puis « À partir de
             l&apos;URL ».
@@ -80,7 +80,7 @@ export async function CalendarFeedBody() {
 
 export function CalendarFeedSkeleton() {
   return (
-    <CardBody className="space-y-4">
+    <CardBody className="space-y-4 lg:space-y-2">
       <LoadingLabel>Chargement du lien d&apos;agenda…</LoadingLabel>
       <div className="space-y-1.5">
         <Skeleton className="h-4 w-full" />

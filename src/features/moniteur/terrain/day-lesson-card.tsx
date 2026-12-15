@@ -7,9 +7,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Car, ChevronRight, CirclePlay, Hourglass, MapPin, PenLine, Target } from "lucide-react";
+import { Car, ChevronRight, CirclePlay, FileWarning, Hourglass, MapPin, PenLine, Target } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { TONE_SOLID, type Tone } from "@/components/ui/tone";
 import { useLessonOverlay, useSync } from "@/components/moniteur/sync/use-sync";
 import { FiliereBadge } from "@/features/moniteur/bureau/pieces";
 import { deName } from "@/features/moniteur/french";
@@ -17,7 +18,7 @@ import { cn } from "@/lib/cn";
 import { formatHours, formatPercent, formatTime, initials } from "@/lib/format";
 import { FIELD_CANCEL_REASONS } from "@/lib/pedagogy";
 import type { FieldCancelReason, FieldLesson, Filiere, InstructorStudent, LessonStatus, LessonType, RemcCode, StudentBalanceLight, Vehicle } from "@/lib/types";
-import { currentCompetence, lessonHref, terrainStatusOf, type TerrainStatus } from "./model";
+import { BALANCE_LOOK, TERRAIN_STATUS_META, currentCompetence, lessonHref, terrainStatusOf, type TerrainStatus } from "./model";
 import { BalanceLightBadge, CallButton, FileIncompleteBadge, PendingNote, RouteLinks, TerrainStatusBadge, TOUCH } from "./pieces";
 
 /** A lesson of the day, from the tablet's local copy or (outside its window) from the server. */
@@ -100,24 +101,24 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
     <article
       aria-labelledby={titleId}
       className={cn(
-        "rounded-3xl border p-4 sm:p-5 md:grid md:grid-cols-[8.5rem_minmax(0,1fr)] md:gap-5",
+        "rounded-3xl border p-4 sm:p-5 md:grid md:grid-cols-[8.5rem_minmax(0,1fr)] md:gap-5 xl:pointer-fine:block",
         off ? "border-dashed border-line-strong bg-subtle/60" : "border-line/80 bg-surface shadow-card",
         status === "en_cours" && "border-brand/40 ring-2 ring-brand/15",
         status === "a_cloturer" && "border-warning/40 ring-2 ring-warning/15",
       )}
     >
-      {/* Time column (a row on a phone). */}
-      <div className="flex items-start justify-between gap-3 md:block">
-        <p className="tabular-nums">
-          <span className="block text-[1.625rem] leading-none font-extrabold tracking-[-0.03em] text-ink">{formatTime(item.start)}</span>
-          <span className="mt-1 block text-sm font-semibold text-ink-muted">
+      {/* Time column (a row on a phone, and on a computer where three cards share a row). */}
+      <div className="flex items-start justify-between gap-3 md:block xl:pointer-fine:flex xl:pointer-fine:items-center">
+        <p className="tabular-nums xl:pointer-fine:flex xl:pointer-fine:items-baseline xl:pointer-fine:gap-2">
+          <span className="block text-[1.625rem] leading-none font-extrabold tracking-[-0.03em] text-ink xl:pointer-fine:text-xl">{formatTime(item.start)}</span>
+          <span className="mt-1 block text-sm font-semibold text-ink-muted xl:pointer-fine:mt-0">
             – {formatTime(item.end)} · {formatHours(item.durationHours)}
           </span>
         </p>
-        <TerrainStatusBadge status={status} signed={item.signed} className="shrink-0 md:mt-3" />
+        <TerrainStatusBadge status={status} signed={item.signed} className="shrink-0 md:mt-3 xl:pointer-fine:mt-0" />
       </div>
 
-      <div className="mt-3 min-w-0 md:mt-0">
+      <div className="mt-3 min-w-0 md:mt-0 xl:pointer-fine:mt-2">
         <div className="flex items-start gap-3">
           <Avatar initials={initials(item.student.firstName, item.student.lastName)} size="md" />
           <div className="min-w-0 flex-1">
@@ -195,7 +196,8 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
         )}
         {overlay && <PendingNote count={overlay.pending} className="mt-2 flex" />}
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {/* A computer: the actions keep their own width and wrap, instead of cells stretched across the card. */}
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:pointer-fine:flex xl:pointer-fine:flex-wrap">
           {!off && <CallButton student={item.student} />}
           {!off && <RouteLinks place={item.meetingPoint} />}
           {action.start ? (
@@ -232,5 +234,104 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
         )}
       </div>
     </article>
+  );
+}
+
+/** Left rail of an agenda line, in the colour of its status. */
+const RAIL: Record<Tone, string> = {
+  neutral: "border-l-ink-subtle/40",
+  brand: "border-l-brand",
+  success: "border-l-success",
+  warning: "border-l-warning",
+  danger: "border-l-danger",
+  info: "border-l-info",
+};
+
+/**
+ * One lesson as a line of the computer agenda: time, student, place and goal, status. Selecting it
+ * shows its card (details and actions) beside the list. `tall`: the « Horaire » view, its height
+ * follows the lesson's length.
+ */
+export function DayLessonRow({ item, now, selected, tall, onSelect }: { item: DayItem; now: string; selected: boolean; tall: boolean; onSelect: () => void }) {
+  const status = terrainStatusOf(item, now);
+  const off = status === "annulee" || status === "absent" || status === "a_replanifier";
+  const competence = item.remc ? currentCompetence(item.remc) : null;
+  const cancelReason = item.fieldCancelReason ? FIELD_CANCEL_REASONS.find((r) => r.id === item.fieldCancelReason)?.label : null;
+  const detail = off ? (cancelReason ? `Motif : ${cancelReason}` : null) : (item.goal?.text ?? (competence ? `${competence.code} · ${competence.label}` : null));
+  // Only what needs attention: a green balance says nothing.
+  const look = !off && status !== "cloturee" && item.balance && item.balance.color !== "vert" ? BALANCE_LOOK[item.balance.color] : null;
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      style={tall ? { minHeight: `${Math.max(item.durationHours, 1) * 3.5}rem` } : undefined}
+      className={cn(
+        "grid w-full grid-cols-[4rem_minmax(0,1fr)_11rem] items-center @6xl:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.2fr)_11rem] gap-3 rounded-xl border border-l-4 px-3 py-2 text-left transition-colors",
+        off ? "border-dashed bg-subtle/60" : "bg-surface shadow-sm hover:bg-subtle/70",
+        RAIL[TERRAIN_STATUS_META[status].tone],
+        selected ? "border-y-brand/40 border-r-brand/40 bg-brand-soft/60 ring-2 ring-brand/15 hover:bg-brand-soft/60" : "border-y-line/80 border-r-line/80",
+      )}
+    >
+      <span className="leading-tight tabular-nums">
+        <span className={cn("block text-base font-extrabold tracking-[-0.02em]", off ? "text-ink-muted line-through" : "text-ink")}>{formatTime(item.start)}</span>
+        <span className="block text-xs font-semibold text-ink-muted">
+          {formatTime(item.end)} · {formatHours(item.durationHours)}
+        </span>
+      </span>
+
+      <span className="flex min-w-0 items-center gap-2.5">
+        <Avatar initials={initials(item.student.firstName, item.student.lastName)} size="sm" />
+        <span className="min-w-0">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate font-bold text-ink">
+              {item.student.firstName} {item.student.lastName}
+            </span>
+            {item.filiere && <FiliereBadge filiere={item.filiere} />}
+          </span>
+          <span className="block truncate text-xs text-ink-muted">
+            {item.kindLabel}
+            {item.vehicle && (
+              <>
+                {" "}
+                · {item.vehicle.label} <span className="tabular-nums">{item.vehicle.plate}</span>
+              </>
+            )}
+          </span>
+        </span>
+      </span>
+
+      {/* Narrower pages: the name first, the place and goal stay in the card beside the list. */}
+      <span className="hidden min-w-0 text-sm @6xl:block">
+        <span className="flex items-center gap-1.5 text-ink">
+          <MapPin className="size-3.5 shrink-0 text-ink-subtle" aria-hidden />
+          <span className="truncate">{item.meetingPoint}</span>
+        </span>
+        {detail && (
+          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
+            <Target className="size-3.5 shrink-0 text-brand" aria-hidden />
+            <span className="truncate">{detail}</span>
+          </span>
+        )}
+      </span>
+
+      <span className="flex items-center justify-end gap-2">
+        {look && item.balance && (
+          <span title={item.balance.label} className={cn("size-2.5 shrink-0 rounded-full", TONE_SOLID[look.tone])}>
+            <span className="sr-only">
+              {look.spoken} : {item.balance.label}
+            </span>
+          </span>
+        )}
+        {!off && item.fileIncomplete && (
+          <span title="Dossier incomplet" className="text-warning">
+            <FileWarning className="size-4" aria-hidden />
+            <span className="sr-only">Dossier incomplet</span>
+          </span>
+        )}
+        <TerrainStatusBadge status={status} signed={item.signed} />
+      </span>
+    </button>
   );
 }

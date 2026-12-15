@@ -20,46 +20,54 @@ function RequestCard({ lesson, now }: { lesson: InstructorLesson; now: string })
   const date = formatDateLong(lesson.start);
   const titleId = `demande-${lesson.id}`;
   const call = callTarget(lesson.student);
+  // A computer: one line per request (when · who · decision), the decision at hand without opening anything.
   return (
-    <article aria-labelledby={titleId} className="rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
-      <p className="flex items-center gap-2 text-sm font-semibold text-brand">
-        <CalendarDays className="size-4" aria-hidden />
-        {relative === date ? date : `${relative} · ${date}`}
-      </p>
-      <p className="mt-2 text-[1.375rem] leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">
-        {formatTimeRange(lesson.start, lesson.end)}
-      </p>
-      <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
-        <type.icon className="size-4 shrink-0 text-brand" aria-hidden />
-        {type.label} · {formatHours(lesson.durationHours)}
-      </p>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <h2 id={titleId} className="min-w-0 text-lg leading-snug font-bold text-ink">
-          <Link href={`/moniteur/lecons/${lesson.id}`} className="rounded-md hover:underline">
-            {name}
-          </Link>
-        </h2>
-        {call && !call.guardianName && (
-          <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "h-12 shrink-0 rounded-2xl text-brand" })}>
-            <Phone className="size-5" aria-hidden />
-            Appeler
-            <span className="sr-only"> {name}</span>
-          </a>
+    <article
+      aria-labelledby={titleId}
+      className="flex h-full flex-col rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5 xl:pointer-fine:grid xl:pointer-fine:grid-cols-[15rem_minmax(0,1fr)_auto] xl:pointer-fine:items-center xl:pointer-fine:gap-x-6"
+    >
+      <div>
+        <p className="flex items-center gap-2 text-sm font-semibold text-brand">
+          <CalendarDays className="size-4" aria-hidden />
+          {relative === date ? date : `${relative} · ${date}`}
+        </p>
+        <p className="mt-2 text-[1.375rem] leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums xl:pointer-fine:mt-1 xl:pointer-fine:text-lg">
+          {formatTimeRange(lesson.start, lesson.end)}
+        </p>
+        <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-ink-muted xl:pointer-fine:mt-1">
+          <type.icon className="size-4 shrink-0 text-brand" aria-hidden />
+          {type.label} · {formatHours(lesson.durationHours)}
+        </p>
+      </div>
+      <div className="mt-4 xl:pointer-fine:mt-0!">
+        <div className="flex items-center justify-between gap-3 xl:pointer-fine:justify-start">
+          <h2 id={titleId} className="min-w-0 text-lg leading-snug font-bold text-ink">
+            <Link href={`/moniteur/lecons/${lesson.id}`} className="rounded-md hover:underline">
+              {name}
+            </Link>
+          </h2>
+          {call && !call.guardianName && (
+            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "h-12 shrink-0 rounded-2xl text-brand" })}>
+              <Phone className="size-5" aria-hidden />
+              Appeler
+              <span className="sr-only"> {name}</span>
+            </a>
+          )}
+        </div>
+        {call?.guardianName ? (
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+            <GuardianContactNote student={lesson.student} />
+            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "-ml-3 h-12 rounded-2xl text-brand" })}>
+              <Phone className="size-5" aria-hidden />
+              Appeler le représentant légal
+              <span className="sr-only">, {call.guardianName}, pour {name}</span>
+            </a>
+          </div>
+        ) : (
+          // A minor without direct contact nor a guardian on file: "Passez par l'accueil".
+          <GuardianContactNote student={lesson.student} className="mt-1" />
         )}
       </div>
-      {call?.guardianName ? (
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
-          <GuardianContactNote student={lesson.student} />
-          <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "-ml-3 h-12 rounded-2xl text-brand" })}>
-            <Phone className="size-5" aria-hidden />
-            Appeler le représentant légal
-            <span className="sr-only">, {call.guardianName}, pour {name}</span>
-          </a>
-        </div>
-      ) : (
-        // A minor without direct contact nor a guardian on file: "Passez par l'accueil".
-        <GuardianContactNote student={lesson.student} className="mt-1" />
-      )}
       {/* Read-only school: confirming or refusing would be refused. */}
       <ReadOnlyGate
         fallback={
@@ -70,7 +78,7 @@ function RequestCard({ lesson, now }: { lesson: InstructorLesson; now: string })
         }
       >
         <RequestReview
-          className="mt-4"
+          className="mt-auto pt-4 xl:pointer-fine:pt-0!"
           lessonId={lesson.id}
           studentName={name}
           summary={`${type.label}, ${date.toLowerCase()}, ${formatTimeRange(lesson.start, lesson.end)}`}
@@ -99,7 +107,7 @@ export async function RequestsList() {
       <p className="mb-4 text-sm font-semibold text-ink-muted">
         {requests.length > 1 ? `${requests.length} demandes à confirmer` : "1 demande à confirmer"}
       </p>
-      <ol aria-label="Demandes à confirmer" className="space-y-4">
+      <ol aria-label="Demandes à confirmer" className="grid gap-4">
         {requests.map((lesson) => (
           <li key={lesson.id}>
             <RequestCard lesson={lesson} now={now} />

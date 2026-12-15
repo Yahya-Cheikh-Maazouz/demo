@@ -69,35 +69,36 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
         <Confirmation searchParams={searchParams} />
       </Suspense>
 
-      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-2">
+      <div className="grid gap-4 lg:gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div id="reserver" className="scroll-mt-24 xl:col-span-2">
           <Suspense fallback={<BookingSectionSkeleton />}>
             <Booking searchParams={searchParams} />
           </Suspense>
         </div>
 
-        <div id="cours-de-code" className="scroll-mt-24">
+        <div id="cours-de-code" className="scroll-mt-24 xl:[&>*]:h-full">
           <Suspense fallback={<CodeSessionsSectionSkeleton />}>
             <CodeSessionsSection />
           </Suspense>
         </div>
 
-        {/* One block, so the empty feedback region adds no gap. #mes-rendez-vous is on the section's card and skeleton. */}
-        <div className="min-w-0 space-y-4">
+        {/* One block, so the empty feedback region adds no gap; on a wide screen the agenda card fills the column so both columns end level. #mes-rendez-vous is on the section's card and skeleton. */}
+        <div className="min-w-0 xl:flex xl:flex-col">
           <PlanningFeedbackProvider>
             <PlanningFeedbackRegion />
             <Suspense fallback={<ReservationsSectionSkeleton />}>
               <Reservations searchParams={searchParams} />
             </Suspense>
           </PlanningFeedbackProvider>
-        </div>
 
-        <Card className="w-full xl:col-span-2">
-          <CalendarFeedHeader />
-          <Suspense fallback={<CalendarFeedSkeleton />}>
-            <CalendarFeedBody />
-          </Suspense>
-        </Card>
+          {/* Under the reservations, in the column the code-session table leaves empty. */}
+          <Card className="mt-4 w-full lg:mt-2 xl:flex-1">
+            <CalendarFeedHeader />
+            <Suspense fallback={<CalendarFeedSkeleton />}>
+              <CalendarFeedBody />
+            </Suspense>
+          </Card>
+        </div>
       </div>
     </>
   );

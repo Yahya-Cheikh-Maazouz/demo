@@ -132,7 +132,7 @@ export function MonthCalendar({ booking, query }: { booking: BookingMonth; query
 }
 
 const CIRCLE =
-  "relative mx-auto flex size-9 flex-col items-center justify-center rounded-full text-sm tabular-nums min-[380px]:size-10 sm:size-11";
+  "relative mx-auto flex size-9 flex-col items-center justify-center rounded-full text-sm tabular-nums min-[380px]:size-10 sm:size-11 lg:size-9";
 
 function DayCell({ cell, selected, query }: { cell: Cell; selected: boolean; query: PlanningQuery }) {
   const number = Number(cell.date.slice(8));

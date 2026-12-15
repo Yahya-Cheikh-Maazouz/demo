@@ -1,8 +1,9 @@
 import { Suspense, type ReactNode } from "react";
-import { CircleHelp, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { SidebarFrame, type SidebarBreakpoint } from "@/components/sidebar-frame";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
+import { ACCOUNT_MENU_LOGOUT, AccountMenu, CallAgencyButton } from "@/components/top-bar";
 import { Avatar } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getInstructorUser, getNow, getPendingRequestsCount } from "@/lib/api/moniteur";
@@ -31,26 +32,37 @@ async function TabBar() {
 }
 
 /**
- * Instructor's name and today's date, at the top right. Also renders the session marker the
- * service worker looks for before keeping a copy of the page (public/moniteur/sw.js): it is only
- * there once the instructor's session has been checked.
+ * Account menu of the top bar (name, today's date, the day's vehicle, logout), as in the staff space.
+ * Also renders the session marker the service worker looks for before keeping a copy of the page
+ * (public/moniteur/sw.js): it is only there once the instructor's session has been checked.
  */
 async function Identity() {
-  const [user, now] = await Promise.all([getInstructorUser(), getNow()]);
+  const [user, now, tenant] = await Promise.all([getInstructorUser(), getNow(), getTenant()]);
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <>
       <span hidden data-moniteur-session={user.id} />
-      {/* Phones and tablets: the avatar only, the sync badge needs the room (its full words from `sm`). */}
-      <span className="hidden min-w-0 text-right lg:block">
-        <span className="block truncate text-sm font-bold text-ink">
-          {user.firstName} {user.lastName}
-        </span>
-        <span className="block truncate text-xs text-ink-subtle">{formatDateLong(now)}</span>
-        {/* Terrain: the day's vehicle under the name (M9), from the tablet's copy. */}
-        <TerrainVehicle className="block truncate text-xs text-ink-subtle tabular-nums" />
-      </span>
-      <Avatar initials={initials(user.firstName, user.lastName)} size="md" solid />
-    </div>
+      <AccountMenu
+        name={`${user.firstName} ${user.lastName}`}
+        initials={initials(user.firstName, user.lastName)}
+        role="Moniteur"
+        nameFrom="xl"
+        subtitle={
+          <>
+            {formatDateLong(now)}
+            {/* Terrain: the day's vehicle under the name (M9), from the tablet's copy. */}
+            <TerrainVehicle className="block truncate tabular-nums" />
+          </>
+        }
+        home={tenant ? { href: "/moniteur", label: tenant.name, initials: tenant.logoInitials } : undefined}
+        logoutControl={
+          // The instructor's own logout: it clears the offline copy and warns about unsent actions.
+          <LogoutButton label="Se déconnecter" className={ACCOUNT_MENU_LOGOUT}>
+            <LogOut className="size-4" aria-hidden />
+            Se déconnecter
+          </LogoutButton>
+        }
+      />
+    </>
   );
 }
 
@@ -66,47 +78,19 @@ function IdentitySkeleton() {
   );
 }
 
-/** Instructor and logout, at the bottom of the sidebar. */
+/** Avatar and name at the bottom of the sidebar, as in the staff space; logout lives in the top bar. */
 async function SidebarUser() {
   const user = await getInstructorUser();
   return (
-    <div className="flex items-center gap-3 group-data-[collapsed]/sidebar:justify-center">
-      <div className="flex min-w-0 flex-1 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:hidden">
-        <Avatar initials={initials(user.firstName, user.lastName)} solid />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-ink">
-            {user.firstName} {user.lastName}
-          </span>
-          <span className="block truncate text-xs text-ink-muted">Moniteur</span>
+    <div className="flex min-w-0 items-center gap-3 p-1.5 group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:p-0">
+      <Avatar initials={initials(user.firstName, user.lastName)} solid />
+      <span className="min-w-0 group-data-[collapsed]/sidebar:hidden">
+        <span className="block truncate text-sm font-semibold text-ink">
+          {user.firstName} {user.lastName}
         </span>
-      </div>
-      <LogoutButton
-        label="Se déconnecter"
-        tone="dark"
-        className="flex size-11 items-center justify-center rounded-full text-ink-subtle hover:bg-danger-soft hover:text-danger"
-      >
-        <LogOut className="size-5" aria-hidden />
-      </LogoutButton>
-    </div>
-  );
-}
-
-/** "Besoin de l'accueil ?" with the agency's phone number. */
-async function AgencyLine() {
-  const tenant = await getTenant();
-  if (!tenant) return null;
-  return (
-    <a
-      href={`tel:${tenant.phone.replace(/\s/g, "")}`}
-      title="Appeler l'accueil"
-      className="flex items-center gap-3 rounded-2xl bg-surface/70 p-3 text-ink-muted transition-colors hover:bg-surface hover:text-ink group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:p-0"
-    >
-      <CircleHelp className="size-5 shrink-0 text-brand" aria-hidden />
-      <span className="min-w-0 group-data-[collapsed]/sidebar:sr-only">
-        <span className="block text-sm font-semibold text-ink">Appeler l&apos;accueil</span>
-        <span className="block text-xs tabular-nums">{tenant.phone}</span>
+        <span className="block truncate text-xs text-ink-muted">Moniteur</span>
       </span>
-    </a>
+    </div>
   );
 }
 
@@ -129,7 +113,7 @@ const SIDEBAR_FROM_XL_OR_BUREAU: SidebarBreakpoint = {
 export function InstructorShell({ children }: { children: ReactNode }) {
   // `group/shell` + `has-[[data-bureau]]`: the Bureau view (marker in its static frame) keeps the sidebar from `lg`.
   return (
-    <div className="group/shell min-h-dvh">
+    <div data-dense-pc className="group/shell min-h-dvh">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold focus:shadow-raised"
@@ -152,19 +136,14 @@ export function InstructorShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
         user={
-          <div className="space-y-2">
-            <Suspense fallback={<div className="h-16 rounded-2xl bg-surface/60" />}>
-              <AgencyLine />
-            </Suspense>
-            <Suspense fallback={<div className="h-14" />}>
-              <SidebarUser />
-            </Suspense>
-          </div>
+          <Suspense fallback={<div className="h-13 w-full rounded-xl bg-surface/60" />}>
+            <SidebarUser />
+          </Suspense>
         }
       >
         <header className="sticky top-0 z-20 border-b border-line/70 bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           {/* From `md` the header spans the tablet: the sync badge, « Dernière synchro » and « File d'attente (N) » need the room. */}
-          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 xl:pointer-fine:max-w-none lg:group-has-[[data-bureau]]/shell:max-w-none lg:h-20 lg:px-10">
+          <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-4 sm:px-6 xl:pointer-fine:max-w-none lg:group-has-[[data-bureau]]/shell:max-w-none lg:h-20 lg:px-10 lg:pointer-fine:h-14">
             <div className="min-w-0 xl:hidden lg:group-has-[[data-bureau]]/shell:hidden">
               <Suspense fallback={<TenantBrandSkeleton />}>
                 <TenantBrand href="/moniteur" />
@@ -174,6 +153,12 @@ export function InstructorShell({ children }: { children: ReactNode }) {
             <div className="flex shrink-0 items-center gap-2 sm:gap-3 group-data-[sidebar-mode=hidden]/sidebar:ml-auto">
               {/* Network / sync state and « File d'attente (N) » (M9); hidden in the Bureau view. */}
               <SyncBadge />
+              {/* From `sm` the header is one narrow column with the sync badge's full words: the call shows on a phone, and where the header is wide (computer, Bureau). */}
+              <div className="contents sm:hidden xl:pointer-fine:contents lg:group-has-[[data-bureau]]/shell:contents">
+                <Suspense fallback={<Skeleton className="size-11 rounded-xl" />}>
+                  <CallAgencyButton />
+                </Suspense>
+              </div>
               <Suspense fallback={<IdentitySkeleton />}>
                 <Identity />
               </Suspense>
@@ -186,7 +171,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
           id="contenu"
           tabIndex={-1}
           data-premium-layout
-          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none xl:pointer-fine:max-w-none has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
+          className="mx-auto w-full max-w-2xl px-4 pt-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] outline-none xl:pointer-fine:max-w-none has-[[data-bureau]]:max-w-none sm:px-6 lg:pt-6 xl:pb-14 lg:pointer-fine:pt-3 lg:has-[[data-bureau]]:px-8 lg:has-[[data-bureau]]:pb-14 xl:has-[[data-bureau]]:px-10"
         >
           <Suspense fallback={null}>
             <SubscriptionBanner />

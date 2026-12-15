@@ -39,7 +39,8 @@ function Kpi({
         </span>
         {label}
       </dt>
-      <dd className="mt-2 min-w-0 flex-1">{children}</dd>
+      {/* Centred in the room the row's tallest KPI leaves, instead of a blank band under it. */}
+      <dd className="mt-2 flex min-w-0 flex-1 flex-col justify-center">{children}</dd>
       {href && hrefLabel && (
         <dd className="mt-2">
           <Link
@@ -71,7 +72,7 @@ export async function BureauHeader() {
   ].filter(Boolean);
 
   return (
-    <Card className="mb-5 p-4 sm:p-5">
+    <Card className="mb-5 p-4 sm:p-5 lg:mb-3">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="lg" solid className="hidden sm:inline-flex" />
@@ -111,7 +112,8 @@ export async function BureauHeader() {
         </div>
       </div>
 
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* The alerts (last) get two columns of five on a wide screen: their list no longer sets a tall row for the 3 short KPIs. */}
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5 xl:[&>:last-child]:col-span-2">
         <Kpi icon={Clock3} label="Heures réalisées cette semaine">
           <p>
             <span className={big}>{formatHours(kpis.doneHours)}</span>
@@ -143,7 +145,7 @@ export async function BureauHeader() {
                     <li key={`${alert.kind}-${alert.studentId}`}>
                       <Link
                         href={studentsHref({ studentId: alert.studentId })}
-                        className="-mx-1 flex min-h-8 items-start gap-1.5 rounded-md px-1 py-0.5 text-xs text-ink-muted hover:bg-subtle hover:text-ink"
+                        className="-mx-1 flex min-h-8 items-start gap-1.5 lg:min-h-6 rounded-md px-1 py-0.5 text-xs text-ink-muted hover:bg-subtle hover:text-ink"
                       >
                         <Icon className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
                         <span>

@@ -46,7 +46,7 @@ export default function PaymentsPage() {
         <StudentQuoteBanner />
       </Suspense>
 
-      <div className="grid items-start gap-4 lg:gap-5 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:gap-2 lg:grid-cols-3">
         <Card className="flex min-w-0 flex-col lg:col-span-2">
           <CardHeader
             title="Mon solde d'heures"
@@ -73,7 +73,7 @@ export default function PaymentsPage() {
           </Suspense>
         </Card>
 
-        <Card id={PURCHASE_ANCHOR} className="min-w-0 scroll-mt-20 lg:col-span-2 lg:scroll-mt-10">
+        <Card id={PURCHASE_ANCHOR} className="min-w-0 scroll-mt-20 lg:col-span-2 lg:scroll-mt-16">
           <CardHeader
             title="Acheter des heures"
             description="Les heures sont ajoutées à votre solde dès le paiement validé."
@@ -106,7 +106,7 @@ export default function PaymentsPage() {
         </Card>
 
         <Suspense fallback={<ClientDocumentsSkeleton className="lg:col-span-3" />}>
-          <StudentBillingDocuments className="min-w-0 scroll-mt-20 lg:col-span-3 lg:scroll-mt-10" />
+          <StudentBillingDocuments className="min-w-0 scroll-mt-20 lg:col-span-3 lg:scroll-mt-16" />
         </Suspense>
       </div>
     </>

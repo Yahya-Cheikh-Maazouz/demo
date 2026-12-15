@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Denser content across staff pages, with dashboard and planning left at their own density. */
+/* Denser content across staff and student pages, with the staff dashboard and planning left at their own density. */
 @layer utilities {
   .staff-density .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
   .staff-density .space-y-5 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.75rem; }
@@ -38,7 +38,7 @@
   .staff-density [data-settings-density] fieldset[class*="sm:rounded-2xl"] { padding: 0; }
   .staff-density [data-settings-density] fieldset > p { margin-bottom: 0.75rem; }
   .staff-density [data-settings-density] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { max-width: 100%; }
-  [data-space="staff"] [data-ui-button] { min-height: 2.75rem; height: 2.75rem; }
+  :is([data-space="staff"], [data-dense]) [data-ui-button] { min-height: 2.75rem; height: 2.75rem; }
 }
 
 @media (min-width: 40rem) {
@@ -47,10 +47,60 @@
 
 @media (min-width: 64rem) {
   [data-space="staff"] [data-ui-button] { min-height: 2.5rem; height: 2.5rem; }
+  /* Élève, parent, admin, instructor's Bureau ([data-dense]): smaller buttons, and row actions of a table smaller still. */
+  [data-dense] [data-ui-button] { min-height: 2.25rem; height: 2.25rem; }
+  [data-dense] td [data-ui-button] { min-height: 2rem; height: 2rem; padding-inline: 0.625rem; font-size: 0.75rem; }
 }
 
-/* Gérant / assistante space (StaffShell): denser controls and cards on desktop, the other spaces keep their touch sizes. */
-@custom-variant staff (&:where([data-space="staff"], [data-space="staff"] *));
+/*
+ * Élève, parent and admin spaces and the instructor's Bureau ([data-dense]) on a computer: the client wants the most content per screen, so paddings, margins and big
+ * headings shrink further. Pages showing a printable document (bilan, invoice, quote, contract) keep it as on paper.
+ */
+@media (min-width: 64rem) {
+  /* Cards follow their own grid (mostly items-start) instead of the shared stretch, so a short card gets no blank band. */
+  :is([data-dense] [data-premium-layout], [data-premium-layout] [data-dense]) .grid > .rounded-3xl { align-self: auto; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.p-5, .p-6, .sm\:p-5, .sm\:p-6, .sm\:p-7, .sm\:p-8, .sm\:p-10) { padding: 0.75rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.px-5, .px-6, .sm\:px-8) { padding-inline: 0.75rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.py-4, .py-5, .py-6) { padding-block: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.pt-4, .pt-5, .pt-6) { padding-top: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) .pb-6 { padding-bottom: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.mt-4, .mt-5) { margin-top: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.mt-6, .mt-8, .mt-10) { margin-top: 0.75rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.gap-5, .gap-6, .sm\:gap-5, .sm\:gap-6, .lg\:gap-8) { gap: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.space-y-4, .space-y-5, .sm\:space-y-6) > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-2xl, .sm\:text-2xl) { font-size: 1.25rem; line-height: 1.75rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-3xl, .sm\:text-3xl) { font-size: 1.5rem; line-height: 2rem; }
+  [data-dense] .staff-density:not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-4xl, .sm\:text-4xl) { font-size: 1.75rem; line-height: 2.25rem; }
+}
+
+/*
+ * The instructor's Terrain screens on a computer: a large screen with a mouse, the test that opens the Bureau there
+ * (entry-view.tsx). They take the density of the other spaces; the tablet in the car (touch) keeps its finger-sized controls.
+ */
+@media (min-width: 64rem) and (pointer: fine) {
+  [data-dense-pc] [data-premium-layout] .grid > .rounded-3xl { align-self: auto; }
+  /* Buttons the size of the manager's on a computer (40 px, 14 px text, 16 px icons). */
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is([data-ui-button], :is(a, button, summary, select, input):is(.h-11, .h-12, .h-14, .h-16)) { min-height: 2.5rem; height: 2.5rem; font-size: 0.875rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is([data-ui-button], :is(a, button, summary):is(.h-11, .h-12, .h-14, .h-16)) > svg.size-5 { width: 1rem; height: 1rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.min-h-11, .min-h-12, .min-h-14, .min-h-16) { min-height: 2.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.p-5, .p-6, .sm\:p-5, .sm\:p-6, .sm\:p-7, .sm\:p-8, .rounded-2xl.p-4, .rounded-3xl.p-4) { padding: 0.75rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.px-5, .px-6, .sm\:px-8) { padding-inline: 0.75rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.py-4, .py-5, .py-6) { padding-block: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.pt-4, .pt-5, .pt-6) { padding-top: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) .pb-6 { padding-bottom: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.mt-4, .mt-5) { margin-top: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.mt-6, .mt-8, .mt-10) { margin-top: 0.75rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.gap-4, .gap-5, .gap-6, .sm\:gap-5, .sm\:gap-6, .lg\:gap-8) { gap: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.space-y-4, .space-y-5, .space-y-6, .sm\:space-y-6) > :not([hidden]) ~ :not([hidden]) { margin-top: 0.5rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-2xl, .sm\:text-2xl) { font-size: 1.25rem; line-height: 1.75rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-3xl, .sm\:text-3xl) { font-size: 1.5rem; line-height: 2rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-4xl, .sm\:text-4xl) { font-size: 1.75rem; line-height: 2.25rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) .rounded-3xl { border-radius: 1rem; }
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) .rounded-2xl { border-radius: 0.75rem; }
+}
+
+/* Gérant / assistante (StaffShell) and the [data-dense] spaces (élève, parent, admin, instructor's Bureau): denser controls and cards; the instructor's Terrain screens keep their touch sizes. */
+@custom-variant staff (&:where([data-space="staff"], [data-space="staff"] *, [data-dense], [data-dense] *));
 
 /*
  * Design tokens. Components use these semantic names, never raw palette values.

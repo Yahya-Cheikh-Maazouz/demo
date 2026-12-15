@@ -23,8 +23,8 @@ export default function SuiviPage() {
         title="Mon livret de compétences"
         description="Comprenez votre niveau actuel et le prochain objectif à travailler."
       />
-      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-2">
-        <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
+      <div className="grid items-start gap-4 lg:gap-2 xl:grid-cols-2">
+          <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-2">
           <div className="order-1 min-w-0">
             <Suspense fallback={<LivretOverviewSkeleton />}>
               <LivretOverview />

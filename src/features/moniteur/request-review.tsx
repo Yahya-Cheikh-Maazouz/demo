@@ -72,7 +72,8 @@ export function RequestReview({ lessonId, studentName, summary, className }: Req
 
   return (
     <div className={cn("space-y-3", className)}>
-      <form action={formAction} className="grid grid-cols-2 gap-2">
+      {/* A computer: buttons at their own width, as in the manager's space. */}
+      <form action={formAction} className="grid grid-cols-2 gap-2 xl:pointer-fine:flex xl:pointer-fine:flex-wrap">
         <input type="hidden" name="lessonId" value={lessonId} />
         <input type="hidden" name="decision" value="accepte" />
         <OnlineSubmitButton size="lg" className="h-14 rounded-2xl text-base" icon={<CalendarCheck className="size-5" aria-hidden />} pendingLabel="Confirmation…">

@@ -40,8 +40,8 @@ export default function ProfilePage() {
         description="Vos informations, vos coordonnées et vos données personnelles."
       />
 
-      <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid items-start gap-4 lg:gap-2 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-5 lg:gap-2">
           <Card>
             <Suspense fallback={<IdentityHeaderSkeleton />}>
               <IdentityHeader />
@@ -79,7 +79,7 @@ export default function ProfilePage() {
           </Card>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-5 lg:gap-2">
           <Card>
             <CardHeader title="Moniteur·rice référent·e" icon={<UserRoundCheck className={icon} aria-hidden />} />
             <Suspense fallback={<ReferentInstructorSkeleton />}>

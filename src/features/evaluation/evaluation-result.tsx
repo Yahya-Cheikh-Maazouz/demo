@@ -94,12 +94,12 @@ export function EvaluationResultView({ evaluation, result, storageKey, readOnly 
           <DimensionBars scores={result.dimensions} className="mt-5" />
         </section>
 
-        <section aria-labelledby="evaluation-plan" className={`${card} min-w-0 lg:col-span-2`}>
+        <section aria-labelledby="evaluation-plan" className={`${card} flex min-w-0 flex-col lg:col-span-2`}>
           <p className="eyebrow">Plan de formation suggéré</p>
           <h2 id="evaluation-plan" className={cardTitle}>
             Un calendrier réaliste
           </h2>
-          <ul className="mt-4 space-y-3 text-sm text-ink">
+          <ul className="mt-4 flex flex-1 flex-col justify-around gap-3 text-sm text-ink">
             <li className="flex items-start gap-2.5">
               <CalendarDays className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
               <span className="font-semibold">
@@ -245,7 +245,7 @@ function SchoolValidation({ validation, result }: { validation: EvaluationValida
       </div>
 
       <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-8">
-        <div className="rounded-2xl bg-brand-soft px-5 py-4">
+        <div className="rounded-2xl bg-brand-soft px-5 py-4 sm:self-start">
           <p className="text-[0.6875rem] font-bold tracking-[0.14em] text-brand uppercase">Volume retenu</p>
           <p className="mt-1 text-3xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(validation.finalHours)}</p>
           <p className="mt-1 text-xs text-ink-muted">{volumeNote}</p>

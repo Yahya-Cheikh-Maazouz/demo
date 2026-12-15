@@ -4,11 +4,13 @@
 // « + RDV », the lessons in time order as big cards, the free gaps « Disponible » with « + Ajouter ».
 // Reads the tablet's local copy (IndexedDB, with the actions not sent yet) for the days it holds
 // (J-1 to J+7), the server's day otherwise. Offline, the day changes without the network; « + RDV »
-// and « + Ajouter » wait for it.
+// and « + Ajouter » wait for it. On a computer (wide screen, mouse) the day is an agenda: one line
+// per lesson on the left (« Liste », or « Horaire » where a line's height follows its length), the
+// selected lesson's card with its actions on the right.
 
-import { useMemo, useState, type MouseEvent } from "react";
+import { Fragment, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { CalendarCheck2, CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, CloudOff, Coffee, PenLine, Plus } from "lucide-react";
+import { CalendarCheck2, CalendarOff, CalendarPlus, ChevronLeft, ChevronRight, Clock3, CloudOff, Coffee, List, PenLine, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -23,9 +25,9 @@ import { dayKey, formatDateLong, formatDayOfMonth, formatHours, formatRelativeDa
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type { FieldSnapshot, InstructorDay, InstructorLeave, InstructorLesson } from "@/lib/types";
 import { BookingDialog } from "./booking-dialog";
-import { DayLessonCard, type DayItem } from "./day-lesson-card";
+import { DayLessonCard, DayLessonRow, type DayItem } from "./day-lesson-card";
 import { balanceOf, drivingLabel, freeGaps, isDrivingLesson, isOffLesson, lessonHref, plural, type DayGap } from "./model";
-import { TOUCH } from "./pieces";
+import { TOUCH, useDeskLayout } from "./pieces";
 import type { TerrainStudentOption } from "./types";
 
 /** How far ahead « + Ajouter » is offered (the API's free slots cover 15 days). */
@@ -158,6 +160,9 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
   const isToday = date === today;
 
   const [booking, setBooking] = useState<{ gap: DayGap | null } | null>(null);
+  const agenda = useDeskLayout();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [tall, setTall] = useState(false);
 
   const studentById = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const inWindow = snapshot !== null && date >= snapshot.from && date <= snapshot.to;
@@ -185,6 +190,22 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
         .sort((a, b) => a.at.localeCompare(b.at))
         .map((entry): Entry => (entry.kind === "lesson" ? { kind: "lesson", item: entry.item } : { kind: "gap", gap: entry.gap })),
     [items, gaps],
+  );
+
+  // The agenda's card: the lesson picked, else the one under way or next, else the first one.
+  const dayLessons = entries.flatMap((e) => (e.kind === "lesson" ? [e.item] : []));
+  const focus =
+    dayLessons.find((i) => i.id === pickedId) ??
+    dayLessons.find((i) => !isOffLesson(i.status) && i.end > now) ??
+    dayLessons.find((i) => !isOffLesson(i.status)) ??
+    dayLessons[0];
+  // « Maintenant » goes before the first entry still to come.
+  const nowIndex = isToday && now ? entries.findIndex((e) => (e.kind === "lesson" ? e.item.start : e.gap.start) > now) : -1;
+  const nowLine = (
+    <li aria-hidden className="flex items-center gap-2 py-0.5 text-xs font-bold text-danger tabular-nums">
+      <span className="w-[4.75rem] pl-1">{formatTime(now)}</span>
+      <span className="h-px flex-1 bg-danger/50" />
+    </li>
   );
 
   // Started lessons of the previous days still to sign (server), minus those closed on this device.
@@ -247,7 +268,7 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
   const sideCell = cn(cell, "border border-line-strong bg-surface text-ink hover:bg-subtle");
 
   return (
-    <div data-terrain="">
+    <div data-terrain="" className="@container">
       <div className="mb-4 flex flex-col gap-3 sm:mb-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <p className="eyebrow mb-2">Vue Terrain · Ma journée</p>
@@ -274,7 +295,7 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
 
       <div className="mb-6">
         <div className="flex flex-col gap-2 sm:flex-row">
-          <nav aria-label="Changer de jour" className="grid flex-1 grid-cols-[1fr_1.6fr_1fr] gap-2">
+          <nav aria-label="Changer de jour" className="grid flex-1 grid-cols-[1fr_1.6fr_1fr] gap-2 xl:pointer-fine:max-w-lg">
             {/* The visible label starts the accessible name (WCAG 2.5.3), the full date follows. */}
             <Link href={dayHref(previous, today)} onClick={goOffline(previous)} className={sideCell}>
               <ChevronLeft className="size-5 shrink-0" aria-hidden />
@@ -303,11 +324,35 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
               <ChevronRight className="size-5 shrink-0" aria-hidden />
             </Link>
           </nav>
+          {agenda && (
+            <div role="group" aria-label="Affichage de la journée" className="ml-auto flex items-center gap-0.5 self-center rounded-xl border border-line bg-surface p-px shadow-sm">
+              {(
+                [
+                  [false, "Liste", List],
+                  [true, "Horaire", Clock3],
+                ] as const
+              ).map(([value, label, ViewIcon]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={tall === value}
+                  onClick={() => setTall(value)}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition-colors",
+                    tall === value ? "bg-brand-soft text-brand" : "text-ink-muted hover:bg-subtle hover:text-ink",
+                  )}
+                >
+                  <ViewIcon className="size-3.5" aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {!readOnly && (
             <Button
               size="lg"
               fullWidth
-              className="min-h-14 sm:w-44"
+              className="min-h-14 sm:w-44 xl:pointer-fine:w-36"
               icon={<CalendarPlus className="size-5" aria-hidden />}
               disabled={!canBook}
               aria-describedby={bookHint ? "terrain-rdv-aide" : undefined}
@@ -402,8 +447,50 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
             description="Les demandes des élèves arrivent dans « Demandes » : une fois confirmées, elles apparaissent ici."
           />
         </Card>
+      ) : agenda ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(20rem,25rem)] items-start gap-4">
+          <ol aria-label={`Leçons du ${formatDateLong(middayOf(date)).toLowerCase()}`} className="space-y-1.5">
+            {entries.map((entry, index) => (
+              <Fragment key={entry.kind === "lesson" ? entry.item.id : `libre-${entry.gap.start}`}>
+                {index === nowIndex && nowLine}
+                {entry.kind === "lesson" ? (
+                  <li>
+                    <DayLessonRow item={entry.item} now={now} selected={entry.item.id === focus?.id} tall={tall} onSelect={() => setPickedId(entry.item.id)} />
+                  </li>
+                ) : (
+                  <li
+                    style={tall ? { minHeight: `${((Date.parse(entry.gap.end) - Date.parse(entry.gap.start)) / 3_600_000) * 3.5}rem` } : undefined}
+                    className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-dashed border-line-strong bg-subtle/40 py-1 pr-1 pl-[15px]"
+                  >
+                    <span className="text-sm font-semibold text-ink-muted tabular-nums">{formatTime(entry.gap.start)}</span>
+                    <span className="text-sm text-ink-muted tabular-nums">
+                      <span className="font-bold text-ink">Disponible</span> · {formatTimeRange(entry.gap.start, entry.gap.end)} ·{" "}
+                      {formatHours((Date.parse(entry.gap.end) - Date.parse(entry.gap.start)) / 3_600_000)}
+                    </span>
+                    {!readOnly && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Plus className="size-4" aria-hidden />}
+                        disabled={!canBook}
+                        aria-describedby={bookHint ? "terrain-rdv-aide" : undefined}
+                        aria-haspopup="dialog"
+                        onClick={() => setBooking({ gap: entry.gap })}
+                      >
+                        Ajouter
+                        <span className="sr-only"> un rendez-vous entre {formatTimeRange(entry.gap.start, entry.gap.end)}</span>
+                      </Button>
+                    )}
+                  </li>
+                )}
+              </Fragment>
+            ))}
+            {nowIndex === -1 && isToday && now && entries.length > 0 && nowLine}
+          </ol>
+          <div className="sticky top-[4.5rem]">{focus && <DayLessonCard key={focus.id} item={focus} now={now} isToday={isToday} />}</div>
+        </div>
       ) : (
-        <ol aria-label={`Leçons du ${formatDateLong(middayOf(date)).toLowerCase()}`} className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
+        <ol aria-label={`Leçons du ${formatDateLong(middayOf(date)).toLowerCase()}`} className="grid items-start gap-4">
           {entries.map((entry) =>
             entry.kind === "lesson" ? (
               <li key={entry.item.id}>
@@ -458,7 +545,7 @@ function DayListSkeleton() {
   return (
     <div>
       <LoadingLabel>Chargement de la copie de votre journée…</LoadingLabel>
-      <div className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
+      <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_25rem]">
         {[0, 1].map((i) => (
           <Skeleton key={i} className="h-64 rounded-3xl" />
         ))}
@@ -470,7 +557,7 @@ function DayListSkeleton() {
 /** Skeleton of the whole route (server render), the size of the header, the day bar and two cards. */
 export function TerrainDaySkeleton() {
   return (
-    <div data-terrain="">
+    <div data-terrain="" className="@container">
       <LoadingLabel>Chargement de votre journée…</LoadingLabel>
       <Skeleton className="mb-2 h-3 w-40" />
       <Skeleton className="h-9 w-64 max-w-full" />
@@ -483,7 +570,7 @@ export function TerrainDaySkeleton() {
         </div>
         <Skeleton className="h-14 rounded-xl sm:w-44" />
       </div>
-      <div className="grid items-start gap-4 xl:pointer-fine:grid-cols-2">
+      <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_25rem]">
         {[0, 1].map((i) => (
           <Skeleton key={i} className="h-64 rounded-3xl" />
         ))}

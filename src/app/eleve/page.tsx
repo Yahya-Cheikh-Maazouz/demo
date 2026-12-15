@@ -55,15 +55,15 @@ export default function StudentHomePage() {
         description="Prêt(e) pour la prochaine étape ?"
       />
 
-      <div className="space-y-4">
+      <div className="space-y-4 lg:space-y-2">
         {/* From xl the next lesson and the two summaries share one row. */}
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div className="grid gap-4 lg:gap-2 xl:grid-cols-3">
           <section aria-label="Prochaine leçon" className="min-w-0 xl:col-span-2 xl:*:h-full">
             <Suspense fallback={<NextLessonHeroSkeleton />}>
               <NextLessonHero />
             </Suspense>
           </section>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+          <div className="grid gap-4 lg:gap-2 sm:grid-cols-2 xl:grid-cols-1">
             <Suspense fallback={<SummaryCardSkeleton />}>
               <ProgressCard />
             </Suspense>
@@ -73,7 +73,7 @@ export default function StudentHomePage() {
           </div>
         </div>
 
-        <Card className="p-5">
+        <Card className="p-5 lg:p-3">
           <h2 className="font-bold text-ink">Mes raccourcis</h2>
           <p className="mb-4 text-sm text-ink-muted">Tout mon espace en un coup d&apos;œil.</p>
           <Suspense fallback={<ShortcutsSkeleton />}>
@@ -91,7 +91,7 @@ export default function StudentHomePage() {
           </Suspense>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:gap-2 lg:grid-cols-2">
           <Suspense fallback={<HalfCardSkeleton />}>
             <ParcoursCard />
           </Suspense>
@@ -100,7 +100,7 @@ export default function StudentHomePage() {
           </Suspense>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 lg:gap-2 sm:grid-cols-2">
           <HomeSection id="accueil-echeance" title="Prochaine échéance" className="flex min-w-0 flex-col">
             <Card className="flex-1">
               <Suspense fallback={<InstallmentCardSkeleton />}>
