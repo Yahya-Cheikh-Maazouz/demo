@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 
 const sessions = [
   { day: "Aujourd’hui · 14:30", title: "Priorités et intersections", meta: "Nadia Benali · Salle A · 8 / 12 inscrits" },
@@ -18,9 +18,20 @@ function Variant({ mode }: { mode: number }) {
   </main>;
 }
 
-export default function PrototypeCoursCode() {
-  const [variant, setVariant] = useState(0);
-  useEffect(() => { const v = Number(new URLSearchParams(location.search).get("v")); if (v >= 1 && v <= 3) setVariant(v - 1); }, []);
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+// The variant comes from ?v= (a request value): read inside <Suspense> so the route still prerenders.
+export default function PrototypeCoursCode({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <Suspense>
+      <Prototype searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+function Prototype({ searchParams }: { searchParams: SearchParams }) {
+  const v = Number(use(searchParams).v);
+  const [variant, setVariant] = useState(v >= 1 && v <= 3 ? v - 1 : 0);
   useEffect(() => { const handler = (e: KeyboardEvent) => { if (e.target instanceof HTMLElement && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (e.key === "ArrowRight") setVariant(v => (v + 1) % 3); if (e.key === "ArrowLeft") setVariant(v => (v + 2) % 3); if (["1", "2", "3"].includes(e.key)) setVariant(Number(e.key) - 1); }; window.addEventListener("keydown", handler); return () => window.removeEventListener("keydown", handler); }, []);
   useEffect(() => { const url = new URL(location.href); url.searchParams.set("v", String(variant + 1)); history.replaceState(null, "", url); }, [variant]);
   return <div className="prototype-page"><style>{`

@@ -14,11 +14,7 @@ import { instructorLabel } from "@/lib/planning-motifs";
 /** Compact six-month recap used at the top of the staff dossier. */
 export function StudentStats({ stats, now, targetHours }: { stats: StudentFile["stats"]; now: string; targetHours: number }) {
   const months = stats.hoursByMonth;
-  let runningHours = 0;
-  const cumulative = months.map(({ month, hours }) => {
-    runningHours += hours;
-    return { month, hours: runningHours };
-  });
+  const cumulative = months.map(({ month }, index) => ({ month, hours: months.slice(0, index + 1).reduce((sum, m) => sum + m.hours, 0) }));
   const sixMonthHours = months.reduce((sum, month) => sum + month.hours, 0);
   const scaleMax = Math.max(1, targetHours, ...cumulative.map((item) => item.hours));
   const baseline = 68;
