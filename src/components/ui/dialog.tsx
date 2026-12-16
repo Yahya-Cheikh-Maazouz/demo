@@ -114,7 +114,7 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
         "m-0 mt-auto w-full max-w-none rounded-t-3xl bg-surface p-0 text-ink shadow-raised",
         variant === "modal"
           ? "sm:m-auto sm:max-w-lg sm:rounded-3xl"
-          : "sm:m-auto sm:max-w-lg sm:rounded-3xl lg:my-0 lg:mr-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[28rem] lg:max-w-none lg:rounded-r-none",
+          : "sm:m-auto sm:max-w-lg sm:rounded-3xl lg:my-0 lg:mr-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[32rem] lg:max-w-none lg:rounded-r-none",
         "backdrop:bg-ink/50 backdrop:backdrop-blur-[2px]",
         "open:animate-[dialog-in_200ms_ease-out]",
         anchor && "inset-auto m-0! max-w-[calc(100%-1rem)] rounded-2xl",
@@ -125,7 +125,7 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
         ref={bodyRef}
         className={cn(
           "max-h-[85dvh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
-          variant === "drawer" && "lg:h-full lg:max-h-none",
+          variant === "drawer" && "lg:flex lg:h-full lg:max-h-none lg:flex-col",
         )}
       >
         <div className="flex items-start justify-between gap-4">
@@ -148,7 +148,7 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        {children && <div className="mt-4 staff:lg:mt-3">{children}</div>}
+        {children && <div className={cn("mt-4 staff:lg:mt-3", variant === "drawer" && "lg:flex-1")}>{children}</div>}
         {footer && <div className="mt-6 staff:lg:mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
       </div>
     </dialog>

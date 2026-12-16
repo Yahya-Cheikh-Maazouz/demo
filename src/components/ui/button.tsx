@@ -16,11 +16,12 @@ const VARIANTS: Record<Variant, string> = {
   "danger-ghost": "text-danger hover:bg-danger-soft active:bg-danger-soft",
 };
 
-// Gérant actions share one height across variants; mobile keeps the 44px touch target.
+// Gérant actions share one height across variants; mobile keeps the 44px touch target. With a mouse, small
+// buttons (inside cards and tables) drop to 32px: `!` because globals.css sets [data-ui-button] heights outside any layer.
 const SIZES: Record<Size, string> = {
-  sm: "h-10 px-3 text-sm gap-1.5 rounded-lg staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
-  md: "h-11 px-4 text-sm gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
-  lg: "h-12 px-5 text-base gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10",
+  sm: "h-10 px-3 text-sm gap-1.5 rounded-lg staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10 staff:lg:pointer-fine:h-8! staff:lg:pointer-fine:min-h-8! staff:lg:pointer-fine:px-3 staff:lg:pointer-fine:text-[13px] staff:lg:pointer-fine:rounded-lg",
+  md: "h-11 px-4 text-sm gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10 staff:lg:pointer-fine:px-3.5",
+  lg: "h-12 px-5 text-base gap-2 rounded-xl staff:h-11 staff:px-4 staff:text-sm staff:gap-2 staff:rounded-xl staff:lg:h-10 staff:lg:pointer-fine:px-3.5",
 };
 
 export function buttonStyles({ variant = "primary", size = "md", fullWidth, className }: StyleOptions = {}) {

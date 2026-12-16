@@ -409,7 +409,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
         title={studentName}
         description={`${motifsLabel(lesson)} · ${formatDuration(lesson.durationHours)} · ${shortDate(lesson.start)} à ${formatTime(lesson.start)}`}
       >
-        <div ref={containerRef} className="space-y-5">
+        <div ref={containerRef} className="space-y-5 lg:flex lg:min-h-full lg:flex-col lg:space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={status.tone} icon={status.icon} className={lesson.displayStatus === "confirme" ? "ring-1 ring-success/40 ring-inset" : undefined}>
               {status.label}
@@ -423,7 +423,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
             {lesson.seriesId && <Badge tone="neutral">Série hebdomadaire</Badge>}
           </div>
 
-          <dl className="grid grid-cols-1 gap-x-4 gap-y-3.5 rounded-2xl border border-line p-4 min-[380px]:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-3.5 rounded-2xl border border-line p-4 min-[380px]:grid-cols-2 lg:gap-y-2 lg:p-3">
             <Detail label="Moniteur" icon={lesson.instructor ? UserRound : School}>
               {lesson.instructor ? instructorLabel(lesson) : IN_ROOM_LABEL}
             </Detail>
@@ -482,13 +482,13 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
               </div>
               <div className="flex flex-wrap gap-2">
                 {student.phone && (
-                  <a href={`tel:${student.phone.replace(/\s/g, "")}`} className={buttonStyles({ variant: "secondary" })}>
+                  <a href={`tel:${student.phone.replace(/\s/g, "")}`} className={buttonStyles({ variant: "secondary", size: "sm" })}>
                     <Phone className="size-4" aria-hidden />
                     Appeler
                     <span className="font-medium text-ink-muted tabular-nums">{maskPhone(student.phone)}</span>
                   </a>
                 )}
-                <ButtonLink href={`/gestion/eleves/${student.id}`} variant="ghost" icon={<UserRound className="size-4" aria-hidden />}>
+                <ButtonLink href={`/gestion/eleves/${student.id}`} variant="ghost" size="sm" icon={<UserRound className="size-4" aria-hidden />}>
                   Fiche élève
                 </ButtonLink>
               </div>
@@ -579,10 +579,10 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
           )}
 
           {hasActions && (
-            <form action={presenceAction} aria-label="Actions de la séance" className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <form action={presenceAction} aria-label="Actions de la séance" className="flex flex-wrap gap-2 border-t border-line pt-4 lg:pt-3">
               <input type="hidden" name="lessonId" value={lesson.id} />
               {can.livret && (
-                <ButtonLink
+                <ButtonLink size="sm"
                   href={`/gestion/eleves/${student.id}#suivi-terrain`}
                   variant="secondary"
                   icon={<BookOpenCheck className="size-4" aria-hidden />}
@@ -591,12 +591,12 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
                 </ButtonLink>
               )}
               {can.replan && (
-                <Button variant="secondary" icon={<CalendarSync className="size-4" aria-hidden />} onClick={() => onReplan(lesson.id)}>
+                <Button size="sm" variant="secondary" icon={<CalendarSync className="size-4" aria-hidden />} onClick={() => onReplan(lesson.id)}>
                   Replanifier
                 </Button>
               )}
               {can.ics && (
-                <ButtonLink
+                <ButtonLink size="sm"
                   href={googleCalendarUrl(lesson)}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -607,7 +607,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
                 </ButtonLink>
               )}
               {can.ics && (
-                <Button
+                <Button size="sm"
                   variant="secondary"
                   aria-busy={busy("ics") || undefined}
                   icon={busy("ics") ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
@@ -617,7 +617,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
                 </Button>
               )}
               {can.sms && (
-                <Button
+                <Button size="sm"
                   variant="secondary"
                   aria-haspopup="dialog"
                   aria-busy={busy("sms") || undefined}
@@ -629,26 +629,26 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
               )}
               {can.presence && (
                 <>
-                  <SubmitButton name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <SubmitButton size="sm" name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Confirmer la séance signée
                   </SubmitButton>
-                  <SubmitButton name="presence" value="absent" variant="danger-ghost" icon={<UserX className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <SubmitButton size="sm" name="presence" value="absent" variant="danger-ghost" icon={<UserX className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Marquer absent
                   </SubmitButton>
                 </>
               )}
               {(can.presence || can.correct) && (
-                <Button variant="danger-ghost" aria-haspopup="dialog" icon={<UserX className="size-4" aria-hidden />} onClick={() => setDialog("excuse")}>
+                <Button size="sm" variant="danger-ghost" aria-haspopup="dialog" icon={<UserX className="size-4" aria-hidden />} onClick={() => setDialog("excuse")}>
                   Absence excusée (non facturée)
                 </Button>
               )}
               {can.confirmDone && (
-                <SubmitButton name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                <SubmitButton size="sm" name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                   Confirmer la séance signée
                 </SubmitButton>
               )}
               {can.correct && (
-                <SubmitButton name="presence" value="corriger" variant="secondary" icon={<Undo2 className="size-4" aria-hidden />} pendingLabel="Correction…">
+                <SubmitButton size="sm" name="presence" value="corriger" variant="secondary" icon={<Undo2 className="size-4" aria-hidden />} pendingLabel="Correction…">
                   Corriger : présent
                 </SubmitButton>
               )}
@@ -682,7 +682,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
             </details>
           )}
 
-          <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-line bg-surface px-5 pt-4 pb-1 sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 border-t border-line bg-surface px-5 pt-4 pb-1 sm:flex-row lg:mt-auto lg:gap-2 lg:pt-3 sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-1">
               {can.cancel && <SensitiveAction label="Annuler la séance" subtitle="Conserve l'historique" onClick={() => setDialog("cancel")} />}
               {can.delete && <SensitiveAction label="Supprimer" subtitle="Erreur de saisie" onClick={() => setDialog("delete")} />}

@@ -76,9 +76,9 @@ function SidebarLink({ item, active, collapsed }: { item: NavigationItem; active
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0",
+        "relative flex h-10 pointer-fine:h-9 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0",
         active
-          ? "bg-surface text-brand shadow-card before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-brand"
+          ? "bg-surface text-brand shadow-[inset_3px_0_0_var(--color-brand),var(--shadow-card)]"
           : "text-ink-muted hover:bg-brand/10 hover:text-ink",
       )}
     >
