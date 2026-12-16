@@ -71,7 +71,7 @@ export function AgendaToolbar({
       <span className="sr-only">Filtres</span>
       <label
         className={cn(
-          "relative flex h-11 w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:h-9 xl:ml-auto 2xl:w-52",
+          "relative flex h-11 w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:h-9 lg:pointer-fine:h-8 xl:ml-auto 2xl:w-52",
           "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
         )}
       >

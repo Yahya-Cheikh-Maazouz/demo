@@ -156,7 +156,7 @@ function SchoolForm({
           {({ id, describedBy, invalid }) => (
             <div
               className={cn(
-                "flex h-12 w-full items-stretch overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow] duration-150",
+                "flex h-11 w-full items-stretch overflow-hidden rounded-xl border lg:h-9 bg-surface transition-[border-color,box-shadow] duration-150",
                 "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
                 invalid ? "border-danger focus-within:ring-danger/15" : "border-line-strong",
               )}
@@ -177,7 +177,7 @@ function SchoolForm({
                   setSlugEdited(true);
                   setSlug(event.currentTarget.value.toLowerCase());
                 }}
-                className="min-w-0 flex-1 bg-transparent px-3.5 text-base text-ink placeholder:text-ink-subtle focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent px-3.5 text-base text-ink sm:text-sm placeholder:text-ink-subtle focus:outline-none"
                 placeholder="mon-auto-ecole"
               />
               <span className="flex max-w-[55%] items-center truncate border-l border-line bg-subtle px-3 text-sm text-ink-muted">

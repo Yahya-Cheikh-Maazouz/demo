@@ -50,6 +50,8 @@
   /* Élève, parent, admin, instructor's Bureau ([data-dense]): smaller buttons, and row actions of a table smaller still. */
   [data-dense] [data-ui-button] { min-height: 2.25rem; height: 2.25rem; }
   [data-dense] td [data-ui-button] { min-height: 2rem; height: 2rem; padding-inline: 0.625rem; font-size: 0.75rem; }
+  /* Fields the height of the buttons beside them. */
+  [data-dense] :is(input, select).h-11 { min-height: 2.25rem; height: 2.25rem; }
 }
 
 /*
@@ -79,9 +81,11 @@
  */
 @media (min-width: 64rem) and (pointer: fine) {
   [data-dense-pc] [data-premium-layout] .grid > .rounded-3xl { align-self: auto; }
-  /* Buttons the size of the manager's on a computer (40 px, 14 px text, 16 px icons). */
-  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is([data-ui-button], :is(a, button, summary, select, input):is(.h-11, .h-12, .h-14, .h-16)) { min-height: 2.5rem; height: 2.5rem; font-size: 0.875rem; }
+  /* Buttons the size of the manager's on a computer (40 px, 14 px text, 16 px icons); the Bureau ([data-dense]) keeps its own. */
+  [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is([data-ui-button], :is(a, button, summary, select, input):is(.h-11, .h-12, .h-14, .h-16)):not([data-dense] *) { min-height: 2.5rem; height: 2.5rem; font-size: 0.875rem; }
   [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is([data-ui-button], :is(a, button, summary):is(.h-11, .h-12, .h-14, .h-16)) > svg.size-5 { width: 1rem; height: 1rem; }
+  /* Actions inside a card (a request's Appeler, Confirmer, Refuser) as small as the manager's card actions; dialogs keep 40 px. */
+  [data-dense-pc] main:not(:has(article[class*="print:p-0"], [data-contract-page])) li :is([data-ui-button], :is(a, button):is(.h-11, .h-12, .h-14, .h-16)):not(dialog *, [data-dense] *) { min-height: 2rem; height: 2rem; font-size: 0.8125rem; border-radius: 0.5rem; }
   [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.min-h-11, .min-h-12, .min-h-14, .min-h-16) { min-height: 2.5rem; }
   [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.p-5, .p-6, .sm\:p-5, .sm\:p-6, .sm\:p-7, .sm\:p-8, .rounded-2xl.p-4, .rounded-3xl.p-4) { padding: 0.75rem; }
   [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.px-5, .px-6, .sm\:px-8) { padding-inline: 0.75rem; }
