@@ -1,35 +1,8 @@
 import { Suspense } from "react";
-import {
-  Building2,
-  CalendarCheck,
-  FileUp,
-  Gauge,
-  LockKeyhole,
-  MapPin,
-  ReceiptText,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { Building2, LockKeyhole, MapPin, ReceiptText, ShieldCheck, Sparkles } from "lucide-react";
 import { getTenant, isPlatformRequest } from "@/lib/tenant";
+import { CarScene } from "./car-scene";
 import { DrivingCar } from "./driving-car";
-
-const BENEFITS = [
-  {
-    icon: CalendarCheck,
-    title: "Réservez vos leçons en ligne",
-    text: "Choisissez un créneau libre avec votre moniteur.",
-  },
-  {
-    icon: Gauge,
-    title: "Suivez votre solde d'heures",
-    text: "Vos heures payées, réalisées et réservées au même endroit.",
-  },
-  {
-    icon: FileUp,
-    title: "Déposez vos documents",
-    text: "Complétez votre dossier depuis votre téléphone.",
-  },
-];
 
 /** What the back-office does, on the platform host (admin.<domaine>). */
 const PLATFORM_POINTS = [
@@ -55,7 +28,7 @@ export function BrandPanel() {
   return (
     <aside
       aria-label="Présentation de l'espace en ligne"
-      className="relative hidden overflow-hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:min-h-[42rem] lg:flex-col lg:self-start"
+      className="group/panel relative hidden overflow-hidden bg-brand text-on-brand lg:sticky lg:top-0 lg:flex lg:h-dvh lg:min-h-[42rem] lg:flex-col lg:self-start"
     >
       <Backdrop />
       <div className="relative z-10 flex min-h-full flex-1 flex-col justify-between gap-10 px-10 py-10 xl:px-14 xl:py-12 2xl:px-20">
@@ -85,7 +58,6 @@ function Backdrop() {
         <path d="M568 560C548 430 536 333 540 246S570 89 600 0" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="22 22" />
         <path d="M0 495C190 450 326 409 430 353" fill="none" stroke="currentColor" strokeWidth="1.5" />
       </svg>
-      <DrivingCar />
     </div>
   );
 }
@@ -96,34 +68,20 @@ async function PanelContent() {
 
   return (
     <>
+      <CarScene />
       <p className="inline-flex w-fit items-center gap-2 rounded-full bg-on-brand/[0.09] px-4 py-2 text-sm font-semibold ring-1 ring-on-brand/20">
         <Sparkles className="size-4" aria-hidden />
         Votre espace en ligne
       </p>
 
-      <div className="my-auto max-w-xl py-10">
+      <div className="mb-auto max-w-xl">
         <h2 className="text-5xl leading-[1.02] font-bold tracking-[-0.055em] text-balance xl:text-6xl 2xl:text-7xl">
           Votre permis,
           <span className="mt-1 block text-on-brand/75">à votre rythme.</span>
         </h2>
         <p className="mt-6 max-w-lg text-lg leading-8 text-on-brand/85 xl:text-xl">
-          {tenant ? tenant.name : "Votre auto-école"} vous accompagne jusqu&apos;à l&apos;examen. Suivez
-          votre formation simplement, sur ordinateur comme sur mobile.
+          {tenant ? tenant.name : "Votre auto-école"} vous accompagne jusqu&apos;à l&apos;examen.
         </p>
-
-        <ul className="mt-9 divide-y divide-on-brand/15 border-y border-on-brand/15">
-          {BENEFITS.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="flex items-center gap-4 py-4">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-on-brand/10 text-on-brand ring-1 ring-on-brand/15">
-                <Icon className="size-5" aria-hidden />
-              </span>
-              <span className="min-w-0">
-                <span className="block font-semibold">{title}</span>
-                <span className="mt-0.5 block text-sm leading-5 text-on-brand/75">{text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
       </div>
 
       {tenant?.city ? (
@@ -145,6 +103,10 @@ async function PanelContent() {
 function PlatformPanelContent() {
   return (
     <>
+      {/* proxy.ts sends the platform host's request for the video to /admin: the drawn car stays here. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <DrivingCar />
+      </div>
       <p className="inline-flex w-fit items-center gap-2 rounded-full bg-on-brand/[0.09] px-4 py-2 text-sm font-semibold ring-1 ring-on-brand/20">
         <ShieldCheck className="size-4" aria-hidden />
         Accès réservé à l&apos;équipe de la plateforme
@@ -184,14 +146,9 @@ function PanelSkeleton() {
   return (
     <>
       <div aria-hidden className="h-10 w-52 animate-pulse rounded-full bg-on-brand/10" />
-      <div aria-hidden className="my-auto w-full max-w-xl space-y-5 py-10">
+      <div aria-hidden className="mb-auto w-full max-w-xl space-y-5">
         <div className="h-28 max-w-lg animate-pulse rounded-xl bg-on-brand/10" />
-        <div className="h-16 max-w-md animate-pulse rounded-xl bg-on-brand/10" />
-        <div className="space-y-2 border-y border-on-brand/15 py-2">
-          {BENEFITS.map(({ title }) => (
-            <div key={title} className="h-16 animate-pulse rounded-xl bg-on-brand/[0.07]" />
-          ))}
-        </div>
+        <div className="h-8 max-w-md animate-pulse rounded-xl bg-on-brand/10" />
       </div>
       <div aria-hidden className="h-5 w-48 animate-pulse rounded bg-on-brand/10" />
     </>
