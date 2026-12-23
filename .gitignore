@@ -20,6 +20,9 @@
 # production
 /build
 
+# demo data kept between restarts (src/lib/mock/persist.ts)
+/.data/
+
 # misc
 .DS_Store
 *.pem

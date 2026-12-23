@@ -3,6 +3,7 @@ import {
   Check,
   CircleCheck,
   ClipboardCheck,
+  Download,
   FilePlus2,
   FileText,
   History,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
@@ -26,13 +27,14 @@ import { isReadOnly } from "@/lib/api/subscription-status";
 import { cn } from "@/lib/cn";
 import { formatDate, formatHours, formatPercent, formatTime } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import type { EvaluationResetAttempt, EvaluationResult, StaffEvaluation } from "@/lib/types";
+import type { EvaluationResetAttempt, EvaluationResult, EvaluationValidation, StaffEvaluation } from "@/lib/types";
 import { AnswersDetail } from "./answers-detail";
+import { SchoolGridReport } from "../grid/school-grid-report";
 import { contractMetaOf, rangeLabel } from "../meta";
 import { DimensionScores } from "./dimension-scores";
-import { criteriaLabel, EVALUATION_ANCHOR, quoteHref, STAFF_STATUS_META } from "./meta";
+import { criteriaLabel, EVALUATION_ANCHOR, evaluationGridHref, quoteHref, STAFF_STATUS_META, studentEvaluationHref } from "./meta";
 import { ResetEvaluationButton } from "./reset-dialog";
-import { ValidateEvaluationButton } from "./validate-dialog";
+import { SendEvaluationButton } from "./send-button";
 
 /** "17 novembre 2026 à 18:20". */
 const dateTime = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
@@ -83,13 +85,31 @@ export async function StudentEvaluationCard({ studentId, evaluation: providedEva
           {evaluation.template.provisional && <Badge tone="warning">Critères provisoires</Badge>}
         </p>
 
+        {evaluation.lockedGrid && (
+          <Alert
+            tone="success"
+            title={`Grille de l'auto-école verrouillée le ${dateTime(evaluation.lockedGrid.validatedAt)} par ${evaluation.lockedGrid.validatedBy}`}
+            action={
+              can(user, "eleves.gerer") && (
+                <ButtonLink href={evaluationGridHref(student.id)} variant="secondary" icon={<ClipboardCheck className="size-4" aria-hidden />}>
+                  Consulter la grille
+                </ButtonLink>
+              )
+            }
+          >
+            {formatHours(evaluation.lockedGrid.finalHours)} retenues en boîte {evaluation.lockedGrid.gearbox}. La fiche sera validée dès que {student.firstName} l&apos;aura
+            signée ; le contrat reste verrouillé jusque-là.
+          </Alert>
+        )}
+
         {status === "a_realiser" || !result ? (
-          <NotTaken evaluation={evaluation} />
+          <NotTaken evaluation={evaluation} readOnly={readOnly} />
         ) : (
           <>
             <Estimate evaluation={evaluation} result={result} />
             <Timeline evaluation={evaluation} result={result} />
             <StatusAlert evaluation={evaluation} result={result} readOnly={readOnly} />
+            {evaluation.validation && <SchoolGridSection validation={evaluation.validation} />}
 
             <div className="grid gap-3 lg:grid-cols-2">
               <DimensionScores result={result} headingId={id("aptitudes")} />
@@ -115,7 +135,7 @@ export async function StudentEvaluationCard({ studentId, evaluation: providedEva
               </section>
             )}
 
-            <QuoteAndSheet evaluation={evaluation} canSeeQuotes={can(user, "administratif.gerer")} />
+            <QuoteAndSheet evaluation={evaluation} canSeeQuotes={can(user, "administratif.gerer")} readOnly={readOnly} />
 
             {evaluation.answers.length > 0 && (
               <AnswersDetail
@@ -131,11 +151,13 @@ export async function StudentEvaluationCard({ studentId, evaluation: providedEva
 
         {evaluation.previousAttempts.length > 0 && <CancelledAttempts attempts={evaluation.previousAttempts} />}
 
-        {evaluation.canReset && status !== "a_realiser" && !readOnly && (
+        {evaluation.canReset && !readOnly && (
           <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-ink-muted">
-              L&apos;évaluation est verrouillée pour {student.firstName}. En cas d&apos;erreur, vous pouvez la faire repasser (motif
-              obligatoire, enregistré dans le journal d&apos;activité).
+              {status === "a_realiser"
+                ? "La grille est verrouillée. En cas d'erreur, vous pouvez la rouvrir"
+                : `L'évaluation est verrouillée pour ${student.firstName}. En cas d'erreur, vous pouvez la faire repasser`}{" "}
+              (motif obligatoire, enregistré dans le journal d&apos;activité).
             </p>
             <ResetEvaluationButton
               studentId={student.id}
@@ -150,16 +172,44 @@ export async function StudentEvaluationCard({ studentId, evaluation: providedEva
   );
 }
 
+/** « Règle REMC » in the « Dossier » tab (client's demo video): the validated sheet, one click away. */
+export function EvaluationRuleCard({ evaluation }: { evaluation: StaffEvaluation }) {
+  const valid = evaluation.status === "validee";
+  return (
+    <section
+      aria-labelledby="regle-remc"
+      className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-l-4 border-line bg-surface px-3 py-2.5", valid ? "border-l-success" : "border-l-warning")}
+    >
+      <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", valid ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
+        {valid ? <Check className="size-4" /> : <Hourglass className="size-4" />}
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="eyebrow">Règle REMC</p>
+        <h2 id="regle-remc" className="text-sm font-bold text-ink">
+          {valid ? "Conduite autorisée" : "Évaluation de départ à valider"}
+        </h2>
+        <p className="text-xs text-ink-muted">
+          {valid ? "La fiche d'évaluation initiale est validée et archivée." : "La fiche d'évaluation initiale n'est pas encore validée et signée."}
+        </p>
+      </div>
+      <Badge tone={valid ? "success" : "warning"}>{valid ? "Conforme" : "À compléter"}</Badge>
+      <ButtonLink href={(valid && evaluation.sheetHref) || studentEvaluationHref(evaluation.student.id)} variant="secondary" size="sm">
+        {valid ? "Voir la fiche" : "Voir l'évaluation"}
+      </ButtonLink>
+    </section>
+  );
+}
+
 /** Not taken yet: what the student will answer, from their own space. */
-function NotTaken({ evaluation }: { evaluation: StaffEvaluation }) {
-  const { student, steps } = evaluation;
+function NotTaken({ evaluation, readOnly }: { evaluation: StaffEvaluation; readOnly: boolean }) {
+  const { student, steps, tracking } = evaluation;
   const extra = evaluation.accompanimentCount > 0 ? ` et ${criteriaLabel(evaluation.accompanimentCount)} sur le cadre de l'accompagnement` : "";
   return (
     <Alert tone="neutral" title={`${student.firstName} n'a pas encore passé son évaluation`}>
       <p>
         {criteriaLabel(evaluation.criteriaCount)} en {evaluation.dimensionsCount} dimensions{extra}, environ {evaluation.estimatedMinutes} min,
-        depuis son espace élève. Ensuite, {student.firstName} relit son estimation et signe sa fiche : le contrat est alors déverrouillé et
-        vous pourrez préparer le devis, puis valider la fiche après le bilan pratique.
+        depuis son espace élève. Ensuite, {student.firstName} relit son estimation et signe sa fiche : vous pourrez alors
+        préparer le devis et le contrat, puis valider la fiche après le bilan pratique. Le contrat ne se signe qu&apos;après cette validation.
       </p>
       {steps.length > 0 && (
         <ol className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -171,6 +221,28 @@ function NotTaken({ evaluation }: { evaluation: StaffEvaluation }) {
           ))}
         </ol>
       )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 basis-56 text-sm">
+          {tracking.invitedAt ? (
+            <>
+              <span className="font-semibold text-ink">Questionnaire envoyé le {dateTime(tracking.invitedAt)}</span>
+              {tracking.remindedAt && <> · relancé le {dateTime(tracking.remindedAt)}</>}
+            </>
+          ) : (
+            "Questionnaire pas encore envoyé à l'élève."
+          )}
+        </p>
+        {evaluation.canInvite && !readOnly && (
+          <>
+            {evaluation.canValidate && (
+              <ButtonLink href={evaluationGridHref(student.id)} icon={<ClipboardCheck className="size-4" aria-hidden />} className="w-full sm:w-auto">
+                Commencer la grille
+              </ButtonLink>
+            )}
+            <SendEvaluationButton studentId={student.id} kind="questionnaire" again={tracking.invitedAt !== null} className="w-full sm:w-auto" />
+          </>
+        )}
+      </div>
     </Alert>
   );
 }
@@ -218,7 +290,7 @@ function Timeline({ evaluation, result }: { evaluation: StaffEvaluation; result:
       ? {
           label: `Fiche signée par ${signature.name}`,
           done: true,
-          detail: `Le ${dateTime(signature.signedAt)} · contrat déverrouillé`,
+          detail: `Le ${dateTime(signature.signedAt)} · le contrat peut être préparé`,
           quote: signature.acknowledgement,
         }
       : {
@@ -231,9 +303,27 @@ function Timeline({ evaluation, result }: { evaluation: StaffEvaluation; result:
       : {
           label: "Validation par l'auto-école",
           done: false,
-          detail: signature ? "À faire après le bilan pratique (mise en situation au volant)." : "Après la signature de l'élève et le bilan pratique.",
+          detail: evaluation.lockedGrid
+            ? "Grille verrouillée : la validation s'applique à la signature de l'élève."
+            : "À faire après le bilan pratique (mise en situation au volant).",
         },
   ];
+  const { sentAt, viewedAt, downloadedAt } = evaluation.tracking;
+  if (signature) {
+    const available = `disponible dans son espace élève depuis le ${formatDate(signature.signedAt)}`;
+    steps.push(
+      sentAt
+        ? { label: `Fiche envoyée à ${student.firstName}`, done: true, detail: `Le ${dateTime(sentAt)} · ${available}` }
+        : { label: "Envoi à l'élève", done: false, detail: validation ? `À faire : « Envoyer à l'élève » · ${available}` : `Après la validation · ${available}` },
+      viewedAt
+        ? {
+            label: `Consultée par ${student.firstName}`,
+            done: true,
+            detail: `Le ${dateTime(viewedAt)} · ${downloadedAt ? `PDF téléchargé le ${dateTime(downloadedAt)}` : "PDF pas encore téléchargé"}`,
+          }
+        : { label: "Consultation par l'élève", done: false, detail: "Pas encore ouverte depuis son espace." },
+    );
+  }
   return (
     <section aria-labelledby={id("suivi")}>
       <h3 id={id("suivi")} className="mb-3 text-sm font-bold text-ink">
@@ -266,10 +356,19 @@ function StatusAlert({ evaluation, result, readOnly }: { evaluation: StaffEvalua
   const { status, student, validation, studentSignature: signature } = evaluation;
   if (status === "terminee") {
     return (
-      <Alert tone="info" title="Signature de l'élève attendue">
+      <Alert
+        tone="info"
+        title="Signature de l'élève attendue"
+        action={
+          evaluation.canValidate && !readOnly ? (
+            <ButtonLink href={evaluationGridHref(student.id)} icon={<ClipboardCheck className="size-4" aria-hidden />}>
+              Remplir la grille d&apos;évaluation
+            </ButtonLink>
+          ) : undefined
+        }
+      >
         {student.firstName} a terminé le questionnaire le {dateTime(result.submittedAt)}. Il reste à relire l&apos;estimation et à
-        signer la fiche depuis l&apos;espace élève : le contrat reste verrouillé jusque-là. Vous pourrez ensuite préparer le devis et
-        valider la fiche après le bilan pratique.
+        signer la fiche depuis l&apos;espace élève : le contrat reste verrouillé jusque-là. Vous pourrez ensuite préparer le devis.
       </Alert>
     );
   }
@@ -280,24 +379,15 @@ function StatusAlert({ evaluation, result, readOnly }: { evaluation: StaffEvalua
         title="À valider après le bilan pratique"
         action={
           evaluation.canValidate && !readOnly ? (
-            <ValidateEvaluationButton
-              target={{ studentId: student.id }}
-              firstName={student.firstName}
-              range={result.range}
-              packageHours={result.packageHours}
-              legalMinimumHours={result.legalMinimumHours}
-              hoursBounds={evaluation.finalHoursBounds}
-              practical={evaluation.practical}
-              preconisationGearbox={evaluation.preconisationGearbox}
-            />
+            <ButtonLink href={evaluationGridHref(student.id)} icon={<ClipboardCheck className="size-4" aria-hidden />}>
+              Remplir la grille d&apos;évaluation
+            </ButtonLink>
           ) : undefined
         }
       >
-        {student.firstName} a signé sa fiche{signature ? ` le ${dateTime(signature.signedAt)}` : ""}. Faites la mise en situation au
-        volant, puis notez les {evaluation.practical.length} critères sur 10 et confirmez le volume retenu
-        {evaluation.preconisationGearbox
-          ? ` : le score propose les heures préconisées (fourchette estimée ${rangeLabel(result.range)}).`
-          : ` (fourchette ${rangeLabel(result.range)}, forfait ${formatHours(result.packageHours)} pré-sélectionné).`}
+        {student.firstName} a signé sa fiche{signature ? ` le ${dateTime(signature.signedAt)}` : ""}. Remplissez avec {student.firstName} les huit
+        domaines de la grille : le score sur 28 et les deux fourchettes de formation s&apos;affichent, puis vous fixez le volume retenu et
+        verrouillez la fiche.
         {!evaluation.canValidate && " Votre compte n'a pas le droit de valider : demandez au gérant."}
         {evaluation.canValidate && readOnly && (
           <ReadOnlyNotice className="mt-3">
@@ -311,38 +401,41 @@ function StatusAlert({ evaluation, result, readOnly }: { evaluation: StaffEvalua
   return (
     <Alert tone="success" title={`Validée par ${validation.validatedBy} le ${dateTime(validation.validatedAt)}`}>
       <p>
-        {formatHours(validation.finalHours)} retenues
-        {validation.preconisedHours !== null
-          ? validation.preconisedHours === validation.finalHours
-            ? " : les heures préconisées par le bilan pratique"
-            : ` pour ${formatHours(validation.preconisedHours)} préconisées par le bilan pratique`
-          : ""}{" "}
-        (fourchette estimée {rangeLabel(result.range)}, forfait {formatHours(result.packageHours)} pré-sélectionné).
+        {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}. Décision du candidat : {validation.candidateDecision.toLowerCase()} (le{" "}
+        {formatDate(validation.decisionDate)}).
       </p>
-      {validation.practicalScores.length > 0 && (
-        <div className="mt-2">
-          <p>
-            Bilan pratique :{" "}
-            <span className="font-semibold text-ink tabular-nums">
-              {validation.practicalPoints} / {validation.practicalMax} points
-            </span>
-          </p>
-          <ul className="mt-1 space-y-0.5">
-            {validation.practicalScores.map((score, index) => (
-              <li key={score.id} className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0">
-                  {index + 1}. {score.label}
-                </span>
-                <span className="shrink-0 font-semibold text-ink tabular-nums">
-                  {score.score} / {score.max}
-                </span>
-              </li>
+      {validation.exceptionReason && <p className="mt-1">Exception au minimum réglementaire : {validation.exceptionReason}</p>}
+    </Alert>
+  );
+}
+
+/** The locked grid of the school: its restitution, and the health data (sent by the API to the gérant only). */
+function SchoolGridSection({ validation }: { validation: EvaluationValidation }) {
+  const g = validation.grid.general;
+  const health = [
+    g.visionCorrection && "Correction visuelle portée",
+    g.medicalVisit && "Visite médicale requise ou réalisée",
+    g.languageSupport && "Besoin d'un accompagnement linguistique",
+    g.accommodation && "Incompatibilité ou aménagement déclaré",
+    g.observations,
+  ].filter(Boolean);
+  return (
+    <section aria-labelledby={id("grille")} className="space-y-3 rounded-xl border border-line p-3">
+      <h3 id={id("grille")} className="text-sm font-bold text-ink">
+        Grille d&apos;évaluation de l&apos;auto-école
+      </h3>
+      <SchoolGridReport result={validation.result} planned={g.plannedGearbox} />
+      {health.length > 0 && (
+        <div className="rounded-xl bg-warning-soft p-3 text-sm text-ink">
+          <p className="font-semibold">Santé et sensorialité · réservé au gérant, jamais imprimé</p>
+          <ul className="mt-1 list-disc pl-5">
+            {health.map((line) => (
+              <li key={String(line)}>{line}</li>
             ))}
           </ul>
         </div>
       )}
-      {validation.comment && <blockquote className="mt-2 border-l-2 border-success/40 pl-3 text-ink">« {validation.comment} »</blockquote>}
-    </Alert>
+    </section>
   );
 }
 
@@ -409,7 +502,7 @@ function AttentionPoints({ points }: { points: string[] }) {
  * progress; otherwise the quote's number and status, with a link. Quotes are only shown with
  * "administratif.gerer" (the API sends none otherwise).
  */
-function QuoteAndSheet({ evaluation, canSeeQuotes }: { evaluation: StaffEvaluation; canSeeQuotes: boolean }) {
+function QuoteAndSheet({ evaluation, canSeeQuotes, readOnly }: { evaluation: StaffEvaluation; canSeeQuotes: boolean; readOnly: boolean }) {
   const { quote, student, validation, result } = evaluation;
   const inProgress = quote !== null && !evaluation.quoteToPrepare;
   const showPrepare = evaluation.canPrepareQuote && evaluation.quoteToPrepare;
@@ -469,14 +562,23 @@ function QuoteAndSheet({ evaluation, canSeeQuotes }: { evaluation: StaffEvaluati
             </ButtonLink>
           )}
           {evaluation.sheetHref && (
-            <ButtonLink
-              href={evaluation.sheetHref}
-              variant="secondary"
-              icon={<FileText className="size-4" aria-hidden />}
-              className="w-full sm:w-auto"
-            >
-              Fiche d&apos;évaluation (PDF)
-            </ButtonLink>
+            <>
+              <ButtonLink
+                href={evaluation.sheetHref}
+                variant="secondary"
+                icon={<FileText className="size-4" aria-hidden />}
+                className="w-full sm:w-auto"
+              >
+                Voir la fiche d&apos;évaluation
+              </ButtonLink>
+              <a data-ui-button="" href={`${evaluation.sheetHref}/pdf`} className={buttonStyles({ variant: "secondary", className: "w-full sm:w-auto" })}>
+                <Download className="size-4" aria-hidden />
+                Télécharger la fiche (PDF)
+              </a>
+            </>
+          )}
+          {evaluation.canSend && !readOnly && (
+            <SendEvaluationButton studentId={student.id} kind="fiche" again={evaluation.tracking.sentAt !== null} className="w-full sm:w-auto" />
           )}
         </div>
       )}

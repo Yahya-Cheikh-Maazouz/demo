@@ -5,6 +5,7 @@
 // pass the `now` the API returned.
 
 import { formatVatRate } from "@/lib/billing-amounts";
+import { formatGridScore } from "@/lib/school-grid";
 import {
   CONTRACT_PAYMENT_METHOD_LABELS,
   CONTRACT_STATUS_LABELS,
@@ -32,6 +33,7 @@ import type {
   FieldSignature,
   PaymentMethod,
   PostalAddress,
+  EvaluationBilan,
   TrainingContract,
 } from "@/lib/types";
 
@@ -122,6 +124,8 @@ export type ContractDocumentModel = {
   specialConditions: { title: string; text: string } | null;
   signatures: { title: string; columns: DocumentSignatureColumn[] };
   certification: DocumentCertification | null;
+  /** The validated evaluation sheet printed after the contract; null without one. */
+  annex: { sheet: EvaluationBilan; schoolName: string } | null;
   amendments: DocumentAmendment[];
 };
 
@@ -300,8 +304,9 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
       lines: evaluation
         ? [
             `${formatHours(evaluation.hours)} évaluées`,
-            `${day(evaluation.date)}${evaluation.practicalScore ? ` — score ${evaluation.practicalScore.points}/${evaluation.practicalScore.max}` : ""}`,
+            `${day(evaluation.date)}${evaluation.practicalScore ? ` — score ${formatGridScore(evaluation.practicalScore.points)}/${evaluation.practicalScore.max}` : ""}`,
             evaluation.estimated ? "Estimation, à confirmer au bilan pratique" : evaluation.sourceLabel,
+            ...(contract.evaluationSheet ? ["Fiche d'évaluation jointe en annexe"] : []),
           ]
         : ["À reporter"],
     },
@@ -410,6 +415,7 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
     specialConditions: contract.specialConditions.trim() ? { title: "Conditions particulières", text: contract.specialConditions } : null,
     signatures: { title: "Signatures et certification numérique", columns: signatureColumns(contract.signers, school) },
     certification: certificationOf(contract.reference, contract.seal),
+    annex: contract.evaluationSheet && { sheet: contract.evaluationSheet, schoolName: school.tradeName },
     amendments: contract.amendments
       .filter((a) => a.status !== "annule" && a.status !== "brouillon")
       .map((a) => {

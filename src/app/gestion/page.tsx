@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { staffSections } from "@/components/gestion/staff-shell";
 import type { StaffSection } from "@/components/gestion/staff-nav";
+import { StartEvaluationBanner } from "@/features/evaluation/staff/start-banner";
 import { AlertsCard, AlertsCardSkeleton } from "@/features/tableau-de-bord/alerts-card";
 import { DashboardToastProvider } from "@/features/tableau-de-bord/dashboard-toast";
 import { EInvoicingCard, EInvoicingCardSkeleton } from "@/features/tableau-de-bord/e-invoicing-card";
@@ -30,6 +31,7 @@ const SECTION_PATHS: Record<StaffSection, string> = {
   caisse: "/gestion/caisse",
   administratif: "/gestion/administratif/devis-factures",
   contrats: "/gestion/administratif/contrats",
+  automatisations: "/gestion/automatisations",
   reglages: "/gestion/reglages",
   abonnement: "/gestion/abonnement",
 };
@@ -85,6 +87,10 @@ async function HomeOrFirstSection() {
 
         <Suspense fallback={<KpiTilesSkeleton />}>
           <KpiTiles />
+        </Suspense>
+
+        <Suspense fallback={null}>
+          <StartEvaluationBanner />
         </Suspense>
 
         <ActivityCards

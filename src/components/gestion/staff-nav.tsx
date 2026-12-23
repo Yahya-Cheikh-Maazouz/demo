@@ -12,6 +12,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   Settings,
+  Sparkles,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -30,6 +31,7 @@ export type StaffSection =
   | "caisse"
   | "administratif"
   | "contrats"
+  | "automatisations"
   | "reglages"
   | "abonnement";
 
@@ -37,6 +39,7 @@ type NavigationItem = {
   href: string;
   label: string;
   short?: string;
+  badge?: string;
   icon: LucideIcon;
   querySection?: string;
   activePrefix?: string;
@@ -47,7 +50,7 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
   planning: { href: "/gestion/planning", label: "Planning", icon: CalendarDays },
   "cours-code": { href: "/gestion/cours-code", label: "Cours de code", short: "Code", icon: GraduationCap },
   eleves: { href: "/gestion/eleves", label: "Élèves", icon: Users },
-  evaluations: { href: "/gestion/evaluations", label: "Évaluations", short: "Évals", icon: ClipboardCheck },
+  evaluations: { href: "/gestion/evaluations", label: "Évaluation de départ", short: "Évals", badge: "Nouveau", icon: ClipboardCheck },
   caisse: { href: "/gestion/caisse", label: "Caisse du jour", short: "Caisse", icon: Banknote },
   administratif: {
     href: "/gestion/administratif/devis-factures",
@@ -57,6 +60,7 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
     activePrefix: "/gestion/administratif/devis-factures",
   },
   contrats: { href: "/gestion/administratif/contrats", label: "Contrats", icon: FileSignature },
+  automatisations: { href: "/gestion/automatisations", label: "Automatisations", icon: Sparkles },
   reglages: { href: "/gestion/reglages", label: "Réglages", icon: Settings },
   abonnement: { href: "/gestion/abonnement", label: "Abonnement", icon: CreditCard },
 };
@@ -64,11 +68,12 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
 const SIDEBAR_GROUPS: Array<{ label: string; items: StaffSection[] }> = [
   { label: "Activité & terrain", items: ["accueil", "planning", "cours-code", "eleves", "evaluations"] },
   { label: "Administratif & finances", items: ["caisse", "administratif", "contrats", "abonnement"] },
+  { label: "Flotte & équipe", items: ["automatisations"] },
 ];
 
 const TABBAR_SECTIONS: StaffSection[] = ["planning", "cours-code", "eleves", "caisse", "administratif", "reglages", "abonnement"];
 
-function SidebarLink({ item, active, collapsed }: { item: NavigationItem; active: boolean; collapsed: boolean }) {
+function SidebarLink({ item, active, collapsed, count }: { item: NavigationItem; active: boolean; collapsed: boolean; count?: number }) {
   const Icon = item.icon;
   return (
     <Link
@@ -83,13 +88,19 @@ function SidebarLink({ item, active, collapsed }: { item: NavigationItem; active
       )}
     >
       <Icon className={cn("size-[18px] shrink-0", active && "text-brand")} strokeWidth={active ? 2.35 : 1.9} aria-hidden />
-      <span className="min-w-0 truncate group-data-[collapsed]/sidebar:sr-only">{item.label}</span>
+      <span className={cn("min-w-0 group-data-[collapsed]/sidebar:sr-only", item.badge ? "leading-tight" : "truncate")}>{item.label}</span>
+      {item.badge && (
+        <span className="ml-auto shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[9px] font-bold tracking-[0.06em] text-brand uppercase group-data-[collapsed]/sidebar:hidden">
+          {item.badge}
+        </span>
+      )}
+      {count !== undefined && <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums group-data-[collapsed]/sidebar:hidden">{count}</span>}
     </Link>
   );
 }
 
 /** Staff navigation, grouped for the full sidebar and kept flat in the phone tab bar. */
-export function StaffNav({ sections, variant }: { sections: StaffSection[]; variant: "sidebar" | "tabbar" }) {
+export function StaffNav({ sections, variant, counts }: { sections: StaffSection[]; variant: "sidebar" | "tabbar"; counts?: Partial<Record<StaffSection, number>> }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const sidebarCollapsed = useSidebarCollapsed();
@@ -147,7 +158,7 @@ export function StaffNav({ sections, variant }: { sections: StaffSection[]; vari
                 {group.label}
               </p>
               <ul className="space-y-0.5">
-                {items.map((key) => <li key={key}><SidebarLink item={SECTIONS[key]} active={isActive(key)} collapsed={collapsed} /></li>)}
+                {items.map((key) => <li key={key}><SidebarLink item={SECTIONS[key]} active={isActive(key)} collapsed={collapsed} count={counts?.[key]} /></li>)}
               </ul>
             </section>
           );

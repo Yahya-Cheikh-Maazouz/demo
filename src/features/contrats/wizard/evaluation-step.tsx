@@ -13,9 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Field, inputStyles } from "@/components/ui/field";
 import { affiConditions, contractEndDate } from "@/lib/contract-rules";
 import { formatHours } from "@/lib/format";
+import { GRID_MAX, formatGridScore } from "@/lib/school-grid";
 import type { EvaluationStatus, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { saveEvaluationStepAction } from "../actions";
+import { studentEvaluationHref } from "@/features/evaluation/staff/meta";
 import { formatDay, rubricAnchor } from "../meta";
 import { ActionMessage, ChoiceCards, StepActions, useFocusOnError } from "./form-bits";
 import { SubSection, ValueList } from "./step-frame";
@@ -23,8 +25,8 @@ import { SubSection, ValueList } from "./step-frame";
 const STATUS_HINT: Record<EvaluationStatus, string> = {
   a_realiser: "L'élève n'a pas encore passé son évaluation de départ.",
   terminee: "L'élève a répondu au questionnaire mais n'a pas encore signé sa fiche.",
-  signee: "Fiche signée par l'élève : les heures sont une estimation, à confirmer au bilan pratique.",
-  validee: "Bilan pratique validé : heures retenues, date et score pratique sur 50.",
+  signee: "Fiche signée par l'élève : l'auto-école doit encore valider sa grille avant la signature du contrat.",
+  validee: "Bilan pratique validé : heures retenues, date et score de la grille sur 28.",
 };
 
 type EvaluationStepProps = {
@@ -47,7 +49,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
   const [mode, setMode] = useState<"auto" | "bureau">(contract.evaluationMode === "bureau" && manualAllowed ? "bureau" : "auto");
   const [date, setDate] = useState(office?.date ?? "");
   const [hours, setHours] = useState(office ? String(office.hours).replace(".", ",") : "");
-  const [points, setPoints] = useState(office?.practicalScore ? String(office.practicalScore.points) : "");
+  const [points, setPoints] = useState(office?.practicalScore ? formatGridScore(office.practicalScore.points) : "");
   const [startDate, setStartDate] = useState(contract.training.startDate ?? today);
   const [duration, setDuration] = useState(String(contract.training.durationMonths));
 
@@ -69,7 +71,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
         title="Évaluation préalable"
         description="Les heures évaluées sont gardées à part des heures de conduite du forfait : l'étape 3 vous alerte si la formule en prévoit moins."
         aside={
-          <Link href={`/gestion/eleves/${contract.student.id}#evaluation-depart`} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
+          <Link href={studentEvaluationHref(contract.student.id)} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
             <ClipboardCheck className="size-4" aria-hidden />
             Voir l&apos;évaluation
           </Link>
@@ -132,9 +134,9 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
                   <dd className="mt-1 font-semibold text-ink">{formatDay(saved.date)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Score pratique</dt>
+                  <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Score de la grille</dt>
                   <dd className="mt-1 font-semibold text-ink tabular-nums">
-                    {saved.practicalScore ? `${saved.practicalScore.points} / ${saved.practicalScore.max}` : <span className="font-medium text-ink-subtle italic">Pas encore noté</span>}
+                    {saved.practicalScore ? `${formatGridScore(saved.practicalScore.points)} / ${saved.practicalScore.max}` : <span className="font-medium text-ink-subtle italic">Pas encore noté</span>}
                   </dd>
                 </div>
               </dl>
@@ -181,12 +183,12 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
                 />
               )}
             </Field>
-            <Field label="Score pratique (sur 50)" hint="Facultatif." error={errors["evaluation.practicalPoints"]}>
+            <Field label={`Score de la grille (sur ${GRID_MAX})`} hint="Facultatif, par exemple 17,3." error={errors["evaluation.practicalPoints"]}>
               {({ id, describedBy, invalid }) => (
                 <input
                   id={id}
                   name="evaluation.practicalPoints"
-                  inputMode="numeric"
+                  inputMode="decimal"
                   value={points}
                   onChange={(e) => setPoints(e.target.value)}
                   disabled={!editable}

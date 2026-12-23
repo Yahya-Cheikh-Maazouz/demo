@@ -25,6 +25,7 @@ import type {
   ConsentKey,
   GuardianValidation,
   Invoice,
+  Message,
   ParentAccount,
   PaymentMethod,
 } from "@/lib/types";
@@ -48,6 +49,23 @@ async function context() {
 function childKey(childId: string | null): string | null {
   if (childId === null || childId === "") return null;
   return CHILD_ID_PATTERN.test(childId) ? childId : "\u0000";
+}
+
+// ---------------------------------------------------------------------------
+// Messages with the school (the reminders about a minor also reach the legal guardian)
+
+export async function getChildMessages(childId: string | null): Promise<{ child: GuardianChild; messages: Message[]; now: string } | null> {
+  const { userId, now } = await context();
+  const found = parentSpace.readChildMessages(userId, childKey(childId), now);
+  return found && { ...found, now: now.toISOString() };
+}
+
+export async function sendChildMessage(childId: string, body: string): Promise<ActionResult> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parentSpace.writeChildMessage(userId, childKey(childId) ?? "", body, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -163,8 +181,8 @@ export async function requestParentAccountDeletion(): Promise<ActionResult<{ req
 }
 
 // ---------------------------------------------------------------------------
-// Quotes and invoices of the child (Administratif module): the parent reads them, the signature
-// of a quote comes with the contracts module.
+// Quotes and invoices of the child (Administratif module): the parent reads them and, for a minor,
+// signs the quotes as legal guardian.
 
 /** The child linked to this parent (null: not linked, or a malformed id). */
 function linkedChild(userId: string, childId: string | null, now: Date): GuardianChild | null {
@@ -191,8 +209,32 @@ export async function getChildBillingDocument(
   const { userId, tenant, now } = await context();
   const child = linkedChild(userId, childId, now);
   if (!child) return null;
-  const document = administratif.readStudentBillingDocument(tenant, child.id, number, now);
+  const document = administratif.readStudentBillingDocument(tenant, child.id, "representant_legal", number, now);
   return document ? { child, document } : null;
+}
+
+const UNLINKED = { ok: false as const, code: "introuvable", error: "Cet élève n'est pas rattaché à votre compte." };
+
+/** « Recevoir le code par SMS » before signing the child's quote. Codes "introuvable", "statut", "non_requis" (adult student), "lecture_seule". */
+export async function requestChildQuoteSignatureCode(childId: string, number: string): Promise<ActionResult<{ sentTo: string; sentAt: string }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  const child = childId ? linkedChild(userId, childId, now) : null;
+  if (!child) return UNLINKED;
+  await settle();
+  return administratif.writeRequestQuoteCode(tenant, child.id, "representant_legal", number, now);
+}
+
+/** Signs the child's quote as legal guardian. Codes as signMyQuote (eleve.ts). */
+export async function signChildQuote(childId: string, number: string, input: ContractRemoteSignatureInput): Promise<ActionResult<{ document: ClientBillingDocument }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  const child = childId ? linkedChild(userId, childId, now) : null;
+  if (!child) return UNLINKED;
+  await settle();
+  return administratif.writeSignQuote(tenant, child.id, "representant_legal", number, input, now);
 }
 
 // ---------------------------------------------------------------------------

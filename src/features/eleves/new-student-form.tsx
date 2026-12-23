@@ -15,6 +15,7 @@ import { formatCurrency, formatHours } from "@/lib/format";
 import type { StudentFormOptions, TrainingGearbox, TrainingProfile } from "@/lib/types";
 import { INITIAL_NEW_STUDENT_STATE } from "./action-state";
 import { createStudentAction } from "./actions";
+import type { QuoteEnrolment } from "./quote-prefill";
 
 /** Youngest age of each profile (the API checks it too): AAC from 15, CS from 18. */
 const MINIMUM_AGE: Record<TrainingProfile, number> = { B: 15, AAC: 15, CS: 18 };
@@ -148,17 +149,17 @@ function RadioCards<T extends string>({
  * (formation traditionnelle B, AAC or CS) and gearbox, package, office and referent, and the legal
  * guardian of a minor. The API validates everything; on success the student's file opens.
  */
-export function NewStudentForm({ options, today }: { options: StudentFormOptions; today: string }) {
+export function NewStudentForm({ options, today, fromQuote }: { options: StudentFormOptions; today: string; fromQuote: QuoteEnrolment | null }) {
   // Outside the keyed form: they drive what the form shows (guardian, allowed profiles).
-  const [birthDate, setBirthDate] = useState("");
-  const [training, setTraining] = useState<TrainingProfile>("B");
-  const [gearbox, setGearbox] = useState<TrainingGearbox>("manuelle");
+  const [birthDate, setBirthDate] = useState(fromQuote?.values.birthDate ?? "");
+  const [training, setTraining] = useState<TrainingProfile>(fromQuote?.training ?? "B");
+  const [gearbox, setGearbox] = useState<TrainingGearbox>(fromQuote?.gearbox ?? "manuelle");
   const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const [state, formAction] = useActionState(createStudentAction, INITIAL_NEW_STUDENT_STATE);
   useFocusFirstInvalid(formRef, state, errorRef);
 
-  const v = (name: string, fallback = "") => state.values?.[name] ?? fallback;
+  const v = (name: string, fallback = "") => state.values?.[name] ?? fromQuote?.values[name] ?? fallback;
   const e = (name: string) => (state.status === "error" ? state.fieldErrors?.[name] : undefined);
   const age = ageOn(birthDate, today);
   const minor = age !== null && age < 18;
@@ -183,6 +184,15 @@ export function NewStudentForm({ options, today }: { options: StudentFormOptions
 
   return (
     <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className="grid items-start gap-3 xl:grid-cols-2">
+      {fromQuote && (
+        <>
+          <input type="hidden" name="quote" value={fromQuote.number ?? ""} />
+          <input type="hidden" name="prospect" value={fromQuote.prospectId ?? ""} />
+          <Alert tone="info" className="xl:col-span-full" title={fromQuote.number ? `D'après le devis ${fromQuote.number}` : "D'après la fiche du prospect"}>
+            Vérifiez les champs repris et complétez les autres. {fromQuote.number ? "Le devis sera rattaché à l'élève, puis vous pourrez créer son contrat." : "Le prospect devient élève à l'inscription."}
+          </Alert>
+        </>
+      )}
       {state.status === "error" && (
         <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none xl:col-span-full">
           <Alert key={state.attempt} tone="danger" role="alert" title="L'élève n'a pas été inscrit">

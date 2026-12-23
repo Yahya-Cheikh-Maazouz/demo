@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { buttonStyles } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import type { ReminderReply } from "@/lib/student-reminders";
 import type { DashboardAlert, DashboardAlertKind, DashboardAlerts } from "@/lib/types";
 
 function hrefFor(value: string | null, fallback: string) {
@@ -73,8 +74,8 @@ function AlertRow({ alert }: { alert: DashboardAlert }) {
 }
 
 /** Header notification center: actionable internal alerts, grouped by category. */
-export function StaffNotifications({ alerts }: { alerts: DashboardAlerts }) {
-  const count = alerts.items.length;
+export function StaffNotifications({ alerts, replies }: { alerts: DashboardAlerts; replies: ReminderReply[] }) {
+  const count = alerts.items.length + (replies.length > 0 ? 1 : 0);
   return (
     <details className="group relative">
       <summary
@@ -102,6 +103,14 @@ export function StaffNotifications({ alerts }: { alerts: DashboardAlerts }) {
           <p className="flex items-center gap-2.5 px-3 py-5 text-sm font-medium text-ink-muted"><CheckCheck className="size-5 text-success" aria-hidden />Vous êtes à jour.</p>
         ) : (
           <ul className="max-h-[min(62vh,30rem)] divide-y divide-line/70 overflow-y-auto px-2.5 py-1.5">
+            {replies.length > 0 && (
+              <AlertRow
+                alert={{
+                  kind: "eleves", chip: "Relances", count: replies.length, label: "Réponses d’élèves à traiter", href: "/gestion/automatisations#reponses",
+                  details: replies.map((r) => ({ id: r.id, label: r.name, detail: r.channel, href: "/gestion/automatisations#reponses" })),
+                }}
+              />
+            )}
             {alerts.items.map((alert) => <AlertRow key={alert.kind} alert={alert} />)}
           </ul>
         )}

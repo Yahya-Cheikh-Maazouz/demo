@@ -1,9 +1,9 @@
 "use client";
 
 // Tab 3 of the lesson sheet, « Évaluation & examen blanc » (M11, M13), two sub-tabs:
-// - « Évaluation de départ (bilan pratique) »: the student's estimate and the points to check, then,
-//   once the student signed the sheet and for an instructor the gérant granted "eleves.gerer", the 5
-//   criteria out of 10 with the preconised hours and « Valider et fixer N h au dossier », queued as
+// - « Évaluation de départ »: the student's estimate and the points to check, then, once the student
+//   signed the sheet and for an instructor the gérant granted "eleves.gerer", the school's grid (8
+//   domains, score out of 28) and « Valider et verrouiller », queued as
 //   EVALUATION_PRACTICAL_VALIDATE (works offline, like the client's tablet: the API applies the
 //   validation at sync, or records a CONFLICT_REVIEW when the sheet changed at the office meanwhile).
 //   Otherwise who validates, or the validation.
@@ -12,14 +12,14 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, ClipboardCheck, CloudUpload, Gauge, Lightbulb } from "lucide-react";
+import { BadgeCheck, ClipboardCheck, CloudUpload, Lightbulb } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { useFieldDraft, useStudentOverlay, useSync } from "@/components/moniteur/sync/use-sync";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { rangeLabel, rangeSpoken } from "@/features/evaluation/meta";
-import { PracticalEvaluationForm, EMPTY_PRACTICAL_DRAFT, type PracticalDraft } from "@/features/evaluation/practical/practical-evaluation-form";
-import { cleanScores } from "@/features/evaluation/practical/practical-model";
+import { SchoolGridForm } from "@/features/evaluation/grid/school-grid-form";
+import { SchoolGridReport } from "@/features/evaluation/grid/school-grid-report";
 import { STAFF_STATUS_META } from "@/features/evaluation/staff/meta";
 import type { MockExamField, MockExamSubmitResult } from "@/features/examens-blancs/action-state";
 import { formatTotal } from "@/features/examens-blancs/meta";
@@ -29,7 +29,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatHours, formatPercent } from "@/lib/format";
 import { newOperationId } from "@/lib/offline";
 import { MOCK_EXAM_GRID, MOCK_EXAM_REPORT_MAX, isMockExamScore, mockExamFavorable, mockExamTotal } from "@/lib/pedagogy";
-import type { EvaluationValidationInput, Filiere, InstructorEvaluation, MockExam, MockExamInput } from "@/lib/types";
+import type { Filiere, InstructorEvaluation, MockExam, MockExamInput, SchoolGrid } from "@/lib/types";
 
 type SubTab = "depart" | "examen";
 
@@ -53,7 +53,7 @@ export function EvaluationTab({ lessonId, student, evaluation, mockExams, locked
   const [sub, setSub] = useState<SubTab>("depart");
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const tabs: Array<{ id: SubTab; label: string }> = [
-    { id: "depart", label: "Évaluation de départ (bilan pratique)" },
+    { id: "depart", label: "Évaluation de départ" },
     { id: "examen", label: "Examen blanc (31 points + E)" },
   ];
 
@@ -128,8 +128,8 @@ function StartingEvaluation({
 }) {
   const uid = useId();
   const sync = useSync();
-  // Kept until the server's validation replaces the form: a refused one comes back with its scores.
-  const [stored, setStored] = useFieldDraft<PracticalDraft>(`terrain:pratique:${lessonId}`, EMPTY_PRACTICAL_DRAFT);
+  // Kept until the API applied the validation: a refused one comes back with its answers.
+  const [stored, setStored, clearStored] = useFieldDraft<SchoolGrid | null>(`terrain:grille:${lessonId}`, null);
   // The latest validation queued from this lesson sheet (waiting, or answered by the office / refused).
   const queued = [...sync.queue]
     .reverse()
@@ -147,17 +147,20 @@ function StartingEvaluation({
   const [watched, setWatched] = useState<{ id: string; hours: number } | null>(null);
   const [appliedHours, setAppliedHours] = useState<number | null>(null);
   const waitingId = waiting && queued ? queued.id : null;
-  if (waiting && waitingId && watched?.id !== waitingId) setWatched({ id: waitingId, hours: waiting.finalHours });
+  if (waiting && waitingId && watched?.id !== waitingId) setWatched({ id: waitingId, hours: Number(waiting.decision.hours) });
   if (!waitingId && watched && sync.ready) {
     setWatched(null);
     if (!sync.queue.some((item) => item.id === watched.id)) setAppliedHours(watched.hours);
   }
   useEffect(() => {
-    if (appliedHours !== null) router.refresh();
-  }, [appliedHours, router]);
+    if (appliedHours === null) return;
+    // The grid holds health data: nothing stays on the tablet once the office has it.
+    clearStored();
+    router.refresh();
+  }, [appliedHours, clearStored, router]);
 
   /** The tablet's submitter: queues the validation (the form checked the fields with the API's rules). */
-  async function submit(input: EvaluationValidationInput): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  async function submit(input: SchoolGrid): Promise<{ ok: boolean; message: string }> {
     if (!studentId || !evaluation?.signedAt)
       return {
         ok: false,
@@ -179,8 +182,8 @@ function StartingEvaluation({
     return {
       ok: true,
       message: sync.online
-        ? `${formatHours(input.finalHours)} : envoi au dossier de ${firstName} en cours.`
-        : `${formatHours(input.finalHours)} : enregistrée sur la tablette, elle part au dossier de ${firstName} au retour du réseau.`,
+        ? `${input.decision.hours} h : envoi au dossier de ${firstName} en cours.`
+        : `${input.decision.hours} h : enregistrée sur la tablette, elle part au dossier de ${firstName} au retour du réseau.`,
     };
   }
 
@@ -197,11 +200,6 @@ function StartingEvaluation({
   const { result, validation, validationForm } = evaluation;
   const status = STAFF_STATUS_META[evaluation.status];
   const form = validationForm && evaluation.signedAt && evaluation.status === "signee" && result ? validationForm : null;
-  const draft: PracticalDraft = {
-    scores: form ? cleanScores(stored?.scores, form.practical) : {},
-    hours: typeof stored?.hours === "string" ? stored.hours : null,
-    comment: typeof stored?.comment === "string" ? stored.comment : "",
-  };
 
   return (
     <div className="space-y-4">
@@ -274,7 +272,7 @@ function StartingEvaluation({
           <p role="status" className="flex items-start gap-2 text-sm text-ink">
             <CloudUpload className="mt-0.5 size-5 shrink-0 text-warning" aria-hidden />
             <span>
-              Validation enregistrée sur la tablette : <span className="font-bold">{formatHours(waiting.finalHours)} à fixer au dossier</span>.{" "}
+              Validation enregistrée sur la tablette : <span className="font-bold">{waiting.decision.hours} h à fixer au dossier</span>.{" "}
               {sync.online ? "Envoi en cours…" : "Elle part au bureau au retour du réseau."}
             </span>
           </p>
@@ -285,35 +283,12 @@ function StartingEvaluation({
             <BadgeCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
             <span>
               Validée le {formatDate(validation.validatedAt)} par {validation.validatedBy} :{" "}
-              <span className="font-bold">{formatHours(validation.finalHours)} fixées au dossier</span>
-              {validation.preconisedHours !== null && validation.preconisedHours !== validation.finalHours
-                ? ` (${formatHours(validation.preconisedHours)} préconisées)`
-                : ""}
-              .
+              <span className="font-bold">{formatHours(validation.finalHours)} fixées au dossier</span>, boîte {validation.gearbox}.
             </span>
           </p>
-          {validation.practicalScores.length > 0 && (
-            <>
-              <p className="mt-3 flex items-center gap-2 text-sm font-bold text-ink tabular-nums">
-                <Gauge className="size-4 text-brand" aria-hidden />
-                Bilan pratique : {validation.practicalPoints} / {validation.practicalMax} points
-              </p>
-              <ul className="mt-2 divide-y divide-line text-sm">
-                {validation.practicalScores.map((score, index) => (
-                  <li key={score.id} className="flex items-baseline justify-between gap-3 py-2">
-                    <span className="min-w-0 text-ink-muted">
-                      {index + 1}. {score.label}
-                    </span>
-                    <span className="shrink-0 font-bold text-ink tabular-nums">
-                      {score.score} / {score.max}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          <SchoolGridReport result={validation.result} planned={validation.gearbox} className="mt-4" />
         </Panel>
-      ) : form && result ? (
+      ) : form && studentId ? (
         readOnly ? (
           <ReadOnlyNotice>La fiche ne peut pas être validée pour le moment. Voyez avec l&apos;accueil.</ReadOnlyNotice>
         ) : (
@@ -323,26 +298,14 @@ function StartingEvaluation({
                 {answered}
               </Alert>
             )}
-            <PracticalEvaluationForm
-              target={{ lessonId }}
-              firstName={firstName}
-              criteria={form.practical}
-              preconisationGearbox={form.preconisationGearbox}
-              range={form.range}
-              packageHours={result.packageHours}
-              legalMinimumHours={form.legalMinimumHours}
-              hoursBounds={form.finalHoursBounds}
-              draft={draft}
-              onDraftChange={setStored}
-              submit={submit}
-            />
+            <SchoolGridForm studentId={studentId} form={form} tablet={{ draft: stored, onDraftChange: setStored, submit }} />
           </>
         )
       ) : result ? (
         <Panel>
           <p className="text-sm text-ink-muted">
             {evaluation.signedAt
-              ? `Fiche signée par ${firstName} le ${formatDate(evaluation.signedAt)}. Après le bilan pratique, l'accueil ou le gérant valide la fiche et fixe le volume retenu.`
+              ? `Fiche signée par ${firstName} le ${formatDate(evaluation.signedAt)}. L'accueil ou le gérant remplit ensuite la grille de l'auto-école et fixe le volume retenu.`
               : `${firstName} doit encore signer sa fiche depuis son espace élève : la validation se fait ensuite.`}
           </p>
         </Panel>

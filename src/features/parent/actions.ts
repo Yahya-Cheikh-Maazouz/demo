@@ -8,6 +8,7 @@ import {
   payChildInstallment,
   requestParentAccountDeletion,
   requestParentDataExport,
+  sendChildMessage,
   setChildConsent,
 } from "@/lib/api/parent";
 import type { ConsentKey } from "@/lib/types";
@@ -163,4 +164,16 @@ export async function requestParentDeletionAction(prev: ParentPrivacyState): Pro
   if (!result.ok) return { status: "error", message: result.error, attempt };
   refresh();
   return { status: "success", requestedAt: result.data.requestedAt, attempt };
+}
+
+/** Message to the school about the child. The text stays in the form when it fails. */
+export async function sendParentMessageAction(childId: string, body: string) {
+  try {
+    const result = await sendChildMessage(String(childId), String(body));
+    if (result.ok) refresh();
+    return result;
+  } catch (error) {
+    unstable_rethrow(error);
+    return { ok: false as const, code: "reseau", error: NETWORK_ERROR };
+  }
 }

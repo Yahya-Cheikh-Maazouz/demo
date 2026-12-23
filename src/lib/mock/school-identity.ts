@@ -6,8 +6,8 @@
 // real API stores them in object storage. Only PNG, JPEG and WebP are accepted, recognised from
 // their first bytes (never SVG: it can carry scripts).
 
-import { computeLines, VAT_RATES } from "@/lib/billing-amounts";
-import { LINE_UNITS, UNIT_PRICE_KINDS, UNIT_PRICE_LABELS, drivingHoursOf, priceHtOf } from "@/lib/contract-rules";
+import { computeLines, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
+import { LINE_UNITS, UNIT_PRICE_KINDS, UNIT_PRICE_LABELS, drivingHoursOf, legalMinimumOf, priceHtOf } from "@/lib/contract-rules";
 import { formatCurrency } from "@/lib/format";
 import type {
   ActionResult,
@@ -136,7 +136,7 @@ function volumeFormula(kind: VolumeKind, hours: number, id: string, name: string
 }
 
 /**
- * Formulas by volume, one per package the starting evaluation can preselect (B manual 25–40 h,
+ * Formulas by volume, one per package the starting evaluation can preselect (B manual 22–40 h,
  * B automatic 18–25 h, AAC and CS 30–40 h in manual, 20–25 h in automatic): « Préparer le devis »
  * picks the one matching the licence, the training, the gearbox and the hours. Price: the fixed
  * lines + hours × the lesson price. AAC adds the 2 rendez-vous pédagogiques and the rendez-vous
@@ -186,7 +186,7 @@ function seedFormulas(): FormulaRecord[] {
     ...volumeFormulas("cs", [30, 35, 40]),
     ...volumeFormulas("cs-auto", [20, 22, 25]),
     volumeFormula("b", 20, "f-b20", "Formule B manuelle 20 h", [...common, LESSON_LINES.manuelle(20)], "pkg-b20"),
-    ...volumeFormulas("b", [25, 30, 35, 40]),
+    ...volumeFormulas("b", [22, 25, 30, 35, 40]),
     {
       ...volumeFormula("auto", 13, "f-auto13", "Formule B automatique 13 h", [
         ...common,
@@ -549,8 +549,8 @@ export function writeSchoolIdentity(
   if (!phone) fieldErrors.phone = "Saisissez un numéro à 10 chiffres, par exemple 01 43 55 12 34.";
 
   if (!(VAT_RATES as readonly number[]).includes(input.defaultVatRate)) fieldErrors.defaultVatRate = "Choisissez le taux de TVA.";
-  if (!Number.isInteger(input.defaultQuoteValidityDays) || input.defaultQuoteValidityDays < 1 || input.defaultQuoteValidityDays > 365) {
-    fieldErrors.defaultQuoteValidityDays = "Durée entre 1 et 365 jours.";
+  if (!Number.isInteger(input.defaultQuoteValidityDays) || input.defaultQuoteValidityDays < QUOTE_VALIDITY_MIN_DAYS || input.defaultQuoteValidityDays > 365) {
+    fieldErrors.defaultQuoteValidityDays = QUOTE_VALIDITY_ERROR;
   }
   const footerText = input.footerText.replace(/\r\n/g, "\n").trim();
   if (footerText.length > 500) fieldErrors.footerText = "500 caractères au plus.";
@@ -654,7 +654,7 @@ export function writeRemoveCertification(tenantSlug: string, actor: User, id: st
 const DRIVING_LABEL = /^le[cç]on de conduite|^heures? de conduite|^conduite\b/i;
 
 /** Unit and « Conduite » of a line typed without them (catalogue form of 11 Nov): from its label. */
-function inferLine(line: BillingLineInput): { unit: LineUnit; driving: boolean } {
+export function inferLine(line: Pick<BillingLineInput, "label">): { unit: LineUnit; driving: boolean } {
   const label = line.label.trim();
   if (DRIVING_LABEL.test(label)) return { unit: "heure", driving: true };
   if (/\bpack\b/i.test(label)) return { unit: "pack", driving: false };
@@ -700,6 +700,9 @@ function checkStructure(
   const active = input.active === undefined ? (existing?.active ?? true) : input.active === true;
   if (Array.isArray(tracks) && tracks.length > 0 && drivingHoursOf(lines) <= 0) {
     fieldErrors.lines = "Une formule de formation compte au moins une ligne « Conduite » (heures de conduite).";
+  } else if (Array.isArray(tracks) && tracks.length > 0 && drivingHoursOf(lines) < legalMinimumOf(gearbox ?? "manuelle").hours) {
+    // « Toutes les boîtes »: the formula may be retained in a manual car, so its minimum applies.
+    fieldErrors.lines = `${legalMinimumOf("manuelle").hours} h de conduite au moins en boîte manuelle, ${legalMinimumOf("automatique").hours} h en boîte automatique : c'est le minimum légal. Pour vendre moins d'heures, ne cochez aucune filière.`;
   }
   return { code, description, tracks: Array.isArray(tracks) ? [...tracks] : [], gearbox, active };
 }

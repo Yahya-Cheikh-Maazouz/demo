@@ -58,7 +58,7 @@ export const remainingLabel = (count: number) => `Répondez encore à ${question
 /** « 10 à 15 min » from the API's estimate (15). */
 export const durationLabel = (minutes: number) => `${Math.max(5, minutes - 5)} à ${minutes} min`;
 
-/** Draft answers of a student (sessionStorage), per template path: a reload does not lose them. */
+/** Answers of a student not saved by the API yet (sessionStorage), per template path. */
 export function draftKey(userId: string, templateId: string, withAccompaniment: boolean): string {
   return `ae:evaluation-depart:v3:${userId}:${templateId}${withAccompaniment ? ":accompagnement" : ""}`;
 }

@@ -1,25 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Banknote, CalendarDays, CalendarPlus, CarFront, Check, FileCheck, ReceiptText, WalletCards, ClipboardList, BookOpenCheck, FolderOpen, History, BadgeEuro, MessageSquareText, Phone, ShieldCheck, Pencil, Mail, UserRound, ExternalLink } from "lucide-react";
+import { Banknote, CalendarDays, ExternalLink, FileCheck, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { AccessDenied } from "@/components/gestion/access-denied";
-import { BackLink } from "@/components/ui/back-link";
-import { ButtonLink, buttonStyles } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DocumentReview } from "@/features/eleves/document-review";
 import { GeneralInfo } from "@/features/eleves/general-info";
-import { StudentBillingDocuments, StudentInstallments, StudentLessons, StudentPayments, StudentStats } from "@/features/eleves/student-activity";
-import { StudentMessageDialog } from "@/features/eleves/student-message-dialog";
-import { StudentInternalNotes } from "@/features/eleves/student-internal-notes";
-import { StudentReminderHistory } from "@/features/eleves/student-reminder-history";
+import { BackToList } from "@/features/eleves/list-controls";
+import { PrefectureSteps, StudentRecap, TeamMemo } from "@/features/eleves/student-activity";
+import { StudentBillingDocuments, StudentInstallments, StudentLessons, StudentPayments } from "@/features/eleves/student-file-blocks";
+import { licenceName, STUDENT_TABS, StudentFileHeader, StudentFileTabs, type StudentTab } from "@/features/eleves/student-file-header";
+import { buildStudentHistory, HISTORY_FILTERS } from "@/features/eleves/student-history";
 import { StudentLivretOverview } from "@/features/eleves/student-livret-overview";
-import { StudentTimeline } from "@/features/eleves/student-timeline";
+import { NewReminderButton, StudentTimeline } from "@/features/eleves/student-timeline";
 import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
-import { StudentEvaluationCard, StudentEvaluationCardSkeleton } from "@/features/evaluation/staff/student-evaluation-card";
+import { EvaluationRuleCard, StudentEvaluationCard, StudentEvaluationCardSkeleton } from "@/features/evaluation/staff/student-evaluation-card";
 import { FieldRecordCard, FieldRecordCardSkeleton } from "@/features/moniteur/staff/field-record-card";
 import { StudentContractCard, StudentContractCardSkeleton } from "@/features/contrats/student/contract-card";
 import { EnrolledBanner } from "@/features/contrats/student/contract-entry";
@@ -28,105 +26,19 @@ import { GuardianDecisionsCard, GuardianDecisionsSkeleton } from "@/features/par
 import { BookingControlPanel } from "@/features/reglages/booking-unblock";
 import { BalanceSummary } from "@/features/solde/balance-summary";
 import { getAccompagnateurRelationships, getStaffUser, getStudentBillingDocuments, getStudentFieldRecord, getStudentFile, getStudentTraining } from "@/lib/api/gestion";
+import { getStudentDossier } from "@/lib/api/dossier";
 import { getStudentEvaluation } from "@/lib/api/evaluation";
+import { getLessonSheets } from "@/lib/api/lecons";
+import { getStudentRelances } from "@/lib/api/relances";
 import { isReadOnly } from "@/lib/api/subscription-status";
-import { formatCurrency, formatDate, initials, maskNeph } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import type { BillingDocument, Payment, StudentProfile } from "@/lib/types";
+import type { BillingDocument, Payment } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Fiche élève" };
 
 const ID = /^[\w-]{1,64}$/;
-const STUDENT_TABS = [
-  { key: "bilan", label: "Bilan", icon: ClipboardList },
-  { key: "livret", label: "Livret", icon: BookOpenCheck },
-  { key: "finances", label: "Finances", icon: BadgeEuro },
-  { key: "dossier", label: "Dossier", icon: FolderOpen },
-  { key: "historique", label: "Historique", icon: History },
-] as const;
-type StudentTab = (typeof STUDENT_TABS)[number]["key"];
-
 type Props = PageProps<"/gestion/eleves/[id]">;
-
-function StudentProfileHeader({
-  profile,
-  packageName,
-  canManage,
-  canPlan,
-  canInvoice,
-  canSeeFinances,
-  readOnly,
-}: {
-  profile: StudentProfile;
-  packageName: string;
-  canManage: boolean;
-  canPlan: boolean;
-  canInvoice: boolean;
-  canSeeFinances: boolean;
-  readOnly: boolean;
-}) {
-  const compactButton = "h-8 px-2.5 text-xs staff:h-8 staff:px-2.5 staff:text-xs";
-  const financeHref = `/gestion/administratif/devis-factures?q=${encodeURIComponent(`${profile.firstName} ${profile.lastName}`)}`;
-  const invoiceHref = `/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${encodeURIComponent(profile.id)}`;
-  return (
-    <section aria-labelledby="student-file-title" className="mb-1.5 flex min-w-0 flex-col gap-2 rounded-2xl border border-line bg-surface px-3 py-2.5 shadow-card xl:flex-row xl:items-center xl:justify-between">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Avatar initials={initials(profile.firstName, profile.lastName)} size="md" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h1 id="student-file-title" className="text-xl font-bold leading-tight tracking-tight text-ink">{profile.firstName} {profile.lastName}</h1>
-            {profile.archived ? <Badge>Archivé</Badge> : <Badge tone="success" icon={Check}>Dossier actif</Badge>}
-          </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] leading-snug text-ink-muted">
-            {profile.phone && <a href={`tel:${profile.phone.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 hover:text-brand"><Phone className="size-3" aria-hidden />{profile.phone}</a>}
-            {profile.email && <a href={`mailto:${profile.email}`} className="inline-flex min-w-0 items-center gap-1 hover:text-brand"><Mail className="size-3 shrink-0" aria-hidden /><span className="max-w-48 truncate">{profile.email}</span></a>}
-            <span className="inline-flex items-center gap-1"><UserRound className="size-3 shrink-0" aria-hidden />Moniteur : {profile.referentInstructor.firstName} {profile.referentInstructor.lastName}</span>
-            <span className="inline-flex items-center gap-1"><CarFront className="size-3 shrink-0" aria-hidden />{profile.licence} · {packageName}</span>
-            {profile.neph && <span className="inline-flex items-center gap-1"><ShieldCheck className="size-3 shrink-0" aria-hidden />NEPH {maskNeph(profile.neph)}</span>}
-          </div>
-          <p className="mt-0.5 text-[10px] text-ink-subtle">Inscrit·e le {formatDate(profile.enrolledAt)} · {profile.office}</p>
-        </div>
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5 xl:justify-end">
-        {canManage && !profile.archived && !readOnly && <StudentMessageDialog studentId={profile.id} firstName={profile.firstName} compact />}
-        {profile.phone && <a href={`tel:${profile.phone.replace(/[^\d+]/g, "")}`} className={buttonStyles({ variant: "secondary", size: "sm", className: compactButton })} aria-label={`Appeler ${profile.firstName} ${profile.lastName}`}><Phone className="size-3.5" aria-hidden />Appeler</a>}
-        {canManage && !profile.archived && !readOnly && <ButtonLink href={`/gestion/eleves/${profile.id}/modifier`} variant="secondary" size="sm" className={compactButton} icon={<Pencil className="size-3.5" aria-hidden />}>Modifier</ButtonLink>}
-        {canPlan && !profile.archived && <ButtonLink href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`} variant="secondary" size="sm" className={compactButton} icon={<CalendarPlus className="size-3.5" aria-hidden />}>Planifier</ButtonLink>}
-        {canInvoice && !profile.archived && !readOnly
-          ? <ButtonLink href={invoiceHref} variant="secondary" size="sm" className={compactButton} icon={<ReceiptText className="size-3.5" aria-hidden />}>Facturer</ButtonLink>
-          : canSeeFinances && <ButtonLink href={financeHref} variant="secondary" size="sm" className={compactButton} icon={<ReceiptText className="size-3.5" aria-hidden />}>Factures</ButtonLink>}
-      </div>
-    </section>
-  );
-}
-
-function PrefectureProgress({ neph, status, validatedPieces, totalPieces }: { neph: string | null; status: StudentProfile["nephStatus"]; validatedPieces: number; totalPieces: number }) {
-  const currentStep = neph ? 3 : status === "demande_en_cours" ? 2 : 0;
-  const steps = ["Préparer", "Déposer", "En instruction", "NEPH reçu"];
-  return (
-    <section aria-labelledby="prefecture-progress-title" className="rounded-xl border border-line bg-surface px-3 py-2.5">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <div><h2 id="prefecture-progress-title" className="text-sm font-semibold text-ink">Démarches préfecture</h2><p className="text-[10px] text-ink-muted">Inscription au permis auprès de France Titres</p></div>
-        <a href="https://permisdeconduire.ants.gouv.fr/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand hover:underline">France Titres <ExternalLink className="size-3" aria-hidden /></a>
-      </div>
-      <ol className="grid grid-cols-4 gap-1" aria-label="Étapes de la demande ANTS">
-        {steps.map((label, index) => {
-          const done = index < currentStep || Boolean(neph);
-          const current = index === currentStep && !neph;
-          return <li key={label} aria-current={current ? "step" : undefined} className={`min-w-0 rounded-lg border px-1.5 py-1.5 text-center ${done ? "border-success/25 bg-success-soft text-success" : current ? "border-brand/30 bg-brand-soft text-brand" : "border-line bg-subtle/30 text-ink-subtle"}`}>
-            <span className="block text-[9px] font-semibold">{done ? "Terminé" : current ? "En cours" : "À venir"}</span>
-            <span className="block truncate text-[10px] font-semibold">{label}</span>
-          </li>;
-        })}
-      </ol>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-2 text-[10px]">
-        <span className="text-ink-muted">{neph ? `NEPH attribué · ${maskNeph(neph)}` : status === "demande_en_cours" ? "Dossier transmis · instruction en cours" : "Dossier à préparer"}</span>
-        <span className="font-semibold text-ink">{validatedPieces} / {totalPieces} pièces validées</span>
-      </div>
-      <p className="mt-1 text-[9px] text-ink-subtle">Suivi renseigné par l’auto-école · France Titres n’est pas connecté à Autozen.</p>
-    </section>
-  );
-}
 
 function StudentFinanceSnapshot({ documents, payments, now }: { documents: BillingDocument[]; payments: Payment[]; now: string }) {
   const invoices = documents.filter((document) => document.kind === "facture" && document.status !== "annulee");
@@ -134,14 +46,9 @@ function StudentFinanceSnapshot({ documents, payments, now }: { documents: Billi
   const billed = Math.max(0, invoices.reduce((sum, document) => sum + document.totals.totalTtc, 0) - creditNotes.reduce((sum, document) => sum + document.totals.totalTtc, 0)) / 100;
   const received = payments.reduce((sum, payment) => sum + payment.amount, 0);
   const unpaid = invoices.filter((document) => document.status === "a_payer");
-  const remaining = unpaid.reduce((sum, document) => {
-    const paidOnInvoice = payments.filter((payment) => payment.invoiceNumber === document.number).reduce((paid, payment) => paid + payment.amount, 0);
-    return sum + Math.max(0, document.totals.totalTtc / 100 - paidOnInvoice);
-  }, 0);
-  const overdue = unpaid.filter((document) => document.dueAt && Date.parse(document.dueAt) < Date.parse(now)).reduce((sum, document) => {
-    const paidOnInvoice = payments.filter((payment) => payment.invoiceNumber === document.number).reduce((paid, payment) => paid + payment.amount, 0);
-    return sum + Math.max(0, document.totals.totalTtc / 100 - paidOnInvoice);
-  }, 0);
+  const leftOf = (list: BillingDocument[]) => list.reduce((sum, document) => sum + (document.left ?? 0), 0) / 100;
+  const remaining = leftOf(unpaid);
+  const overdue = leftOf(unpaid.filter((document) => document.dueAt && Date.parse(document.dueAt) < Date.parse(now)));
   const items = [
     { label: "Total facturé TTC", value: billed, tone: "text-ink" },
     { label: "Encaissé", value: received, tone: "text-success" },
@@ -161,16 +68,19 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   const canManage = can(user, "eleves.gerer");
   const requestedTab = typeof query.onglet === "string" ? query.onglet : "bilan";
   const activeTab: StudentTab = STUDENT_TABS.some((tab) => tab.key === requestedTab) ? requestedTab as StudentTab : "bilan";
-  const [file, training, relationships, readOnly, billingDocuments, fieldRecord, evaluation] = await Promise.all([
+  const [file, training, relationships, readOnly, billingDocuments, fieldRecord, evaluation, dossier, sheets, relances] = await Promise.all([
     getStudentFile(id),
     getStudentTraining(id),
     canManage ? getAccompagnateurRelationships() : Promise.resolve([]),
     isReadOnly(),
     can(user, "finances.voir") ? getStudentBillingDocuments(id) : Promise.resolve([]),
     activeTab === "livret" ? getStudentFieldRecord(id) : Promise.resolve(null),
-    activeTab === "livret" ? getStudentEvaluation(id) : Promise.resolve(null),
+    activeTab === "livret" || activeTab === "dossier" ? getStudentEvaluation(id) : Promise.resolve(null),
+    getStudentDossier(id),
+    getLessonSheets(id),
+    getStudentRelances(id),
   ]);
-  if (!file) notFound();
+  if (!file || !dossier) notFound();
 
   const { profile } = file;
   const toReview = file.documents.filter((d) => d.status === "en_verification").length;
@@ -185,35 +95,31 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   const canInvoice = can(user, "administratif.gerer");
   const canSeeFinances = can(user, "finances.voir");
 
+  const canEdit = canManage && !profile.archived && !readOnly;
+  const name = `${profile.firstName} ${profile.lastName}`;
+  const events = buildStudentHistory(file, billingDocuments, relances.replies, { finances: canSeeFinances, invoices: canInvoice });
+  const late = billingDocuments.some((d) => Boolean(d.kind === "facture" && d.status === "a_payer" && d.dueAt && Date.parse(d.dueAt) < Date.parse(file.now)));
+  const initialFilter = HISTORY_FILTERS.find((f) => f.key === query.filtre)?.key ?? "tous";
+
   return (
-    <>
-      <StudentProfileHeader
-        profile={profile}
-        packageName={file.balance.packageName}
-        canManage={canManage}
-        canPlan={canPlan}
-        canInvoice={canInvoice}
-        canSeeFinances={canSeeFinances}
-        readOnly={readOnly}
-      />
+    <div className="grid items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_291px]">
+      <div className="min-w-0">
+      <div className="z-30 bg-surface xl:sticky xl:top-[var(--staff-bar-height)]">
+        <StudentFileHeader profile={profile} stage={dossier.stage} rights={{ edit: canEdit, plan: canPlan && !profile.archived, invoice: canInvoice && !profile.archived && !readOnly }} />
+        <StudentFileTabs
+          studentId={profile.id} active={activeTab} late={late}
+          counts={{ livret: sheets.length, dossier: file.documents.filter((d) => d.status !== "valide").length, historique: events.length }}
+          summary={activeTab === "livret" ? `${name} · ${licenceName(profile)} · ${dossier.nephMasked ? `NEPH ${dossier.nephMasked}` : "NEPH à renseigner"}` : null}
+        />
+      </div>
 
       {justEnrolled && canManageContracts && <EnrolledBanner studentId={profile.id} firstName={profile.firstName} canCreate={canCreateContract} />}
 
-      <nav aria-label="Sections de la fiche élève" className="sticky top-[var(--staff-bar-height)] z-30 -mx-1 mb-0 flex gap-0.5 overflow-x-auto border-b border-line/70 bg-canvas/75 px-1 backdrop-blur-sm">
-        {STUDENT_TABS.map(({ key, label, icon: Icon }) => (
-          <Link key={key} href={`/gestion/eleves/${profile.id}?onglet=${key}`} aria-current={activeTab === key ? "page" : undefined}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-4 text-sm font-semibold transition-colors ${activeTab === key ? "border-brand text-brand" : "border-transparent text-ink-muted hover:bg-subtle hover:text-ink"}`}>
-            <Icon className="size-4" aria-hidden />{label}
-          </Link>
-        ))}
-      </nav>
-
-      <div className="grid items-start gap-2.5 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,0.3fr)] 2xl:gap-3">
-        <div className="min-w-0 space-y-2.5">
+        <div className="space-y-2.5 pt-3">
           {activeTab === "bilan" && <>
-            <StudentStats stats={file.stats} now={file.now} targetHours={file.balance.packageHours} />
-            <PrefectureProgress neph={profile.neph} status={profile.nephStatus} validatedPieces={file.documents.filter((doc) => doc.status === "valide").length} totalPieces={file.documents.length} />
-            <Card className="rounded-2xl"><CardHeader compact title="Mémo de l’équipe" description="Note privée, non visible par l’élève" icon={<MessageSquareText className="size-4" aria-hidden />} /><CardBody compact><StudentInternalNotes studentId={profile.id} notes={file.internalNotes} canManage={canManage && !profile.archived && !readOnly} compact maxEntries={3} /></CardBody></Card>
+            <StudentRecap file={file} />
+            <TeamMemo studentId={profile.id} notes={file.internalNotes} canManage={canEdit} />
+            <PrefectureSteps dossier={dossier} />
           </>}
 
           {activeTab === "livret" && <>
@@ -262,24 +168,24 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
           </>}
 
           {activeTab === "dossier" && <>
+            {evaluation && <EvaluationRuleCard evaluation={evaluation} />}
             {canManageContracts && <Suspense fallback={<StudentContractCardSkeleton />}><StudentContractCard studentId={profile.id} summary={file.contract} archived={profile.archived} /></Suspense>}
-            <PrefectureProgress neph={profile.neph} status={profile.nephStatus} validatedPieces={file.documents.filter((doc) => doc.status === "valide").length} totalPieces={file.documents.length} />
+            <PrefectureSteps dossier={dossier} />
             <Card className="rounded-2xl"><CardHeader compact title="Pièces du dossier" description={toReview > 0 ? `${toReview} ${toReview > 1 ? "pièces à vérifier" : "pièce à vérifier"}` : "Aucune pièce à vérifier"} icon={<FileCheck className="size-4" aria-hidden />} /><CardBody compact><DocumentReview studentId={profile.id} documents={file.documents} canValidate={can(user, "documents.valider")} /></CardBody></Card>
             {profile.isMinor && <Suspense fallback={<GuardianDecisionsSkeleton />}><GuardianDecisionsCard studentId={profile.id} /></Suspense>}
           </>}
 
           {activeTab === "historique" && <>
-            <StudentReminderHistory entries={file.reminders} />
-            <StudentTimeline lessons={[...file.upcoming, ...file.history]} payments={file.payments} documents={billingDocuments} pieces={file.documents} messages={file.communications} notes={file.internalNotes} />
-            {canManage && <Card className="rounded-2xl"><CardHeader compact title="Notes privées de l’équipe" icon={<MessageSquareText className="size-4" aria-hidden />} /><CardBody compact><StudentInternalNotes studentId={profile.id} notes={file.internalNotes} canManage={!profile.archived && !readOnly} compact /></CardBody></Card>}
+            {canManage && <div className="flex justify-end"><NewReminderButton studentId={profile.id} disabled={!canEdit} /></div>}
+            <StudentTimeline key={initialFilter} events={events} name={name} initialFilter={initialFilter} />
           </>}
         </div>
-
-        <aside aria-label="Informations générales" className="min-w-0 xl:sticky xl:top-[calc(var(--staff-bar-height)+3rem)] xl:self-start">
-          <GeneralInfo profile={profile} now={file.now} canManage={canManage} track={training?.track} />
-        </aside>
       </div>
-    </>
+
+      <aside aria-label="Informations générales" className="min-w-0 xl:sticky xl:top-[calc(var(--staff-bar-height)+0.75rem)] xl:self-start">
+        <GeneralInfo file={file} dossier={dossier} track={training?.track ?? null} rights={{ manage: canManage && !readOnly, edit: canEdit }} />
+      </aside>
+    </div>
   );
 }
 
@@ -307,13 +213,13 @@ function StudentFileSkeleton() {
 
 export default function GestionStudentFilePage({ params, searchParams }: Props) {
   return (
-    <>
-      <div className="-mx-1 min-w-0 space-y-1.5">
-        <BackLink href="/gestion/eleves" className="mb-1 min-h-9 rounded-lg px-3 text-xs">Élèves</BackLink>
-        <Suspense fallback={<StudentFileSkeleton />}>
-          <StudentFileContent params={params} searchParams={searchParams} />
-        </Suspense>
-      </div>
-    </>
+    <div data-white-page className="mx-auto max-w-[1388px] lg:px-9">
+      <nav aria-label="Fil d’Ariane" className="mb-4 flex items-center gap-2 text-[15px] text-ink-muted">
+        <BackToList className="text-brand hover:underline">Élèves</BackToList><span aria-hidden>/</span><span aria-current="page">Dossier élève</span>
+      </nav>
+      <Suspense fallback={<StudentFileSkeleton />}>
+        <StudentFileContent params={params} searchParams={searchParams} />
+      </Suspense>
+    </div>
   );
 }

@@ -20,21 +20,23 @@
 // module is in the store.ts import cycle (store → evaluation → administratif / school-identity →
 // store): it only calls them from inside functions, never while it loads.
 
-import { formatHours } from "@/lib/format";
+import { dayKey, formatHours } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
-import { PRACTICAL_CRITERIA, PRACTICAL_MAX, isPracticalScore, practicalTotal, preconisedHours } from "@/lib/pedagogy";
+import { DECISION_OPTIONS, GRID_DOMAINS, checkGrid, emptyGrid, formatGridScore, gridResult, optionLabel, parseGrid, qcmFor, withoutHealth } from "@/lib/school-grid";
 import type {
   ActionResult,
+  BillingIssuer,
   CatalogueFormula,
   EvaluationAccompanimentStep,
   EvaluationAnswer,
+  EvaluationBilan,
   EvaluationCriterion,
   EvaluationDimension,
   EvaluationDimensionId,
   EvaluationDimensionScore,
+  EvaluationDraft,
   EvaluationLevel,
   EvaluationLevelId,
-  EvaluationPracticalId,
   EvaluationQuoteInfo,
   EvaluationQuoteSuggestion,
   EvaluationResetAttempt,
@@ -48,6 +50,9 @@ import type {
   EvaluationStudentSignature,
   EvaluationTemplate,
   EvaluationTemplateId,
+  EvaluationTracking,
+  SchoolGrid,
+  SchoolGridForm,
   EvaluationValidation,
   EvaluationValidationInput,
   EvaluationsOverview,
@@ -63,18 +68,10 @@ import type {
 } from "@/lib/types";
 import { readStudentQuotes } from "./administratif";
 import { USERS } from "./data";
-import { readFormulaCatalogue } from "./school-identity";
+import { readFormulaCatalogue, readSchoolIdentity } from "./school-identity";
 import { fullName, logAudit, nextId, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
+import { notifyStudent } from "./student-space";
 
-/**
- * The practical criteria, scored by the school at validation (« mise en situation »): since the
- * client's feedback of 23 Nov 2026 (M13), 5 criteria out of 10 (50 points) replace the 2 rubrics
- * « habiletés » and « émotivité ». The score gives the preconised hours (preconisedHours).
- */
-const PRACTICAL: ReadonlyArray<{ id: EvaluationPracticalId; label: string; description: string; max: number }> = PRACTICAL_CRITERIA;
-/** Upper bound of the hours retained at validation. */
-const MAX_FINAL_HOURS = 80;
-const COMMENT_MAX = 1000;
 const REASON_MIN = 5;
 const REASON_MAX = 500;
 const SIGNATURE_NAME_MAX = 120;
@@ -492,19 +489,37 @@ type Attempt = {
   result: EvaluationResult;
   signature: EvaluationStudentSignature | null;
   validation: EvaluationValidation | null;
+  /** Latest « Envoyer / Renvoyer à l'élève » of the validated sheet, then the student's first view / PDF. */
+  sentAt: string | null;
+  viewedAt: string | null;
+  downloadedAt: string | null;
 };
 
 type CancelledAttempt = Attempt & { resetAt: string; resetBy: string; reason: string };
 
-/** `current`: null while "a_realiser". `cancelled`: attempts cancelled by a reset, latest first. */
-type EvaluationRecord = { current: Attempt | null; cancelled: CancelledAttempt[] };
+/**
+ * `current`: null while "a_realiser". `cancelled`: attempts cancelled by a reset, latest first.
+ * `invitation`: « Envoyer le questionnaire » (then « Relancer »), cleared by a reset.
+ */
+type EvaluationRecord = {
+  current: Attempt | null;
+  cancelled: CancelledAttempt[];
+  invitation: { invitedAt: string; remindedAt: string | null } | null;
+  /** The questionnaire in progress, saved answer by answer; dropped once submitted. */
+  answersDraft?: EvaluationDraft;
+  /** The school's grid being filled in (« Brouillon enregistré »), dropped once validated or reset. */
+  gridDraft?: SchoolGrid;
+  draftVersion?: number;
+  /** The grid locked before the student's signature, which turns it into the attempt's validation. */
+  lockedGrid?: EvaluationValidation;
+};
 
-// A new key for each shape (v4: the 5 practical criteria of 23 Nov 2026): records of the previous
+// A new key for each shape (v5: invitation and hand-over of 23 Dec 2026): records of the previous
 // version (still in memory after a hot reload) are ignored instead of being read with the wrong shape.
-type EvaluationGlobals = { __aeEvaluationsV4?: WeakMap<TenantState, Map<string, EvaluationRecord>> };
+type EvaluationGlobals = { __aeEvaluationsV5?: WeakMap<TenantState, Map<string, EvaluationRecord>> };
 const g = globalThis as unknown as EvaluationGlobals;
 /** Records by student id, per school state (a reseeded school starts again from the demo seeds). */
-const states = (g.__aeEvaluationsV4 ??= new WeakMap<TenantState, Map<string, EvaluationRecord>>());
+const states = (g.__aeEvaluationsV5 ??= new WeakMap<TenantState, Map<string, EvaluationRecord>>());
 
 function recordsOf(t: TenantState, now: Date): Map<string, EvaluationRecord> {
   let records = states.get(t);
@@ -520,7 +535,7 @@ function recordOf(t: TenantState, studentId: string, now: Date): EvaluationRecor
   const records = recordsOf(t, now);
   let record = records.get(studentId);
   if (!record) {
-    record = { current: null, cancelled: [] };
+    record = { current: null, cancelled: [], invitation: null };
     records.set(studentId, record);
   }
   return record;
@@ -534,6 +549,17 @@ function statusOf(attempt: Attempt | null): EvaluationStatus {
 
 /** The student signed the sheet: contract unlocked, sheet printable, quote can be prepared. */
 const isSigned = (status: EvaluationStatus) => status === "signee" || status === "validee";
+
+function trackingOf(record: EvaluationRecord | undefined): EvaluationTracking {
+  const attempt = record?.current ?? null;
+  return {
+    invitedAt: record?.invitation?.invitedAt ?? null,
+    remindedAt: record?.invitation?.remindedAt ?? null,
+    sentAt: attempt?.sentAt ?? null,
+    viewedAt: attempt?.viewedAt ?? null,
+    downloadedAt: attempt?.downloadedAt ?? null,
+  };
+}
 
 /** The template and path of a student: the frozen attempt's, or the profile's while "a_realiser". */
 function pathOf(profile: StudentProfile, attempt: Attempt | null) {
@@ -572,6 +598,9 @@ function demoAttempt(s: StudentRecord, points: Partial<Record<EvaluationStepId, 
     result: computeResult(template, withAccompaniment, answers, submittedAt.toISOString()),
     signature: null,
     validation: null,
+    sentAt: null,
+    viewedAt: null,
+    downloadedAt: null,
   };
 }
 
@@ -588,7 +617,7 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
   const signatory = gerant ? fullName(gerant) : "La direction";
 
   // Jules (B, manual gearbox): a first attempt answered at random, reset by the gérant, then the
-  // real one: 51 / 84 = 61 % → 30–35 h, forfait 35 h; signed by him, validated with 35 h.
+  // real one: 51 / 84 = 61 % → 30–35 h, forfait 35 h; signed by him, validated with 30 h.
   const jules = t.students.get("u-jules");
   if (jules) {
     const first = demoAttempt(
@@ -616,22 +645,40 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
     const signedAt = parisTime(now, -38, 19, 12);
     current.signature = { name: fullName(jules.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
     const validatedAt = parisTime(now, -37, 11, 30);
-    // Practical part (5 criteria / 50, M13): 22 / 50 in a manual car → 35 h preconised, retained.
-    current.validation = validationOf(
-      signatory,
+    // School's grid: 17,5 / 28 (Satisfaisant, 25 à 30 h in a manual car); 30 h retained, inside both ranges.
+    const julesGrid = demoGrid(
+      jules,
       validatedAt,
-      35,
-      { experience: 3, habiletes: 5, consignes: 6, perception: 4, emotions: 4 },
-      TEMPLATE_GEARBOX[current.templateId],
-      "Mise en situation : installation et tenue du volant correctes, démarrages encore hésitants, bonne gestion du stress. Forfait de 35 h confirmé.",
+      {
+        mode: "voiture",
+        experience: { licence: "aucun", practice: "moins_5", vehicle: "voiture", context: "prive", zone: "non_concerne" },
+        qcmWrong: [3, 8, 11],
+        scores: [2, 3, 3, 3, 2, 2, 2, 3, 3, 2, 2, 3, 2, 2, 3, 3, 2],
+        notes: {
+          experience: "Quelques essais sur un parking avec son père, sans circulation.",
+          habiletes: "Installation et tenue du volant correctes, démarrages encore hésitants.",
+          emotions: "Bonne gestion du stress, se remobilise vite après un calage.",
+        },
+        hours: 30,
+        decision: "accepte",
+      },
+      false,
     );
+    current.validation = validationOf(julesGrid, false, signatory, validatedAt);
     records.set(jules.profile.id, {
       current,
       cancelled: [{ ...first, resetAt: resetAt.toISOString(), resetBy: signatory, reason: firstReason }],
+      invitation: null,
     });
     seedAudit(t, signatory, resetSummary(jules, firstReason), resetAt);
     seedAudit(t, fullName(jules.profile), signatureSummary(jules, current), signedAt);
-    seedAudit(t, signatory, validationSummary(jules, current, 35), validatedAt);
+    seedAudit(t, signatory, validationSummary(jules, current, current.validation!), validatedAt);
+    // Sent to him the same day; he opened it and saved the PDF that evening.
+    const sentAt = parisTime(now, -37, 11, 45);
+    current.sentAt = sentAt.toISOString();
+    current.viewedAt = parisTime(now, -37, 20, 10).toISOString();
+    current.downloadedAt = parisTime(now, -37, 20, 12).toISOString();
+    seedAudit(t, signatory, `Fiche d'évaluation de départ envoyée à ${fullName(jules.profile)}`, sentAt);
   }
 
   // Nina (conduite supervisée, manual gearbox): B grid + step « Accompagnement », 71 / 84 = 85 % →
@@ -651,13 +698,13 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
     );
     const signedAt = parisTime(now, -2, 20, 22);
     current.signature = { name: fullName(nina.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
-    records.set(nina.profile.id, { current, cancelled: [] });
+    records.set(nina.profile.id, { current, cancelled: [], invitation: null });
     seedAudit(t, fullName(nina.profile), signatureSummary(nina, current), signedAt);
   }
 
   // Théa (minor, AAC, manual gearbox, enrolled two days ago): B grid + « Accompagnement », 46 / 84 =
-  // 55 % → 30–35 h; signed, then validated yesterday after the practical part: 26 / 50 → 33 h
-  // preconised and retained. More than the cheapest AAC formula (20 h): the contract's hours alert.
+  // 55 % → 30–35 h; signed, then validated yesterday with the school's grid (17,4 / 28) and 30 h
+  // retained. More than the cheapest AAC formula (20 h): the contract's hours alert.
   const thea = t.students.get("s-thea");
   if (thea) {
     const current = demoAttempt(
@@ -674,57 +721,177 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
     const signedAt = parisTime(now, -2, 17, 52);
     current.signature = { name: fullName(thea.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
     const validatedAt = parisTime(now, -1, 16, 15);
-    current.validation = validationOf(
-      signatory,
+    const theaGrid = demoGrid(
+      thea,
       validatedAt,
-      33,
-      { experience: 5, habiletes: 6, consignes: 5, perception: 5, emotions: 5 },
-      TEMPLATE_GEARBOX[current.templateId],
-      "Mise en situation avec son père : bonne observation, coordination des pédales à travailler. Volume préconisé de 33 h retenu.",
+      {
+        mode: "voiture",
+        experience: { licence: "aucun", practice: "aucune", vehicle: "aucun", context: "aucun", zone: "non_concerne" },
+        qcmWrong: [2, 5, 9, 12],
+        scores: [1, 3, 3, 4, 3, 2, 2, 3, 3, 3, 2, 3, 2, 3, 2, 3, 3],
+        notes: {
+          attitudes: "Très motivée, son père l'accompagnera en conduite accompagnée.",
+          habiletes: "Coordination des pédales à travailler.",
+          perception: "Bonne observation des usagers, regard encore proche.",
+        },
+        hours: 30,
+        decision: "accepte",
+      },
+      false,
     );
-    records.set(thea.profile.id, { current, cancelled: [] });
+    current.validation = validationOf(theaGrid, false, signatory, validatedAt);
+    records.set(thea.profile.id, { current, cancelled: [], invitation: null });
     seedAudit(t, fullName(thea.profile), signatureSummary(thea, current), signedAt);
-    seedAudit(t, signatory, validationSummary(thea, current, 33), validatedAt);
+    seedAudit(t, signatory, validationSummary(thea, current, current.validation!), validatedAt);
+  }
+
+  // Hugo (B, automatic gearbox, enrolled 75 days ago): school's grid 19,8 / 28 (Satisfaisant, 15 à
+  // 20 h automatic), 19 h retained; sent to him two days ago, not opened yet.
+  const hugo = t.students.get("s-hugo");
+  if (hugo) {
+    const current = demoAttempt(
+      hugo,
+      {
+        experience: [1, 2, 1, 2, 2, 1, 2],
+        observation: [2, 3, 2, 2, 3, 2, 2],
+        coordination: [2, 2, 3, 2, 2, 2, 3],
+        apprentissage: [3, 2, 2, 3, 2, 2, 2],
+      },
+      parisTime(now, -74, 18, 30),
+    );
+    const signedAt = parisTime(now, -74, 18, 41);
+    current.signature = { name: fullName(hugo.profile), signedAt: signedAt.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
+    const validatedAt = parisTime(now, -72, 10, 20);
+    const hugoGrid = demoGrid(
+      hugo,
+      validatedAt,
+      {
+        mode: "voiture",
+        experience: { licence: "am_b1", practice: "5_20", vehicle: "cyclomoteur", context: "reguliere", zone: "ville" },
+        qcmWrong: [3],
+        scores: [2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 3, 3, 2, 3],
+        notes: {
+          experience: "Scooter en ville depuis deux ans (BSR).",
+          perception: "Bonne observation, un peu de précipitation aux intersections.",
+        },
+        hours: 19,
+        decision: "accepte",
+      },
+      true,
+    );
+    current.validation = validationOf(hugoGrid, true, signatory, validatedAt);
+    const sentAt = parisTime(now, -2, 9, 50);
+    current.sentAt = sentAt.toISOString();
+    records.set(hugo.profile.id, { current, cancelled: [], invitation: null });
+    seedAudit(t, fullName(hugo.profile), signatureSummary(hugo, current), signedAt);
+    seedAudit(t, signatory, validationSummary(hugo, current, current.validation!), validatedAt);
+    seedAudit(t, signatory, `Fiche d'évaluation de départ envoyée à ${fullName(hugo.profile)}`, sentAt);
+  }
+
+  // Sarah (B, manual gearbox): questionnaire answered yesterday evening, her signature is awaited.
+  const sarah = t.students.get("s-sarah");
+  if (sarah) {
+    const current = demoAttempt(
+      sarah,
+      {
+        experience: [0, 1, 1, 0, 1, 1, 0],
+        observation: [2, 2, 1, 2, 2, 1, 2],
+        coordination: [1, 1, 2, 1, 1, 2, 1],
+        apprentissage: [2, 2, 1, 2, 2, 2, 1],
+      },
+      parisTime(now, -1, 21, 5),
+    );
+    records.set(sarah.profile.id, { current, cancelled: [], invitation: { invitedAt: parisTime(now, -4, 10, 0).toISOString(), remindedAt: null } });
+  }
+
+  // Invited, not taken yet: Léa (reminded yesterday) and Tom.
+  const invited: Array<[string, Date, Date | null]> = [
+    ["s-lea", parisTime(now, -3, 10, 15), parisTime(now, -1, 9, 30)],
+    ["s-tom", parisTime(now, -2, 16, 40), null],
+  ];
+  for (const [id, invitedAt, remindedAt] of invited) {
+    const student = t.students.get(id);
+    if (!student) continue;
+    records.set(id, { current: null, cancelled: [], invitation: { invitedAt: invitedAt.toISOString(), remindedAt: remindedAt?.toISOString() ?? null } });
+    seedAudit(t, signatory, `Invitation envoyée à ${fullName(student.profile)} pour l'évaluation de départ`, invitedAt);
+    if (remindedAt) seedAudit(t, signatory, `Relance envoyée à ${fullName(student.profile)} pour l'évaluation de départ`, remindedAt);
   }
 }
 
-function practicalScore(id: EvaluationPracticalId, score: number) {
-  const rubric = PRACTICAL.find((p) => p.id === id)!;
-  return { id, label: rubric.label, score, max: rubric.max };
+const isAutomatic = (templateId: EvaluationTemplateId) => TEMPLATE_GEARBOX[templateId] === "automatique";
+
+/** The school's grid prefilled from the student file (« Ces informations orientent l'entretien »). */
+function gridPrefill(s: StudentRecord, now: Date): SchoolGrid {
+  const grid = emptyGrid();
+  const today = dayKey(now.toISOString());
+  const instructor = fullName(s.profile.referentInstructor);
+  grid.general = {
+    ...grid.general,
+    mode: "voiture",
+    fullName: fullName(s.profile),
+    birthDate: s.profile.birthDate.slice(0, 10),
+    phone: s.profile.phone,
+    email: s.profile.email,
+    date: today,
+    instructor,
+    plannedGearbox: s.profile.gearbox,
+    residence: s.profile.address.city,
+  };
+  grid.decision = { ...grid.decision, validator: instructor, gearbox: s.profile.gearbox, date: today };
+  return grid;
 }
 
-/** A validation with the 5 practical criteria, their total and the preconised hours (null without a rule). */
-function validationOf(
-  validatedBy: string,
-  validatedAt: Date,
-  finalHours: number,
-  scores: Record<EvaluationPracticalId, number>,
-  gearbox: TrainingGearbox | null,
-  comment: string,
-): EvaluationValidation {
-  const points = practicalTotal(scores);
+function gridFormOf(t: TenantState, s: StudentRecord, template: EvaluationTemplate, record: EvaluationRecord | undefined, now: Date): SchoolGridForm {
+  return {
+    automatic: isAutomatic(template.id),
+    provisional: template.provisional,
+    instructors: t.staff.instructors.map(fullName),
+    prefill: record?.gridDraft ? structuredClone(record.gridDraft) : gridPrefill(s, now),
+    draftVersion: record?.draftVersion ?? 0,
+  };
+}
+
+/** « Valider et verrouiller »: the checked grid, its result and the decision. */
+function validationOf(grid: SchoolGrid, automatic: boolean, validatedBy: string, validatedAt: Date): EvaluationValidation {
+  const d = grid.decision;
   return {
     validatedAt: validatedAt.toISOString(),
     validatedBy,
-    finalHours,
-    practicalScores: PRACTICAL.map((p) => practicalScore(p.id, scores[p.id])),
-    practicalPoints: points,
-    practicalMax: PRACTICAL_MAX,
-    preconisedHours: gearbox ? preconisedHours(points, gearbox) : null,
-    comment,
+    finalHours: Number(d.hours),
+    gearbox: d.gearbox as TrainingGearbox,
+    candidateDecision: optionLabel(DECISION_OPTIONS, d.candidate),
+    decisionDate: d.date,
+    exceptionReason: d.exception ? d.reason : null,
+    grid: structuredClone(grid),
+    result: gridResult(grid, automatic),
   };
+}
+
+/** A complete demo grid: the prefill, the answers given, the notes and the decision. */
+function demoGrid(
+  s: StudentRecord,
+  at: Date,
+  fill: { mode: string; experience: SchoolGrid["experience"]; qcmWrong: number[]; scores: number[]; notes: Record<string, string>; hours: number; decision: string },
+  automatic: boolean,
+): SchoolGrid {
+  const grid = gridPrefill(s, at);
+  grid.general.mode = fill.mode;
+  grid.experience = fill.experience;
+  for (const q of qcmFor(automatic)) grid.qcm[q.id] = fill.qcmWrong.includes(q.number) ? (q.answer === "A" ? "B" : "A") : q.answer;
+  GRID_DOMAINS.flatMap((d) => d.items).forEach((item, index) => (grid.scores[item.id] = fill.scores[index] ?? 3));
+  grid.notes = fill.notes;
+  grid.decision = { ...grid.decision, hours: String(fill.hours), candidate: fill.decision, analysed: true };
+  return grid;
 }
 
 function signatureSummary(s: StudentRecord, attempt: Attempt): string {
   return `Fiche d'évaluation de départ signée par l'élève (${fullName(s.profile)}) : estimation ${rangeLabel(attempt.result.range)}, forfait ${formatHours(attempt.result.packageHours)} · contrat déverrouillé`;
 }
 
-function validationSummary(s: StudentRecord, attempt: Attempt, finalHours: number): string {
-  const v = attempt.validation;
-  const practical = v
-    ? ` · bilan pratique ${v.practicalPoints} / ${v.practicalMax}${v.preconisedHours === null ? "" : ` (${formatHours(v.preconisedHours)} préconisées)`}`
-    : "";
-  return `Évaluation de départ validée (${fullName(s.profile)}) : ${formatHours(finalHours)} retenues, estimation ${rangeLabel(attempt.result.range)}${practical}`;
+function validationSummary(s: StudentRecord, attempt: Attempt | null, v: EvaluationValidation): string {
+  const estimate = attempt ? `, estimation ${rangeLabel(attempt.result.range)}` : "";
+  const waiting = attempt?.signature ? "" : " · signature de l'élève attendue";
+  return `Évaluation de départ validée et verrouillée (${fullName(s.profile)}) : ${formatHours(v.finalHours)} retenues${estimate} · grille de l'école ${formatGridScore(v.result.total)} / ${v.result.max}${waiting}`;
 }
 
 function resetSummary(s: StudentRecord, reason: string): string {
@@ -738,7 +905,8 @@ function resetSummary(s: StudentRecord, reason: string): string {
  * The view of an evaluation, shared by the student space and the staff (who add their own fields
  * and their own `quote`). Student-facing callers pass it through `forStudent`.
  */
-function studentView(tenantSlug: string, s: StudentRecord, attempt: Attempt | null, sheetHref: string, now: Date): StartingEvaluation {
+function studentView(tenantSlug: string, s: StudentRecord, record: EvaluationRecord | undefined, sheetHref: string, now: Date): StartingEvaluation {
+  const attempt = record?.current ?? null;
   const { template, training, withAccompaniment, steps } = pathOf(s.profile, attempt);
   const status = statusOf(attempt);
   const signed = isSigned(status);
@@ -763,12 +931,15 @@ function studentView(tenantSlug: string, s: StudentRecord, attempt: Attempt | nu
     contract: { unlocked: signed },
     sheetHref: signed ? sheetHref : null,
     quote: attempt && signed ? studentQuoteOf(tenantSlug, s.profile.id, attempt, now) : null,
+    tracking: trackingOf(record),
+    draft: null,
   };
 }
 
 /** The student never sees the legal minimum (« jamais 20 h »): the API leaves it out of their view. */
 function forStudent(view: StartingEvaluation): StartingEvaluation {
-  return view.result ? { ...view, result: { ...view.result, legalMinimumHours: null } } : view;
+  const validation = view.validation && { ...view.validation, grid: withoutHealth(view.validation.grid) };
+  return view.result ? { ...view, validation, result: { ...view.result, legalMinimumHours: null } } : view;
 }
 
 function answersOf(criteria: EvaluationCriterion[], answers: Record<string, EvaluationLevelId>): EvaluationAnswer[] {
@@ -831,7 +1002,9 @@ export function readEvaluationStatus(tenantSlug: string, studentId: string, now:
 /** The signed-in student's evaluation: the questionnaire while "a_realiser", then the locked result. */
 export function readStartingEvaluation(userId: string, now: Date): StartingEvaluation {
   const { t, s } = studentContext(userId, now);
-  return forStudent(studentView(t.slug, s, recordsOf(t, now).get(s.profile.id)?.current ?? null, STUDENT_SHEET_HREF, now));
+  const record = recordsOf(t, now).get(s.profile.id);
+  const draft = record?.answersDraft ? structuredClone(record.answersDraft) : null;
+  return { ...forStudent(studentView(t.slug, s, record, STUDENT_SHEET_HREF, now)), draft };
 }
 
 /**
@@ -888,7 +1061,8 @@ export function readInstructorStudentEvaluation(
 }
 
 function instructorEvaluationView(t: TenantState, s: StudentRecord, permissions: Permission[], now: Date): InstructorEvaluation {
-  const attempt = recordsOf(t, now).get(s.profile.id)?.current ?? null;
+  const record = recordsOf(t, now).get(s.profile.id);
+  const attempt = record?.current ?? null;
   const { template, training } = pathOf(s.profile, attempt);
   const result = attempt?.result ?? null;
   const validation = attempt?.validation ?? null;
@@ -916,22 +1090,12 @@ function instructorEvaluationView(t: TenantState, s: StudentRecord, permissions:
           validatedAt: validation.validatedAt,
           validatedBy: validation.validatedBy,
           finalHours: validation.finalHours,
-          practicalScores: structuredClone(validation.practicalScores),
-          practicalPoints: validation.practicalPoints,
-          practicalMax: validation.practicalMax,
-          preconisedHours: validation.preconisedHours,
+          gearbox: validation.gearbox,
+          candidateDecision: validation.candidateDecision,
+          result: structuredClone(validation.result),
         }
       : null,
-    validationForm:
-      canValidate && result
-        ? {
-            practical: PRACTICAL.map((p) => ({ ...p })),
-            preconisationGearbox: TEMPLATE_GEARBOX[template.id],
-            finalHoursBounds: { min: template.legalMinimumHours ?? 1, max: MAX_FINAL_HOURS },
-            legalMinimumHours: template.legalMinimumHours,
-            range: { ...result.range },
-          }
-        : null,
+    validationForm: canValidate && result ? gridFormOf(t, s, template, record, now) : null,
   };
 }
 
@@ -945,9 +1109,11 @@ export function readEvaluatedHours(
   now: Date,
 ): { hours: number; source: "validation" | "estimation" } | null {
   const t = tenantState(tenantSlug, now);
-  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  const record = recordsOf(t, now).get(studentId);
+  const attempt = record?.current ?? null;
+  const validation = attempt?.validation ?? record?.lockedGrid;
+  if (validation) return { hours: validation.finalHours, source: "validation" };
   if (!attempt) return null;
-  if (attempt.validation) return { hours: attempt.validation.finalHours, source: "validation" };
   return { hours: attempt.result.packageHours, source: "estimation" };
 }
 
@@ -970,7 +1136,7 @@ export function readContractEvaluationSource(
   if (!attempt || !isSigned(status)) return { status, attached: null };
   if (attempt.validation) {
     const v = attempt.validation;
-    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: v.practicalPoints, max: v.practicalMax } } };
+    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: Math.round(v.result.total * 10) / 10, max: v.result.max } } };
   }
   return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null } };
 }
@@ -986,7 +1152,7 @@ export function readStaffEvaluation(tenantSlug: string, studentId: string, permi
   if (!s) return null;
   const record = recordsOf(t, now).get(studentId);
   const attempt = record?.current ?? null;
-  const view = studentView(tenantSlug, s, attempt, staffSheetHref(studentId), now);
+  const view = studentView(tenantSlug, s, record, staffSheetHref(studentId), now);
   const { template, steps, criteria } = pathOf(s.profile, attempt);
   const canQuote = permissions.includes("administratif.gerer");
   const quotes = quoteStateOf(tenantSlug, studentId, attempt, now);
@@ -998,14 +1164,15 @@ export function readStaffEvaluation(tenantSlug: string, studentId: string, permi
     steps: structuredClone(steps),
     answers: attempt ? answersOf(criteria, attempt.answers) : [],
     previousAttempts: (record?.cancelled ?? []).map(cancelledView),
-    practical: PRACTICAL.map((p) => ({ ...p })),
-    preconisationGearbox: TEMPLATE_GEARBOX[template.id],
-    finalHoursBounds: { min: template.legalMinimumHours ?? 1, max: MAX_FINAL_HOURS },
-    canValidate: permissions.includes("eleves.gerer") && view.status === "signee",
-    canReset: permissions.includes("evaluations.reinitialiser") && view.status !== "a_realiser",
+    gridForm: gridFormOf(t, s, template, record, now),
+    lockedGrid: record?.lockedGrid ? structuredClone(record.lockedGrid) : null,
+    canValidate: permissions.includes("eleves.gerer") && view.status !== "validee" && !record?.lockedGrid,
+    canReset: permissions.includes("evaluations.reinitialiser") && (view.status !== "a_realiser" || record?.lockedGrid !== undefined),
     canPrepareQuote: canQuote && isSigned(view.status),
     quote: canQuote ? quotes.quote : null,
     quoteToPrepare: quotes.quoteToPrepare,
+    canInvite: permissions.includes("eleves.gerer") && view.status === "a_realiser",
+    canSend: permissions.includes("eleves.gerer") && view.status === "validee",
   };
 }
 
@@ -1016,10 +1183,12 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
   const rows = [...t.students.values()]
     .filter((s) => !s.profile.archived)
     .map((s): EvaluationsOverviewRow => {
-      const attempt = records.get(s.profile.id)?.current ?? null;
+      const record = records.get(s.profile.id);
+      const attempt = record?.current ?? null;
       const { template, training, withAccompaniment } = pathOf(s.profile, attempt);
       const status = statusOf(attempt);
       const { hasQuote, quoteToPrepare } = quoteStateOf(tenantSlug, s.profile.id, attempt, now);
+      const locked = attempt?.validation ?? record?.lockedGrid;
       return {
         studentId: s.profile.id,
         firstName: s.profile.firstName,
@@ -1035,9 +1204,12 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
         packageHours: attempt?.result.packageHours ?? null,
         validatedAt: attempt?.validation?.validatedAt ?? null,
         finalHours: attempt?.validation?.finalHours ?? null,
+        saved: locked ? { date: locked.grid.general.date, instructor: locked.grid.general.instructor, hours: locked.finalHours, gearbox: locked.gearbox } : null,
+        hasDraft: record?.gridDraft !== undefined,
         sheetHref: isSigned(status) ? staffSheetHref(s.profile.id) : null,
         hasQuote,
         quoteToPrepare,
+        tracking: trackingOf(record),
       };
     });
   rows.sort((a, b) => {
@@ -1175,7 +1347,86 @@ export function readEvaluationQuoteSuggestion(tenantSlug: string, studentId: str
 }
 
 // ---------------------------------------------------------------------------
+// Printable sheet
+
+/** The school's identity as printed on its documents (header and legal footer of the sheet). */
+function schoolIssuer(tenantSlug: string, now: Date): BillingIssuer {
+  const identity = readSchoolIdentity(tenantSlug, now);
+  return {
+    legalName: identity.legalName,
+    legalForm: identity.legalForm,
+    shareCapital: identity.shareCapital,
+    quality: identity.quality,
+    registration: identity.registration,
+    siret: identity.siret,
+    vatNumber: identity.vatNumber,
+    approvalNumber: identity.approvalNumber,
+    address: { ...identity.address },
+    email: identity.email,
+    phone: identity.phone,
+    logoUrl: identity.logoUrl,
+    certifications: identity.certifications.map((c) => ({ ...c })),
+    defaultVatRate: identity.defaultVatRate,
+    footerText: identity.footerText,
+  };
+}
+
+/**
+ * The printable sheet of the student, also annexed to the contract; null until the student signed it
+ * (or when the student does not exist). Never the health data; the legal minimum for the staff only.
+ */
+export function readEvaluationBilan(tenantSlug: string, studentId: string, now: Date, forStaff = false): EvaluationBilan | null {
+  const profile = tenantState(tenantSlug, now).students.get(studentId)?.profile;
+  const view = readStaffEvaluation(tenantSlug, studentId, [], now);
+  if (!profile || !view?.result || !view.studentSignature) return null;
+  return {
+    templateLabel: view.templateLabel,
+    withAccompaniment: view.withAccompaniment,
+    criteriaCount: view.criteriaCount,
+    result: forStaff ? view.result : { ...view.result, legalMinimumHours: null },
+    studentSignature: view.studentSignature,
+    // « Elles ne figurent jamais sur la fiche imprimée ».
+    validation: view.validation && { ...view.validation, grid: withoutHealth(view.validation.grid) },
+    steps: view.steps,
+    answers: view.answers,
+    levels: view.levels,
+    student: {
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      birthDate: profile.birthDate,
+      licence: profile.licence,
+      office: profile.office,
+      enrolledAt: profile.enrolledAt,
+    },
+    school: schoolIssuer(tenantSlug, now),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Mutations
+
+/**
+ * The answers given so far, saved as the student goes (« reprendre » on any device). Added to those
+ * already saved: an older tab never erases an answer given elsewhere. Unknown criteria and levels
+ * are ignored. Code "deja_terminee" once submitted.
+ */
+export function writeEvaluationDraft(userId: string, input: unknown, now: Date): ActionResult {
+  const { t, s } = studentContext(userId, now);
+  const record = recordOf(t, s.profile.id, now);
+  if (record.current) return { ok: false, code: "deja_terminee", error: "Votre évaluation est déjà terminée." };
+  const { steps, criteria } = pathOf(s.profile, null);
+  const objectOf = (value: unknown) => (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const stepOf = (value: unknown) => (Number.isInteger(value) ? Math.min(Math.max(value as number, 0), steps.length - 1) : 0);
+  const draft = objectOf(input);
+  const sent = objectOf(draft.answers);
+  const answers = { ...record.answersDraft?.answers };
+  for (const c of criteria) {
+    const level = Object.hasOwn(sent, c.id) ? levelOf(String(sent[c.id])) : undefined;
+    if (level) answers[c.id] = level.id;
+  }
+  record.answersDraft = { step: stepOf(draft.step), reached: Math.max(stepOf(draft.reached), record.answersDraft?.reached ?? 0), answers };
+  return { ok: true };
+}
 
 function numbersList(numbers: number[]): string {
   if (numbers.length === 1) return String(numbers[0]);
@@ -1233,8 +1484,12 @@ export function writeSubmitEvaluation(
     result: computeResult(template, withAccompaniment, kept, now.toISOString()),
     signature: null,
     validation: null,
+    sentAt: null,
+    viewedAt: null,
+    downloadedAt: null,
   };
-  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, record.current, STUDENT_SHEET_HREF, now)) } };
+  delete record.answersDraft;
+  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, record, STUDENT_SHEET_HREF, now)) } };
 }
 
 /**
@@ -1294,17 +1549,21 @@ export function writeSignEvaluation(
   }
   attempt.signature = { name, signedAt: now.toISOString(), acknowledgement: ACKNOWLEDGEMENT };
   logAudit(t, name, "eleves", signatureSummary(s, attempt), now);
-  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, attempt, STUDENT_SHEET_HREF, now)) } };
+  const record = recordOf(t, s.profile.id, now);
+  if (record.lockedGrid) {
+    attempt.validation = record.lockedGrid;
+    delete record.lockedGrid;
+  }
+  return { ok: true, data: { evaluation: forStudent(studentView(t.slug, s, recordsOf(t, now).get(s.profile.id), STUDENT_SHEET_HREF, now)) } };
 }
 
 /**
- * « Valider la fiche » (school, Bureau or tablet, after the practical part; rights checked by the
- * API layer). Only from "signee". The 5 practical criteria are whole numbers from 0 to 10; their
- * total gives the preconised hours (preconisedHours, src/lib/pedagogy.ts). Codes "introuvable",
- * "etat", "invalide" (fieldErrors "practical.<id>" for each of experience, habiletes, consignes,
- * perception, emotions; "finalHours", "comment"). Whole hours from the legal minimum (1 h without
- * one) to 80 h; a comment is required when the retained hours differ from the preconised ones (for
- * a licence without the rule: when they are outside the estimated range). Logged in the audit journal.
+ * « Valider et verrouiller » (student file or tablet; rights checked by the API layer): the school's
+ * grid of 8 domains (checkGrid of src/lib/school-grid.ts: every required field, the 7 notes, the
+ * QCM, the decision; under the legal minimum, the exception and its reason). At any time, once:
+ * before the student's signature it is kept locked and becomes the validation when they sign (the
+ * contract waits for that signature). A correction goes through « Réinitialiser l'évaluation ».
+ * Logged in the audit journal. Codes "introuvable", "etat", "invalide" (fieldErrors keyed by field path).
  */
 export function writeValidateEvaluation(
   tenantSlug: string,
@@ -1316,65 +1575,53 @@ export function writeValidateEvaluation(
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
-  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
-  switch (statusOf(attempt)) {
-    case "a_realiser":
-      return { ok: false, code: "etat", error: `${s.profile.firstName} n'a pas encore passé son évaluation de départ : il n'y a rien à valider.` };
-    case "terminee":
-      return {
-        ok: false,
-        code: "etat",
-        error: `${s.profile.firstName} n'a pas encore signé sa fiche d'évaluation : l'auto-école la valide après la signature de l'élève.`,
-      };
-    case "validee":
-      return { ok: false, code: "etat", error: "Cette évaluation est déjà validée." };
-    case "signee":
-      break;
-  }
-  if (!attempt) return { ok: false, code: "etat", error: "Cette évaluation n'est pas à valider." };
+  const record = recordOf(t, studentId, now);
+  const attempt = record.current;
+  if (attempt?.validation || record.lockedGrid) return { ok: false, code: "etat", error: "Cette évaluation est déjà validée et verrouillée." };
 
-  const minHours = attempt.result.legalMinimumHours ?? 1;
-  const { range } = attempt.result;
-  const fieldErrors: Record<string, string> = {};
-  const scores = {} as Record<EvaluationPracticalId, number>;
-  for (const p of PRACTICAL) {
-    const value: unknown = input?.practical?.[p.id];
-    if (isPracticalScore(value, p.max)) scores[p.id] = value;
-    else fieldErrors[`practical.${p.id}`] = `Indiquez une note entière de 0 à ${p.max}.`;
+  const grid = parseGrid(input);
+  const automatic = isAutomatic(pathOf(s.profile, attempt).template.id);
+  const fieldErrors = checkGrid(grid, automatic, "all");
+  if (Object.keys(fieldErrors).length > 0) {
+    return { ok: false, code: "invalide", error: "Quelques informations sont encore nécessaires.", fieldErrors };
   }
-  const scoresValid = Object.keys(scores).length === PRACTICAL.length;
-  const gearbox = TEMPLATE_GEARBOX[attempt.templateId];
-  const preconised = scoresValid && gearbox ? preconisedHours(practicalTotal(scores), gearbox) : null;
-  const finalHours: unknown = input?.finalHours;
-  const hoursValid = typeof finalHours === "number" && Number.isInteger(finalHours) && finalHours >= minHours && finalHours <= MAX_FINAL_HOURS;
-  if (!hoursValid) {
-    fieldErrors.finalHours =
-      attempt.result.legalMinimumHours === null
-        ? `Indiquez un nombre d'heures entier, de 1 à ${MAX_FINAL_HOURS} h.`
-        : `Indiquez un nombre d'heures entier, de ${minHours} h (minimum légal) à ${MAX_FINAL_HOURS} h.`;
-  }
-  const comment = typeof input?.comment === "string" ? input.comment.trim() : "";
-  if (comment.length > COMMENT_MAX) {
-    fieldErrors.comment = "1 000 caractères au maximum.";
-  } else if (!comment && hoursValid && preconised !== null && finalHours !== preconised) {
-    fieldErrors.comment = `Expliquez pourquoi vous retenez un autre volume que les ${formatHours(preconised)} préconisées.`;
-  } else if (!comment && hoursValid && gearbox === null && (finalHours < range.min || finalHours > range.max)) {
-    fieldErrors.comment = `Expliquez pourquoi le volume retenu sort de la fourchette estimée (${rangeLabel(range)}).`;
-  }
-  if (Object.keys(fieldErrors).length > 0 || !hoursValid || !scoresValid) {
-    return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors };
-  }
-
-  const validation = validationOf(actorName, now, finalHours, scores, gearbox, comment);
-  attempt.validation = validation;
-  logAudit(t, actorName, "eleves", validationSummary(s, attempt, finalHours), now);
+  const validation = validationOf(grid, automatic, actorName, now);
+  if (attempt?.signature) attempt.validation = validation;
+  else record.lockedGrid = validation;
+  delete record.gridDraft;
+  logAudit(t, actorName, "eleves", validationSummary(s, attempt, validation), now);
   return { ok: true, data: { validation: structuredClone(validation) } };
+}
+
+/** The school's grid as typed so far, unchecked, until it is locked (whether the student signed or not). */
+export function writeGridDraft(tenantSlug: string, studentId: string, input: unknown, now: Date): ActionResult {
+  const t = tenantState(tenantSlug, now);
+  if (!t.students.has(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const record = recordOf(t, studentId, now);
+  if (record.current?.validation || record.lockedGrid) return { ok: false, code: "etat", error: "Cette évaluation est déjà validée et verrouillée." };
+  record.gridDraft = parseGrid(input);
+  return { ok: true };
+}
+
+/** « Effacer le brouillon »: back to the grid prefilled from the student's file. A locked grid is not a draft. */
+export function writeEraseGridDraft(tenantSlug: string, studentId: string, now: Date): ActionResult {
+  const t = tenantState(tenantSlug, now);
+  if (!t.students.has(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const record = recordOf(t, studentId, now);
+  if (!record.gridDraft) return { ok: false, code: "etat", error: "Cette évaluation n'a pas de brouillon à effacer." };
+  dropGridDraft(record);
+  return { ok: true };
+}
+
+function dropGridDraft(record: EvaluationRecord) {
+  delete record.gridDraft;
+  record.draftVersion = (record.draftVersion ?? 0) + 1;
 }
 
 /**
  * « Réinitialiser l'évaluation » (rights checked by the API layer): from "terminee", "signee" or
  * "validee", the student takes it again. The attempt is kept as cancelled and the reset is logged
- * with its reason. Codes "introuvable", "etat", "invalide" (fieldErrors "reason": 5 to 500 characters).
+ * with its reason. While "a_realiser", it only reopens a locked grid, back to a draft to correct. Codes "introuvable", "etat", "invalide" (fieldErrors "reason": 5 to 500 characters).
  */
 export function writeResetEvaluation(tenantSlug: string, studentId: string, reason: string, actorName: string, now: Date): ActionResult {
   const t = tenantState(tenantSlug, now);
@@ -1382,7 +1629,8 @@ export function writeResetEvaluation(tenantSlug: string, studentId: string, reas
   if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
   const record = recordOf(t, studentId, now);
   const attempt = record.current;
-  if (!attempt) {
+  const locked = record.lockedGrid;
+  if (!attempt && !locked) {
     return { ok: false, code: "etat", error: `${s.profile.firstName} n'a pas encore passé son évaluation : il n'y a rien à réinitialiser.` };
   }
   const text = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim() : "";
@@ -1396,8 +1644,79 @@ export function writeResetEvaluation(tenantSlug: string, studentId: string, reas
       },
     };
   }
-  record.cancelled.unshift({ ...attempt, resetAt: now.toISOString(), resetBy: actorName, reason: text });
-  record.current = null;
+  delete record.lockedGrid;
+  dropGridDraft(record);
+  if (attempt) {
+    record.cancelled.unshift({ ...attempt, validation: attempt.validation ?? locked ?? null, resetAt: now.toISOString(), resetBy: actorName, reason: text });
+    record.current = null;
+    record.invitation = null;
+  } else if (locked) record.gridDraft = { ...locked.grid, decision: { ...locked.grid.decision, analysed: false } };
   logAudit(t, actorName, "eleves", resetSummary(s, text), now);
   return { ok: true };
+}
+
+/**
+ * « Envoyer le questionnaire », then « Relancer » (rights checked by the API layer): only while
+ * "a_realiser". A message in the student's mailbox points to « Évaluation de départ »; a reminder
+ * never creates a second attempt. Logged in the audit journal. Codes "introuvable", "etat".
+ */
+export function writeInviteEvaluation(tenantSlug: string, studentId: string, actorName: string, now: Date): ActionResult<{ reminded: boolean }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const record = recordOf(t, studentId, now);
+  if (record.current) {
+    return { ok: false, code: "etat", error: `${s.profile.firstName} a déjà passé son évaluation de départ : il n'y a plus d'invitation à envoyer.` };
+  }
+  const reminded = record.invitation !== null;
+  const at = now.toISOString();
+  record.invitation = reminded ? { invitedAt: record.invitation!.invitedAt, remindedAt: at } : { invitedAt: at, remindedAt: null };
+  notifyStudent(
+    t,
+    studentId,
+    reminded ? "Rappel : votre évaluation de départ vous attend" : "Votre évaluation de départ vous attend",
+    "Votre auto-école vous invite à passer votre évaluation de départ depuis votre espace : menu « Évaluation de départ », environ 15 minutes. Vous signerez ensuite votre fiche.",
+    now,
+  );
+  logAudit(t, actorName, "eleves", `${reminded ? "Relance" : "Invitation"} envoyée à ${fullName(s.profile)} pour l'évaluation de départ`, now);
+  return { ok: true, data: { reminded } };
+}
+
+/**
+ * « Envoyer à l'élève », then « Renvoyer à l'élève » (rights checked by the API layer): the
+ * validated sheet, already in the student's « Mes documents », announced by a message. Only from
+ * "validee". Logged in the audit journal. Codes "introuvable", "etat".
+ */
+export function writeSendEvaluationSheet(tenantSlug: string, studentId: string, actorName: string, now: Date): ActionResult<{ resent: boolean }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
+  if (statusOf(attempt) !== "validee" || !attempt) {
+    return { ok: false, code: "etat", error: "La fiche s'envoie une fois validée par l'auto-école." };
+  }
+  const resent = attempt.sentAt !== null;
+  attempt.sentAt = now.toISOString();
+  notifyStudent(
+    t,
+    studentId,
+    "Votre fiche d'évaluation de départ",
+    "Votre auto-école vous a transmis votre fiche d'évaluation de départ validée. Retrouvez-la et téléchargez-la dans « Mes documents ».",
+    now,
+  );
+  logAudit(t, actorName, "eleves", `Fiche d'évaluation de départ ${resent ? "renvoyée" : "envoyée"} à ${fullName(s.profile)}`, now);
+  return { ok: true, data: { resent } };
+}
+
+/**
+ * The student opened their sheet ("vue") or asked for its PDF ("telechargee"): only the first time
+ * counts. Ignored before the signature (no sheet yet).
+ */
+export function writeEvaluationSheetEvent(userId: string, event: "vue" | "telechargee", now: Date): void {
+  const { t, s } = studentContext(userId, now);
+  const attempt = recordsOf(t, now).get(s.profile.id)?.current ?? null;
+  if (!attempt || !isSigned(statusOf(attempt))) return;
+  const at = now.toISOString();
+  attempt.viewedAt ??= at;
+  if (event === "telechargee") attempt.downloadedAt ??= at;
 }

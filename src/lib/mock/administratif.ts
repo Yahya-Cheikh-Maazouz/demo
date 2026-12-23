@@ -13,10 +13,11 @@
 //   invoice dated the day of the conversion; the two reference each other.
 // - Each document keeps a copy of the school's identity as it was when issued (BillingIssuer).
 //
-// Prospects (contracts module, part 2) plug into readBillingClients() and findClient().
+// Prospects (people asking for a quote, not enrolled yet) are listed after the students; once
+// enrolled from their quote, their documents move to the student (writeAttachQuote).
 
-import { computeLines } from "@/lib/billing-amounts";
-import { dayKey } from "@/lib/format";
+import { computeLines, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type {
   ActionResult,
@@ -31,19 +32,23 @@ import type {
   BillingLineInput,
   BillingList,
   BillingListQuery,
+  BillingSummary,
   BillingStatus,
   CatalogueFormula,
   ClientBillingDocument,
+  ContractRemoteSignatureInput,
   PaymentMethod,
-  QuoteSignature,
+  QuoteLicence,
+  QuoteSigning,
   QuoteStatus,
   SchoolIdentity,
   User,
 } from "@/lib/types";
+import { checkDrawing, checkSmsCode } from "./contracts";
 import { readQuotableEvaluationAttempt } from "./evaluation";
 import { readFormulaCatalogue, readSchoolIdentity, validateLines } from "./school-identity";
 import { allocateInvoiceNumber, fullName, tenantState, type StudentRecord, type TenantState } from "./store";
-import { cleanText, normalizeEmail, normalizePhone } from "./validators";
+import { cleanText, normalizeDate, normalizeEmail, normalizePhone } from "./validators";
 
 type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emis";
 
@@ -51,15 +56,25 @@ type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emi
  * `evaluationAttempt`: a quote prepared from the student's starting evaluation (« Préparer le
  * devis ») keeps the attempt it was made from (its submission time): only such quotes count for
  * the evaluation's « Devis à préparer », and a reset of the evaluation leaves them behind.
+ * `signatureCode`: the SMS code asked for by the person who signs the quote online.
  */
-type DocRecord = Omit<BillingDocument, "status" | "origin"> & { stored: StoredStatus; evaluationAttempt?: string | null };
+type DocRecord = Omit<BillingDocument, "status" | "origin"> & {
+  stored: StoredStatus;
+  evaluationAttempt?: string | null;
+  signatureCode?: { codeSentAt: string; attempts: number };
+};
 
-type BillingState = { docs: DocRecord[]; quoteSeq: number; creditSeq: number; seq: number };
+type ProspectRecord = Omit<BillingClientChoice, "kind" | "detail">;
+
+type BillingState = { docs: DocRecord[]; prospects: ProspectRecord[]; quoteSeq: number; creditSeq: number; seq: number };
 
 const g = globalThis as unknown as { __aeBilling?: Map<string, BillingState> };
 const states = (g.__aeBilling ??= new Map());
 
 export const DOCUMENT_NUMBER_PATTERN = /^(D|F|AV)\d{6}-\d{5}$/;
+/** Legal limit of a payment in cash to a professional, in cents. */
+const CASH_LIMIT = 100_000;
+
 const PAYMENT_METHODS: PaymentMethod[] = ["carte", "klarna", "especes", "cheque", "virement"];
 
 // ---------------------------------------------------------------------------
@@ -100,10 +115,17 @@ function statusOf(doc: DocRecord, now: Date): BillingStatus {
 }
 
 function publicDoc(doc: DocRecord, now: Date): BillingDocument {
-  const { stored, evaluationAttempt, ...rest } = doc;
+  const { stored, evaluationAttempt, signatureCode, ...rest } = doc;
   void stored;
   void evaluationAttempt;
-  return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now), dueAt: dueAtOf(doc) };
+  void signatureCode;
+  return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now), dueAt: dueAtOf(doc), left: leftOf(doc) };
+}
+
+/** What is still to pay on an invoice, in cents. */
+function leftOf(doc: Pick<DocRecord, "kind" | "stored" | "totals" | "payments">): number {
+  if (doc.kind !== "facture" || doc.stored !== "a_payer") return 0;
+  return doc.totals.totalTtc - (doc.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
 }
 
 function addressOf(s: StudentRecord): string {
@@ -191,7 +213,7 @@ type SeedQuote = {
 const SEED_QUOTES: Record<string, SeedQuote[]> = {
   dupont: [
     { studentId: "s-sarah", formulaId: "f-auto13", daysAgo: 52, status: "a_signer", sentDaysAgo: 52 },
-    // Jules's evaluation (validated 37 days ago, 35 h retained): the quote prepared from it, signed;
+    // Jules's evaluation (validated 37 days ago, 30 h retained): the quote prepared from it, signed;
     // the gérant can still convert it into an invoice. His later « heure supplémentaire » is not
     // part of the evaluation's cycle.
     { studentId: "u-jules", formulaId: "f-b35", daysAgo: 36, status: "signe", sentDaysAgo: 36, signedDaysAgo: 35, fromEvaluation: true },
@@ -235,8 +257,19 @@ const SEED_INVOICES: Record<string, Array<{ client: Omit<BillingClient, "kind" |
   "conduite-plus": [],
 };
 
+/** Fictional people who asked for a quote. */
+const SEED_PROSPECTS: Record<string, ProspectRecord[]> = {
+  dupont: [
+    { id: "p-emma", name: "Emma Dubois", address: "5 rue de l'Espoir\n75011 Paris", email: "emma.dubois@exemple.fr", phone: "06 41 52 63 74", birthDate: "2005-04-18", licence: "b" },
+    { id: "p-karim", name: "Karim Haddad", address: "27 avenue Parmentier\n75011 Paris", email: "karim.haddad@exemple.fr", phone: "06 58 47 36 25", birthDate: "1998-09-02", licence: "b_auto" },
+    { id: "p-manon", name: "Manon Roussel", address: "14 rue Oberkampf\n75011 Paris", email: "manon.roussel@exemple.fr", phone: "06 33 24 15 96", birthDate: "2010-02-11", licence: "aac" },
+  ],
+};
+
+const seedProspects = (slug: string): ProspectRecord[] => (Object.hasOwn(SEED_PROSPECTS, slug) ? structuredClone(SEED_PROSPECTS[slug]) : []);
+
 function seed(slug: string, now: Date): BillingState {
-  const b: BillingState = { docs: [], quoteSeq: 31, creditSeq: 4, seq: 0 };
+  const b: BillingState = { docs: [], prospects: seedProspects(slug), quoteSeq: 31, creditSeq: 4, seq: 0 };
   const t = tenantState(slug, now);
   const identity = readSchoolIdentity(slug, now);
   const formulas = readFormulaCatalogue(slug, now);
@@ -310,6 +343,8 @@ function stateOf(slug: string, now: Date): BillingState {
     state = seed(slug, now);
     states.set(slug, state);
   }
+  // Data kept in memory or read back from the file may be older than the prospects.
+  state.prospects ??= seedProspects(slug);
   return state;
 }
 
@@ -383,22 +418,53 @@ function cancelInvoice(b: BillingState, invoice: DocRecord, reason: string, auth
 }
 
 // ---------------------------------------------------------------------------
-// Clients (students now, prospects with the contracts module)
+// Clients (students, then prospects)
 
-/** Students of the school (archived excluded), sorted by last name. */
-export function readBillingClients(tenantSlug: string, now: Date): BillingClientChoice[] {
-  const t = tenantState(tenantSlug, now);
-  return [...t.students.values()]
-    .filter((s) => !s.profile.archived)
-    .sort((a, b) => a.profile.lastName.localeCompare(b.profile.lastName, "fr") || a.profile.firstName.localeCompare(b.profile.firstName, "fr"))
-    .map((s) => {
-      const client = studentClient(s);
-      const guardian = s.profile.isMinor && s.profile.legalGuardian ? ` · mineur, représentant légal : ${s.profile.legalGuardian.name}` : "";
-      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, detail: `Élève · forfait actuel : ${s.package.name}${guardian}` };
-    });
+/** « Permis envisagé » of an enrolled student: their training and gearbox. */
+function licenceOf(s: StudentRecord): QuoteLicence {
+  if (s.profile.training === "AAC") return "aac";
+  if (s.profile.training === "CS") return "cs";
+  return s.profile.gearbox === "automatique" ? "b_auto" : "b";
 }
 
-/** The student (or prospect) a document refers to, in this school only. */
+/** Students of the school (archived excluded) sorted by last name, then the prospects. */
+export function readBillingClients(tenantSlug: string, now: Date): BillingClientChoice[] {
+  const t = tenantState(tenantSlug, now);
+  const students = [...t.students.values()]
+    .filter((s) => !s.profile.archived)
+    .sort((a, b) => a.profile.lastName.localeCompare(b.profile.lastName, "fr") || a.profile.firstName.localeCompare(b.profile.firstName, "fr"))
+    .map((s): BillingClientChoice => {
+      const client = studentClient(s);
+      const guardian = s.profile.isMinor && s.profile.legalGuardian ? ` · mineur, représentant légal : ${s.profile.legalGuardian.name}` : "";
+      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, birthDate: s.profile.birthDate, licence: licenceOf(s), detail: `Élève · forfait actuel : ${s.package.name}${guardian}` };
+    });
+  const prospects = stateOf(tenantSlug, now).prospects.map((p): BillingClientChoice => ({
+    ...p,
+    kind: "prospect",
+    detail: `Prospect${p.licence ? ` · ${QUOTE_LICENCE_LABELS[p.licence]}` : ""}`,
+  }));
+  return [...students, ...prospects];
+}
+
+/** People not enrolled yet, with their latest quote if any (« Élèves », tab « Prospect »). */
+export function readProspects(tenantSlug: string, now: Date) {
+  const { prospects, docs } = stateOf(tenantSlug, now);
+  return prospects.map((p) => ({ ...p, quote: docs.findLast((d) => d.kind === "devis" && d.client.kind === "prospect" && d.client.refId === p.id)?.number ?? null }));
+}
+
+/** Their documents move with them (enrolment from the « Prospect » tab, with or without a quote). */
+export function writeProspectEnrolled(tenantSlug: string, prospectId: string, studentId: string, now: Date): void {
+  const b = stateOf(tenantSlug, now);
+  for (const d of b.docs) if (d.client.kind === "prospect" && d.client.refId === prospectId) d.client = { ...d.client, kind: "eleve", refId: studentId };
+  b.prospects = b.prospects.filter((p) => p.id !== prospectId);
+}
+
+/** Number of people not enrolled yet (dashboard, « Élèves en cours par statut »). */
+export function countProspects(tenantSlug: string, now: Date): number {
+  return stateOf(tenantSlug, now).prospects.length;
+}
+
+/** The enrolled student a document refers to, in this school only. */
 function findClient(t: TenantState, kind: BillingClient["kind"], refId: string | null): StudentRecord | null {
   if (kind !== "eleve" || !refId) return null;
   const s = t.students.get(refId);
@@ -475,7 +541,20 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const page = query.page === 0 ? 0 : Math.min(query.page ?? 1, pageCount);
   const documents = page === 0 ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize);
-  return { now: now.toISOString(), query: { ...query, page }, from, to, documents, monthCounts, totalCount: filtered.length };
+  return { now: now.toISOString(), summary: summaryOf(tenantSlug, now), query: { ...query, page }, from, to, documents, monthCounts, totalCount: filtered.length };
+}
+
+/** « Vue d'ensemble »: every invoice of the school, whatever the period and the filters. */
+function summaryOf(tenantSlug: string, now: Date): BillingSummary {
+  const invoices = allDocuments(tenantSlug, now).filter((d) => d.kind === "facture" && d.status !== "annulee");
+  const invoiced = invoices.reduce((total, d) => total + d.totals.totalTtc, 0);
+  const left = (docs: BillingDocument[]) => docs.reduce((total, d) => total + (d.left ?? 0), 0);
+  return {
+    invoiced,
+    collected: invoiced - left(invoices),
+    remaining: left(invoices),
+    overdue: left(invoices.filter((d) => d.dueAt && Date.parse(d.dueAt) < now.getTime())),
+  };
 }
 
 /** Every quote, invoice and credit note of the school (payment invoices included), latest first. Amounts in cents. */
@@ -550,7 +629,8 @@ function forClient(doc: BillingDocument): ClientBillingDocument {
   const { createdBy, origin, ...rest } = doc;
   void createdBy;
   void origin;
-  return rest;
+  // The client reads what was paid, not who at the school took it.
+  return { ...rest, ...(rest.payments && { payments: rest.payments.map((p) => ({ ...p, by: "" })) }) };
 }
 
 /** What the student (or their parent) sees: sent quotes (drafts never), invoices and credit notes made out to them. */
@@ -602,10 +682,17 @@ export function readStudentQuotes(
     .sort((a, c) => c.issuedAt.localeCompare(a.issuedAt) || c.number.localeCompare(a.number));
 }
 
-export function readStudentBillingDocument(tenantSlug: string, studentId: string, number: string, now: Date): ClientBillingDocument | null {
+/** The document read by the student ("eleve") or by the parent of the student ("representant_legal"). */
+export function readStudentBillingDocument(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): ClientBillingDocument | null {
   if (!DOCUMENT_NUMBER_PATTERN.test(number)) return null;
   const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number);
-  return doc && visibleToStudent(doc, studentId) ? forClient(publicDoc(doc, now)) : null;
+  if (!doc || !visibleToStudent(doc, studentId)) return null;
+  const read = forClient(publicDoc(doc, now));
+  if (doc.kind !== "devis" || read.status !== "a_signer") return read;
+  const signer = quoteSignerOf(tenantState(tenantSlug, now).students.get(studentId)!);
+  const canSign = signer.role === reader && signer.phone !== null;
+  const code = canSign && doc.signatureCode ? { sentAt: doc.signatureCode.codeSentAt, sentTo: maskPhone(signer.phone!) } : null;
+  return { ...read, signing: { role: signer.role, signerName: signer.name, canSign, code } };
 }
 
 // ---------------------------------------------------------------------------
@@ -634,9 +721,10 @@ export function writeCreateBillingDocument(
   const isQuote = input.kind === "devis";
   const { lines, fieldErrors } = validateLines(input.lines);
 
-  // Client: a student of this school (details re-read from the file), or typed by hand.
+  // Client: a student or a prospect of this school, or typed by hand.
   const student = findClient(t, input.client.kind, input.client.refId);
-  if (input.client.kind !== "manuel" && !student) fieldErrors.client = "Ce client n'existe plus : choisissez-le de nouveau ou saisissez-le à la main.";
+  const prospect = input.client.kind === "prospect" ? b.prospects.find((p) => p.id === input.client.refId) : undefined;
+  if (input.client.kind !== "manuel" && !student && !prospect) fieldErrors.client = "Ce client n'existe plus : choisissez-le de nouveau ou saisissez-le à la main.";
   const name = cleanText(input.client.name, 120);
   if (!name || name.length < 2) fieldErrors["client.name"] = "Saisissez le nom du client.";
   const address = input.client.address.replace(/\r\n/g, "\n").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
@@ -645,6 +733,12 @@ export function writeCreateBillingDocument(
   if (input.client.email?.trim() && !email) fieldErrors["client.email"] = "Saisissez une adresse e-mail valide, ou laissez le champ vide.";
   const phone = input.client.phone?.trim() ? normalizePhone(input.client.phone) : null;
   if (input.client.phone?.trim() && !phone) fieldErrors["client.phone"] = "Saisissez un numéro à 10 chiffres, ou laissez le champ vide.";
+  const birthDate = input.client.birthDate ? normalizeDate(input.client.birthDate) : null;
+  if (input.client.birthDate && (!birthDate || birthDate < "1900-01-01" || birthDate > dayKey(now.toISOString()))) {
+    fieldErrors["client.birthDate"] = "Saisissez une date de naissance valide, ou laissez le champ vide.";
+  }
+  const licence = input.client.licence ?? null;
+  if (licence !== null && !Object.hasOwn(QUOTE_LICENCE_LABELS, licence)) fieldErrors["client.licence"] = "Choisissez le permis envisagé dans la liste.";
 
   const title = cleanText(input.title, 120);
   if (!title || title.length < 2) fieldErrors.title = "Saisissez le titre du document, par exemple le nom de la formule.";
@@ -669,7 +763,7 @@ export function writeCreateBillingDocument(
   let validityDays: number | null = null;
   if (isQuote) {
     validityDays = Number(input.validityDays);
-    if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 365) fieldErrors.validityDays = "Durée de validité entre 1 et 365 jours.";
+    if (!Number.isInteger(validityDays) || validityDays < QUOTE_VALIDITY_MIN_DAYS || validityDays > 365) fieldErrors.validityDays = QUOTE_VALIDITY_ERROR;
   }
   const note = input.note?.replace(/\r\n/g, "\n").trim() || null;
   if (note && note.length > 1000) fieldErrors.note = "1 000 caractères au plus.";
@@ -683,12 +777,13 @@ export function writeCreateBillingDocument(
   }
 
   const client: BillingClient = {
-    kind: student ? input.client.kind : "manuel",
-    refId: student ? student.profile.id : null,
+    kind: input.client.kind,
+    refId: student?.profile.id ?? prospect?.id ?? null,
     name: name!,
     address,
     email,
     phone,
+    ...(isQuote && { birthDate, licence }),
   };
   const author = fullName(actor);
   let doc: DocRecord;
@@ -731,7 +826,10 @@ export type BillingOperation =
   | { op: "signer" }
   | { op: "refuser" }
   | { op: "facturer" }
-  | { op: "payer"; method: PaymentMethod }
+  /** `amount` in cents: a partial payment. Absent: everything left. */
+  | { op: "payer"; method: PaymentMethod; amount?: number }
+  /** A cheque of the portfolio taken to the bank. */
+  | { op: "remettre"; paymentId: string }
   | { op: "annuler"; reason: string };
 
 /**
@@ -799,14 +897,37 @@ export function writeBillingOperation(
       doc.invoiceNumber = invoice.number;
       return { ok: true, data: { document: publicDoc(invoice, now) } };
     }
-    case "payer":
+    case "payer": {
       if (doc.kind !== "facture" || doc.stored !== "a_payer") return refuse("Seule une facture à payer peut être marquée comme payée.");
       if (!PAYMENT_METHODS.includes(operation.method)) {
         return { ok: false, code: "invalide", error: "Choisissez le moyen de paiement.", fieldErrors: { method: "Choisissez le moyen de paiement." } };
       }
-      doc.stored = "payee";
-      doc.payment = { at: now.toISOString(), method: operation.method };
+      const left = leftOf(doc);
+      const amount = operation.amount ?? left;
+      const amountError = !Number.isInteger(amount) || amount <= 0
+        ? "Saisissez un montant supérieur à 0 €."
+        : amount > left
+          ? `Le montant dépasse le reste à payer (${formatCurrency(left / 100)}).`
+          : operation.method === "especes" && (doc.payments ?? []).filter((p) => p.method === "especes").reduce((sum, p) => sum + p.amount, amount) > CASH_LIMIT
+            ? "Le règlement d'une facture en espèces est plafonné à 1 000 € : choisissez un autre moyen de paiement."
+            : null;
+      if (amountError) return { ok: false, code: "invalide", error: amountError, fieldErrors: { amount: amountError } };
+      doc.payments = [
+        ...(doc.payments ?? []),
+        { id: `regl-${++b.seq}`, at: now.toISOString(), method: operation.method, amount, by: author, ...(operation.method === "cheque" && { bankedAt: null }) },
+      ];
+      if (amount === left) {
+        doc.stored = "payee";
+        doc.payment = { at: now.toISOString(), method: operation.method };
+      }
       break;
+    }
+    case "remettre": {
+      const cheque = doc.payments?.find((p) => p.id === operation.paymentId && p.bankedAt === null);
+      if (!cheque) return refuse("Ce chèque n'est plus en portefeuille.");
+      cheque.bankedAt = now.toISOString();
+      break;
+    }
     case "annuler": {
       if (doc.kind !== "facture" || doc.stored === "annulee") return refuse("Seule une facture émise peut être annulée, une seule fois.");
       const reason = cleanText(operation.reason, 300);
@@ -820,17 +941,80 @@ export function writeBillingOperation(
   return { ok: true, data: { document: publicDoc(doc, now) } };
 }
 
-/**
- * Hook of the signature (contracts module, part 2): records the client's signature of a quote "à
- * signer" sent to them. The SMS code is checked by the caller before.
- */
-export function writeQuoteSignature(tenantSlug: string, number: string, signature: QuoteSignature, now: Date): ActionResult<{ document: BillingDocument }> {
+/** Who signs a student's quote: the student, or the legal guardian of a minor. */
+function quoteSignerOf(s: StudentRecord): { role: QuoteSigning["role"]; name: string; phone: string | null } {
+  if (!s.profile.isMinor) return { role: "eleve", name: fullName(s.profile), phone: s.profile.phone };
+  const guardian = s.profile.legalGuardian;
+  return { role: "representant_legal", name: guardian?.name ?? "le représentant légal", phone: guardian?.phone ?? null };
+}
+
+type QuoteFailure = { ok: false; code: string; error: string };
+
+/** The quote `reader` may sign now. Codes "introuvable", "statut" (signed, refused, expired), "non_requis" (someone else signs). */
+function quoteToSign(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): { doc: DocRecord; signer: { name: string; phone: string } } | QuoteFailure {
   const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number && d.kind === "devis");
-  if (!doc) return { ok: false, code: "introuvable", error: "Ce devis est introuvable." };
-  if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "etat", error: "Ce devis n'est plus à signer." };
+  if (!doc || !visibleToStudent(doc, studentId)) return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
+  if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "statut", error: "Ce devis n'est plus à signer. Rechargez la page." };
+  const { role, name, phone } = quoteSignerOf(tenantState(tenantSlug, now).students.get(studentId)!);
+  if (role !== reader || !phone) {
+    return {
+      ok: false,
+      code: "non_requis",
+      error: role === "eleve" ? "Un élève majeur signe lui-même son devis, depuis son espace." : "Le devis d'un élève mineur est signé par son représentant légal, depuis l'espace parent.",
+    };
+  }
+  return { doc, signer: { name, phone } };
+}
+
+/** « Recevoir le code par SMS » before signing a quote online (mock: 123456). */
+export function writeRequestQuoteCode(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): ActionResult<{ sentTo: string; sentAt: string }> {
+  const found = quoteToSign(tenantSlug, studentId, reader, number, now);
+  if ("ok" in found) return found;
+  found.doc.signatureCode = { codeSentAt: now.toISOString(), attempts: 0 };
+  return { ok: true, data: { sentTo: maskPhone(found.signer.phone), sentAt: now.toISOString() } };
+}
+
+/**
+ * Signs a quote online: the drawing, « Bon pour accord » ticked and the SMS code. Codes of
+ * quoteToSign, plus "acquittement", "signature_invalide", "code_requis", "code_invalide", "code_bloque".
+ */
+export function writeSignQuote(
+  tenantSlug: string,
+  studentId: string,
+  reader: QuoteSigning["role"],
+  number: string,
+  input: ContractRemoteSignatureInput,
+  now: Date,
+): ActionResult<{ document: ClientBillingDocument }> {
+  const found = quoteToSign(tenantSlug, studentId, reader, number, now);
+  if ("ok" in found) return found;
+  const { doc, signer } = found;
+  if (input?.acknowledged !== true) return { ok: false, code: "acquittement", error: "Cochez « Bon pour accord » pour accepter le devis." };
+  const drawing = checkDrawing(input.signature);
+  if (!drawing) return { ok: false, code: "signature_invalide", error: "La signature est illisible : effacez-la et recommencez." };
+  const wrongCode = checkSmsCode(doc.signatureCode, input.code);
+  if (wrongCode) return wrongCode;
   doc.stored = "signe";
-  doc.signature = structuredClone(signature);
-  return { ok: true, data: { document: publicDoc(doc, now) } };
+  doc.signature = { signedAt: now.toISOString(), signedBy: signer.name, method: "en_ligne", drawing };
+  delete doc.signatureCode;
+  return { ok: true, data: { document: forClient(publicDoc(doc, now)) } };
+}
+
+/**
+ * A quote made out to a prospect (or typed by hand), once this person is enrolled: it follows the
+ * student, with the prospect's other documents, and the prospect leaves the list. The printed
+ * details do not change. Codes "introuvable", "etat" (already a student's quote).
+ */
+export function writeAttachQuote(tenantSlug: string, number: string, studentId: string, now: Date): ActionResult {
+  const b = stateOf(tenantSlug, now);
+  const doc = b.docs.find((d) => d.number === number && d.kind === "devis");
+  if (!doc || !findClient(tenantState(tenantSlug, now), "eleve", studentId)) return { ok: false, code: "introuvable", error: "Ce devis est introuvable." };
+  const { kind, refId } = doc.client;
+  if (kind === "eleve") return { ok: false, code: "etat", error: "Ce devis est déjà rattaché à un élève." };
+  const documents = kind === "prospect" ? b.docs.filter((d) => d.client.kind === "prospect" && d.client.refId === refId) : [doc];
+  for (const d of documents) d.client = { ...d.client, kind: "eleve", refId: studentId };
+  if (kind === "prospect") b.prospects = b.prospects.filter((p) => p.id !== refId);
+  return { ok: true };
 }
 
 /** Number of quotes waiting for the student's signature (badges, home). */

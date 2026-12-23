@@ -40,7 +40,7 @@ import type {
   PaymentMethod,
   Permission,
 } from "@/lib/types";
-import { readAllBillingDocuments } from "./administratif";
+import { countProspects, readAllBillingDocuments } from "./administratif";
 import { readStudentTheoryHistory } from "./code-sessions";
 import { readEvaluationsOverview } from "./evaluation";
 import { examResultsOf } from "./exam-results";
@@ -163,8 +163,10 @@ function collections(t: TenantState, docs: BillingDocument[]): Array<{ label: st
     })),
   );
   const fromInvoices = docs
-    .filter((d) => d.origin === "administratif" && d.kind === "facture" && d.payment !== null)
-    .map((d) => ({ label: `${d.client.name} · ${d.number}`, date: d.payment!.at, amount: euros(d.totals.totalTtc), method: d.payment!.method }));
+    .filter((d) => d.origin === "administratif" && d.kind === "facture")
+    .flatMap((d) =>
+      (d.payments ?? (d.payment ? [{ ...d.payment, amount: d.totals.totalTtc }] : [])).map((p) => ({ label: `${d.client.name} · ${d.number}`, date: p.at, amount: euros(p.amount), method: p.method })),
+    );
   return [...fromStudents, ...fromInvoices].sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -212,7 +214,7 @@ function receivables(t: TenantState, docs: BillingDocument[]): { open: Receivabl
       key: `facture:${d.number}`,
       kind: "facture",
       reference: d.number,
-      amount: euros(d.totals.totalTtc),
+      amount: euros(d.left ?? d.totals.totalTtc),
       dueAt: d.dueAt ?? d.issuedAt,
       href: documentHref(d.number),
     });
@@ -332,7 +334,7 @@ const hasPlannedExam = (lessons: Lesson[], now: Date) => lessons.some((l) => isE
  * - code: no driving yet, and the code under way or obtained (a code lesson done or planned, a
  *   code session registration, or the code obtained);
  * - inscrit: enrolled, nothing started yet;
- * - prospect: no prospect store yet → always 0 (kept so the bar's order matches the client's).
+ * - prospect: not enrolled yet, so never the status of a file (counted apart, countProspects).
  */
 export function pipelineStatusOf(t: TenantState, s: StudentRecord, lessons: Lesson[], now: Date): Exclude<DashboardPipelineStatus, "prospect"> {
   if (hasPlannedExam(lessons, now)) return "examen_planifie";
@@ -697,19 +699,20 @@ export const PIPELINE_LABELS: Record<DashboardPipelineStatus, string> = {
 };
 const STATUS_ORDER: DashboardPipelineStatus[] = ["prospect", "inscrit", "code", "conduite", "examen_planifie"];
 
-/** « Élèves en cours par statut » (eleves.voir, D11): one status per active file, counts sum to the total. */
+/** « Élèves en cours par statut » (eleves.voir, D11): one status per active file, plus the prospects (no file to list); counts sum to the total. */
 export function readDashboardStudentStatuses(tenantSlug: string, now: Date): DashboardStudentStatuses {
   const t = schoolState(tenantSlug, now);
   const lessons = lessonsByStudent(t);
   const groups = new Map<DashboardPipelineStatus, StudentRecord[]>(STATUS_ORDER.map((k) => [k, []]));
   const active = activeStudents(t).sort(byName);
   for (const s of active) groups.get(pipelineStatusOf(t, s, lessons.get(s.profile.id) ?? [], now))!.push(s);
+  const prospects = countProspects(tenantSlug, now);
   return {
     now: now.toISOString(),
-    total: active.length,
+    total: active.length + prospects,
     statuses: STATUS_ORDER.map((key) => {
       const students = groups.get(key)!;
-      return { key, label: PIPELINE_LABELS[key], count: students.length, students: students.map(studentRef) };
+      return { key, label: PIPELINE_LABELS[key], count: key === "prospect" ? prospects : students.length, students: students.map(studentRef) };
     }),
     licencesLast12Months: licencesOf(t, now),
   };

@@ -6,7 +6,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HiddenOnPath } from "@/features/abonnement/hidden-on-path";
-import { getStaffUser, getStudentDirectory, getStudentRows } from "@/lib/api/gestion";
+import { getStaffUser, getStudentDirectory } from "@/lib/api/gestion";
+import { getPendingReplies } from "@/lib/api/relances";
 import { getDashboardAlerts } from "@/lib/api/tableau-de-bord";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
 import { formatCurrency, formatDayMonthShortYear, formatTime, initials } from "@/lib/format";
@@ -18,7 +19,7 @@ import { StaffDensity } from "@/components/gestion/staff-density";
 import { StaffNotifications } from "@/components/gestion/staff-notifications";
 import { StaffPhone, type IncomingCallPreview } from "@/components/gestion/staff-phone";
 import { StaffAccountMenu } from "@/components/gestion/staff-account-menu";
-import { GlobalStudentSearch, type GlobalStudentSearchRow } from "./global-student-search";
+import { GlobalStudentSearch } from "./global-student-search";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
 const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante" };
@@ -42,6 +43,7 @@ export function staffSections(user: User, status?: SubscriptionStatus | null): S
   if (!suspended && can(user, "caisse.encaisser")) sections.push("caisse");
   if (!suspended && can(user, "administratif.gerer")) sections.push("administratif");
   if (!suspended && can(user, "contrats.gerer")) sections.push("contrats");
+  if (!suspended && can(user, "eleves.gerer")) sections.push("automatisations");
   if (!suspended && SETTINGS_PERMISSIONS.some((p) => can(user, p))) sections.push("reglages");
   if (can(user, "abonnement.gerer")) sections.push("abonnement");
   return sections;
@@ -49,7 +51,10 @@ export function staffSections(user: User, status?: SubscriptionStatus | null): S
 
 async function SidebarNav() {
   const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
-  return <StaffNav sections={staffSections(user, status)} variant="sidebar" />;
+  const sections = staffSections(user, status);
+  // Every file of the list, archived ones and prospects included (the « Tous » tab).
+  const counts = sections.includes("eleves") ? { eleves: (await getStudentDirectory()).rows.length } : undefined;
+  return <StaffNav sections={sections} variant="sidebar" counts={counts} />;
 }
 
 async function TabbarNav() {
@@ -81,18 +86,7 @@ async function StaffSubscriptionBanner() {
 
 async function GlobalStudentSearchSlot() {
   const user = await getStaffUser();
-  if (!can(user, "eleves.voir")) return null;
-  const rows = await getStudentRows();
-  const students: GlobalStudentSearchRow[] = rows.map(({ id, firstName, lastName, neph, phone, email, nextLesson }) => ({
-    id,
-    firstName,
-    lastName,
-    neph,
-    phone,
-    email,
-    nextLesson,
-  }));
-  return <GlobalStudentSearch students={students} />;
+  return can(user, "eleves.voir") ? <GlobalStudentSearch showInvoices={can(user, "finances.voir")} /> : null;
 }
 
 function NavSkeleton() {
@@ -125,13 +119,13 @@ async function HeaderUser() {
   const [user, status, tenant] = await Promise.all([getStaffUser(), getSubscriptionStatus(), getTenant()]);
   const canSeeAlerts = staffSections(user, status).includes("accueil");
   const canSeeStudents = can(user, "eleves.voir");
-  const [alerts, directory] = await Promise.all([
+  const [alerts, directory, replies] = await Promise.all([
     canSeeAlerts ? getDashboardAlerts() : Promise.resolve(null),
     canSeeStudents ? getStudentDirectory() : Promise.resolve(null),
+    getPendingReplies(),
   ]);
-  const callRow = directory?.rows.find((row) => !row.archived && row.phone.trim() && row.nextLesson && (row.amountDue ?? 0) > 0)
-    ?? directory?.rows.find((row) => !row.archived && row.phone.trim())
-    ?? null;
+  const callable = directory?.rows.filter((row) => !row.archived && !row.prospect && row.phone.trim()) ?? [];
+  const callRow = callable.find((row) => row.nextLesson && (row.amountDue ?? 0) > 0) ?? callable[0] ?? null;
   const callStudent: IncomingCallPreview | null = callRow ? {
     id: callRow.id,
     name: `${callRow.firstName} ${callRow.lastName}`,
@@ -146,7 +140,7 @@ async function HeaderUser() {
   } : null;
   return (
     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-      {alerts && <StaffNotifications alerts={alerts} />}
+      {alerts && <StaffNotifications alerts={alerts} replies={replies} />}
       {tenant && <StaffPhone student={callStudent} />}
       <StaffAccountMenu user={user} schoolName={tenant?.name ?? "Espace gestion"} schoolInitials={tenant?.logoInitials ?? "EG"} />
     </div>

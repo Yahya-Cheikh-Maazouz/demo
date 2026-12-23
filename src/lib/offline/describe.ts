@@ -55,7 +55,7 @@ export function describeOperation(operation: FieldOperation, snapshot: FieldSnap
       if (who) parts.push(who);
       break;
     case "EVALUATION_PRACTICAL_VALIDATE":
-      parts.push(`${formatHours(operation.payload.finalHours)} à fixer`);
+      parts.push(`${operation.payload.decision.hours} h à fixer`);
       if (who) parts.push(who);
       break;
     default:

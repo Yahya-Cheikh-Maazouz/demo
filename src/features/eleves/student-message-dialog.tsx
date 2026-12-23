@@ -1,16 +1,17 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { MessageSquareText } from "lucide-react";
+import { Send } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { CompactButton } from "@/features/relances/ui";
 import { INITIAL_STUDENT_FILE_STATE } from "./action-state";
 import { messageStudentAction } from "./message-student-action";
 
-export function StudentMessageDialog({ studentId, firstName, compact = false }: { studentId: string; firstName: string; compact?: boolean }) {
+export function StudentMessageDialog({ studentId, firstName }: { studentId: string; firstName: string }) {
   const [open, setOpen] = useState(false);
   const [formInstance, setFormInstance] = useState(0);
   const openComposer = () => {
@@ -19,7 +20,7 @@ export function StudentMessageDialog({ studentId, firstName, compact = false }: 
   };
   return (
     <>
-      <Button variant="secondary" size="sm" className={compact ? "h-8 px-2.5 text-xs staff:h-8 staff:px-2.5 staff:text-xs" : undefined} icon={<MessageSquareText className="size-3.5" aria-hidden />} onClick={openComposer}>Message</Button>
+      <CompactButton tone="outline" aria-haspopup="dialog" onClick={openComposer}><Send className="size-4" aria-hidden />Message</CompactButton>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Écrire à ${firstName}`} description="Le message apparaîtra dans la messagerie Autozen de l’élève. Aucun e-mail ou SMS ne partira.">
         <StudentMessageForm key={formInstance} studentId={studentId} onClose={() => setOpen(false)} />
       </Dialog>

@@ -1,47 +1,69 @@
-import { FilePen, Printer, Store } from "lucide-react";
+import { FilePen, PenLine, Printer, Store } from "lucide-react";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { SIGNATURE_ANCHOR } from "@/features/contrats/document/meta";
+import { RemoteSignaturePanel } from "@/features/contrats/document/remote-signature";
+import { MOCK_SIGNATURE_CODE } from "@/lib/contract-rules";
 import { formatDate } from "@/lib/format";
-import type { ClientBillingDocument } from "@/lib/types";
+import type { ClientBillingDocument, QuoteSigning } from "@/lib/types";
 
-export type QuoteSigner = { kind: "eleve" } | { kind: "parent"; childFirstName: string };
+/** Parent space: the child whose quote is read. Null: the student's own space. */
+export type QuoteReader = { child: { id: string; firstName: string } | null };
 
-/**
- * Where the client signs a quote "à signer" (student, or the parent for a minor).
- *
- * Hook for the signature (Administratif, part 2: signature by SMS code): replace the body of this
- * component with the signature flow. It receives the quote (number, title, totals, validUntil)
- * and who signs; on success the API records the signature (mock: writeQuoteSignature in
- * src/lib/mock/administratif.ts, method "en_ligne") and the quote becomes "Signé". Until then it
- * explains how to sign at the agency. Render it only for a quote whose status is "a_signer".
- */
-export function QuoteSignaturePanel({ doc, signer }: { doc: ClientBillingDocument; signer: QuoteSigner }) {
-  const forChild = signer.kind === "parent" ? ` pour ${signer.childFirstName}` : "";
+type PanelProps = QuoteReader & { doc: ClientBillingDocument; signing: QuoteSigning };
+
+/** Above a quote "à signer": sign it online (button to the panel under the document) or on paper. */
+export function QuoteSignatureNotice({ doc, signing, child }: PanelProps) {
   return (
     <Card className="mb-6 border-warning/30 print:hidden" data-quote-signature={doc.number}>
       <CardHeader
-        title={`Ce devis attend votre signature${forChild}`}
+        title={signing.canSign ? `Ce devis attend votre signature${child ? ` pour ${child.firstName}` : ""}` : "Ce devis attend une signature"}
         description={doc.validUntil ? `Valable jusqu'au ${formatDate(doc.validUntil)}. Lisez-le en entier avant de le signer.` : "Lisez-le en entier avant de le signer."}
         icon={<FilePen className="size-5" aria-hidden />}
       />
       <CardBody>
-        <ol className="space-y-3 text-sm text-ink-muted">
+        {signing.canSign ? (
+          <ButtonLink href={`#${SIGNATURE_ANCHOR}`} icon={<PenLine className="size-4" aria-hidden />}>
+            Signer en ligne
+          </ButtonLink>
+        ) : (
+          <p className="text-sm text-ink">
+            {signing.role === "eleve"
+              ? `${signing.signerName} est majeur(e) et signe ce devis depuis son espace élève.`
+              : `Vous êtes mineur(e) : ${signing.signerName} signe ce devis depuis son espace parent.`}
+          </p>
+        )}
+        <p className="mt-4 text-sm font-semibold text-ink">Ou sur papier</p>
+        <ul className="mt-2 space-y-2 text-sm text-ink-muted">
           <li className="flex gap-3">
             <Printer className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-            <span>
-              <span className="font-semibold text-ink">Téléchargez-le</span> avec le bouton ci-dessus, puis datez-le et signez-le
-              avec la mention «&nbsp;Bon pour accord&nbsp;».
-            </span>
+            <span>Téléchargez-le avec le bouton ci-dessus, datez-le et signez-le avec la mention « Bon pour accord ».</span>
           </li>
           <li className="flex gap-3">
             <Store className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-            <span>
-              <span className="font-semibold text-ink">Rapportez-le à l&apos;accueil</span>, ou signez-le directement à l&apos;agence :
-              l&apos;auto-école l&apos;enregistre et il apparaît ici comme «&nbsp;Signé&nbsp;».
-            </span>
+            <span>Rapportez-le à l&apos;accueil : l&apos;auto-école l&apos;enregistre et il apparaît ici comme « Signé ».</span>
           </li>
-        </ol>
-        <p className="mt-4 rounded-xl bg-subtle px-3 py-2.5 text-sm text-ink-muted">La signature en ligne par code SMS arrive bientôt.</p>
+        </ul>
       </CardBody>
     </Card>
+  );
+}
+
+/** Under the document: the SMS code, then the drawing and « Bon pour accord ». */
+export function QuoteSignaturePanel({ doc, signing, child }: PanelProps) {
+  if (!signing.canSign) return null;
+  return (
+    <RemoteSignaturePanel
+      space={child ? "parent" : "eleve"}
+      quote
+      contractId={doc.number}
+      amendmentId={null}
+      reference={doc.number}
+      signerName={signing.signerName}
+      signerTitle=""
+      child={child}
+      code={signing.code}
+      demoCode={process.env.NODE_ENV === "production" ? null : MOCK_SIGNATURE_CODE}
+    />
   );
 }

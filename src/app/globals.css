@@ -103,6 +103,10 @@
   [data-dense-pc] :is(main, header):not(:has(article[class*="print:p-0"], [data-contract-page])) .rounded-2xl { border-radius: 0.75rem; }
 }
 
+/* « Élèves » and « Automatisations » ([data-white-page]): white page and top bar, like the client's reference. */
+[data-space="staff"]:has([data-white-page]) { --color-canvas: #ffffff; background: #ffffff; }
+[data-space="staff"]:has([data-white-page]) header.sticky { border-color: transparent; }
+
 /* Gérant / assistante (StaffShell) and the [data-dense] spaces (élève, parent, admin, instructor's Bureau): denser controls and cards; the instructor's Terrain screens keep their touch sizes. */
 @custom-variant staff (&:where([data-space="staff"], [data-space="staff"] *, [data-dense], [data-dense] *));
 

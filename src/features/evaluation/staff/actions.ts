@@ -3,13 +3,14 @@
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import {
+  eraseStudentEvaluationGridDraft,
+  inviteStudentEvaluation,
   resetStudentEvaluation,
-  validateAssignedStudentEvaluation,
-  validateLessonStudentEvaluation,
+  saveStudentEvaluationGridDraft,
+  sendStudentEvaluationSheet,
   validateStudentEvaluation,
 } from "@/lib/api/evaluation";
-import { PRACTICAL_CRITERIA } from "@/lib/pedagogy";
-import type { EvaluationPracticalId } from "@/lib/types";
+import type { SchoolGrid } from "@/lib/types";
 import type { StaffEvaluationActionState } from "./action-state";
 
 const ID = /^[\w:.-]{1,160}$/;
@@ -20,53 +21,46 @@ function read(formData: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** A whole number as typed; anything else becomes NaN, which the API refuses with its own message. */
-function readInteger(formData: FormData, name: string): number {
-  const raw = read(formData, name);
-  return /^\d{1,3}$/.test(raw) ? Number(raw) : Number.NaN;
-}
-
 /**
- * « Valider après le bilan pratique » (once the student signed the sheet): the 5 practical
- * criteria out of 10 (fields "practical.<id>"), the retained hours and the comment. The API checks
- * the bounds (whole scores 0 to 10, hours from the legal minimum to 80 h, comment required when the
- * hours differ from the preconised ones, or outside the estimated range for a licence without the
- * rule) and validates with the caller's name. From the student file (`studentId`, gérant /
- * assistante), from the instructor's lesson sheet (`lessonId`) or from the instructor's Bureau
- * (`assignedStudentId`, one of their active students).
+ * « Valider et verrouiller » the school's grid from the student's file (the tablet queues it
+ * instead). The API checks the whole grid (checkGrid) and signs it with the caller's name.
  */
-export async function validateEvaluationAction(
-  prev: StaffEvaluationActionState,
-  formData: FormData,
-): Promise<StaffEvaluationActionState> {
-  const attempt = (prev.attempt ?? 0) + 1;
-  const lessonId = read(formData, "lessonId");
-  const assignedStudentId = read(formData, "assignedStudentId");
-  const studentId = read(formData, "studentId");
-  if (!ID.test(lessonId || assignedStudentId || studentId)) {
-    return { status: "error", code: "introuvable", message: lessonId ? "Leçon introuvable." : "Élève introuvable.", attempt };
-  }
-
+export async function validateEvaluationAction(studentId: string, grid: SchoolGrid): Promise<StaffEvaluationActionState> {
+  if (typeof studentId !== "string" || !ID.test(studentId)) return { status: "error", code: "introuvable", message: "Élève introuvable." };
   try {
-    const practical = {} as Record<EvaluationPracticalId, number>;
-    for (const criterion of PRACTICAL_CRITERIA) practical[criterion.id] = readInteger(formData, `practical.${criterion.id}`);
-    const input = {
-      practical,
-      finalHours: readInteger(formData, "finalHours"),
-      comment: read(formData, "comment"),
-    };
-    const result = lessonId
-      ? await validateLessonStudentEvaluation(lessonId, input)
-      : assignedStudentId
-        ? await validateAssignedStudentEvaluation(assignedStudentId, input)
-        : await validateStudentEvaluation(studentId, input);
+    const result = await validateStudentEvaluation(studentId, grid);
     if (!result.ok) {
       // Already validated, reset, or not signed by the student any more (another tab): show the current state.
       if (result.code === "etat") refresh();
-      return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
+      return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors };
     }
     refresh();
-    return { status: "success", message: "Fiche d'évaluation validée.", attempt };
+    return { status: "success", message: "Évaluation validée et verrouillée." };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR };
+  }
+}
+
+/** « Brouillon enregistré »: the grid as typed so far. False when it could not be saved. */
+export async function saveGridDraftAction(studentId: string, grid: SchoolGrid): Promise<boolean> {
+  if (typeof studentId !== "string" || !ID.test(studentId)) return false;
+  return (await saveStudentEvaluationGridDraft(studentId, grid)).ok;
+}
+
+/** « Effacer le brouillon »: what was typed in the school's grid is lost; locked grids are not concerned. */
+export async function eraseGridDraftAction(prev: StaffEvaluationActionState, formData: FormData): Promise<StaffEvaluationActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const studentId = read(formData, "studentId");
+  if (!ID.test(studentId)) return { status: "error", code: "introuvable", message: "Élève introuvable.", attempt };
+  try {
+    const result = await eraseStudentEvaluationGridDraft(studentId);
+    if (!result.ok) {
+      if (result.code === "etat") refresh();
+      return { status: "error", code: result.code, message: result.error, attempt };
+    }
+    refresh();
+    return { status: "success", message: "Brouillon effacé.", attempt };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
@@ -94,6 +88,39 @@ export async function resetEvaluationAction(
     }
     refresh();
     return { status: "success", message: "Évaluation réinitialisée : l'élève peut la repasser.", attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+/**
+ * « Envoyer le questionnaire » / « Relancer » ("a_realiser"), or « Envoyer à l'élève » /
+ * « Renvoyer à l'élève » ("validee"), by `kind`: a message in the student's mailbox.
+ */
+export async function sendEvaluationAction(prev: StaffEvaluationActionState, formData: FormData): Promise<StaffEvaluationActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const studentId = read(formData, "studentId");
+  const kind = read(formData, "kind");
+  if (!ID.test(studentId)) return { status: "error", code: "introuvable", message: "Élève introuvable.", attempt };
+
+  try {
+    if (kind === "questionnaire") {
+      const result = await inviteStudentEvaluation(studentId);
+      if (!result.ok) {
+        if (result.code === "etat") refresh();
+        return { status: "error", code: result.code, message: result.error, attempt };
+      }
+      refresh();
+      return { status: "success", message: result.data.reminded ? "Relance envoyée à l'élève." : "Questionnaire envoyé à l'élève.", attempt };
+    }
+    const result = await sendStudentEvaluationSheet(studentId);
+    if (!result.ok) {
+      if (result.code === "etat") refresh();
+      return { status: "error", code: result.code, message: result.error, attempt };
+    }
+    refresh();
+    return { status: "success", message: result.data.resent ? "Fiche renvoyée à l'élève." : "Fiche envoyée à l'élève.", attempt };
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };

@@ -24,7 +24,7 @@ const STATUS_SWATCH: Record<DashboardPipelineStatus, string> = {
 };
 
 const STATUS_HELP: Record<DashboardPipelineStatus, string> = {
-  prospect: "Futurs élèves (devis, contrat à signer). La liste des prospects arrivera avec la nouvelle page Élèves.",
+  prospect: "Futurs élèves, pas encore inscrits : ils se choisissent à la création d'un devis.",
   inscrit: "Dossier ouvert, formation pas encore commencée (évaluation, devis ou contrat en cours).",
   code: "En formation au code ou code obtenu, sans leçon de conduite.",
   conduite: "Au moins une leçon de conduite effectuée ou prévue.",
@@ -67,7 +67,7 @@ export function StudentStatusesBreakdown({ statuses, total }: { statuses: Status
           );
           return (
             <li key={s.key}>
-              {s.count > 0 ? (
+              {s.students.length > 0 ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"

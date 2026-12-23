@@ -21,6 +21,18 @@ export const STAFF_STATUS_META: Record<EvaluationStatus, StatusMeta> = {
   validee: { label: "Validée", tone: "success", icon: BadgeCheck },
 };
 
+/** « État » filter of /gestion/evaluations: the status, a validated sheet split by its sending. */
+export const REGISTER_STATES = {
+  a_realiser: "À réaliser",
+  terminee: "Signature de l'élève attendue",
+  signee: "À valider",
+  a_envoyer: "Validée, à envoyer",
+  envoyee: "Envoyée à l'élève",
+} as const;
+
+/** Search of /gestion/evaluations (`?q=&etat=&permis=`); empty strings: no filter. */
+export type RegisterQuery = { q: string; etat: string; permis: string };
+
 /** Short name of the step « Cadre de l'accompagnement » (AAC and CS students). */
 export const ACCOMPANIMENT_LABEL = "Volet AAC / CS";
 
@@ -35,7 +47,20 @@ export const TEMPLATE_SHORT: Record<EvaluationTemplateId, string> = {
 /** Anchor of the card in the student file: links from the « À traiter » block and /gestion/evaluations land on it. */
 export const EVALUATION_ANCHOR = "evaluation-depart";
 
-export const studentEvaluationHref = (studentId: string) => `/gestion/eleves/${encodeURIComponent(studentId)}#${EVALUATION_ANCHOR}`;
+// The card lives in the « Livret » tab of the student file (the file opens on « Bilan »).
+export const studentEvaluationHref = (studentId: string) => `/gestion/eleves/${encodeURIComponent(studentId)}?onglet=livret#${EVALUATION_ANCHOR}`;
+
+/** The school's grid (8 domains, « Valider et verrouiller ») of a student. */
+export const evaluationGridHref = (studentId: string) => `/gestion/evaluations/${encodeURIComponent(studentId)}/grille`;
+
+// The staff shell (side bar, top bar, tab bar) is outside this route: hide it when printing,
+// only while this page is displayed. The sheet's own <header> is kept.
+export const SHEET_PRINT_CSS = `@media print{
+@page{size:A4;margin:14mm}
+body:has([data-evaluation-bilan]){background:none}
+body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bilan] *){display:none!important}
+body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
+}`;
 
 /** Query value of the quote form opened by « Préparer le devis ». */
 export const QUOTE_FROM_EVALUATION = "evaluation";

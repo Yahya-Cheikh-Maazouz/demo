@@ -9,6 +9,7 @@
 // exports of the "Shared with the admin mock modules" section; this file never imports them.
 
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
+import { askedAtEnrolment } from "@/lib/student-dossier";
 import type {
   BookingDayState,
   BookingMonth,
@@ -341,8 +342,16 @@ export type StudentRecord = {
    * block; cleared by the gérant (or once nothing blocks any more, it simply has no effect).
    */
   bookingUnblock?: { by: string; at: string };
+  /** « Suspendre les relances » for this student only (relances.ts): neither archived nor inactive. */
+  remindersPaused?: { by: string; at: string };
+  /** « Passer en inactif »: still enrolled, nothing is deleted. */
+  inactive?: { by: string; at: string };
+  /** Administrative file (student-dossier.ts). `status`: as set by the office, ignored once the NEPH is known. */
+  ants?: { status?: import("@/lib/student-dossier").AntsStatus; ephotoCode?: string; validated?: { by: string; at: string } };
   /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
   messages?: Message[];
+  /** Mailbox of a minor's legal guardian about this student (parent space). */
+  guardianMessages?: Message[];
   /**
    * Skills record filled in by the instructors, seeded on first read (student-space.ts). Since
    * 24 Nov 2026 the REMC sub-competency grid (`skills`, remc.ts) is the source of truth: `progress`
@@ -393,6 +402,8 @@ export type ImportRecord = ImportSession & {
 };
 
 export type TenantState = {
+  /** Queue, drafts and replies of the reminders (relances.ts), created on first use. */
+  reminders?: import("./relances").RemindersState;
   reminderHistorySeeded?: boolean;
   slug: string;
   staff: Staff;
@@ -3028,32 +3039,6 @@ export function writeReviewLessonRequest(
   return { ok: true, data: { lesson } };
 }
 
-export function writeReviewDocument(
-  tenantSlug: string,
-  studentId: string,
-  documentId: string,
-  decision: "valide" | "refuse",
-  reason: string | undefined,
-  now: Date,
-): ActionResult<{ document: RequiredDocument }> {
-  const s = tenantState(tenantSlug, now).students.get(studentId);
-  const doc = s?.requiredDocuments.find((d) => d.id === documentId);
-  if (!doc) return { ok: false, code: "introuvable", error: "Pièce introuvable." };
-  if (doc.status !== "en_verification") {
-    return { ok: false, code: "deja_traitee", error: "Cette pièce n'est plus en attente de vérification." };
-  }
-  doc.status = decision;
-  doc.rejectionReason = decision === "refuse" ? reason : undefined;
-  return { ok: true, data: { document: doc } };
-}
-
-export function writeArchiveStudent(tenantSlug: string, studentId: string, archived: boolean, now: Date): ActionResult {
-  const s = tenantState(tenantSlug, now).students.get(studentId);
-  if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
-  s.profile = { ...s.profile, archived };
-  return { ok: true };
-}
-
 /**
  * Records a payment taken at the agency. Above the threshold, it waits for someone with
  * "caisse.valider" (the hours and the invoice only come once validated).
@@ -3229,7 +3214,7 @@ export function insertStudent(t: TenantState, input: InsertStudentInput, now: Da
     package: { id: offer.id, name: offer.name, hours: offer.hours, price: offer.price },
     payments: [],
     installments: [],
-    requiredDocuments: REQUIRED_DOCUMENTS.map((d) => ({
+    requiredDocuments: REQUIRED_DOCUMENTS.filter((d) => askedAtEnrolment(d.id, ageAt(input.birthDate, now))).map((d) => ({
       id: d.id,
       label: d.label,
       description: d.description,

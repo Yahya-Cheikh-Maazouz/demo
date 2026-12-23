@@ -16,7 +16,7 @@ export default function ParentBillingDocumentPage({ params, searchParams }: Prop
   const load = Promise.all([params, searchParams]).then(async ([{ numero }, query]) => {
     if (!DOCUMENT_NUMBER_PATTERN.test(numero)) return null;
     const found = await getChildBillingDocument(childParam(query), numero);
-    return found ? { document: found.document, signer: { kind: "parent" as const, childFirstName: found.child.firstName } } : null;
+    return found ? { document: found.document, child: { id: found.child.id, firstName: found.child.firstName } } : null;
   });
   const back = searchParams.then((query) => withChild("/parent/paiements#devis-factures", childParam(query)));
   return <ClientDocumentScreen load={load} backHref={back} backLabel="Paiements" />;

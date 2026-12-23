@@ -32,6 +32,7 @@ import {
   type RdvPermisValidation,
 } from "@/lib/rdvpermis-types";
 import { motifsOf } from "@/lib/planning-motifs";
+import { EXAM_BLOCKED, examBlockersOf } from "@/lib/student-dossier";
 import type { ActionResult, Lesson, StudentProfile } from "@/lib/types";
 import { createLessonsIn } from "./planning-staff";
 import { readSchoolIdentity } from "./school-identity";
@@ -753,6 +754,8 @@ export function writeAssignStudent(slug: string, placeId: string, studentId: str
   if (!choice) {
     return { ok: false, code: "neph", error: "Cet élève ne peut pas prendre de place : son NEPH manque ou est à contrôler (onglet « Mes examens »)." };
   }
+  const blockers = examBlockersOf(t.students.get(studentId)!);
+  if (blockers.length > 0) return EXAM_BLOCKED(blockers);
   if (choice.permis !== place.permis) {
     return { ok: false, code: "permis", error: `${choice.name} est inscrit(e) au permis ${choice.permis}, pas au permis ${place.permis}.` };
   }

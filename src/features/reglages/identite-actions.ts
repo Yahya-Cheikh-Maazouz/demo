@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { VAT_RATES } from "@/lib/billing-amounts";
+import { QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
 import {
   addSchoolCertification,
   getSchoolCompliance,
@@ -40,7 +40,7 @@ export async function saveIdentityAction(prev: IdentityActionState, formData: Fo
   const defaultVatRate = Number(read(formData, "defaultVatRate"));
   if (!(VAT_RATES as readonly number[]).includes(defaultVatRate)) fieldErrors.defaultVatRate = "Choisissez le taux de TVA.";
   const validity = read(formData, "defaultQuoteValidityDays");
-  if (!/^\d{1,3}$/.test(validity)) fieldErrors.defaultQuoteValidityDays = "Durée entre 1 et 365 jours.";
+  if (!/^\d{1,3}$/.test(validity) || Number(validity) < QUOTE_VALIDITY_MIN_DAYS) fieldErrors.defaultQuoteValidityDays = QUOTE_VALIDITY_ERROR;
   // The representative signs the contracts (Réglages « Conformité » of the API): optional here.
   const representativeName = read(formData, "representativeName").replace(/\s+/g, " ");
   const representativeRole = read(formData, "representativeRole").replace(/\s+/g, " ");

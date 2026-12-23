@@ -11,19 +11,18 @@ import { EVALUATION_STATUS_META, PENDING_SCHOOL_STEP, rangeLabel } from "./meta"
 const linkClass =
   "mt-1 -ml-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft";
 
-type Entry = { detail: string; href: string; link: string; download: boolean };
+type Entry = { detail: string; href: string; link: string };
 
 /** Sentence and link of the entry, by status (the sheet itself exists once the student signed it). */
 function entryOf(evaluation: StartingEvaluation): Entry {
-  const { result, studentSignature, validation } = evaluation;
-  const sheet = evaluation.sheetHref ? `${evaluation.sheetHref}?imprimer=1` : null;
+  const { result, studentSignature, validation, tracking } = evaluation;
+  const sheet = evaluation.sheetHref;
   switch (evaluation.status) {
     case "a_realiser":
       return {
         detail: "Passez l'évaluation depuis votre espace : votre fiche apparaîtra ici une fois signée.",
         href: "/eleve/evaluation",
         link: "Passer mon évaluation",
-        download: false,
       };
     case "terminee":
       return {
@@ -32,7 +31,6 @@ function entryOf(evaluation: StartingEvaluation): Entry {
           : "Signez votre fiche pour déverrouiller votre contrat.",
         href: "/eleve/evaluation",
         link: "Signer ma fiche",
-        download: false,
       };
     case "signee":
       return {
@@ -40,24 +38,24 @@ function entryOf(evaluation: StartingEvaluation): Entry {
           ? `Signée le ${formatDate(studentSignature.signedAt)} · contrat déverrouillé. ${PENDING_SCHOOL_STEP}`
           : `Contrat déverrouillé. ${PENDING_SCHOOL_STEP}`,
         href: sheet ?? "/eleve/evaluation",
-        link: sheet ? "Générer la fiche PDF" : "Voir mon évaluation",
-        download: sheet !== null,
+        link: sheet ? "Voir ma fiche" : "Voir mon évaluation",
       };
     case "validee":
       return {
-        detail: validation
-          ? `Validée le ${formatDate(validation.validatedAt)} par ${validation.validatedBy} · ${formatHours(validation.finalHours)} de formation retenues.`
-          : "Signée et validée par votre auto-école.",
+        detail: `${tracking.sentAt ? `Reçue de votre auto-école le ${formatDate(tracking.sentAt)} · ` : ""}${
+          validation
+            ? `Validée le ${formatDate(validation.validatedAt)} par ${validation.validatedBy} · ${formatHours(validation.finalHours)} de formation retenues.`
+            : "Signée et validée par votre auto-école."
+        }`,
         href: sheet ?? "/eleve/evaluation",
-        link: sheet ? "Générer la fiche PDF" : "Voir mon évaluation",
-        download: sheet !== null,
+        link: sheet ? "Voir ma fiche" : "Voir mon évaluation",
       };
   }
 }
 
 /**
  * « Fiche d'évaluation de départ » at the top of the school's documents: its status, its date and,
- * once the student signed it, the link to the printable sheet. Render inside a <Card> and <Suspense>.
+ * once the student signed it, the links to the sheet and to its PDF file. Render inside a <Card> and <Suspense>.
  */
 export async function EvaluationBilanEntry() {
   const evaluation = await getStartingEvaluation();
@@ -80,11 +78,16 @@ export async function EvaluationBilanEntry() {
           </div>
           <p className="mt-0.5 text-sm text-ink-muted">{entry.detail}</p>
           <Link href={entry.href} className={linkClass}>
-            {entry.download ? <Download className="size-4" aria-hidden /> : null}
             {entry.link}
             <span className="sr-only"> : fiche d&apos;évaluation de départ</span>
-            {entry.download ? null : <ArrowRight className="size-4" aria-hidden />}
+            <ArrowRight className="size-4" aria-hidden />
           </Link>
+          {evaluation.sheetHref && (
+            <a href={`${evaluation.sheetHref}/pdf`} className={`${linkClass} sm:ml-1`}>
+              <Download className="size-4" aria-hidden />
+              Télécharger ma fiche (PDF)
+            </a>
+          )}
         </div>
       </div>
     </CardBody>

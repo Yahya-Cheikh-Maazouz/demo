@@ -4,8 +4,9 @@ import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type EvaluationStatusTab = { id: string; title: string; count: number; panel: ReactNode };
 
-export function EvaluationStatusTabs({ tabs }: { tabs: EvaluationStatusTab[] }) {
-  const [selectedId, setSelectedId] = useState(tabs[0]?.id ?? "");
+/** `initialId`: the tab open on arrival (the first one by default). */
+export function EvaluationStatusTabs({ tabs, initialId }: { tabs: EvaluationStatusTab[]; initialId?: string }) {
+  const [selectedId, setSelectedId] = useState(initialId ?? tabs[0]?.id ?? "");
   const selected = tabs.find((tab) => tab.id === selectedId) ?? tabs[0];
   if (!selected) return null;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {

@@ -2,12 +2,21 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { signStartingEvaluation, submitStartingEvaluation } from "@/lib/api/evaluation";
+import { recordStartingEvaluationSheetEvent, saveStartingEvaluationDraft, signStartingEvaluation, submitStartingEvaluation } from "@/lib/api/evaluation";
+import type { EvaluationDraft } from "@/lib/types";
 import { ANSWER_PREFIX, type EvaluationSignState, type EvaluationSubmitState } from "./action-state";
 
 const SUBMIT_NETWORK_ERROR =
   "Le serveur n'a pas répondu. Vos réponses n'ont pas été envoyées : elles sont conservées, vérifiez votre connexion puis réessayez.";
 const SIGN_NETWORK_ERROR = "Le serveur n'a pas répondu. Votre fiche n'a pas été signée : vérifiez votre connexion puis réessayez.";
+
+/** Saves the answers given so far; false when they could not be (the runner keeps them and tries again). */
+export async function saveEvaluationDraftAction(draft: EvaluationDraft): Promise<boolean> {
+  const result = await saveStartingEvaluationDraft(draft);
+  // Submitted in another tab: show the locked result.
+  if (!result.ok && result.code === "deja_terminee") refresh();
+  return result.ok;
+}
 
 /**
  * « Calculer mon estimation »: irreversible, one attempt. The API checks that every criterion is
@@ -65,4 +74,14 @@ export async function signEvaluationAction(prev: EvaluationSignState, formData: 
 
   refresh();
   return { status: "success", attempt };
+}
+
+/** The student opened their sheet: « Consultée » for the school. */
+export async function recordSheetViewAction(): Promise<void> {
+  try {
+    await recordStartingEvaluationSheetEvent("vue");
+  } catch (error) {
+    // A lost trace must not break the sheet: it only feeds the school's follow-up.
+    unstable_rethrow(error);
+  }
 }

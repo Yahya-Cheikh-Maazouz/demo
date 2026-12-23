@@ -1,21 +1,13 @@
-// Draft of the starting evaluation (answers, current step, furthest step reached), kept in
-// sessionStorage so a reload does not lose it: it ends with the tab and is removed as soon as the
-// evaluation is locked. Never localStorage. When the storage is unavailable (private mode, blocked
-// site data), the draft lives in memory for the time of the visit.
+// Draft of the starting evaluation (answers, current step, furthest step reached) in this browser.
+// The API keeps the saved one; sessionStorage only holds what it has not saved yet, so that a reload
+// without a connection loses nothing. Removed as soon as the evaluation is locked. Never localStorage.
+// When the storage is unavailable (private mode, blocked site data), the draft lives in memory for
+// the time of the visit. No draft at all means the student is still on the introduction.
 //
 // Read it with useSyncExternalStore(subscribeDraft, () => readDraft(key), () => null): the server
-// and the hydration render see no draft, then the client renders the stored one.
+// and the hydration render see no local draft, then the client renders the stored one.
 
-import type { EvaluationLevel, EvaluationLevelId, EvaluationStep } from "@/lib/types";
-
-export type EvaluationDraft = {
-  /** Index of the step on screen (0-based). No draft at all means the student is still on the introduction. */
-  step: number;
-  /** Furthest step reached: every step up to it can be reopened from the stepper. */
-  reached: number;
-  /** Criterion id → level id. */
-  answers: Record<string, EvaluationLevelId>;
-};
+import type { EvaluationDraft, EvaluationLevel, EvaluationLevelId, EvaluationStep } from "@/lib/types";
 
 const memory = new Map<string, string | null>();
 const listeners = new Set<() => void>();
@@ -51,6 +43,18 @@ export function writeDraft(key: string, draft: EvaluationDraft): void {
     window.sessionStorage.setItem(key, raw);
   } catch {
     // Storage full or blocked: the in-memory copy still serves this visit.
+  }
+  notify();
+}
+
+/** `raw` is saved by the API: kept in memory for this visit only. Ignored when the draft changed since. */
+export function settleDraft(key: string, raw: string): void {
+  if ((memory.get(key) ?? raw) !== raw) return;
+  memory.set(key, raw);
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // Nothing was stored.
   }
   notify();
 }

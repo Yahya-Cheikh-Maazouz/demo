@@ -87,6 +87,7 @@ import type {
 import { USERS } from "./data";
 import { readEvaluatedHours, readEvaluationStatus } from "./evaluation";
 import { emargementOf, instructorContactOf } from "./instructor-space";
+import { heldFromStudent, type LessonFileRecord } from "./lesson-file";
 import { readStaffTraining } from "./parcours";
 import { lessonKindOf } from "./parcours-seed";
 import { remcSummaryOf } from "./remc";
@@ -214,6 +215,8 @@ export type OfficeState = {
   conflicts: ConflictRecord[];
   /** Field cancellations the secretariat marked handled, by lesson id. */
   handledCancellations: Map<string, { at: string; by: string }>;
+  /** By lesson id (lesson-file.ts); absent on the states saved before it. */
+  lessonFiles?: Map<string, LessonFileRecord>;
 };
 
 type OfficeGlobals = { __aeInstructorOfficeV1?: WeakMap<TenantState, OfficeState> };
@@ -908,7 +911,12 @@ export function readStudentFieldFollowUp(tenantSlug: string, studentId: string, 
   const s = t.students.get(studentId);
   if (!s) return { now: now.toISOString(), schemas: [], observations: [], mockExams: [] };
   const records = studentRecords(t, state, s, now);
-  return { now: now.toISOString(), ...records, observations: records.observations.filter((o) => o.visibleToStudent) };
+  return {
+    now: now.toISOString(),
+    ...records,
+    schemas: records.schemas.filter((x) => !heldFromStudent(state, t.lessons.find((l) => l.id === x.lessonId), x)),
+    observations: records.observations.filter((o) => o.visibleToStudent),
+  };
 }
 
 /** « Suivi terrain » of the staff student file; null for an unknown student. */

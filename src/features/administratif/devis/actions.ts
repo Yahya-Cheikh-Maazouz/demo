@@ -3,7 +3,10 @@
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { applyBillingOperation, createBillingDocument, type BillingOperation } from "@/lib/api/gestion";
-import type { BillingClientKind, PaymentMethod } from "@/lib/types";
+import { createContractFromQuote } from "@/lib/api/contrats";
+import { QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import type { BillingClientKind, PaymentMethod, QuoteLicence } from "@/lib/types";
+import { contractHref } from "@/features/contrats/meta";
 import { readLines } from "../lines-form-data";
 import type { DocumentFormState, OperationState } from "./action-state";
 import { DOCUMENT_NUMBER_PATTERN, staffDocumentHref } from "./meta";
@@ -41,7 +44,7 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
   }
   if (!DAY.test(issuedOn)) fieldErrors.issuedOn = "Saisissez la date d'émission.";
   if (read(formData, "title").length < 2) fieldErrors.title = "Saisissez le titre du document, par exemple le nom de la formule.";
-  if (kind === "devis" && !/^\d{1,3}$/.test(validity)) fieldErrors.validityDays = "Durée de validité en jours, entre 1 et 365.";
+  if (kind === "devis" && (!/^\d{1,3}$/.test(validity) || Number(validity) < QUOTE_VALIDITY_MIN_DAYS)) fieldErrors.validityDays = QUOTE_VALIDITY_ERROR;
   if (Object.keys(fieldErrors).length > 0) {
     return { status: "error", code: "champs", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
   }
@@ -57,6 +60,8 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
         address: read(formData, "clientAddress"),
         email: read(formData, "clientEmail") || null,
         phone: read(formData, "clientPhone") || null,
+        birthDate: read(formData, "clientBirthDate") || null,
+        licence: (read(formData, "clientLicence") || null) as QuoteLicence | null,
       },
       issuedOn,
       title: read(formData, "title"),
@@ -84,11 +89,11 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
   redirect(`${staffDocumentHref(number)}?cree=1`);
 }
 
-const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "annuler"] as const;
+const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "annuler", "contrat"] as const;
 type Op = (typeof OPERATIONS)[number];
 
 /**
- * Send, sign, refuse, convert into an invoice (opens it), mark as paid, cancel by a credit note
+ * Send, sign, refuse, make the contract (opens it), convert into an invoice (opens it), mark as paid, cancel by a credit note
  * (opens the credit note: from the list, the cancelled invoice leaves the default view).
  */
 export async function documentOperationAction(prev: OperationState, formData: FormData): Promise<OperationState> {
@@ -98,6 +103,8 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
   if (!DOCUMENT_NUMBER_PATTERN.test(number) || !OPERATIONS.includes(op)) {
     return { status: "error", op, code: "invalide", message: "Action impossible sur ce document. Rechargez la page.", attempt };
   }
+
+  if (op === "contrat") return createContractFrom(number, attempt);
 
   let operation: BillingOperation;
   if (op === "payer") {
@@ -138,11 +145,13 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
     } else {
       refresh();
       const kind = number.startsWith("D") ? "devis" : "facture";
-      const messages: Record<Exclude<Op, "facturer" | "annuler">, string> = {
+      const messages: Record<Exclude<Op, "facturer" | "annuler" | "contrat">, string> = {
         envoyer:
-          kind === "devis"
-            ? `Devis ${number} envoyé : ${doc.client.name} le retrouve dans son espace, prêt à signer.`
-            : `Facture ${number} envoyée : ${doc.client.name} la retrouve dans son espace.`,
+          doc.status === "a_signer"
+            ? `Devis ${number} déposé pour signature : l'élève le signe en ligne depuis son espace (pour un mineur, son représentant légal depuis l'espace parent).`
+            : kind === "devis"
+              ? `Devis ${number} renvoyé : l'élève le retrouve dans son espace.`
+              : `Facture ${number} envoyée : ${doc.client.name} la retrouve dans son espace.`,
         finaliser: `Devis ${number} finalisé : il est prêt à être signé.`,
         signer: `Devis ${number} marqué comme signé. Vous pouvez maintenant le transformer en facture.`,
         refuser: `Devis ${number} marqué comme refusé.`,
@@ -155,4 +164,18 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
     return { status: "error", op, code: "reseau", message: NETWORK_ERROR, attempt };
   }
   redirect(`${staffDocumentHref(created)}?cree=1`);
+}
+
+/** « Créer un contrat »: opens the contract made from the quote (the same one if it already exists). */
+async function createContractFrom(number: string, attempt: number): Promise<OperationState> {
+  let id: string;
+  try {
+    const result = await createContractFromQuote(number);
+    if (!result.ok) return { status: "error", op: "contrat", code: result.code, message: result.error, attempt };
+    id = result.data.contract.id;
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", op: "contrat", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+  redirect(contractHref(id, "eleve"));
 }

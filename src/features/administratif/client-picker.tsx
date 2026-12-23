@@ -25,8 +25,8 @@ type ClientPickerProps = {
 };
 
 /**
- * Searchable list of the people a document can be made out to (students now, prospects with the
- * contracts module), grouped by kind. Picking one fills the client's details in the form.
+ * Searchable list of the people a document can be made out to (students, then prospects), grouped
+ * by kind. Picking one fills the client's details in the form.
  * WAI-ARIA combobox: arrows move, Enter picks, Escape closes.
  */
 export function ClientPicker({ clients, selected, onSelect, error, hintId }: ClientPickerProps) {
@@ -76,7 +76,7 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId }: Cli
     );
   }
 
-  // Prospects come with the contracts module: the wording follows what the list holds.
+  // The wording follows what the list holds.
   const withProspects = clients.some((c) => c.kind === "prospect");
   const describedBy = [error ? errorId : null, hintId].filter(Boolean).join(" ") || undefined;
   const activeOption = open && results[active] ? `${id}-opt-${active}` : undefined;

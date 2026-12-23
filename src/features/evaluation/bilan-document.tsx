@@ -3,8 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { legalFooter } from "@/features/administratif/devis/meta";
 import { formatDate, formatDateShort, formatHours, formatPercent, formatTime } from "@/lib/format";
+import { QCM } from "@/lib/school-grid";
 import type { EvaluationBilan } from "@/lib/types";
-import { rangeLabel } from "./meta";
+import { SchoolGridDetail, SchoolGridReport } from "./grid/school-grid-report";
+import { criterionNumber, rangeLabel } from "./meta";
 
 const sectionTitle = "text-xs font-bold tracking-[0.14em] text-ink-subtle uppercase";
 const heading = "text-xl font-extrabold tracking-[-0.02em]";
@@ -23,9 +25,9 @@ type BilanDocumentProps = {
  * Printable evaluation sheet (« Générer la fiche PDF », article R. 213-3 du Code de la route),
  * from the student's signature on: the school, the student, the 4 dimensions and the score out
  * of 84, the range and the preselected package, the suggested plan, the attention points, the
- * accompaniment for AAC / CS, the school's validation (pending, or validated with the 5 practical
- * criteria out of 10, their total out of 50, the preconised and the retained hours) and both
- * signatures. On screen a paper-like card; in print (A4)
+ * accompaniment for AAC / CS, the school's grid (pending, or locked with its score out of 28 and the
+ * retained hours), both signatures, then in annex the grid domain by domain (without the health
+ * data) and every answer of the student, step by step. On screen a paper-like card; in print (A4)
  * the page hides the app shell and the card loses its frame. Pure: safe on client and server.
  * Used by /eleve/evaluation/bilan and /gestion/evaluations/<id>/bilan.
  */
@@ -252,67 +254,28 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
 
       <section aria-labelledby="fiche-validation" className="mt-8 break-inside-avoid">
         <h2 id="fiche-validation" className={heading}>
-          Bilan pratique de l&apos;auto-école
+          Grille d&apos;évaluation de l&apos;auto-école
         </h2>
         {validation ? (
           <>
-            {validation.practicalScores.length > 0 && (
-              <table className="mt-4 w-full text-sm">
-                <caption className="sr-only">Critères notés lors de la mise en situation au volant</caption>
-                <thead>
-                  <tr className="border-b border-line-strong text-left text-xs font-semibold text-ink-muted">
-                    <th scope="col" className={`${cell} font-semibold`}>
-                      Critère
-                    </th>
-                    <th scope="col" className={`${cell} text-right font-semibold`}>
-                      Note
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {validation.practicalScores.map((s, index) => (
-                    <tr key={s.id}>
-                      <th scope="row" className={`${cell} text-left font-semibold`}>
-                        {index + 1}. {s.label}
-                      </th>
-                      <td className={`${cell} text-right font-semibold tabular-nums`}>
-                        {s.score} / {s.max}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t-2 border-line-strong">
-                    <th scope="row" className={`${footCell} text-left font-bold`}>
-                      Total du bilan pratique
-                    </th>
-                    <td className={`${footCell} text-right font-extrabold tabular-nums`}>
-                      {validation.practicalPoints} / {validation.practicalMax}
-                    </td>
-                  </tr>
-                  {validation.preconisedHours !== null && (
-                    <tr>
-                      <th scope="row" className={`${footCell} text-left font-semibold`}>
-                        Volume préconisé par le bilan pratique
-                      </th>
-                      <td className={`${footCell} text-right font-bold tabular-nums`}>{formatHours(validation.preconisedHours)}</td>
-                    </tr>
-                  )}
-                </tfoot>
-              </table>
-            )}
-            {validation.comment && (
-              <p className="mt-3 text-sm leading-6 whitespace-pre-line">
-                <span className="font-semibold">Observations : </span>
-                {validation.comment}
+            <p className="mt-2 text-sm">
+              <span className="font-semibold">
+                {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}
+              </span>
+              , validées par {validation.grid.decision.validator}. Décision du candidat : {validation.candidateDecision.toLowerCase()} (le {formatDate(validation.decisionDate)}).
+            </p>
+            {validation.exceptionReason && (
+              <p className="mt-1 text-sm">
+                <span className="font-semibold">Exception au minimum réglementaire : </span>
+                {validation.exceptionReason}
               </p>
             )}
+            <SchoolGridReport result={validation.result} planned={validation.grid.general.plannedGearbox} className="mt-4" />
           </>
         ) : (
           <p className="mt-2 text-sm text-ink-muted">
-            En attente : un enseignant complète la fiche après une courte mise en situation au volant (5 critères notés sur 10 :
-            expérience, habiletés motrices, compréhension des consignes, prise d&apos;information, gestion des émotions) et fixe le
-            volume retenu.
+            En attente : un enseignant remplit avec l&apos;élève la grille de l&apos;auto-école (huit domaines, sept notes sur 4, total sur 28) et
+            fixe le volume retenu.
           </p>
         )}
       </section>
@@ -361,6 +324,19 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
         évalué et le choix finalement retenu.
       </p>
 
+      {validation && (
+        <section aria-labelledby="fiche-grille" className="mt-10 print:break-before-page">
+          <h2 id="fiche-grille" className={heading}>
+            Annexe · Détail de la grille
+          </h2>
+          <div className="mt-4">
+            <SchoolGridDetail grid={validation.grid} automatic={validation.result.qcm.count < QCM.length} />
+          </div>
+        </section>
+      )}
+
+      {bilan.answers.length > 0 && <AnswersAnnex bilan={bilan} />}
+
       <footer className="mt-10 border-t border-line pt-5 text-center text-xs leading-5 text-ink-subtle print:break-inside-avoid">
         {school.certifications.length > 0 && (
           <ul aria-label="Labels et certifications" className="mb-4 flex flex-wrap items-center justify-center gap-2">
@@ -390,6 +366,60 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
         </p>
       </footer>
     </article>
+  );
+}
+
+/** « Réponses de l'élève »: each criterion of the path with the level chosen, on its own page(s) in print. */
+function AnswersAnnex({ bilan }: { bilan: EvaluationBilan }) {
+  const byCriterion = new Map(bilan.answers.map((answer) => [answer.criterionId, answer]));
+  const maxLevel = Math.max(0, ...bilan.levels.map((level) => level.points));
+  return (
+    <section aria-labelledby="fiche-reponses" className="mt-10 print:break-before-page">
+      <h2 id="fiche-reponses" className={heading}>
+        Annexe · Réponses de l&apos;élève
+      </h2>
+      <p className="mt-1 text-sm text-ink-muted">Auto-évaluation en ligne, réponses verrouillées à l&apos;envoi du questionnaire.</p>
+      {bilan.steps.map((step, index) => (
+        <table key={step.id} className="mt-5 w-full text-sm">
+          <caption className="pb-2 text-left font-bold">
+            Étape {index + 1} · {step.stepTitle}
+            {!step.scored && <span className="font-normal text-ink-muted"> (hors score)</span>}
+          </caption>
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">N°</th>
+              <th scope="col">Critère</th>
+              <th scope="col">Réponse</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line border-y border-line">
+            {step.criteria.map((criterion) => {
+              const answer = byCriterion.get(criterion.id);
+              return (
+                <tr key={criterion.id} className="break-inside-avoid">
+                  <td className="w-8 py-1.5 pr-2 align-top text-xs font-bold text-ink-subtle tabular-nums">{criterionNumber(criterion.number)}</td>
+                  <th scope="row" className="py-1.5 pr-3 text-left align-top font-normal">
+                    {criterion.label}
+                  </th>
+                  <td className="py-1.5 text-right align-top whitespace-nowrap">
+                    {answer ? (
+                      <>
+                        <span className="font-semibold">{answer.levelLabel}</span>{" "}
+                        <span className="text-ink-muted tabular-nums">
+                          ({answer.points}/{maxLevel})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-ink-muted">Sans réponse</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ))}
+    </section>
   );
 }
 

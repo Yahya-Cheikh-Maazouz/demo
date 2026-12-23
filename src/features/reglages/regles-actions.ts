@@ -2,7 +2,6 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { defaultReminderRules, reminderReasons, type ReminderChannel } from "@/lib/student-reminders";
 import { updateRules } from "@/lib/api/gestion";
 import type { BookingRules, PaymentControlMode } from "@/lib/types";
 import type { RulesActionState } from "./regles-action-state";
@@ -69,19 +68,7 @@ export async function saveRulesAction(prev: RulesActionState, formData: FormData
   }
 
   try {
-    const reminders = defaultReminderRules();
-    reminders.enabled = checked(formData, "reminders.enabled");
-    reminders.inactivityDays = Number(read(formData, "reminders.inactivityDays"));
-    for (const reason of reminderReasons) {
-      const prefix = `reminders.${reason}`;
-      reminders[reason] = {
-        automatic: checked(formData, `${prefix}.automatic`),
-        days: Number(read(formData, `${prefix}.days`)),
-        channel: read(formData, `${prefix}.channel`) as ReminderChannel,
-      };
-    }
     const result = await updateRules({
-      reminders,
       booking: {
         minNoticeHours,
         freeCancellationHours,

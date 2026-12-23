@@ -8,7 +8,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { dayKey, formatCurrency, formatDateShort } from "@/lib/format";
-import type { BillingList, BillingListQuery, BillingPeriodUnit } from "@/lib/types";
+import type { BillingList, BillingListQuery, BillingPeriodUnit, BillingSummary } from "@/lib/types";
 import { DocumentActions } from "./document-actions";
 import { ListFilters } from "./list-filters";
 import { actionTarget, exportFileName, KIND_LABEL, LIST_PATH, listHref, listSearch, periodLabel, shiftPeriod, STATUS_META, staffDocumentHref, UNIT_LABEL } from "./meta";
@@ -72,6 +72,35 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
         </ul>
       </div>
     </div>
+  );
+}
+
+/** « Vue d'ensemble »: the money of every invoice, whatever the period shown below. */
+export function BillingOverview({ summary }: { summary: BillingSummary }) {
+  const tiles = [
+    { label: "Total facturé", cents: summary.invoiced },
+    { label: "Encaissé", cents: summary.collected },
+    { label: "Reste à encaisser", cents: summary.remaining },
+    { label: "Dont en retard", cents: summary.overdue, late: summary.overdue > 0 },
+  ];
+  return (
+    <Card className="mb-4">
+      <section aria-labelledby="suivi-factures" className="p-3">
+        <p className="eyebrow">Suivi des factures</p>
+        <h2 id="suivi-factures" className="mt-1 text-lg font-extrabold tracking-[-0.02em] text-ink">
+          Vue d&apos;ensemble
+        </h2>
+        <p className="text-sm text-ink-muted">Toutes les factures enregistrées, toutes périodes confondues.</p>
+        <dl className="mt-3 grid grid-cols-2 gap-2 xl:grid-cols-4">
+          {tiles.map(({ label, cents, late }) => (
+            <div key={label} className="rounded-xl border border-line bg-surface px-3 py-2">
+              <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
+              <dd className={cn("text-xl leading-tight font-extrabold tracking-tight tabular-nums", late ? "text-danger" : "text-ink")}>{formatCurrency(toEuros(cents))}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </Card>
   );
 }
 

@@ -121,6 +121,11 @@ export type ActionTarget = Pick<
   "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals"
 > & { clientName: string; hasSpace: boolean };
 
+/** « Inscrire puis créer le contrat »: the enrolment form filled in from the quote. */
+export function enrolFromQuoteHref(number: string): string {
+  return `/gestion/eleves/nouveau?devis=${encodeURIComponent(number)}`;
+}
+
 export function actionTarget(doc: BillingDocument): ActionTarget {
   return {
     number: doc.number,
@@ -132,7 +137,7 @@ export function actionTarget(doc: BillingDocument): ActionTarget {
     creditNoteNumber: doc.creditNoteNumber,
     totals: doc.totals,
     clientName: doc.client.name,
-    hasSpace: doc.client.kind !== "manuel" && doc.client.refId !== null,
+    hasSpace: doc.client.kind === "eleve",
   };
 }
 

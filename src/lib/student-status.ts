@@ -1,50 +1,52 @@
+// What the « Élèves » list says about a row: its two status badges and its reminders and blocks.
+
 import { STUDENT_CONTRACT_STATE_LABELS } from "@/lib/contract-rules";
-import { dayKey } from "@/lib/format";
+import { isEffectiveContact, reminderTones } from "@/lib/student-reminders";
 import type { StudentDirectoryRow } from "@/lib/types";
-import type { ReminderReason } from "./student-reminders";
 
-export type StudentIssue = {
-  key: string;
-  label: string;
-  tone: "danger" | "warning" | "info";
-  reminder: ReminderReason | null;
-};
+export type RowBadge = { label: string; tone: "success" | "warning" | "danger" | "info" | "neutral" };
 
-function daysSince(date: string | null, now: string) {
-  if (!date) return null;
-  return Math.max(0, Math.floor((Date.parse(`${dayKey(now)}T00:00:00Z`) - Date.parse(`${dayKey(date)}T00:00:00Z`)) / 86_400_000));
-}
+/** A sent reminder counts as « en cours » this long after its transmission. */
+const FOLLOW_UP_DAYS = 7;
 
-/** Derive the list's visible alerts from the same current student record. */
-export function studentIssues(row: StudentDirectoryRow, now: string, inactivityDays = 28): StudentIssue[] {
+export const isActiveStudent = (row: StudentDirectoryRow) => !row.archived && !row.inactive && !row.prospect;
+const incomplete = (row: StudentDirectoryRow) => row.prospect || !row.neph || row.documents.missing + row.documents.refused > 0;
+
+/** One badge per reason or block; « Dossier à jour » when there is none. */
+export function studentIssues(row: StudentDirectoryRow): RowBadge[] {
   if (row.archived) return [];
-  const issues: StudentIssue[] = [];
-  if (row.overdue) issues.push({ key: "impaye", label: "Paiement en retard", tone: "danger", reminder: "impaye" });
-  else if (row.nextPaymentDueAt) issues.push({ key: "echeance", label: "Échéance à venir", tone: "info", reminder: "echeance" });
-  if (row.lowCredit) issues.push({ key: "heures", label: "Forfait bientôt épuisé", tone: "warning", reminder: "heures" });
-  if (row.documents.missing) issues.push({ key: "pieces-manquantes", label: `${row.documents.missing} pièce${row.documents.missing > 1 ? "s" : ""} manquante${row.documents.missing > 1 ? "s" : ""}`, tone: "warning", reminder: "pieces" });
-  if (row.documents.refused) issues.push({ key: "pieces-refusees", label: "Pièce à remplacer", tone: "danger", reminder: "pieces" });
-  if (row.documents.toReview) issues.push({ key: "pieces-a-controler", label: "Pièce à contrôler", tone: "info", reminder: "pieces" });
-  if (!row.neph) issues.push({ key: "neph", label: row.nephStatus === "a_demander" ? "NEPH manquant" : "NEPH en attente", tone: "info", reminder: "neph" });
-  if (row.contract.state !== "signe_verrouille") issues.push({ key: "contrat", label: STUDENT_CONTRACT_STATE_LABELS[row.contract.state], tone: "info", reminder: "contrat" });
-  if (row.blocked) issues.push({ key: "blocage", label: "Réservation bloquée", tone: "danger", reminder: null });
-  const inactiveFor = daysSince(row.lastLessonAt, now);
-  if (!row.nextLesson && inactiveFor !== null && inactiveFor >= inactivityDays) {
-    issues.push({ key: "inactivite", label: `Sans leçon depuis ${inactivityDays} jours`, tone: "warning", reminder: "inactivite" });
+  if (row.prospect) {
+    return [
+      { label: "NEPH manquant", tone: "danger" },
+      { label: "Contrat à créer", tone: "warning" },
+      { label: "Dossier incomplet", tone: "warning" },
+    ];
   }
-  return issues;
+  const { motives } = row.followUp;
+  const issues: RowBadge[] = motives.map((m) => ({
+    label: m.label.replace(/^Impayé/, "Paiement en retard"), tone: reminderTones[m.reason] === "danger" ? "danger" : "warning",
+  }));
+  // Below the reminder threshold, a late payment is still a late payment.
+  if (row.overdue && !motives.some((m) => m.reason === "impaye")) issues.unshift({ label: "Paiement en retard", tone: "danger" });
+  if (row.contract.state === "a_creer" || row.contract.state === "brouillon") issues.push({ label: STUDENT_CONTRACT_STATE_LABELS[row.contract.state], tone: "warning" });
+  for (const label of row.blockers) if (!issues.some((i) => i.label === label)) issues.push({ label, tone: "danger" });
+  return issues.length > 0 ? issues : [{ label: "Dossier à jour", tone: "success" }];
 }
 
-/** Return the highest-priority reason for the single quick-follow-up action on the row. */
-export function studentReminderReason(row: StudentDirectoryRow, now: string, inactivityDays = 28): ReminderReason | null {
-  return studentIssues(row, now, inactivityDays).find((issue) => issue.reminder)?.reminder ?? null;
+/** « Actif / À jour »: where the file stands, then what is expected. */
+export function studentBadges(row: StudentDirectoryRow, now: string): RowBadge[] {
+  if (row.archived) return [{ label: "Archivé", tone: "neutral" }];
+  const { last, motives } = row.followUp;
+  const reminded = last !== null && isEffectiveContact(last) && Date.parse(now) - Date.parse(last.date) < FOLLOW_UP_DAYS * 86_400_000;
+  return [
+    row.inactive ? { label: "Inactif", tone: "neutral" } : incomplete(row) ? { label: "À compléter", tone: "warning" } : { label: "Actif", tone: "success" },
+    row.blockers.length > 0
+      ? { label: "Bloqué", tone: "danger" }
+      : reminded && motives.length > 0
+        ? { label: "Relance en cours", tone: "warning" }
+        : studentIssues(row)[0].tone === "success" ? { label: "À jour", tone: "success" } : { label: "Attente", tone: "info" },
+  ];
 }
 
-export function studentStatusOf(row: StudentDirectoryRow, now: string, inactivityDays = 28) {
-  if (row.archived) return { label: "Archivé", tone: "neutral" as const };
-  if (row.blocked) return { label: !row.neph ? "Bloqué · ANTS" : "Bloqué", tone: "danger" as const };
-  const inactiveFor = daysSince(row.lastLessonAt, now);
-  if (!row.nextLesson && inactiveFor !== null && inactiveFor >= inactivityDays) return { label: "Inactif", tone: "neutral" as const };
-  if (studentIssues(row, now, inactivityDays).length > 0) return { label: "En attente", tone: "info" as const };
-  return { label: "À jour", tone: "success" as const };
-}
+/** Nothing is ever proposed for a prospect or an archived file; an inactive student may still owe something. */
+export const canBeReminded = (row: StudentDirectoryRow) => !row.archived && !row.prospect && row.followUp.motives.length > 0;

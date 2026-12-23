@@ -60,8 +60,10 @@ import {
 } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, formatDateShort, formatHours, maskPhone } from "@/lib/format";
 import { addDays, parisDateTime, parisTime } from "@/lib/paris-time";
+import { GRID_MAX } from "@/lib/school-grid";
 import type {
   ActionResult,
+  BillingDocument,
   CatalogueFormula,
   ClientContract,
   ContractAmendment,
@@ -102,6 +104,7 @@ import type {
   ContractStudentSnapshot,
   ContractTraining,
   ContractUnitPrice,
+  EvaluationBilan,
   FieldSignature,
   Installment,
   PaymentMethod,
@@ -115,10 +118,10 @@ import type {
   UnitPriceKind,
   User,
 } from "@/lib/types";
-import { readContractEvaluationSource } from "./evaluation";
+import { readContractEvaluationSource, readEvaluationBilan } from "./evaluation";
 import { checkSignature } from "./instructor-space";
 import { findChild, linkedParentId } from "./parent-space";
-import { readContractDefaults, readFormulaCatalogue, readSchoolCompliance, readSchoolIdentity, validateLines } from "./school-identity";
+import { inferLine, readContractDefaults, readFormulaCatalogue, readSchoolCompliance, readSchoolIdentity, validateLines } from "./school-identity";
 import { ageAt, findTenantBySlug, findUserById, fullName, logAudit, recordPayment, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
 import { writeUpdateStudent } from "./students-admin";
 import { cleanText, normalizeDate } from "./validators";
@@ -153,6 +156,7 @@ type Frozen = {
   profile: TrainingProfile;
   gearbox: TrainingGearbox;
   evaluation: ContractEvaluation | null;
+  evaluationSheet: EvaluationBilan | null;
   signerNames: Partial<Record<ContractSignerRole, SignerName>>;
 };
 
@@ -181,6 +185,8 @@ type ContractRecord = {
   id: string;
   reference: string;
   studentId: string;
+  /** « Créer un contrat » from a quote: this quote. */
+  quoteNumber?: string;
   status: ContractStatus;
   createdAt: string;
   createdBy: string;
@@ -371,7 +377,7 @@ function manualEvaluationOf(c: ContractRecord): ContractEvaluation | null {
     sourceLabel: EVALUATION_SOURCE_LABELS.bureau,
     hours: m.hours,
     date: m.date,
-    practicalScore: m.practicalPoints === null ? null : { points: m.practicalPoints, max: 50 },
+    practicalScore: m.practicalPoints === null ? null : { points: m.practicalPoints, max: GRID_MAX },
     estimated: false,
   };
 }
@@ -389,6 +395,12 @@ function liveEvaluation(t: TenantState, c: ContractRecord, now: Date): ContractE
     practicalScore: attached.practical,
     estimated: attached.source === "estimation",
   };
+}
+
+/** The validated sheet annexed to the contract; a paper sheet typed at the office has none. */
+function liveEvaluationSheet(t: TenantState, c: ContractRecord, now: Date): EvaluationBilan | null {
+  const sheet = c.evaluationMode === "auto" ? readEvaluationBilan(t.slug, c.studentId, now) : null;
+  return sheet?.validation ? sheet : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -642,6 +654,7 @@ function completenessOf(c: ContractRecord, x: Pieces): ContractCompleteness {
   }
 
   if (!x.evaluation) missing.evaluation.push("Résultat de l'évaluation préalable (heures évaluées, date)");
+  else if (x.evaluation.estimated) missing.evaluation.push("Validation de l'évaluation par l'auto-école : grille des huit domaines à remplir et à verrouiller");
   if (!c.startDate) missing.evaluation.push("Date de début prévue");
   if (!Number.isInteger(c.durationMonths) || c.durationMonths < 1 || c.durationMonths > 36) missing.evaluation.push("Durée du contrat");
 
@@ -693,6 +706,7 @@ export type SealSource = {
   guardian: ContractGuardianSnapshot | null;
   training: ContractTraining;
   evaluation: ContractEvaluation | null;
+  evaluationSheet: EvaluationBilan | null;
   formula: TrainingContract["formula"];
   unitPrices: ContractUnitPrice[];
   cancellationRule: ContractCancellationRule;
@@ -745,6 +759,7 @@ export function contractSealText(x: SealSource): string {
     guardian: x.guardian,
     training: x.training,
     evaluation: x.evaluation,
+    evaluationSheet: x.evaluationSheet,
     formula: x.formula
       ? {
           formulaId: x.formula.formulaId,
@@ -874,6 +889,7 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
     guardian: guardian ? structuredClone(guardian) : null,
     training,
     evaluation: evaluation ? structuredClone(evaluation) : null,
+    evaluationSheet: c.frozen ? structuredClone(c.frozen.evaluationSheet) : liveEvaluationSheet(t, c, now),
     evaluationMode: c.evaluationMode,
     formula,
     unitPrices,
@@ -1045,14 +1061,15 @@ export function readContractDetail(tenantSlug: string, permissions: Permission[]
 /** The contract chip of a student: the latest contract that is not cancelled. Takes the state (store.ts calls it). */
 export function readStudentContractSummary(t: TenantState, studentId: string, now: Date): StudentContractSummary {
   const c = [...stateOf(t).contracts].reverse().find((x) => x.studentId === studentId && x.status !== "annule");
-  if (!c) return { state: "a_creer", contractId: null, reference: null, completeness: null, pendingAmendment: null };
+  if (!c) return { state: "a_creer", contractId: null, reference: null, completeness: null, submittedAt: null, pendingAmendment: null };
   const pending = c.amendments.find((a) => a.status === "brouillon" || a.status === "a_signer") ?? null;
   return {
     state: c.status as Exclude<ContractStatus, "annule">,
     contractId: c.id,
     reference: c.reference,
     completeness: c.status === "brouillon" ? build(t, c, now).contract.completeness.percent : null,
-    pendingAmendment: pending ? { id: pending.id, reference: pending.reference, status: pending.status } : null,
+    submittedAt: c.submittedAt,
+    pendingAmendment: pending ? { id: pending.id, reference: pending.reference, status: pending.status, submittedAt: pending.submittedAt } : null,
   };
 }
 
@@ -1191,24 +1208,59 @@ function newRecord(t: TenantState, studentId: string, createdAt: Date, createdBy
  * « Créer le contrat » for a student of the school: a draft with its reference, the unit prices
  * and the duration of the Réglages, the cancellation rule of the booking rules. Codes
  * "introuvable", "archive", "contrat_existant" (a contract in progress or signed: its reference).
+ * From a quote, its lines are the formula of the draft: the contract already made from this quote
+ * is given back, and a draft still without a formula is completed.
  */
-export function writeCreateContract(tenantSlug: string, actor: User, studentId: string, now: Date): ActionResult<{ contract: TrainingContract }> {
+export function writeCreateContract(
+  tenantSlug: string,
+  actor: User,
+  studentId: string,
+  now: Date,
+  quote?: Pick<BillingDocument, "number" | "lines">,
+): ActionResult<{ contract: TrainingContract }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
   if (s.profile.archived) return { ok: false, code: "archive", error: "Ce dossier est archivé : réactivez-le avant de créer son contrat." };
   const existing = stateOf(t).contracts.find((c) => c.studentId === studentId && c.status !== "annule");
-  if (existing) {
+  if (existing && quote && existing.quoteNumber === quote.number) return { ok: true, data: { contract: build(t, existing, now).contract } };
+  if (existing && !(quote && existing.status === "brouillon" && !existing.formula)) {
     return {
       ok: false,
       code: "contrat_existant",
       error: `${fullName(s.profile)} a déjà un contrat (${existing.reference}, ${CONTRACT_STATUS_LABELS[existing.status].toLowerCase()}) : reprenez-le ou proposez un avenant.`,
     };
   }
-  const c = newRecord(t, studentId, now, fullName(actor), now);
-  stateOf(t).contracts.push(c);
-  addEvent(t, c, fullName(actor), `Brouillon créé pour ${fullName(s.profile)}`, now);
+  const c = existing ?? newRecord(t, studentId, now, fullName(actor), now);
+  if (!existing) {
+    stateOf(t).contracts.push(c);
+    addEvent(t, c, fullName(actor), `Brouillon créé pour ${fullName(s.profile)}`, now);
+  }
+  if (quote) {
+    retainQuote(t, c, s, quote, now);
+    addEvent(t, c, fullName(actor), `Formule et prix repris du devis ${quote.number}`, now);
+  }
   return { ok: true, data: { contract: build(t, c, now).contract } };
+}
+
+/** The quote's lines become the contract's: under the catalogue formula they come from, else as a custom one. */
+function retainQuote(t: TenantState, c: ContractRecord, s: StudentRecord, quote: Pick<BillingDocument, "number" | "lines">, now: Date): void {
+  const catalogue = readFormulaCatalogue(t.slug, now);
+  const keyOf = (l: { label: string; quantity: number; unitPriceHt: number; vatRate: number }) => `${l.label}|${l.quantity}|${l.unitPriceHt}|${l.vatRate}`;
+  const wanted = quote.lines.map(keyOf).join("\n");
+  const { training, gearbox } = s.profile;
+  const formula = catalogue.find((f) => f.lines.map(keyOf).join("\n") === wanted && incompatibility(f, training, gearbox) === null);
+  // A quote line has no unit nor « Conduite » flag: those of the same catalogue line, else from its label.
+  const known = catalogue.flatMap((f) => f.lines);
+  c.quoteNumber = quote.number;
+  c.formula = formula
+    ? { formulaId: formula.id, name: formula.name, code: formula.code || null, tracks: [...formula.tracks], gearbox: formula.gearbox }
+    : { formulaId: null, name: `Formule du devis ${quote.number}`, code: null, tracks: [training], gearbox };
+  c.lines = quote.lines.map(({ label, quantity, unitPriceHt, vatRate }) => {
+    const { unit, driving } = known.find((l) => l.label === label) ?? inferLine({ label });
+    return { label, quantity, unit, unitPriceHt, vatRate, driving };
+  });
+  refreshSchedule(c, now);
 }
 
 /** Common checks of a draft write: the contract, a draft. */
@@ -1287,8 +1339,8 @@ export function writeSaveContractEvaluation(
       fieldErrors["evaluation.hours"] = "Heures évaluées entre 1 et 80, par demi-heure.";
     }
     const points = entry.practicalPoints;
-    if (points !== null && points !== undefined && (!Number.isInteger(points) || points < 0 || points > 50)) {
-      fieldErrors["evaluation.practicalPoints"] = "Score pratique entier entre 0 et 50, ou laissez vide.";
+    if (points !== null && points !== undefined && (!Number.isFinite(points) || points < 0 || points > GRID_MAX)) {
+      fieldErrors["evaluation.practicalPoints"] = `Score entre 0 et ${GRID_MAX}, ou laissez vide.`;
     }
     if (date && !fieldErrors["evaluation.hours"] && !fieldErrors["evaluation.practicalPoints"]) {
       manual = { date, hours, practicalPoints: points ?? null };
@@ -1603,6 +1655,7 @@ function freeze(t: TenantState, c: ContractRecord, s: StudentRecord, now: Date):
     profile: s.profile.training,
     gearbox: s.profile.gearbox,
     evaluation: liveEvaluation(t, c, now),
+    evaluationSheet: liveEvaluationSheet(t, c, now),
     signerNames,
   };
   c.signers = rolesFor(student.isMinor).map((role) => ({ role, signature: null, remote: null }));
@@ -1647,7 +1700,7 @@ const SIGNATURE_POINTS_MAX = 600;
 const CODE_ATTEMPTS_MAX = 5;
 
 /** A drawn signature (moniteur pad): PNG data URL of 200 Ko at most, or normalized strokes. Null when unreadable. */
-function checkDrawing(value: unknown): FieldSignature | null {
+export function checkDrawing(value: unknown): FieldSignature | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (v.format === "png") return typeof v.dataUrl === "string" && checkSignature(v.dataUrl) === null ? { format: "png", dataUrl: v.dataUrl } : null;
@@ -1666,6 +1719,18 @@ function checkDrawing(value: unknown): FieldSignature | null {
     strokes.push(list);
   }
   return points >= 4 && points <= SIGNATURE_POINTS_MAX ? { format: "strokes", strokes } : null;
+}
+
+/** The SMS code typed before a remote signature (mock: 123456): null when right, each wrong one counts. */
+export function checkSmsCode(sent: { codeSentAt: string | null; attempts: number } | undefined, typed: unknown): Failure | null {
+  if (!sent?.codeSentAt) return { ok: false, code: "code_requis", error: "Demandez d'abord le code de signature : il est envoyé par SMS." };
+  if (sent.attempts >= CODE_ATTEMPTS_MAX) return { ok: false, code: "code_bloque", error: "Trop d'essais : demandez un nouveau code." };
+  if (String(typed ?? "").replace(/\s/g, "") === MOCK_SIGNATURE_CODE) return null;
+  sent.attempts++;
+  const left = CODE_ATTEMPTS_MAX - sent.attempts;
+  return left > 0
+    ? { ok: false, code: "code_invalide", error: `Code incorrect : il vous reste ${left} essai${left > 1 ? "s" : ""}.` }
+    : { ok: false, code: "code_bloque", error: "Trop d'essais : demandez un nouveau code." };
 }
 
 type Target = { c: ContractRecord; a: AmendmentRecord | null; signers: SignerRecord[] };
@@ -1914,16 +1979,8 @@ function signRemote(
 ): ActionResult<{ contract: ClientContract; sealed: boolean }> {
   const found = remoteTargetOf(t, c, role, amendmentId);
   if ("ok" in found) return found;
-  const remote = found.signer.remote!;
-  if (!remote.codeSentAt) return { ok: false, code: "code_requis", error: "Demandez d'abord le code de signature : il est envoyé par SMS." };
-  if (remote.attempts >= CODE_ATTEMPTS_MAX) return { ok: false, code: "code_bloque", error: "Trop d'essais : demandez un nouveau code." };
-  if (String(input?.code ?? "").replace(/\s/g, "") !== MOCK_SIGNATURE_CODE) {
-    remote.attempts++;
-    const left = CODE_ATTEMPTS_MAX - remote.attempts;
-    return left > 0
-      ? { ok: false, code: "code_invalide", error: `Code incorrect : il vous reste ${left} essai${left > 1 ? "s" : ""}.` }
-      : { ok: false, code: "code_bloque", error: "Trop d'essais : demandez un nouveau code." };
-  }
+  const wrongCode = checkSmsCode(found.signer.remote!, input?.code);
+  if (wrongCode) return wrongCode;
   const result = sign(t, found.target, role, input?.signature, input?.acknowledged, "distance", signerName, input?.device, now);
   if (!result.ok) return result;
   return { ok: true, data: { contract: clientView(t, c, { role }, now), sealed: result.data.sealed } };
@@ -2218,7 +2275,7 @@ export function seedContracts(t: TenantState, now: Date, pay: SeedPay): void {
     stateOf(t).contracts.push(c);
     c.events.push({ at: created.toISOString(), actor: assistanteName, summary: `Brouillon créé pour ${fullName(mehdi.profile)}` });
     c.evaluationMode = "bureau";
-    c.manualEvaluation = { date: dayKey(parisTime(now, -53, 12).toISOString()), hours: 30, practicalPoints: 30 };
+    c.manualEvaluation = { date: dayKey(parisTime(now, -53, 12).toISOString()), hours: 30, practicalPoints: 16.8 };
     c.startDate = dayKey(parisTime(now, -49, 12).toISOString());
     c.formula = { formulaId: b30.id, name: b30.name, code: b30.code || null, tracks: [...b30.tracks], gearbox: b30.gearbox };
     c.lines = b30.lines.map((l) => ({ label: l.label, quantity: l.quantity, unit: l.unit, unitPriceHt: l.unitPriceHt, vatRate: l.vatRate, driving: l.driving }));

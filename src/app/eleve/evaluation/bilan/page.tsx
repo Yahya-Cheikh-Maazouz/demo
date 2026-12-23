@@ -1,11 +1,13 @@
+import { Download, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/ui/back-link";
+import { buttonStyles } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { BilanDocument, BilanDocumentSkeleton } from "@/features/evaluation/bilan-document";
+import { SheetTracker } from "@/features/evaluation/sheet-tracker";
 import { getStartingEvaluationBilan } from "@/lib/api/evaluation";
 import { getTenant } from "@/lib/tenant";
 
@@ -22,21 +24,26 @@ body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bil
 body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
 }`;
 
-type Props = PageProps<"/eleve/evaluation/bilan">;
-
 /** The sheet once the student signed it; 404 before (the API returns nothing). */
-async function BilanContent({ print }: { print: Promise<boolean> }) {
-  const [bilan, tenant, autoPrint] = await Promise.all([getStartingEvaluationBilan(), getTenant(), print]);
+async function BilanContent() {
+  const [bilan, tenant] = await Promise.all([getStartingEvaluationBilan(), getTenant()]);
   if (!bilan) notFound();
-  const fileName = `Fiche d'évaluation de départ - ${bilan.student.firstName} ${bilan.student.lastName}`;
   return (
     <>
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 print:hidden">
-        <PrintButton fileName={fileName} label="Générer la fiche PDF" className="w-full sm:w-auto" />
-        <p className="text-sm text-ink-muted">Pour un PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d&apos;impression.</p>
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row print:hidden">
+        <a data-ui-button="" href="/eleve/evaluation/bilan/pdf" className={buttonStyles()}>
+          <Download className="size-4" aria-hidden />
+          Télécharger ma fiche (PDF)
+        </a>
+        <PrintButton
+          fileName={`Fiche d'évaluation de départ - ${bilan.student.firstName} ${bilan.student.lastName}`}
+          label="Imprimer"
+          variant="secondary"
+          icon={<Printer className="size-4" aria-hidden />}
+        />
       </div>
       <BilanDocument bilan={bilan} schoolName={tenant?.name ?? bilan.school.legalName} initials={tenant?.logoInitials ?? ""} />
-      {autoPrint && <AutoPrint fileName={fileName} />}
+      <SheetTracker />
     </>
   );
 }
@@ -44,11 +51,10 @@ async function BilanContent({ print }: { print: Promise<boolean> }) {
 /**
  * Printable evaluation sheet of the student (« Générer la fiche PDF », article R. 213-3 du Code de
  * la route), available once they signed it: the basis of the quote and of the training contract.
- * The button (or ?imprimer=1, from the evaluation page) opens the print dialog; the button and
- * the app shell are hidden on paper.
+ * « Télécharger » gives the file (./pdf/route.ts), « Imprimer » opens the print dialog; the buttons
+ * and the app shell are hidden on paper.
  */
-export default function EvaluationBilanPage({ searchParams }: Props) {
-  const print = searchParams.then((s) => s.imprimer === "1");
+export default function EvaluationBilanPage() {
   return (
     <div data-evaluation-bilan className="w-full">
       <style>{PRINT_CSS}</style>
@@ -61,7 +67,7 @@ export default function EvaluationBilanPage({ searchParams }: Props) {
           </>
         }
       >
-        <BilanContent print={print} />
+        <BilanContent />
       </Suspense>
     </div>
   );

@@ -1,318 +1,218 @@
 import Link from "next/link";
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  BellRing,
-  Check,
-  CircleAlert,
-  CircleCheck,
-  CirclePause,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  Filter,
-  MoreHorizontal,
-  Plus,
-  CalendarPlus,
-  Banknote,
-  Settings2,
-  ShieldCheck,
-  UsersRound,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { ButtonLink, buttonStyles } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import type { ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, CircleAlert, Plus } from "lucide-react";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { compact } from "@/features/relances/compact";
+import { Tag } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
-import { dayKey, formatCurrency, formatDateShort, formatDayMonthShortYear, formatHours, formatTime, maskNeph } from "@/lib/format";
-import { STUDENT_CONTRACT_STATE_LABELS } from "@/lib/contract-rules";
-import { studentIssues, studentReminderReason, studentStatusOf } from "@/lib/student-status";
-import { reminderReasons, type JournalEntry, type ReminderReason, type ReminderRules } from "@/lib/student-reminders";
+import { dayKey, formatCurrency, formatDateShort, formatDayMonthShortYear, formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
+import { DELIVERY_LABELS } from "@/lib/student-reminders";
+import { canBeReminded, isActiveStudent, studentBadges, studentIssues } from "@/lib/student-status";
 import type { Instructor, StudentDirectoryRow } from "@/lib/types";
-import { TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
-import { STUDENT_FILTERS, TRAINING_FILTERS, filterStudents, studentsHref, type StudentQuery, type StudentSort } from "./student-filters";
-import { StudentExportButton } from "./student-export-button";
-import { StudentPageCheckbox, StudentRowCheckbox, StudentSelectionCount, StudentSelectionProvider } from "./student-selection";
-import { ArchiveButton } from "./archive-button";
-import { ReminderModeToggle } from "./reminder-mode-toggle";
-import { StudentReminderControl } from "./student-reminder-control";
+import { ExportLink, FiltersPopover, NephCell, RememberList, ReminderMode } from "./list-controls";
+import { RowActions, type RowRights } from "./row-actions";
+import { countStudents, selectStudents, STUDENT_FILTERS, studentsHref, trainingLabelOf, type StudentQuery, type StudentSort } from "./student-filters";
+import { StudentPageCheckbox, StudentRowCheckbox, StudentSelectionProvider } from "./student-selection";
+
+const PER_PAGE = 20;
 
 type Props = {
   rows: StudentDirectoryRow[];
   instructors: Instructor[];
+  financers: string[];
   query: StudentQuery;
   showFinances: boolean;
-  reminders?: ReminderRules;
-  canManageReminders: boolean;
-  canAddStudents: boolean;
-  canPlanLessons: boolean;
-  canCollectPayments: boolean;
+  /** Automatique (true) or Manuel. */
+  auto: boolean;
+  canManageMode: boolean;
+  rights: RowRights;
+  /** Limit of the school's plan, when it is close. */
+  notice: ReactNode;
   now: string;
 };
 
-const selectStyles = "h-9 w-full min-w-0 rounded-lg border border-line-strong bg-surface px-2.5 text-sm text-ink focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15";
+type RowProps = Pick<Props, "auto" | "rights" | "showFinances" | "now"> & { row: StudentDirectoryRow; listKey: string };
 
-function initials(firstName: string, lastName: string) {
-  return `${firstName.slice(0, 1)}${lastName.slice(0, 1)}`.toLocaleUpperCase("fr-FR");
+/** « Il y a 2 jours »: the latest lesson given. */
+function activityLabel(row: StudentDirectoryRow, now: string) {
+  if (!row.lastLessonAt) return "Aucune activité";
+  const days = Math.round((Date.parse(dayKey(now)) - Date.parse(dayKey(row.lastLessonAt))) / 86_400_000);
+  return days <= 1 ? formatRelativeDay(row.lastLessonAt, now) : `Il y a ${days} jours`;
 }
 
-function StudentIdentity({ row }: { row: StudentDirectoryRow }) {
-  const subtitle = row.contract.state !== "signe_verrouille"
-    ? STUDENT_CONTRACT_STATE_LABELS[row.contract.state]
-    : row.neph
-      ? `NEPH ${maskNeph(row.neph)}`
-      : "NEPH manquant";
+/** Stage under way (1 to 4) and its wording. */
+function pathOf(row: StudentDirectoryRow): { step: number; label: string } {
+  if (row.pipeline === "examen_planifie") return { step: 4, label: "Examen planifié" };
+  if (row.readyForExam) return { step: 4, label: "Prêt · examen à planifier" };
+  if (row.pipeline === "conduite") return { step: 4, label: "Conduite en cours" };
+  if (row.pipeline === "code") return { step: 3, label: "Code en cours" };
+  const incomplete = row.prospect || !row.neph || row.documents.validated < row.documents.total;
+  return incomplete ? { step: 1, label: "Dossier incomplet" } : { step: 2, label: "Dossier complet" };
+}
+
+const nameOf = (row: StudentDirectoryRow) => `${row.firstName} ${row.lastName}`;
+const fileHref = (row: StudentDirectoryRow) => (row.prospect ? `/gestion/eleves/nouveau?prospect=${encodeURIComponent(row.id)}` : `/gestion/eleves/${row.id}`);
+
+function Initials({ children, small }: { children: string; small?: boolean }) {
+  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft text-[9px]" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px]")}>{children}</span>;
+}
+
+function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "listKey">) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-        {initials(row.firstName, row.lastName)}
-      </span>
+      <Initials>{initials(row.firstName, row.lastName)}</Initials>
       <div className="min-w-0">
-        <Link href={`/gestion/eleves/${row.id}`} className="block truncate text-sm font-semibold text-ink hover:text-brand hover:underline">
-          {row.firstName} {row.lastName}
-        </Link>
-        <p className="truncate text-[11px] text-ink-subtle">Permis {TRAINING_PROFILE_META[row.training].short} · {subtitle}</p>
-        <div className="mt-1 hidden xl:block 2xl:hidden"><JourneyProgress row={row} /></div>
+        <Link href={fileHref(row)} className="block text-[13px] leading-[1.35] font-bold text-ink hover:text-brand">{nameOf(row)}</Link>
+        <p className="text-xs leading-[1.4] font-semibold text-ink-muted">{trainingLabelOf(row)}{row.prospect ? " · Prospect" : ""}</p>
+        {row.neph
+          ? <NephCell key={listKey} studentId={row.id} name={nameOf(row)} masked={maskNeph(row.neph)} canReveal={rights.manage} />
+          : !row.prospect && <p className="text-xs font-medium text-ink-muted">NEPH : {rights.manage ? <Link href={`${fileHref(row)}?onglet=dossier#neph`} className="text-warning underline-offset-2 hover:underline">À renseigner</Link> : "À renseigner"}</p>}
       </div>
     </div>
   );
 }
 
-function StudentAlerts({ row, now, inactivityDays, lastReminder }: { row: StudentDirectoryRow; now: string; inactivityDays: number; lastReminder: JournalEntry | null }) {
-  const items = studentIssues(row, now, inactivityDays);
-  if (!items.length) return <>
-    <Badge tone="success" icon={Check}>Dossier à jour</Badge>
-    {lastReminder && <ReminderSummary entry={lastReminder} />}
-  </>;
+function Path({ row }: { row: StudentDirectoryRow }) {
+  const { step, label } = pathOf(row);
   return (
-    <div className="min-w-0">
-      <div className="grid min-w-0 gap-1">
-        {items.map((item) => <Badge key={item.key} tone={item.tone} title={item.label} className="min-h-5 w-full justify-center whitespace-normal break-words rounded-lg px-1.5 py-0.5 text-center text-[9px] leading-tight">{item.label}</Badge>)}
+    <div className="max-w-[136px]">
+      <div aria-hidden className="grid grid-cols-4 gap-[3px]">
+        {[1, 2, 3, 4].map((n) => <span key={n} className={cn("h-1 rounded-full", n < step ? "bg-[#0b5a4e]" : n === step ? "bg-[#6dbbab]" : "bg-[#dde4e2]")} />)}
       </div>
-      {lastReminder && <ReminderSummary entry={lastReminder} />}
+      <p className="mt-0.5 text-xs leading-[1.35] font-medium text-ink-muted">{label}</p>
     </div>
   );
 }
 
-function ReminderSummary({ entry }: { entry: JournalEntry }) {
-  return <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-ink-subtle" title={`Dernière relance · ${formatDateShort(entry.date)} · ${entry.channel} · ${entry.result}`}>
-    Dernière relance · {formatDateShort(entry.date)} · {entry.channel} · {entry.simulation ? "Simulation locale" : entry.result}
-  </p>;
+function Hours({ row }: { row: StudentDirectoryRow }) {
+  if (row.packageHours === null) return <p className="text-xs font-medium text-ink-muted">À renseigner</p>;
+  const share = Math.min(100, (row.completedHours / row.packageHours) * 100);
+  return (
+    <div className="max-w-[60px]">
+      <p className="text-[13px] font-semibold whitespace-nowrap text-ink-muted tabular-nums">{formatHours(row.completedHours).replace(/\sh$/, "")} / {formatHours(row.packageHours)}</p>
+      <div aria-hidden className="mt-1 h-1 rounded-full bg-[#dde4e2]"><div className="h-full rounded-full bg-[#0b5a4e]" style={{ width: `${share}%` }} /></div>
+    </div>
+  );
 }
 
-function StudentAutomatedActions({ row, reminders, now, canManageStudents, canPlanLessons, canCollectPayments }: { row: StudentDirectoryRow; reminders?: ReminderRules; now: string; canManageStudents: boolean; canPlanLessons: boolean; canCollectPayments: boolean }) {
-  const reason = studentReminderReason(row, now, reminders?.inactivityDays ?? 28);
-  const automaticRule = Boolean(reason && reminders?.enabled && reminders[reason]?.automatic);
-  const label = automaticRule ? "Suivi auto" : reason ? "À préparer" : "Aucune relance";
-
+function NextLesson({ row, now }: { row: StudentDirectoryRow; now: string }) {
   return (
-    <div className="flex min-w-0 items-center justify-between gap-0.5">
-      <div className="min-w-0">
-        <p className="flex min-w-0 items-center gap-1 truncate text-[10px] font-medium text-ink-muted" title={automaticRule ? "Règle activée ; moteur d’envoi indisponible." : label}>
-          {automaticRule && <ShieldCheck className="size-3 shrink-0 text-brand" aria-hidden />}
-          <span className="truncate">{label}</span>
+    <>
+      {row.nextLesson
+        ? <p className="text-[13px] font-bold text-ink">{formatDayMonthShortYear(row.nextLesson)} · {formatTime(row.nextLesson)}</p>
+        : <p className="text-[13px] font-bold text-[#8a4b1a]">Aucune</p>}
+      <p className="text-xs font-semibold text-ink-muted">{activityLabel(row, now)}</p>
+    </>
+  );
+}
+
+function Referent({ row }: { row: StudentDirectoryRow }) {
+  return (
+    <p className="flex items-center gap-1.5 text-[13px] leading-[1.3] text-ink-muted">
+      <Initials small>{row.referent ? initials(row.referent.firstName, row.referent.lastName) : "?"}</Initials>
+      {row.referent ? `${row.referent.firstName} ${row.referent.lastName}` : "Non affecté"}
+    </p>
+  );
+}
+
+function Money({ row, showFinances }: { row: StudentDirectoryRow; showFinances: boolean }) {
+  return (
+    <>
+      {showFinances && <p className={cn("text-[13px] font-bold tabular-nums", row.overdue ? "text-danger" : "text-ink")}>{formatCurrency(row.amountDue ?? 0, { round: true })}</p>}
+      <p className="text-xs font-semibold text-ink-muted">{row.financer}</p>
+    </>
+  );
+}
+
+function Status({ row, now }: { row: StudentDirectoryRow; now: string }) {
+  return <div className="flex flex-col items-start gap-1">{studentBadges(row, now).map((b, i) => <Tag key={b.label} tone={b.tone} strong={i === 0}>{b.label}</Tag>)}</div>;
+}
+
+function Issues({ row }: { row: StudentDirectoryRow }) {
+  const { last } = row.followUp;
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {studentIssues(row).map((b) => <Tag key={b.label} tone={b.tone}>{b.label}</Tag>)}
+      {last && (
+        <p className="text-xs leading-[1.35] font-medium text-ink-muted">
+          Dernière relance · {formatDateShort(last.date)} · {last.channel} · {last.delivery ? DELIVERY_LABELS[last.delivery] : last.result}
         </p>
-        <StudentReminderControl
-          studentId={row.id}
-          firstName={row.firstName}
-          email={row.email}
-          phone={row.phone}
-          reason={reason}
-          automatic={automaticRule}
-          canManage={canManageStudents}
-          hasHistory={Boolean(row.lastReminder)}
-          compact
-          defaultChannel={reason ? reminders?.[reason]?.channel ?? "E-mail" : "E-mail"}
-        />
-      </div>
-      <StudentRowMenu row={row} canManageStudents={canManageStudents} canPlanLessons={canPlanLessons} canCollectPayments={canCollectPayments} />
+      )}
     </div>
   );
 }
 
-function JourneyProgress({ row }: { row: StudentDirectoryRow }) {
-  const stage = row.readyForExam || row.pipeline === "examen_planifie" ? 4 : row.pipeline === "conduite" ? 3 : row.pipeline === "code" ? 2 : 1;
-  const label = row.readyForExam && row.pipeline !== "examen_planifie"
-    ? "Prêt · examen à planifier"
-    : row.pipeline === "inscrit" ? "Inscription en cours" : `${row.pipelineLabel} en cours`;
+function Actions({ row, auto, rights, now }: Pick<RowProps, "row" | "auto" | "rights" | "now">) {
+  const { last, paused } = row.followUp;
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex gap-1" aria-label={`Étape ${stage} sur 4`}>
-        {Array.from({ length: 4 }, (_, index) => <span key={index} className={cn("h-1.5 flex-1 rounded-full", index < stage ? index === stage - 1 ? "bg-brand/55" : "bg-brand" : "bg-line")} />)}
-      </div>
-      <p className="truncate text-[11px] font-medium text-ink-muted">{label}</p>
-    </div>
+    <RowActions
+      auto={auto}
+      rights={rights}
+      student={{
+        id: row.id,
+        name: nameOf(row),
+        detail: row.fileReference ? `${trainingLabelOf(row)} · Dossier n° ${row.fileReference}` : `${trainingLabelOf(row)} · Prospect`,
+        state: row.prospect ? "prospect" : row.archived ? "archive" : row.inactive ? "inactif" : "actif",
+        remindable: canBeReminded(row),
+        paused,
+        lastReminder: last ? formatRelativeDay(last.date, now) : null,
+        actionCount: row.actionCount,
+        quote: row.prospect ? row.contract.reference : null,
+      }}
+    />
   );
 }
 
-function HoursProgress({ row }: { row: StudentDirectoryRow }) {
-  const purchased = Math.max(0, row.balance.paidHours);
-  const completed = Math.max(0, row.completedHours);
-  const percent = purchased > 0 ? Math.min(100, Math.round((completed / purchased) * 100)) : 0;
+const CELL = "px-1.5 py-2 align-middle first:pl-3 last:pr-2";
+
+function DesktopRow({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
-    <div className="min-w-0 space-y-1">
-      <p className="whitespace-nowrap text-xs font-semibold tabular-nums text-ink">{formatHours(completed)} <span className="font-normal text-ink-subtle">/ {formatHours(purchased)}</span></p>
-      <div className="h-1 overflow-hidden rounded-full bg-subtle" aria-label={`${percent} % du forfait consommé`}><div className={cn("h-full rounded-full", row.lowCredit ? "bg-warning" : "bg-brand")} style={{ width: `${percent}%` }} /></div>
-    </div>
-  );
-}
-
-function daysSince(iso: string | null, now: string) {
-  if (!iso) return null;
-  return Math.max(0, Math.floor((Date.parse(`${dayKey(now)}T00:00:00Z`) - Date.parse(`${dayKey(iso)}T00:00:00Z`)) / 86_400_000));
-}
-
-function lastLessonLabel(row: StudentDirectoryRow, now: string) {
-  const days = daysSince(row.lastLessonAt, now);
-  if (days === null) return "Aucune leçon";
-  if (days === 0) return "Aujourd’hui";
-  if (days === 1) return "Il y a 1 jour";
-  return `Il y a ${days} jours`;
-}
-
-function StudentRowMenu({ row, canManageStudents, canPlanLessons, canCollectPayments }: { row: StudentDirectoryRow; canManageStudents: boolean; canPlanLessons: boolean; canCollectPayments: boolean }) {
-  return (
-    <details className="group relative">
-      <summary
-        className={cn(buttonStyles({ variant: "ghost", size: "sm" }), "size-8 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden")}
-        aria-label={`Actions pour ${row.firstName} ${row.lastName}`}
-        title="Actions"
-      >
-        <MoreHorizontal className="size-4" aria-hidden />
-      </summary>
-      <div className="absolute right-0 top-full z-30 mt-1 flex min-w-48 flex-col rounded-xl border border-line bg-surface p-1.5 shadow-raised">
-        <Link href={`/gestion/eleves/${row.id}`} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink hover:bg-subtle">
-          <UsersRound className="size-3.5 text-ink-subtle" aria-hidden /> Ouvrir le dossier
-        </Link>
-        {!row.archived && canPlanLessons && <>
-          <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(row.id)}`} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink hover:bg-subtle">
-            <CalendarPlus className="size-3.5 text-ink-subtle" aria-hidden /> Planifier une leçon
-          </Link>
-        </>}
-        {!row.archived && canCollectPayments && <>
-          <Link href={`/gestion/caisse?eleve=${encodeURIComponent(row.id)}`} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink hover:bg-subtle">
-            <Banknote className="size-3.5 text-ink-subtle" aria-hidden /> Enregistrer un paiement
-          </Link>
-        </>}
-        {canManageStudents && <div className="mt-1 border-t border-line pt-1">
-          <ArchiveButton studentId={row.id} archived={row.archived} name={`${row.firstName} ${row.lastName}`} />
-        </div>}
-      </div>
-    </details>
-  );
-}
-
-function StudentRowDesktop({ row, showFinances, reminders, now, canManageStudents, canPlanLessons, canCollectPayments }: { row: StudentDirectoryRow; showFinances: boolean; reminders?: ReminderRules; now: string; canManageStudents: boolean; canPlanLessons: boolean; canCollectPayments: boolean }) {
-  const nextInstructor = row.nextInstructor ?? row.referent;
-  const inactivityDays = reminders?.inactivityDays ?? 28;
-  const status = studentStatusOf(row, now, inactivityDays);
-  return (
-    <tr className="group border-t border-line/80 align-middle hover:bg-subtle/45">
-      <td className="w-[3%] overflow-hidden px-1.5 py-2 text-center"><StudentRowCheckbox id={row.id} name={`${row.firstName} ${row.lastName}`} /></td>
-      <td className="w-[23%] overflow-hidden px-2 py-2 2xl:w-[17%]"><StudentIdentity row={row} /></td>
-      <td className="hidden w-[11%] overflow-hidden px-2 py-2 2xl:table-cell"><JourneyProgress row={row} /></td>
-      <td className="w-[9%] overflow-hidden px-2 py-2 2xl:w-[8%]"><HoursProgress row={row} /></td>
-      <td className="w-[10%] overflow-hidden px-2 py-2 text-xs 2xl:w-[10%]">
-        {row.nextLesson ? <><p className="font-semibold text-ink">{formatDayMonthShortYear(row.nextLesson)}</p><p className="text-ink-muted">{formatTime(row.nextLesson)}</p></> : <><p className="font-medium text-ink-muted">Aucune</p><p className="text-[11px] text-ink-subtle">{lastLessonLabel(row, now)}</p></>}
+    <tr className="border-t border-line odd:bg-surface even:bg-[#f1f4f4]">
+      <td className={CELL}>
+        <div className="flex items-center gap-2.5">
+          <StudentRowCheckbox id={row.id} name={nameOf(row)} />
+          <Identity row={row} rights={rights} listKey={listKey} />
+        </div>
       </td>
-      <td className="w-[12%] overflow-hidden px-2 py-2 2xl:w-[11%]">
-        {nextInstructor ? <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted"><span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-subtle text-[9px] font-semibold">{initials(nextInstructor.firstName, nextInstructor.lastName)}</span><span className="truncate">{nextInstructor.firstName} {nextInstructor.lastName}</span></span> : <span className="text-xs text-ink-subtle">Non affecté</span>}
-      </td>
-      <td className="w-[8%] overflow-hidden px-2 py-2 text-xs 2xl:w-[7%]">
-        {showFinances && row.amountDue !== null ? <><p className={cn("whitespace-nowrap font-semibold tabular-nums", row.overdue ? "text-danger" : row.amountDue > 0 ? "text-warning" : "text-ink")}>{formatCurrency(row.amountDue, { round: true })}</p><p className="truncate text-[11px] text-ink-subtle">{row.financer || "Personnel"}</p></> : <><p className="truncate font-medium">{row.financer || "Personnel"}</p><p className="text-[11px] text-ink-subtle">Financeur</p></>}
-      </td>
-      <td className="w-[7%] overflow-hidden px-1 py-2 text-center 2xl:w-[7%]"><Badge tone={status.tone} className="max-w-full whitespace-normal break-words rounded-full px-1.5 py-0.5 text-center text-[9px]">{status.label}</Badge></td>
-      <td className="w-[16%] overflow-hidden px-1.5 py-2 2xl:w-[15%]"><StudentAlerts row={row} now={now} inactivityDays={inactivityDays} lastReminder={row.lastReminder} /></td>
-      <td className="w-[12%] overflow-hidden px-1 py-2 2xl:w-[11%]">
-        <StudentAutomatedActions row={row} reminders={reminders} now={now} canManageStudents={canManageStudents} canPlanLessons={canPlanLessons} canCollectPayments={canCollectPayments} />
-      </td>
+      <td className={CELL}><Path row={row} /></td>
+      <td className={CELL}><Hours row={row} /></td>
+      <td className={CELL}><NextLesson row={row} now={now} /></td>
+      <td className={CELL}><Referent row={row} /></td>
+      <td className={CELL}><Money row={row} showFinances={showFinances} /></td>
+      <td className={CELL}><Status row={row} now={now} /></td>
+      <td className={CELL}><Issues row={row} /></td>
+      <td className={CELL}><Actions row={row} auto={auto} rights={rights} now={now} /></td>
     </tr>
   );
 }
 
-function StudentCardMobile({ row, showFinances, reminders, now, canManageStudents, canPlanLessons, canCollectPayments }: { row: StudentDirectoryRow; showFinances: boolean; reminders?: ReminderRules; now: string; canManageStudents: boolean; canPlanLessons: boolean; canCollectPayments: boolean }) {
-  const nextInstructor = row.nextInstructor ?? row.referent;
-  const inactivityDays = reminders?.inactivityDays ?? 28;
-  const status = studentStatusOf(row, now, inactivityDays);
-  const reason = studentReminderReason(row, now, inactivityDays);
-  const automaticRule = Boolean(reason && reminders?.enabled && reminders[reason]?.automatic);
+function PhoneCard({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
-    <li className="rounded-xl border border-line bg-surface p-3 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-2"><StudentRowCheckbox id={row.id} name={`${row.firstName} ${row.lastName}`} /><StudentIdentity row={row} /></div>
-        <div className="flex shrink-0 items-center gap-1"><Badge tone={status.tone} className="rounded-full">{status.label}</Badge><StudentRowMenu row={row} canManageStudents={canManageStudents} canPlanLessons={canPlanLessons} canCollectPayments={canCollectPayments} /></div>
+    <li className="space-y-2.5 border-t border-line p-3 first:border-t-0 even:bg-[#f1f4f4]">
+      <div className="flex items-start justify-between gap-2">
+        <Identity row={row} rights={rights} listKey={listKey} />
+        <StudentRowCheckbox id={row.id} name={nameOf(row)} />
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-subtle/60 p-2.5 text-xs">
-        <div><p className="mb-1 text-ink-subtle">Parcours</p><JourneyProgress row={row} /></div>
-        <div><p className="mb-1 text-ink-subtle">Heures</p><HoursProgress row={row} /></div>
-        <div><p className="mb-1 text-ink-subtle">Prochaine leçon</p><p className="font-medium">{row.nextLesson ? `${formatDateShort(row.nextLesson)} · ${formatTime(row.nextLesson)}` : `Aucune · ${lastLessonLabel(row, now)}`}</p></div>
-        <div><p className="mb-1 text-ink-subtle">Moniteur</p><p className="font-medium">{nextInstructor ? `${nextInstructor.firstName} ${nextInstructor.lastName}` : "Non affecté"}</p></div>
-        <div><p className="mb-1 text-ink-subtle">{showFinances ? "Solde dû" : "Financeur"}</p><p className="font-semibold">{showFinances && row.amountDue !== null ? formatCurrency(row.amountDue, { round: true }) : row.financer || "Personnel"}</p></div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+        <Path row={row} />
+        <Hours row={row} />
+        <div><NextLesson row={row} now={now} /></div>
+        <div><Money row={row} showFinances={showFinances} /></div>
+        <Status row={row} now={now} />
+        <Issues row={row} />
       </div>
-      <div className="mt-2 space-y-2">
-        <StudentAlerts row={row} now={now} inactivityDays={inactivityDays} lastReminder={row.lastReminder} />
-        <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-          <span className="text-[11px] font-medium text-ink-muted">{automaticRule ? "Suivi auto" : "Mode manuel"}</span>
-          <StudentReminderControl studentId={row.id} firstName={row.firstName} email={row.email} phone={row.phone} reason={reason} automatic={automaticRule} canManage={canManageStudents} hasHistory={Boolean(row.lastReminder)} defaultChannel={reason ? reminders?.[reason]?.channel ?? "E-mail" : "E-mail"} />
-        </div>
-      </div>
+      <Referent row={row} />
+      <Actions row={row} auto={auto} rights={rights} now={now} />
     </li>
-  );
-}
-
-function FiltersMenu({ query, instructors, financers }: { query: StudentQuery; instructors: Instructor[]; financers: string[] }) {
-  return (
-    <details className="group relative">
-      <summary className={cn(buttonStyles({ variant: "secondary", size: "sm" }), "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}><Filter className="size-3.5" aria-hidden />Filtres</summary>
-      <div className="absolute right-0 z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-line bg-surface p-3 shadow-raised">
-        <div className="space-y-3">
-          <fieldset>
-            <legend className="mb-1.5 text-xs font-semibold text-ink">Formation</legend>
-            <div className="flex flex-wrap gap-1.5">{TRAINING_FILTERS.map(({ key, label, title }) => <Link key={key} href={studentsHref({ ...query, training: key, page: 1 })} title={title} aria-current={query.training === key || undefined} className={cn("inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium", query.training === key ? "border-brand bg-brand-soft text-brand" : "border-line text-ink-muted hover:bg-subtle")}>{label}</Link>)}</div>
-          </fieldset>
-          <form action="/gestion/eleves" className="space-y-2">
-            {query.filter !== "tous" && <input type="hidden" name="filtre" value={query.filter} />}
-            {query.training !== "toutes" && <input type="hidden" name="formation" value={query.training} />}
-            {query.sort !== "nom" && <input type="hidden" name="tri" value={query.sort} />}
-            {query.direction !== "asc" && <input type="hidden" name="sens" value={query.direction} />}
-            {query.q && <input type="hidden" name="q" value={query.q} />}
-            <label className="block space-y-1 text-xs font-semibold text-ink">Moniteur
-              <select name="moniteur" aria-label="Filtrer par moniteur" className={selectStyles} defaultValue={query.instructor}>
-                <option value="">Tous les moniteurs</option><option value="non_affecte">Non affecté</option>
-                {instructors.map((instructor) => <option key={instructor.id} value={instructor.id}>{instructor.firstName} {instructor.lastName}</option>)}
-              </select>
-            </label>
-            <label className="block space-y-1 text-xs font-semibold text-ink">Financeur
-              <select name="financeur" aria-label="Filtrer par financeur" className={selectStyles} defaultValue={query.financer}>
-                <option value="">Tous les financeurs</option>{financers.map((financer) => <option key={financer} value={financer}>{financer}</option>)}
-              </select>
-            </label>
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button type="submit" className={buttonStyles({ variant: "primary", size: "sm" })}>Appliquer</button>
-              {(query.instructor || query.financer || query.training !== "toutes") && <Link href={studentsHref({ ...query, instructor: "", financer: "", training: "toutes", page: 1 })} className="text-xs font-semibold text-brand hover:underline">Effacer les filtres</Link>}
-            </div>
-          </form>
-        </div>
-      </div>
-    </details>
   );
 }
 
 function SortHeader({ label, sort, query }: { label: string; sort: StudentSort; query: StudentQuery }) {
   const active = query.sort === sort;
-  const nextDirection = active && query.direction === "asc" ? "desc" : "asc";
+  const direction = active && query.direction === "asc" ? "desc" : "asc";
   const Icon = !active ? ArrowUpDown : query.direction === "asc" ? ArrowUp : ArrowDown;
-  return <Link href={studentsHref({ ...query, sort, direction: nextDirection, page: 1 })} className="inline-flex items-center gap-1 hover:text-ink">{label}<Icon className="size-3" aria-hidden /></Link>;
-}
-
-function sortRows(rows: StudentDirectoryRow[], query: StudentQuery) {
-  const direction = query.direction === "asc" ? 1 : -1;
-  return [...rows].sort((a, b) => {
-    if (query.sort === "heures") return direction * (a.completedHours - b.completedHours);
-    if (query.sort === "solde") return direction * ((a.amountDue ?? -1) - (b.amountDue ?? -1));
-    return direction * `${a.lastName} ${a.firstName}`.localeCompare(`${b.lastName} ${b.firstName}`, "fr");
-  });
+  return <Link href={studentsHref({ ...query, sort, direction, page: 1 })} scroll={false} className="inline-flex items-center gap-1 hover:text-brand">{label}<Icon className="size-3" aria-hidden /></Link>;
 }
 
 function paginationItems(current: number, last: number): Array<number | "ellipsis-start" | "ellipsis-end"> {
@@ -330,154 +230,95 @@ function paginationItems(current: number, last: number): Array<number | "ellipsi
   return items;
 }
 
-export function StudentList({ rows, instructors, query, showFinances, reminders, canManageReminders, canAddStudents, canPlanLessons, canCollectPayments, now }: Props) {
-  const visible = sortRows(filterStudents(rows, query), query);
-  const activeRows = rows.filter((row) => !row.archived);
-  const configuredRules = reminders ? reminderReasons.filter((reason) => reminders[reason].automatic).length : 0;
-  const reminderMode = !reminders
-    ? { label: "État indisponible", tone: "neutral" as const, icon: CircleAlert }
-    : reminders.enabled && configuredRules > 0
-      ? { label: "Automatique actif", tone: "success" as const, icon: CircleCheck }
-      : reminders.enabled
-        ? { label: "À configurer", tone: "warning" as const, icon: CircleAlert }
-        : { label: "Mode manuel", tone: "neutral" as const, icon: CirclePause };
-  const reminderSummary = !reminders
-    ? "L’accès aux règles dépend de vos autorisations."
-    : reminders.enabled && configuredRules > 0
-      ? `${configuredRules} règle${configuredRules > 1 ? "s" : ""} activée${configuredRules > 1 ? "s" : ""} · envoi réel non connecté`
-      : reminders.enabled
-        ? "Aucune règle automatique activée · choisissez les motifs à suivre."
-        : configuredRules > 0
-          ? `${configuredRules} règle${configuredRules > 1 ? "s" : ""} conservée${configuredRules > 1 ? "s" : ""} · automatisation en pause`
-          : "Relances gérées manuellement · aucune règle automatique activée.";
-  const financers = [...new Set(rows.map((row) => row.financer).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
-  const perPage = 20;
-  const lastPage = Math.max(1, Math.ceil(visible.length / perPage));
+const PAGE_LINK = "inline-flex size-[30px] items-center justify-center rounded-lg text-[13px] font-semibold tabular-nums max-lg:size-11";
+
+export function StudentList({ rows, instructors, financers, query, showFinances, auto, canManageMode, rights, notice, now }: Props) {
+  const visible = selectStudents(rows, query, rights.manage);
+  const active = rows.filter(isActiveStudent).length;
+  const lastPage = Math.max(1, Math.ceil(visible.length / PER_PAGE));
   const page = Math.min(query.page ?? 1, lastPage);
-  const pageRows = visible.slice((page - 1) * perPage, page * perPage);
-  const resetHref = studentsHref({ ...query, filter: "tous", training: "toutes", instructor: "", financer: "", page: 1, q: "" });
+  const pageRows = visible.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const listKey = studentsHref({ ...query, page });
+  const ariaSort = (sort: StudentSort) => (query.sort !== sort ? undefined : query.direction === "asc" ? "ascending" : "descending");
 
   return (
     <StudentSelectionProvider pageIds={pageRows.map((row) => row.id)}>
-      <div className="min-w-0 space-y-2.5">
-        <header className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">
-          <div className="flex min-w-0 items-baseline gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-ink">Élèves</h1>
-            <span className="text-sm text-ink-muted">{activeRows.length} élèves actifs</span>
+      <RememberList href={listKey} />
+      <div className="min-w-0">
+        <header>
+          <div className="flex flex-wrap items-baseline gap-x-2.5">
+            <h1 className="text-[26px] leading-8 font-bold tracking-tight text-ink">Élèves</h1>
+            <span className="text-xs text-ink-muted">{active} élève{active > 1 ? "s" : ""} actif{active > 1 ? "s" : ""}</span>
+            {notice}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 xl:justify-end">
-            <FiltersMenu query={query} instructors={instructors} financers={financers} />
-            <StudentExportButton rows={visible} />
-            {canAddStudents && <ButtonLink href="/gestion/eleves/nouveau" variant="primary" size="sm" icon={<Plus className="size-4" aria-hidden />}>Ajouter un élève</ButtonLink>}
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <ReminderMode enabled={auto} canManage={canManageMode} />
+            <div className="flex flex-wrap items-center gap-[7px]">
+              <FiltersPopover query={query} instructors={instructors} financers={financers} />
+              <ExportLink query={query} total={visible.length} />
+              {/* Everybody sees the button; the enrolment page and the server refuse without the right. */}
+              <Link href="/gestion/eleves/nouveau" className={compact("green")}><Plus className="size-4" aria-hidden />Ajouter un élève</Link>
+            </div>
           </div>
         </header>
 
-        <Card className={cn(
-          "grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 shadow-sm sm:grid-cols-[2.25rem_minmax(0,1fr)_auto]",
-          reminders?.enabled && configuredRules > 0 ? "border-success/25 bg-success-soft" : "border-line bg-surface",
-        )}>
-          <span className={cn("relative flex size-9 shrink-0 items-center justify-center rounded-xl", reminders?.enabled && configuredRules > 0 ? "bg-brand text-on-brand shadow-sm" : "bg-subtle text-ink-muted")}>
-            <BellRing className="size-[18px]" aria-hidden />
-            {reminders?.enabled && configuredRules > 0 && <span aria-hidden className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-surface bg-success" />}
-          </span>
-          <div className="min-w-0">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="text-sm font-bold text-ink">Suivi des relances</h2>
-              <Badge tone={reminderMode.tone} icon={reminderMode.icon} className="rounded-full px-2 py-0.5 text-[10px]">{reminderMode.label}</Badge>
-              <span className="text-[10px] font-semibold text-ink-subtle">{reminders ? `${configuredRules} règle${configuredRules > 1 ? "s" : ""} configurée${configuredRules > 1 ? "s" : ""}` : "Règles masquées selon les autorisations"}</span>
-            </div>
-            <p className="mt-0.5 text-[11px] leading-snug text-ink-muted">{reminderSummary}</p>
-          </div>
-          {canManageReminders && <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-2 sm:col-span-1 sm:items-start sm:justify-end sm:border-t-0 sm:pt-0">
-            <ReminderModeToggle enabled={Boolean(reminders?.enabled)} />
-            <Link href="/gestion/reglages?section=reservations" className={buttonStyles({ variant: "secondary", size: "sm", className: "h-9 rounded-lg px-2.5 text-xs" })}>
-              <Settings2 className="size-3.5" aria-hidden /> Configurer
-            </Link>
-          </div>}
-        </Card>
-
-        <nav aria-label="Filtrer les élèves par statut" className="flex max-w-full gap-1.5 overflow-x-auto pb-0.5">
+        <nav aria-label="Filtrer les élèves par statut" className="mt-3 flex max-w-full gap-3 overflow-x-auto pl-1.5">
           {STUDENT_FILTERS.map(({ key, label }) => {
-            const target = { ...query, filter: key, page: 1 };
-            const active = query.filter === key;
-            const count = filterStudents(rows, { ...target, training: "toutes", instructor: "", financer: "", q: "" }).length;
-            return <Link key={key} href={studentsHref(target)} aria-current={active || undefined} className={cn("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors", active ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink-muted hover:bg-subtle")}>
-              {label}<span className={cn("tabular-nums", active ? "text-white/75" : "text-ink-subtle")}>{count}</span>
-            </Link>;
+            const current = query.filter === key;
+            return (
+              <Link
+                key={key}
+                href={studentsHref({ ...query, filter: key, page: 1 })}
+                scroll={false}
+                aria-current={current || undefined}
+                className={cn("-ml-1.5 inline-flex min-h-[37px] shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap max-lg:min-h-11", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
+              >
+                {label} · <span className={cn("tabular-nums", !current && "text-xs font-bold")}>{countStudents(rows, key)}</span>
+              </Link>
+            );
           })}
-          <span title="Les prospects ne sont pas encore gérés dans les données de cette application" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-xs font-medium text-ink-subtle">Prospect <span>0</span></span>
         </nav>
 
-        <Card className="overflow-hidden rounded-xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/35 px-3 py-2">
-            <div className="flex items-center gap-2 text-xs text-ink-muted">
-              <span className="flex size-6 items-center justify-center rounded-md bg-brand-soft text-brand"><UsersRound className="size-3.5" aria-hidden /></span>
-              <span className="font-semibold text-ink">{visible.length ? `${visible.length} élèves` : "Aucun élève"}</span>
-              <StudentSelectionCount />
-            </div>
-            <span className="text-[11px] text-ink-subtle">Recherche par nom, téléphone ou NEPH depuis le champ en haut de page</span>
-          </div>
-
+        <section aria-label="Liste des élèves" className="mt-3 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-card">
           {visible.length === 0 ? (
-            <div className="p-4"><EmptyState icon={CircleAlert} title="Aucun élève trouvé" description="Modifiez les filtres ou réinitialisez la sélection." action={<ButtonLink href={resetHref} variant="secondary">Réinitialiser les filtres</ButtonLink>} /></div>
+            <div className="p-4">
+              <EmptyState icon={CircleAlert} title="Aucun élève trouvé" description="Modifiez la recherche ou les filtres." action={<ButtonLink href="/gestion/eleves" variant="secondary">Tout réinitialiser</ButtonLink>} />
+            </div>
           ) : (
             <>
-              <div className="hidden min-w-0 overflow-x-hidden xl:block">
-                <table className="w-full table-fixed border-collapse text-left">
-                  <caption className="sr-only">Liste des élèves avec parcours, heures, prochaine leçon, moniteur, solde, statut et actions de suivi</caption>
-                  <thead className="sticky top-0 z-10 bg-subtle text-[10px] uppercase tracking-wide text-ink-subtle shadow-[0_1px_0_0_var(--color-line)]">
-                    <tr>
-                      <th className="w-[3%] px-1.5 py-2 text-center"><StudentPageCheckbox /></th>
-                      <th className="w-[23%] overflow-hidden px-2 py-2 font-semibold 2xl:w-[17%]"><SortHeader label="Élève" sort="nom" query={query} /></th>
-                      <th className="hidden w-[11%] overflow-hidden px-2 py-2 font-semibold 2xl:table-cell">Parcours</th>
-                      <th className="w-[9%] overflow-hidden px-2 py-2 font-semibold 2xl:w-[8%]"><SortHeader label="Heures" sort="heures" query={query} /></th>
-                      <th className="w-[10%] overflow-hidden px-2 py-2 font-semibold">Prochaine leçon</th>
-                      <th className="w-[12%] overflow-hidden px-2 py-2 font-semibold 2xl:w-[11%]">Moniteur</th>
-                      <th className="w-[8%] overflow-hidden px-2 py-2 font-semibold 2xl:w-[7%]">{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financeur"}</th>
-                      <th className="w-[7%] overflow-hidden px-1 py-2 text-center font-semibold">Statut</th>
-                      <th className="w-[16%] overflow-hidden px-1.5 py-2 font-semibold 2xl:w-[15%]">Relances & blocages</th>
-                      <th className="w-[12%] overflow-hidden px-1 py-2 font-semibold 2xl:w-[11%]">Action / relances auto</th>
+              <div className="overflow-x-auto max-md:hidden">
+                <table className="w-full min-w-[1160px] table-fixed border-collapse text-left">
+                  <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
+                  <thead className="text-[13px] leading-[1.2] tracking-[0.04em] text-ink uppercase">
+                    <tr className="h-[46px] [&>th]:font-semibold">
+                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[17.4%]")}><span className="flex items-center gap-2.5"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
+                      <th scope="col" className={cn(CELL, "w-[11%]")}>Parcours</th>
+                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[8%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
+                      <th scope="col" className={cn(CELL, "w-[10.4%]")}>Prochaine leçon</th>
+                      <th scope="col" className={cn(CELL, "w-[9.6%]")}>Moniteur</th>
+                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[8.2%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
+                      <th scope="col" className={cn(CELL, "w-[8.8%]")}>Statut</th>
+                      <th scope="col" className={cn(CELL, "w-[13%]")}>Relances & blocages</th>
+                      <th scope="col" className={cn(CELL, "w-[13.6%]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
                     </tr>
                   </thead>
-                <tbody>{pageRows.map((row) => <StudentRowDesktop key={row.id} row={row} showFinances={showFinances} reminders={reminders} now={now} canManageStudents={canAddStudents} canPlanLessons={canPlanLessons} canCollectPayments={canCollectPayments} />)}</tbody>
+                  <tbody>{pageRows.map((row) => <DesktopRow key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</tbody>
                 </table>
               </div>
-              <ul className="space-y-2 p-2 xl:hidden">
-                {pageRows.map((row) => <StudentCardMobile key={row.id} row={row} showFinances={showFinances} reminders={reminders} now={now} canManageStudents={canAddStudents} canPlanLessons={canPlanLessons} canCollectPayments={canCollectPayments} />)}
-              </ul>
+              <ul className="md:hidden">{pageRows.map((row) => <PhoneCard key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</ul>
+              <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-2 border-t border-line bg-[#fafbfb] px-4 py-2 text-[13px] text-ink-muted">
+                <p className="tabular-nums">{(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, visible.length)} sur {visible.length} élève{visible.length > 1 ? "s" : ""}</p>
+                <nav aria-label="Pages des élèves" className="flex items-center gap-1">
+                  <Link aria-label="Page précédente" aria-disabled={page === 1} tabIndex={page === 1 ? -1 : undefined} href={studentsHref({ ...query, page: Math.max(1, page - 1) })} className={cn(PAGE_LINK, "hover:bg-subtle", page === 1 && "pointer-events-none opacity-40")}><ChevronLeft className="size-4" aria-hidden /></Link>
+                  {paginationItems(page, lastPage).map((item) => typeof item === "string"
+                    ? <span key={item} aria-hidden className="px-1">…</span>
+                    : <Link key={item} aria-label={`Page ${item}`} aria-current={page === item ? "page" : undefined} href={studentsHref({ ...query, page: item })} className={cn(PAGE_LINK, page === item ? "bg-brand text-on-brand" : "hover:bg-subtle")}>{item}</Link>)}
+                  <Link aria-label="Page suivante" aria-disabled={page === lastPage} tabIndex={page === lastPage ? -1 : undefined} href={studentsHref({ ...query, page: Math.min(lastPage, page + 1) })} className={cn(PAGE_LINK, "hover:bg-subtle", page === lastPage && "pointer-events-none opacity-40")}><ChevronRight className="size-4" aria-hidden /></Link>
+                </nav>
+              </div>
             </>
           )}
-          {visible.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface px-3 py-2 text-xs text-ink-muted">
-            <p className="tabular-nums">{(page - 1) * perPage + 1}–{Math.min(page * perPage, visible.length)} sur {visible.length} élèves <span className="text-ink-subtle">· {perPage} par page</span></p>
-            {lastPage > 1 && <nav aria-label="Pages des élèves" className="flex items-center gap-1">
-              <Link
-                aria-label="Page précédente"
-                aria-disabled={page === 1}
-                tabIndex={page === 1 ? -1 : undefined}
-                href={studentsHref({ ...query, page: Math.max(1, page - 1) })}
-                className={cn("inline-flex size-8 items-center justify-center rounded-lg border border-line text-ink-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand", page === 1 && "pointer-events-none opacity-40")}
-              ><ChevronLeft className="size-4" aria-hidden /></Link>
-              {paginationItems(page, lastPage).map((item) => item === "ellipsis-start" || item === "ellipsis-end"
-                ? <span key={item} aria-hidden className="px-1 text-ink-subtle">…</span>
-                : <Link
-                  key={item}
-                  aria-label={`Page ${item}`}
-                  aria-current={page === item ? "page" : undefined}
-                  href={studentsHref({ ...query, page: item })}
-                  className={cn("inline-flex size-8 items-center justify-center rounded-lg border text-xs font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-brand", page === item ? "border-brand bg-brand text-on-brand" : "border-line text-ink-muted hover:bg-subtle")}
-                >{item}</Link>)}
-              <Link
-                aria-label="Page suivante"
-                aria-disabled={page === lastPage}
-                tabIndex={page === lastPage ? -1 : undefined}
-                href={studentsHref({ ...query, page: Math.min(lastPage, page + 1) })}
-                className={cn("inline-flex size-8 items-center justify-center rounded-lg border border-line text-ink-muted hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand", page === lastPage && "pointer-events-none opacity-40")}
-              ><ChevronRight className="size-4" aria-hidden /></Link>
-            </nav>}
-          </div>}
-        </Card>
-
-        <p className="flex items-start gap-1.5 px-1 text-[10px] text-ink-subtle"><Clock3 className="mt-0.5 size-3 shrink-0" aria-hidden />Les relances préparées manuellement sont consignées dans l’historique de la fiche élève. L’envoi réel nécessite un connecteur de messagerie.</p>
+        </section>
       </div>
     </StudentSelectionProvider>
   );

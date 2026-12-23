@@ -12,6 +12,7 @@
 
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import * as administratif from "@/lib/mock/administratif";
 import * as contracts from "@/lib/mock/contracts";
 import * as store from "@/lib/mock/store";
 import { can } from "@/lib/permissions";
@@ -41,6 +42,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, MUTATION_LATEN
 
 const FORBIDDEN: Partial<Record<Permission, string>> = {
   "contrats.gerer": "Vous n'avez pas accès aux contrats de formation.",
+  "administratif.gerer": "Vous n'avez pas accès aux devis et factures.",
   "contrats.signer": "Seul le gérant (ou une personne qu'il autorise) signe les contrats pour l'établissement.",
   "eleves.gerer": "Vous n'avez pas le droit de modifier les dossiers élèves.",
 };
@@ -128,6 +130,22 @@ export async function createContract(studentId: string): Promise<ActionResult<{ 
   const { user, tenant, now } = w.ctx;
   if (!ID_PATTERN.test(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
   return contracts.writeCreateContract(tenant, user, studentId, now);
+}
+
+/**
+ * « Créer un contrat » from a student's quote: its lines and prices are the contract's formula. The
+ * same quote gives the same contract back. Needs "administratif.gerer" too. Codes of
+ * createContract, plus "etat" (quote refused, expired, or not a student's).
+ */
+export async function createContractFromQuote(number: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext("administratif.gerer");
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  const quote = administratif.readBillingDocument(tenant, number, now);
+  if (!quote || quote.kind !== "devis") return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
+  if (quote.status === "refuse" || quote.status === "expire") return { ok: false, code: "etat", error: "Ce devis n'est plus valable : faites-en un nouveau avant de créer le contrat." };
+  if (quote.client.kind !== "eleve" || !quote.client.refId) return { ok: false, code: "etat", error: "Ce client n'est pas encore élève : inscrivez-le d'abord." };
+  return contracts.writeCreateContract(tenant, user, quote.client.refId, now, quote);
 }
 
 /**

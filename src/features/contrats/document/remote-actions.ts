@@ -1,6 +1,6 @@
 "use server";
 
-// Remote signature of a training contract (or of its avenant) from the student space and from the
+// Remote signature of a training contract (or of its avenant) or of a quote (hidden field quote=1), from the student space and from the
 // parent space (C9): « Recevoir le code par SMS », then the drawing, « Lu et approuvé » and the
 // code (mock: 123456). The API checks who signs: the student for themself, the parent only as the
 // legal guardian of a child linked to their account; the server gives the time. Each space has
@@ -8,9 +8,9 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { requestContractSignatureCode, signMyContract } from "@/lib/api/eleve";
-import { requestChildContractSignatureCode, signChildContract } from "@/lib/api/parent";
-import type { ActionResult, ContractRemoteSignatureInput, FieldSignature } from "@/lib/types";
+import { requestContractSignatureCode, requestQuoteSignatureCode, signMyContract, signMyQuote } from "@/lib/api/eleve";
+import { requestChildContractSignatureCode, requestChildQuoteSignatureCode, signChildContract, signChildQuote } from "@/lib/api/parent";
+import type { ActionResult, ClientBillingDocument, ContractRemoteSignatureInput, FieldSignature } from "@/lib/types";
 import type { ContractActionState } from "../action-state";
 
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
@@ -21,14 +21,14 @@ function read(formData: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-type Target = { id: string; amendmentId: string | null; childId: string };
+type Target = { id: string; amendmentId: string | null; childId: string; quote: boolean };
 
 function targetOf(formData: FormData): Target | null {
   const id = read(formData, "contractId");
   const amendmentId = read(formData, "amendmentId") || null;
   const childId = read(formData, "childId");
   if (!ID.test(id) || (amendmentId !== null && !ID.test(amendmentId)) || (childId !== "" && !ID.test(childId))) return null;
-  return { id, amendmentId, childId };
+  return { id, amendmentId, childId, quote: read(formData, "quote") === "1" };
 }
 
 const LOST: ContractActionState = { status: "error", code: "introuvable", message: "Document introuvable. Rechargez la page." };
@@ -79,7 +79,7 @@ async function requestCode(
 async function sign(
   prev: ContractActionState,
   formData: FormData,
-  call: (target: Target, input: ContractRemoteSignatureInput) => Promise<ActionResult<{ sealed: boolean }>>,
+  call: (target: Target, input: ContractRemoteSignatureInput) => Promise<ActionResult<{ sealed: boolean } | { document: ClientBillingDocument }>>,
 ): Promise<ContractActionState> {
   const attempt = (prev.attempt ?? 0) + 1;
   const target = targetOf(formData);
@@ -87,7 +87,7 @@ async function sign(
   const fieldErrors: Record<string, string> = {};
   const drawing = readDrawing(read(formData, "signature"));
   if (!drawing || drawing.strokes.length === 0) fieldErrors.signature = "Tracez votre signature dans le cadre.";
-  if (read(formData, "acknowledged") !== "1") fieldErrors.acknowledged = "Cochez « Lu et approuvé » pour confirmer avoir lu le document.";
+  if (read(formData, "acknowledged") !== "1") fieldErrors.acknowledged = `Cochez « ${target.quote ? "Bon pour accord" : "Lu et approuvé"} » pour confirmer avoir lu le document.`;
   const code = read(formData, "code").replace(/\s/g, "");
   if (!/^\d{6}$/.test(code)) fieldErrors.code = "Saisissez les 6 chiffres du code reçu par SMS.";
   if (Object.keys(fieldErrors).length > 0) {
@@ -99,9 +99,11 @@ async function sign(
     refresh();
     return {
       status: "success",
-      message: result.data.sealed
-        ? "Signature enregistrée : c'était la dernière, le document est signé et verrouillé."
-        : "Signature enregistrée et horodatée. Le document sera scellé à la dernière signature.",
+      message: !("sealed" in result.data)
+        ? "Devis signé. Votre auto-école le voit dans son espace."
+        : result.data.sealed
+          ? "Signature enregistrée : c'était la dernière, le document est signé et verrouillé."
+          : "Signature enregistrée et horodatée. Le document sera scellé à la dernière signature.",
       attempt,
     };
   } catch (error) {
@@ -112,24 +114,32 @@ async function sign(
 
 /** Student space: « Recevoir le code par SMS ». */
 export async function requestStudentCodeAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
-  return requestCode(prev, formData, (t) => requestContractSignatureCode(t.id, t.amendmentId));
+  return requestCode(prev, formData, (t) => (t.quote ? requestQuoteSignatureCode(t.id) : requestContractSignatureCode(t.id, t.amendmentId)));
 }
 
 /** Student space: signs their contract (or avenant). */
 export async function signAsStudentAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
-  return sign(prev, formData, (t, input) => signMyContract(t.id, input, t.amendmentId));
+  return sign(prev, formData, (t, input) => (t.quote ? signMyQuote(t.id, input) : signMyContract(t.id, input, t.amendmentId)));
 }
 
 /** Parent space: « Recevoir le code par SMS », as the legal guardian of the child. */
 export async function requestGuardianCodeAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return requestCode(prev, formData, (t) =>
-    t.childId ? requestChildContractSignatureCode(t.childId, t.id, t.amendmentId) : Promise.resolve({ ok: false as const, code: "introuvable", error: "Élève introuvable. Rechargez la page." }),
+    t.quote
+      ? requestChildQuoteSignatureCode(t.childId, t.id)
+      : t.childId
+        ? requestChildContractSignatureCode(t.childId, t.id, t.amendmentId)
+        : Promise.resolve({ ok: false as const, code: "introuvable", error: "Élève introuvable. Rechargez la page." }),
   );
 }
 
 /** Parent space: signs the child's contract (or avenant) as legal guardian. */
 export async function signAsGuardianAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return sign(prev, formData, (t, input) =>
-    t.childId ? signChildContract(t.childId, t.id, input, t.amendmentId) : Promise.resolve({ ok: false as const, code: "introuvable", error: "Élève introuvable. Rechargez la page." }),
+    t.quote
+      ? signChildQuote(t.childId, t.id, input)
+      : t.childId
+        ? signChildContract(t.childId, t.id, input, t.amendmentId)
+        : Promise.resolve({ ok: false as const, code: "introuvable", error: "Élève introuvable. Rechargez la page." }),
   );
 }

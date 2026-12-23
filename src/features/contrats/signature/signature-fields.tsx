@@ -60,12 +60,15 @@ type SignatureFieldsProps = {
   errors?: { signature?: string; acknowledged?: string };
   /** Heading level of the pad's title inside a card. */
   labelAs?: "p" | "h3" | "h4";
+  /** Text next to the box: a mention, then « — » and the rest. */
+  acknowledgement?: string;
   /** Keep `label` as the pad's accessible name only (a signer card already shows who signs). */
   hideLabel?: boolean;
   className?: string;
 };
 
-export function SignatureFields({ draft, label, description, disabled = false, errors, labelAs = "p", hideLabel = false, className }: SignatureFieldsProps) {
+export function SignatureFields({ draft, label, description, disabled = false, errors, labelAs = "p", acknowledgement = SIGNATURE_ACKNOWLEDGEMENT, hideLabel = false, className }: SignatureFieldsProps) {
+  const [mention, ...rest] = acknowledgement.split(" — ");
   const ackId = useId();
   const ackErrorId = `${ackId}-erreur`;
   return (
@@ -104,8 +107,7 @@ export function SignatureFields({ draft, label, description, disabled = false, e
             className="mt-0.5 size-5 shrink-0 accent-brand"
           />
           <span className="text-ink">
-            <strong className="font-bold">Lu et approuvé</strong>
-            {SIGNATURE_ACKNOWLEDGEMENT.replace(/^Lu et approuvé/, "")}
+            <strong className="font-bold">{mention}</strong> — {rest.join(" — ")}
           </span>
         </label>
         {errors?.acknowledged && !draft.acknowledged && (

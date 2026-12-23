@@ -12,6 +12,7 @@
 import { buildIcs } from "@/features/planning/reservations/ics";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatTime } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime } from "@/lib/paris-time";
+import { EXAM_BLOCKED, examBlockersOf } from "@/lib/student-dossier";
 import {
   DRAFT_DURATIONS,
   IN_ROOM_LABEL,
@@ -539,6 +540,8 @@ export function createLessonsIn(
   const student = r.student!;
   const suspended = trainingSuspension(student);
   if (suspended) return suspended;
+  const blockers = r.motifs.includes("examen") && !options.seededAt ? examBlockersOf(student) : [];
+  if (blockers.length > 0) return EXAM_BLOCKED(blockers);
   if (r.needs.instructor && !r.instructor) {
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors: { instructorId: "Choisissez un moniteur." } };
   }
@@ -620,6 +623,9 @@ export function writeUpdateLesson(
   const resolved = resolveDraft(t, { ...draft, series: null }, { requireStudent: true, lesson });
   if (!resolved.ok) return resolved;
   const r = resolved.r;
+  // An exam already booked can still be moved; turning another lesson into an exam is a booking.
+  const blockers = r.motifs.includes("examen") && !motifsOf(lesson).includes("examen") ? examBlockersOf(r.student!) : [];
+  if (blockers.length > 0) return EXAM_BLOCKED(blockers);
   if (r.needs.instructor && !r.instructor) {
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors: { instructorId: "Choisissez un moniteur." } };
   }

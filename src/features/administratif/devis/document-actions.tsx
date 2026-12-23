@@ -7,10 +7,12 @@ import {
   Download,
   Ellipsis,
   FileCheck2,
+  FileSignature,
   FileText,
   HandCoins,
   ReceiptText,
   Send,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -26,7 +28,7 @@ import { cn } from "@/lib/cn";
 import type { PaymentMethod } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { documentOperationAction } from "./actions";
-import { staffDocumentHref, type ActionTarget } from "./meta";
+import { enrolFromQuoteHref, staffDocumentHref, type ActionTarget } from "./meta";
 
 type Item =
   | { kind: "op"; op: string; label: string; icon: LucideIcon; tone?: "danger" }
@@ -52,7 +54,14 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
   if (doc.kind === "devis") {
     if (doc.status === "brouillon") items.push({ kind: "op", op: "finaliser", label: "Finaliser le devis", icon: FileCheck2 });
     if ((doc.status === "brouillon" || doc.status === "a_signer" || doc.status === "signe") && doc.hasSpace) {
-      items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
+      items.push(send(doc.status === "signe" ? "Renvoyer à l'élève" : doc.sentAt ? "Renvoyer pour signature" : "Déposer pour signature"));
+    }
+    if (doc.status !== "refuse" && doc.status !== "expire") {
+      items.push(
+        doc.hasSpace
+          ? { kind: "op", op: "contrat", label: "Créer un contrat", icon: FileSignature }
+          : { kind: "link", href: enrolFromQuoteHref(doc.number), label: "Inscrire puis créer le contrat", icon: UserPlus },
+      );
     }
     if (doc.status === "a_signer" || doc.status === "brouillon") {
       items.push({ kind: "op", op: "signer", label: "Marquer comme signé", icon: CircleCheck });
@@ -92,7 +101,7 @@ type DocumentActionsProps = {
 };
 
 /**
- * Actions on a quote or an invoice: send it to the student, record a signature or a refusal at
+ * Actions on a quote or an invoice: send it to the student, make the contract from a quote, record a signature or a refusal at
  * the agency, convert a signed quote into an invoice, mark an invoice as paid, cancel it by a
  * credit note. In the list, the result shows under the row (the component returns the menu and
  * the message as siblings: the row is a grid, or a flex row with `flex-wrap`).

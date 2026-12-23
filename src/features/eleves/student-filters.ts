@@ -1,4 +1,3 @@
-import { STUDENT_CONTRACT_STATE_LABELS } from "@/lib/contract-rules";
 import type { StudentDirectoryRow, TrainingProfile } from "@/lib/types";
 
 export const STUDENT_FILTERS = [
@@ -9,43 +8,36 @@ export const STUDENT_FILTERS = [
   { key: "solde", label: "Forfait bientôt épuisé" },
   { key: "pret", label: "Prêt pour l’examen" },
   { key: "examen_planifie", label: "Examen planifié" },
+  { key: "prospect", label: "Prospect" },
   { key: "archives", label: "Archivés" },
 ] as const;
 export type StudentFilter = (typeof STUDENT_FILTERS)[number]["key"];
 
-export function administrativeReasons(row: StudentDirectoryRow): string[] {
-  const reasons: string[] = [];
-  if (row.contract.state !== "signe_verrouille") reasons.push(STUDENT_CONTRACT_STATE_LABELS[row.contract.state]);
-  const missing = row.documents.missing;
-  if (missing) reasons.push(missing === 1 ? "1 pièce manquante" : `${missing} pièces manquantes`);
-  const refused = row.documents.refused;
-  if (refused) reasons.push(refused === 1 ? "1 pièce à remplacer" : `${refused} pièces à remplacer`);
-  const review = row.documents.toReview;
-  if (review) reasons.push(review === 1 ? "1 pièce à contrôler" : `${review} pièces à contrôler`);
-  if (!row.neph) reasons.push(row.nephStatus === "a_demander" ? "ANTS à demander" : "NEPH en attente");
-  return reasons;
-}
-
+/** « Tous » holds every file, archived ones included; the working tabs leave the archived ones out. */
 const MATCHERS: Record<StudentFilter, (row: StudentDirectoryRow) => boolean> = {
   tous: () => true,
-  conduite: (row) => row.pipeline === "conduite",
-  code: (row) => row.pipeline === "code",
-  incomplet: (row) => administrativeReasons(row).length > 0,
-  solde: (row) => row.lowCredit,
-  pret: (row) => row.readyForExam,
-  examen_planifie: (row) => row.pipeline === "examen_planifie",
-  archives: () => true,
+  conduite: (row) => !row.archived && row.pipeline === "conduite",
+  code: (row) => !row.archived && row.pipeline === "code",
+  incomplet: (row) => !row.archived && (row.prospect || !row.neph || row.documents.validated < row.documents.total || row.contract.state !== "signe_verrouille"),
+  solde: (row) => row.followUp.motives.some((m) => m.reason === "heures" || m.reason === "epuise"),
+  pret: (row) => !row.archived && row.readyForExam,
+  examen_planifie: (row) => !row.archived && row.pipeline === "examen_planifie",
+  prospect: (row) => row.prospect,
+  archives: (row) => row.archived,
 };
 
-/** Training profile filter (B / AAC / CS), on top of the status filter. */
-export type TrainingFilter = "toutes" | TrainingProfile;
+/** The profile, with the automatic B apart (its own licence restriction). */
+export type TrainingFilter = "toutes" | TrainingProfile | "BA";
 
-export const TRAINING_FILTERS: Array<{ key: TrainingFilter; label: string; title: string }> = [
-  { key: "toutes", label: "Toutes", title: "Toutes les formations" },
-  { key: "B", label: "B", title: "Formation traditionnelle (B)" },
-  { key: "AAC", label: "AAC", title: "Conduite accompagnée (AAC)" },
-  { key: "CS", label: "CS", title: "Conduite supervisée (CS)" },
+export const TRAINING_FILTERS: Array<{ key: Exclude<TrainingFilter, "toutes">; label: string }> = [
+  { key: "B", label: "Permis B" },
+  { key: "BA", label: "Permis B automatique" },
+  { key: "AAC", label: "Conduite accompagnée" },
+  { key: "CS", label: "Conduite supervisée" },
 ];
+
+const trainingKeyOf = (row: Pick<StudentDirectoryRow, "training" | "gearbox">) => (row.training === "B" && row.gearbox === "automatique" ? "BA" : row.training);
+export const trainingLabelOf = (row: Pick<StudentDirectoryRow, "training" | "gearbox">) => TRAINING_FILTERS.find((f) => f.key === trainingKeyOf(row))!.label;
 
 export type StudentSort = "nom" | "heures" | "solde";
 export type StudentQuery = { filter: StudentFilter; training: TrainingFilter; instructor: string; financer: string; sort: StudentSort; direction: "asc" | "desc"; page?: number; q: string };
@@ -62,7 +54,7 @@ export function parseStudentQuery(params: Record<string, string | string[] | und
   return { filter, training, instructor, financer, sort, direction, q, page: Number.isSafeInteger(page) && page > 0 ? page : 1 };
 }
 
-export function studentsHref(query: StudentQuery): string {
+export function studentsHref(query: StudentQuery, path = "/gestion/eleves"): string {
   const params = new URLSearchParams();
   if (query.filter !== "tous") params.set("filtre", query.filter);
   if (query.training !== "toutes") params.set("formation", query.training);
@@ -73,7 +65,7 @@ export function studentsHref(query: StudentQuery): string {
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.page && query.page > 1) params.set("page", String(query.page));
   const search = params.toString();
-  return search ? `/gestion/eleves?${search}` : "/gestion/eleves";
+  return search ? `${path}?${search}` : path;
 }
 
 const normalize = (value: string) =>
@@ -82,22 +74,34 @@ const normalize = (value: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-/** Name (either order), e-mail, or at least 3 digits of the NEPH or phone. Accents ignored. */
-function matchesSearch(row: StudentDirectoryRow, q: string): boolean {
+/** Name (either order), e-mail, or at least 3 digits of the phone or, with the right to read it, of the NEPH. */
+export function matchesSearch(row: Pick<StudentDirectoryRow, "firstName" | "lastName" | "email" | "phone" | "neph">, q: string, withNeph: boolean): boolean {
   const needle = normalize(q.trim());
   if (!needle) return true;
   const text = normalize(`${row.firstName} ${row.lastName} ${row.lastName} ${row.firstName} ${row.email}`);
   if (text.includes(needle)) return true;
   const digits = needle.replace(/\D/g, "");
-  return digits.length >= 3 && (row.neph?.includes(digits) || row.phone.replace(/\D/g, "").includes(digits));
+  return digits.length >= 3 && ((withNeph && row.neph?.includes(digits)) || row.phone.replace(/\D/g, "").includes(digits));
 }
 
-export function filterStudents(rows: StudentDirectoryRow[], query: StudentQuery): StudentDirectoryRow[] {
-  return rows.filter((row) =>
-    row.archived === (query.filter === "archives") && MATCHERS[query.filter](row) &&
-    (query.training === "toutes" || row.training === query.training) &&
-    (!query.instructor || (row.referent?.id ?? "non_affecte") === query.instructor) &&
-    (!query.financer || row.financer === query.financer) &&
-    matchesSearch(row, query.q)
-  );
+/** Tab, filters and search together, then the sort: pagination and export both start from here. */
+export function selectStudents(rows: StudentDirectoryRow[], query: StudentQuery, withNeph: boolean): StudentDirectoryRow[] {
+  const direction = query.direction === "asc" ? 1 : -1;
+  const byName = (a: StudentDirectoryRow, b: StudentDirectoryRow) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`, "fr");
+  return rows
+    .filter((row) =>
+      MATCHERS[query.filter](row) &&
+      (query.training === "toutes" || trainingKeyOf(row) === query.training) &&
+      (!query.instructor || (row.referent?.id ?? "non_affecte") === query.instructor) &&
+      (!query.financer || row.financer === query.financer) &&
+      matchesSearch(row, query.q, withNeph))
+    .sort((a, b) =>
+      (query.sort === "heures"
+        ? direction * (a.completedHours - b.completedHours)
+        : query.sort === "solde"
+          ? direction * ((a.amountDue ?? -1) - (b.amountDue ?? -1))
+          : direction * byName(a, b)) || byName(a, b));
 }
+
+export const countStudents = (rows: StudentDirectoryRow[], filter: StudentFilter) => rows.filter(MATCHERS[filter]).length;
+export const filterCount = (query: StudentQuery) => [query.training !== "toutes", query.instructor, query.financer].filter(Boolean).length;

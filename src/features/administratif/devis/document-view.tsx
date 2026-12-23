@@ -2,7 +2,8 @@ import { Ban, BadgeCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
-import { formatVatRate, toEuros } from "@/lib/billing-amounts";
+import { SignatureDrawing } from "@/features/contrats/signature/signature-drawing";
+import { formatVatRate, QUOTE_LICENCE_LABELS, toEuros } from "@/lib/billing-amounts";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/format";
 import type { ClientBillingDocument } from "@/lib/types";
 import { TotalsSummary } from "../totals";
@@ -134,6 +135,8 @@ export function BillingDocumentView({ doc, schoolName, initials }: DocumentViewP
             ))}
             {doc.client.email && <span className="block break-all text-ink-muted">{doc.client.email}</span>}
             {doc.client.phone && <span className="block text-ink-muted tabular-nums">{doc.client.phone}</span>}
+            {isQuote && doc.client.birthDate && <span className="block text-ink-muted">Date de naissance : {formatDateShort(`${doc.client.birthDate}T12:00:00Z`)}</span>}
+            {isQuote && doc.client.licence && <span className="block text-ink-muted">Permis envisagé : {QUOTE_LICENCE_LABELS[doc.client.licence]}</span>}
           </address>
         </section>
       </div>
@@ -249,11 +252,14 @@ export function BillingDocumentView({ doc, schoolName, initials }: DocumentViewP
             Bon pour accord
           </h2>
           {doc.signature ? (
-            <p className="mt-2 flex items-start gap-2 text-sm font-semibold text-success">
-              <BadgeCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-              Signé le {formatDate(doc.signature.signedAt)} par {doc.signature.signedBy}
-              {doc.signature.method === "agence" ? " (à l'agence)" : " (en ligne)"}.
-            </p>
+            <>
+              <p className="mt-2 flex items-start gap-2 text-sm font-semibold text-success">
+                <BadgeCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+                Signé le {formatDate(doc.signature.signedAt)} par {doc.signature.signedBy}
+                {doc.signature.method === "agence" ? " (à l'agence)" : " (en ligne)"}.
+              </p>
+              {doc.signature.drawing && <SignatureDrawing drawing={doc.signature.drawing} label={`Signature de ${doc.signature.signedBy}`} className="mt-3 max-w-64" />}
+            </>
           ) : (
             <div className="mt-3 grid gap-4 text-sm text-ink-muted sm:grid-cols-2">
               <p>

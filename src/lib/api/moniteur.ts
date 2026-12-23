@@ -17,7 +17,9 @@ import { connection } from "next/server";
 import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as instructorSpace from "@/lib/mock/instructor-space";
 import * as instructorSync from "@/lib/mock/instructor-sync";
+import * as lessonFile from "@/lib/mock/lesson-file";
 import * as parcours from "@/lib/mock/parcours";
+import type { LessonReportInput, LessonSheet } from "@/lib/lesson-file";
 import * as store from "@/lib/mock/store";
 import { dayKey } from "@/lib/format";
 import { mondayOf } from "@/lib/paris-time";
@@ -469,4 +471,28 @@ export async function bookLessonForStudent(
   if (blocked) return blocked;
   await settle();
   return instructorSync.writeInstructorBooking(tenant, instructorId, input, now);
+}
+
+// ---------------------------------------------------------------------------
+// Lesson reports to write and sign (the tablet signs both at once; this is the office's way)
+
+/** The instructor's done lessons that still miss their signature, latest first. */
+export async function getReportsToSign(): Promise<LessonSheet[]> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  return lessonFile.readInstructorReports(tenant, instructorId, now);
+}
+
+export async function saveMyLessonReport(lessonId: string, input: LessonReportInput): Promise<ActionResult> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return lessonFile.writeLessonReport(tenant, lessonId, input, { name: store.fullName(user), instructorId }, now);
+}
+
+/** Codes: "introuvable", "non_effectuee", "bilan_vide", "deja_signe", "invalide" (signature). */
+export async function signMyLessonReport(lessonId: string, drawing: unknown): Promise<ActionResult<{ published: boolean }>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return lessonFile.writeSignLesson(tenant, lessonId, { role: "instructor", id: instructorId, name: store.fullName(user) }, drawing, now);
 }

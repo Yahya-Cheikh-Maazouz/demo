@@ -20,7 +20,10 @@ import { requestGuardianCodeAction, requestStudentCodeAction, signAsGuardianActi
 
 export type RemoteSignaturePanelProps = {
   space: "eleve" | "parent";
+  /** The contract's id, or the quote's number with `quote`. */
   contractId: string;
+  /** A quote is signed (« Bon pour accord »), not a contract. */
+  quote?: boolean;
   /** The avenant to sign, or null: the contract itself. */
   amendmentId: string | null;
   /** Reference of what is signed: « CTR-2026-0007 » or « CTR-2026-0001-A2 ». */
@@ -50,7 +53,9 @@ function StepNumber({ n, done }: { n: number; done: boolean }) {
   );
 }
 
-export function RemoteSignaturePanel({ space, contractId, amendmentId, reference, signerName, signerTitle, child, code, demoCode }: RemoteSignaturePanelProps) {
+const QUOTE_ACKNOWLEDGEMENT = "Bon pour accord — je confirme avoir lu le devis et en accepter les conditions.";
+
+export function RemoteSignaturePanel({ space, contractId, quote = false, amendmentId, reference, signerName, signerTitle, child, code, demoCode }: RemoteSignaturePanelProps) {
   const [codeState, codeAction] = useActionState(space === "parent" ? requestGuardianCodeAction : requestStudentCodeAction, INITIAL_CONTRACT_STATE);
   const [state, signAction] = useActionState(space === "parent" ? signAsGuardianAction : signAsStudentAction, INITIAL_CONTRACT_STATE);
   // Above the keyed <form>: the drawing, the box and the code survive an error of the API.
@@ -64,11 +69,13 @@ export function RemoteSignaturePanel({ space, contractId, amendmentId, reference
   const codeErrorId = `${uid}-code-erreur`;
   const hintId = `${uid}-pret`;
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
-  const what = amendmentId ? "l'avenant" : "le contrat";
+  const what = quote ? "le devis" : amendmentId ? "l'avenant" : "le contrat";
+  const mention = quote ? "Bon pour accord" : "Lu et approuvé";
   const ready = draft.ready && /^\d{6}$/.test(typed) && code !== null;
   const hidden = (
     <>
       <input type="hidden" name="contractId" value={contractId} />
+      {quote && <input type="hidden" name="quote" value="1" />}
       {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
       {child && <input type="hidden" name="childId" value={child.id} />}
     </>
@@ -130,7 +137,7 @@ export function RemoteSignaturePanel({ space, contractId, amendmentId, reference
           <StepNumber n={2} done={false} />
           <div className="min-w-0 flex-1">
             <h3 className="font-bold text-ink">Signer</h3>
-            <p className="mt-0.5 text-sm text-ink-muted">Tracez votre signature, cochez « Lu et approuvé » et saisissez le code reçu.</p>
+            <p className="mt-0.5 text-sm text-ink-muted">Tracez votre signature, cochez « {mention} » et saisissez le code reçu.</p>
             <form ref={formRef} key={state.attempt ?? 0} action={signAction} className="mt-3 space-y-4" noValidate>
               {hidden}
               <ActionMessage state={state} alertRef={alertRef} />
@@ -138,6 +145,7 @@ export function RemoteSignaturePanel({ space, contractId, amendmentId, reference
                 draft={draft}
                 label={`Votre signature — ${signerName}`}
                 errors={{ signature: errors.signature, acknowledged: errors.acknowledged }}
+                acknowledgement={quote ? QUOTE_ACKNOWLEDGEMENT : undefined}
                 hideLabel
               />
               <div className="max-w-xs space-y-1.5">
@@ -171,7 +179,7 @@ export function RemoteSignaturePanel({ space, contractId, amendmentId, reference
               </div>
               <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
                 <p id={hintId} className="text-sm text-ink-subtle">
-                  {ready ? "Prêt : l'heure de signature est donnée par le serveur." : "Signature, « Lu et approuvé » et code : les trois sont nécessaires."}
+                  {ready ? "Prêt : l'heure de signature est donnée par le serveur." : `Signature, « ${mention} » et code : les trois sont nécessaires.`}
                 </p>
                 <SubmitButton disabled={!ready} aria-describedby={hintId} icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Signature…" className="shrink-0">
                   Signer {what}

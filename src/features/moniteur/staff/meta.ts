@@ -98,7 +98,7 @@ export function acceptConsequence(conflict: Pick<SyncConflict, "operation" | "st
     case "LESSON_CHECKIN":
       return "Le début de séance saisi sur la tablette est enregistré.";
     case "EVALUATION_PRACTICAL_VALIDATE":
-      return `Les notes du bilan pratique et le volume saisis sur la tablette valident la fiche d'évaluation de ${student} (si elle est encore à valider).`;
+      return `La grille de l'école et le volume saisis sur la tablette valident la fiche d'évaluation de ${student} (si elle est encore à valider).`;
     default:
       return "La saisie de la tablette est enregistrée dans le dossier de l'élève.";
   }

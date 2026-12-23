@@ -47,9 +47,9 @@ function createdMessage(doc: BillingDocument): { title: string; text: string } {
     return {
       title: `Devis ${doc.number} ${doc.status === "brouillon" ? "enregistré en brouillon" : "créé"}`,
       text:
-        doc.client.kind === "manuel"
-          ? "Téléchargez-le pour le remettre au client et le faire signer « Bon pour accord »."
-          : "Envoyez-le à l'élève pour qu'il le retrouve dans son espace, ou téléchargez-le pour le faire signer à l'agence.",
+        doc.client.kind === "eleve"
+          ? "Déposez-le pour signature : l'élève le signe en ligne depuis son espace. Ou téléchargez-le pour le faire signer à l'agence."
+          : "Téléchargez-le pour le remettre au client et le faire signer « Bon pour accord ». Quand il est décidé : « Inscrire puis créer le contrat ».",
     };
   }
   if (doc.kind === "avoir") {
@@ -64,11 +64,15 @@ function createdMessage(doc: BillingDocument): { title: string; text: string } {
   };
 }
 
-async function Toolbar({ number, created, print }: { number: Promise<string>; created: Promise<boolean>; print: Promise<boolean> }) {
+async function Toolbar({ number, created, enrolled, print }: { number: Promise<string>; created: Promise<boolean>; enrolled: Promise<boolean>; print: Promise<boolean> }) {
   const doc = await loadDocument(await number);
   if (!doc) return null;
   const fileName = `${KIND_LABEL[doc.kind]} ${doc.number}`;
-  const message = (await created) ? createdMessage(doc) : null;
+  const message = (await created)
+    ? createdMessage(doc)
+    : (await enrolled) && doc.client.kind === "eleve"
+      ? { title: `Élève inscrit : le devis ${doc.number} est rattaché à son dossier`, text: "Vous pouvez maintenant créer son contrat : les lignes et les prix du devis sont repris." }
+      : null;
   const readOnly = await isReadOnly();
   return (
     <div className="mb-6 space-y-4 print:hidden">
@@ -96,13 +100,14 @@ async function Document({ number }: { number: Promise<string> }) {
 export default function BillingDocumentPage({ params, searchParams }: Props) {
   const number = params.then((p) => p.numero);
   const created = searchParams.then((s) => s.cree === "1");
+  const enrolled = searchParams.then((s) => s.inscrit === "1");
   const print = searchParams.then((s) => s.imprimer === "1");
   return (
     <div data-billing-page className="mx-auto w-full max-w-4xl">
       <style>{PRINT_CSS}</style>
       <BackLink href={LIST_PATH}>Devis et factures</BackLink>
       <Suspense fallback={<Skeleton className="mb-6 h-11 w-full max-w-xl rounded-xl" />}>
-        <Toolbar number={number} created={created} print={print} />
+        <Toolbar number={number} created={created} enrolled={enrolled} print={print} />
       </Suspense>
       <Suspense fallback={<BillingDocumentSkeleton />}>
         <Document number={number} />

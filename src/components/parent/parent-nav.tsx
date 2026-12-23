@@ -8,6 +8,7 @@ import {
   CalendarDays,
   FileText,
   House,
+  MessageSquare,
   ShieldCheck,
   UserRound,
   WalletCards,
@@ -39,7 +40,10 @@ export const PARENT_NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   },
   {
     label: "Mes informations",
-    items: [{ href: "/parent/profil", label: "Profil", icon: UserRound }],
+    items: [
+      { href: "/parent/messages", label: "Messages", icon: MessageSquare },
+      { href: "/parent/profil", label: "Profil", icon: UserRound },
+    ],
   },
 ];
 

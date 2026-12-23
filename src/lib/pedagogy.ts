@@ -1,15 +1,12 @@
 // Pedagogical rules of the instructor space (« Bureau » on the PC, « Terrain » on the tablet), client
 // feedback of 23 Nov 2026: REMC sub-competencies and their 4 levels, quick observation tags, schema
-// templates and tools, the official mock-exam grid (31 points + E), the 5 practical criteria of the
-// starting evaluation and the preconised hours, the field cancellation reasons.
+// templates and tools, the official mock-exam grid (31 points + E), the field cancellation reasons.
 //
 // The API applies these rules (the mock imports this file); the screens use them for live previews
-// (« 25,5 / 31 points », « 29 h préconisées », C1 %…) and labels. Pure: safe on the client and the
-// server, no mock import.
+// (« 25,5 / 31 points », C1 %…) and labels. Pure: safe on the client and the server, no mock import.
 
 import type {
   CompetenceStatus,
-  EvaluationPracticalId,
   FieldCancelReason,
   FieldSignature,
   FieldSigner,
@@ -251,68 +248,6 @@ export function mockExamTotal(scores: Partial<Record<MockExamCriterionId, number
 /** « FAVORABLE »: at least 20 points and no eliminating error. */
 export function mockExamFavorable(total: number, eliminatingError: boolean): boolean {
   return !eliminatingError && total >= MOCK_EXAM_PASS_MARK;
-}
-
-// ---------------------------------------------------------------------------
-// Starting evaluation, practical part (M13): 5 criteria out of 10, 50 points
-
-export const PRACTICAL_CRITERIA: ReadonlyArray<{ id: EvaluationPracticalId; label: string; description: string; max: number }> = [
-  {
-    id: "experience",
-    label: "Expérience préalable de la conduite / route",
-    description: "Conduite déjà pratiquée (terrain privé, deux-roues, conduite accompagnée…) et repères sur la route.",
-    max: 10,
-  },
-  {
-    id: "habiletes",
-    label: "Habiletés motrices & coordination volant / pédales",
-    description: "Installation, tenue du volant, dosage des pédales, démarrage et arrêt.",
-    max: 10,
-  },
-  {
-    id: "consignes",
-    label: "Compréhension et mémoire des consignes",
-    description: "Comprend une consigne du premier coup et la retient pendant la mise en situation.",
-    max: 10,
-  },
-  {
-    id: "perception",
-    label: "Prise d'information visuelle et perception",
-    description: "Regarde loin, utilise les rétroviseurs, repère la signalisation et les autres usagers.",
-    max: 10,
-  },
-  {
-    id: "emotions",
-    label: "Gestion des émotions & attitude face au risque",
-    description: "Calme, gestion du stress et prudence face aux situations nouvelles.",
-    max: 10,
-  },
-];
-
-/** 50 points. */
-export const PRACTICAL_MAX = PRACTICAL_CRITERIA.reduce((sum, c) => sum + c.max, 0);
-
-/** A valid practical score: a whole number from 0 to the criterion's max (10). */
-export function isPracticalScore(value: unknown, max: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
-}
-
-/** Sum of the 5 practical scores (missing or invalid ones count 0). */
-export function practicalTotal(scores: Partial<Record<EvaluationPracticalId, number>>): number {
-  return PRACTICAL_CRITERIA.reduce((sum, c) => sum + (isPracticalScore(scores[c.id], c.max) ? (scores[c.id] as number) : 0), 0);
-}
-
-/**
- * Hours preconised from the practical score s / 50 (client's rule, M13):
- * - manual gearbox (B, AAC, CS): clamp(round(20 + (1 − s/50) × 27), 25, 40);
- * - automatic gearbox: clamp(round(13 + (1 − s/50) × 17), 18, 25).
- * Client's example: 33 / 50 in a manual car → 29 h.
- */
-export function preconisedHours(points: number, gearbox: TrainingGearbox): number {
-  const s = Math.min(Math.max(points, 0), PRACTICAL_MAX);
-  const gap = 1 - s / PRACTICAL_MAX;
-  const [base, span, min, max] = gearbox === "automatique" ? [13, 17, 18, 25] : [20, 27, 25, 40];
-  return Math.min(max, Math.max(min, Math.round(base + gap * span)));
 }
 
 // ---------------------------------------------------------------------------

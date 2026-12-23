@@ -14,6 +14,9 @@ import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
 import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as contracts from "@/lib/mock/contracts";
+import * as lessonFile from "@/lib/mock/lesson-file";
+import type { LessonSheet } from "@/lib/lesson-file";
+import { lessonReportDocument, type LessonReportDocument } from "./lecons";
 import type { ClientContract, ContractRemoteSignatureInput } from "@/lib/types";
 import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument, StudentFieldFollowUp } from "@/lib/types";
 import type {
@@ -73,9 +76,9 @@ export async function getStudentProfile(): Promise<StudentProfile> {
 
 /** `upcoming`: future, not cancelled, soonest first. `history`: everything else, latest first. */
 export async function getLessons(): Promise<{ now: string; upcoming: Lesson[]; history: Lesson[] }> {
-  const { userId, now } = await context();
+  const { userId, tenant, now } = await context();
   const nowIso = now.toISOString();
-  const lessons = store.readLessons(userId, now);
+  const lessons = lessonFile.hideHeldReports(tenant, store.readLessons(userId, now), now);
   return {
     now: nowIso,
     upcoming: lessons.filter((l) => l.start > nowIso && l.status !== "annule"),
@@ -395,6 +398,28 @@ export async function getFieldFollowUp(): Promise<StudentFieldFollowUp> {
   return instructorOffice.readStudentFieldFollowUp(tenant, userId, now);
 }
 
+/** Lesson reports waiting for the student's signature, then the published ones. */
+export async function getLessonReports(): Promise<{ toSign: LessonSheet[]; published: LessonSheet[] }> {
+  const { userId, tenant, now } = await context();
+  return lessonFile.readStudentReports(tenant, userId, now);
+}
+
+/** The student's own signed report, for its PDF; null when it is not theirs or not published. */
+export async function getMyLessonReport(lessonId: string): Promise<LessonReportDocument | null> {
+  const { userId, tenant, now } = await context();
+  return lessonReportDocument(tenant, userId, lessonId, now);
+}
+
+/** Codes: "introuvable", "bilan_vide", "deja_signe", "invalide" (signature). */
+export async function signLessonReport(lessonId: string, drawing: unknown): Promise<ActionResult<{ published: boolean }>> {
+  const user = await requireStudent();
+  const { tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return lessonFile.writeSignLesson(tenant, lessonId, { role: "student", id: user.id, name: store.fullName(user) }, drawing, now);
+}
+
 // ---------------------------------------------------------------------------
 // Training profile (B / AAC / CS) and the AAC / CS track
 
@@ -431,7 +456,25 @@ export async function getBillingDocuments(): Promise<ClientBillingDocument[]> {
 /** Null when the document does not exist or is not the student's. */
 export async function getBillingDocument(number: string): Promise<ClientBillingDocument | null> {
   const { userId, tenant, now } = await context();
-  return administratif.readStudentBillingDocument(tenant, userId, number, now);
+  return administratif.readStudentBillingDocument(tenant, userId, "eleve", number, now);
+}
+
+/** « Recevoir le code par SMS » before signing a quote online. Codes "introuvable", "statut", "non_requis" (a minor's guardian signs), "lecture_seule". */
+export async function requestQuoteSignatureCode(number: string): Promise<ActionResult<{ sentTo: string; sentAt: string }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeRequestQuoteCode(tenant, userId, "eleve", number, now);
+}
+
+/** Signs a quote online: the drawing, « Bon pour accord » and the SMS code (mock: 123456). Codes as signMyContract. */
+export async function signMyQuote(number: string, input: ContractRemoteSignatureInput): Promise<ActionResult<{ document: ClientBillingDocument }>> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeSignQuote(tenant, userId, "eleve", number, input, now);
 }
 
 // ---------------------------------------------------------------------------

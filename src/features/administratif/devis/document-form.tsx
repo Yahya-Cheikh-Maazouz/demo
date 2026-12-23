@@ -9,7 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Field, inputStyles, TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
-import { toEuros } from "@/lib/billing-amounts";
+import { QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_MIN_DAYS, toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatHours } from "@/lib/format";
 import type { BillingClientChoice, BillingFormOptions, CatalogueFormula } from "@/lib/types";
@@ -118,6 +118,8 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
   const [address, setAddress] = useState(initialClient?.address ?? "");
   const [email, setEmail] = useState(initialClient?.email ?? "");
   const [phone, setPhone] = useState(initialClient?.phone ?? "");
+  const [birthDate, setBirthDate] = useState(initialClient?.birthDate ?? "");
+  const [licence, setLicence] = useState<string>(initialClient?.licence ?? "");
   const [issuedOn, setIssuedOn] = useState(options.today);
   const catalogue = [...options.formulas, ...options.pricingFormulas];
   // « Préparer le devis »: the suggested formula's lines, or one driving-lessons line without it.
@@ -152,6 +154,8 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
       setAddress(choice.address);
       setEmail(choice.email ?? "");
       setPhone(choice.phone ?? "");
+      setBirthDate(choice.birthDate ?? "");
+      setLicence(choice.licence ?? "");
     }
   }
 
@@ -233,11 +237,11 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
         )}
 
         <Card>
-          <CardHeader title="Client" description="Choisissez un élève : son nom, son adresse, son e-mail et son téléphone sont repris de son dossier." />
+          <CardHeader title="Client" description="Choisissez un élève ou un prospect : son nom, son adresse, son e-mail et son téléphone sont repris." />
           <CardBody className="space-y-4">
             <ClientPicker clients={options.clients} selected={client} onSelect={selectClient} error={errors?.client} hintId={pickerHintId} />
             <p id={pickerHintId} className="-mt-2 text-sm text-ink-subtle">
-              {client ? "Vous pouvez encore corriger ses coordonnées ci-dessous pour ce document." : "Client hors élèves (entreprise, financeur…) : saisissez-le à la main."}
+              {client ? "Vous pouvez encore corriger ses coordonnées ci-dessous pour ce document." : "Personne qui n'est pas dans la liste, entreprise, financeur… : saisissez-la à la main."}
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
@@ -287,6 +291,39 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
                 onChange={(e) => setPhone(e.target.value)}
                 error={errors?.["client.phone"]}
               />
+              {isQuote && (
+                <>
+                  <TextField
+                    label="Date de naissance"
+                    name="clientBirthDate"
+                    type="date"
+                    max={options.today}
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    error={errors?.["client.birthDate"]}
+                  />
+                  <Field label="Permis envisagé" error={errors?.["client.licence"]}>
+                    {({ id, describedBy, invalid }) => (
+                      <select
+                        id={id}
+                        name="clientLicence"
+                        value={licence}
+                        onChange={(e) => setLicence(e.target.value)}
+                        aria-describedby={describedBy}
+                        aria-invalid={invalid || undefined}
+                        className={inputStyles}
+                      >
+                        <option value="">Non précisé</option>
+                        {Object.entries(QUOTE_LICENCE_LABELS).map(([key, label]) => (
+                          <option key={key} value={key}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                </>
+              )}
             </div>
           </CardBody>
         </Card>
@@ -439,7 +476,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
                   value={validity}
                   onChange={(e) => setValidity(e.target.value)}
                   error={errors?.validityDays}
-                  hint={`Par défaut ${options.defaultQuoteValidityDays} jours (Réglages). Après, le devis passe « Expiré ».`}
+                  hint={`${QUOTE_VALIDITY_MIN_DAYS} jours au moins, ${options.defaultQuoteValidityDays} par défaut (Réglages). Après, le devis passe « Expiré ».`}
                 />
               </div>
             )}
@@ -494,7 +531,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
                   <SubmitButton name="intent" value="brouillon" variant="secondary" fullWidth {...blockedProps} pendingLabel="Enregistrement…">
                     Enregistrer en brouillon
                   </SubmitButton>
-                  <p className="mt-1 text-sm text-ink-subtle">Le devis reçoit son numéro. Vous pourrez ensuite l&apos;envoyer à l&apos;élève ou le télécharger.</p>
+                  <p className="mt-1 text-sm text-ink-subtle">Le devis reçoit son numéro. Vous pourrez ensuite le déposer pour signature, le télécharger ou en faire un contrat.</p>
                 </>
               ) : (
                 <>

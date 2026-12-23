@@ -1,11 +1,11 @@
 "use client";
 
 import { Banknote, BookOpen, CalendarCheck, CalendarX, Info, Sparkles, WalletCards } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { defaultReminderRules, reminderReasons, reminderLabels, type ReminderChannel } from "@/lib/student-reminders";
-import { Field, inputStyles, TextField } from "@/components/ui/field";
+import { TextField } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
@@ -188,7 +188,6 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
   const policyErrorId = useId();
   useFocusAfterError(formRef, state);
 
-  const [reminders, setReminders] = useState(() => rules.reminders ?? defaultReminderRules());
   const [values, setValues] = useState<Values>({
     minNoticeHours: String(rules.booking.minNoticeHours),
     freeCancellationHours: String(rules.booking.freeCancellationHours),
@@ -449,52 +448,10 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
           className="sm:col-span-2 xl:col-span-1"
           {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
         />
-        <div className="space-y-2 sm:col-span-2 xl:col-span-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand/20 bg-brand-soft/35 p-3">
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-ink">Relances des élèves</span>
-              <span className="block text-xs text-ink-muted">Le moteur d’envoi n’est pas connecté : cette préférence ne programme aucun message.</span>
-            </span>
-            <label className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink">
-              <input type="checkbox" role="switch" name="reminders.enabled" value="oui" checked={reminders.enabled}
-                onChange={(event) => setReminders((previous) => ({ ...previous, enabled: event.target.checked }))} />
-              Activer les règles automatiques
-            </label>
-            <label className="flex min-h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink">
-              Seuil d’inactivité
-              <input type="number" min={7} max={180} name="reminders.inactivityDays" value={reminders.inactivityDays}
-                onChange={(event) => setReminders((previous) => ({ ...previous, inactivityDays: Number(event.target.value) }))}
-                aria-label="Nombre de jours sans leçon avant de signaler une inactivité" className={`${inputStyles} h-8 w-20`} />
-              jours sans leçon
-            </label>
-            {errors?.["reminders.inactivityDays"] && <p className="text-xs font-medium text-danger">{errors["reminders.inactivityDays"]}</p>}
-          </div>
-          <div className="grid gap-2 xl:grid-cols-2">
-            {reminderReasons.map((reason) => {
-              const rule = reminders[reason];
-              const prefix = `reminders.${reason}`;
-              const change = (patch: Partial<typeof rule>) => setReminders((prev) => ({
-                ...prev, [reason]: { ...prev[reason], ...patch },
-              }));
-              return (
-                <fieldset key={reason} className="grid items-end gap-2 rounded-xl border border-line p-3 xl:grid-cols-3">
-                  <legend className="px-1 text-sm font-semibold">{reminderLabels[reason]}</legend>
-                  <label className="flex min-h-11 items-center gap-2 text-sm">
-                    <input type="checkbox" role="switch" name={`${prefix}.automatic`} value="oui" checked={rule.automatic}
-                      onChange={(e) => change({ automatic: e.target.checked })} />
-                    Relance automatique
-                  </label>
-                  <TextField label="Cadence (jours)" type="number" min={1} max={30} name={`${prefix}.days`}
-                    value={rule.days || ""} onChange={(e) => change({ days: Number(e.target.value) })} error={errors?.[prefix]} />
-                  <Field label="Canal">{({ id }) => <select id={id} className={inputStyles} name={`${prefix}.channel`}
-                    value={rule.channel} onChange={(e) => change({ channel: e.target.value as ReminderChannel })}>
-                    <option>E-mail</option><option>SMS</option>
-                  </select>}</Field>
-                </fieldset>
-              );
-            })}
-          </div>
-        </div>
+        <p className="text-sm text-ink-muted sm:col-span-2 xl:col-span-4">
+          Les relances des élèves se règlent dans{" "}
+          <Link href="/gestion/automatisations?vue=reglages" className="font-semibold text-brand underline underline-offset-2">Automatisations</Link>.
+        </p>
         <RuleToggle
           label="Bloquer à zéro si un paiement reste dû"
           hint="Quand le crédit ne couvre plus une heure de conduite et qu'une échéance ou une partie du forfait reste à payer, l'élève ne peut plus demander de leçon en ligne. Forfait soldé : jamais bloqué, les heures en plus apparaissent « à couvrir »."

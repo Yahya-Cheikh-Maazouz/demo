@@ -244,7 +244,7 @@ export function IdentityForm({ identity, representative }: { identity: SchoolIde
           autoComplete="off"
           maxLength={3}
           error={errors?.defaultQuoteValidityDays}
-          hint="Imprimée sur le devis : « Devis valable 30 jours »."
+          hint="14 jours au moins. Imprimée sur le devis : « Devis valable 30 jours »."
           {...bind("defaultQuoteValidityDays")}
         />
         <Field

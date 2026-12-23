@@ -22,7 +22,9 @@ import type {
   DocumentSignatureColumn,
   DocumentTotalRow,
 } from "@/lib/contract-document";
+import { BilanDocument } from "@/features/evaluation/bilan-document";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
+import { initials } from "@/lib/format";
 import type { ContractStatus } from "@/lib/types";
 import { SignatureDrawing } from "../signature/signature-drawing";
 import { amendmentAnchor } from "./meta";
@@ -393,6 +395,12 @@ function Watermark({ text }: { text: string }) {
 // ---------------------------------------------------------------------------
 // Document
 
+/** « Auto-école Dupont » → its first two words, for the logo square of the annex. */
+function schoolWords(name: string): [string, string] {
+  const [first = "", second = ""] = name.split(/\s+/);
+  return [first, second];
+}
+
 export function ContractDocument({ model, status, className }: { model: ContractDocumentModel; status: ContractStatus; className?: string }) {
   const watermark = status === "annule" ? CONTRACT_STATUS_LABELS.annule : model.watermark;
   const StatusIcon = STATUS_ICONS[status];
@@ -544,6 +552,12 @@ export function ContractDocument({ model, status, className }: { model: Contract
         <Certification certification={model.certification} reference={summary.reference} id="contrat-certification" />
       </section>
       </article>
+
+      {model.annex && (
+        <section aria-label="Annexe : fiche d'évaluation de départ" data-print-scope="contract" className="print:break-before-page">
+          <BilanDocument bilan={model.annex.sheet} schoolName={model.annex.schoolName} initials={initials(...schoolWords(model.annex.schoolName))} />
+        </section>
+      )}
 
       {model.amendments.map((amendment) => {
         const anchor = amendmentAnchor(amendment.reference);

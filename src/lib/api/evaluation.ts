@@ -15,15 +15,15 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import * as evaluation from "@/lib/mock/evaluation";
 import * as instructorOffice from "@/lib/mock/instructor-office";
-import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
 import { can } from "@/lib/permissions";
+import { withoutHealth } from "@/lib/school-grid";
 import { requireInstructor, requireStaff, requireStudent } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
 import type {
   ActionResult,
-  BillingIssuer,
   EvaluationBilan,
+  EvaluationDraft,
   EvaluationQuoteSuggestion,
   EvaluationSignatureInput,
   EvaluationValidation,
@@ -72,54 +72,6 @@ async function staffReadContext(permission: EvaluationPermission) {
   return ctx;
 }
 
-/** The school's identity as printed on its documents (header and legal footer of the sheet). */
-function schoolIssuer(tenant: string, now: Date): BillingIssuer {
-  const identity = settings.readSchoolIdentity(tenant, now);
-  return {
-    legalName: identity.legalName,
-    legalForm: identity.legalForm,
-    shareCapital: identity.shareCapital,
-    quality: identity.quality,
-    registration: identity.registration,
-    siret: identity.siret,
-    vatNumber: identity.vatNumber,
-    approvalNumber: identity.approvalNumber,
-    address: { ...identity.address },
-    email: identity.email,
-    phone: identity.phone,
-    logoUrl: identity.logoUrl,
-    certifications: identity.certifications.map((c) => ({ ...c })),
-    defaultVatRate: identity.defaultVatRate,
-    footerText: identity.footerText,
-  };
-}
-
-/** The printable sheet of an evaluation the student signed; null before ("a_realiser", "terminee"). */
-function bilanOf(
-  view: Pick<StartingEvaluation, "templateLabel" | "withAccompaniment" | "criteriaCount" | "result" | "studentSignature" | "validation">,
-  profile: { firstName: string; lastName: string; birthDate: string; licence: string; office: string; enrolledAt: string },
-  school: BillingIssuer,
-): EvaluationBilan | null {
-  if (!view.result || !view.studentSignature) return null;
-  return {
-    templateLabel: view.templateLabel,
-    withAccompaniment: view.withAccompaniment,
-    criteriaCount: view.criteriaCount,
-    result: view.result,
-    studentSignature: view.studentSignature,
-    validation: view.validation,
-    student: {
-      firstName: profile.firstName,
-      lastName: profile.lastName,
-      birthDate: profile.birthDate,
-      licence: profile.licence,
-      office: profile.office,
-      enrolledAt: profile.enrolledAt,
-    },
-    school,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Student space
 
@@ -132,6 +84,15 @@ function bilanOf(
 export async function getStartingEvaluation(): Promise<StartingEvaluation> {
   const { userId, now } = await studentContext();
   return evaluation.readStartingEvaluation(userId, now);
+}
+
+/**
+ * The answers given so far, saved as the student goes and returned as `draft` on any device. Codes
+ * "deja_terminee" (submitted meanwhile) and the read-only school codes.
+ */
+export async function saveStartingEvaluationDraft(draft: EvaluationDraft): Promise<ActionResult> {
+  const { userId, tenant, now } = await studentContext();
+  return subscriptionBlock(tenant, now) ?? evaluation.writeEvaluationDraft(userId, draft, now);
 }
 
 /**
@@ -174,9 +135,16 @@ export async function signStartingEvaluation(
  */
 export async function getStartingEvaluationBilan(): Promise<EvaluationBilan | null> {
   const { userId, tenant, now } = await studentContext();
-  const view = evaluation.readStartingEvaluation(userId, now);
-  if (!view.studentSignature) return null;
-  return bilanOf(view, store.readProfile(userId, now), schoolIssuer(tenant, now));
+  return evaluation.readEvaluationBilan(tenant, store.readProfile(userId, now).id, now);
+}
+
+/**
+ * The student opened their sheet ("vue") or asked for its PDF ("telechargee"), shown to the staff
+ * as « Consultée le … » / « Téléchargée le … » (first time only). Nothing before the signature.
+ */
+export async function recordStartingEvaluationSheetEvent(event: "vue" | "telechargee"): Promise<void> {
+  const { userId, now } = await studentContext();
+  evaluation.writeEvaluationSheetEvent(userId, event, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -190,7 +158,12 @@ export async function getStartingEvaluationBilan(): Promise<EvaluationBilan | nu
  */
 export async function getStudentEvaluation(studentId: string): Promise<StaffEvaluation | null> {
   const { user, tenant, now } = await staffReadContext("eleves.voir");
-  return evaluation.readStaffEvaluation(tenant, studentId, user.permissions, now);
+  const view = evaluation.readStaffEvaluation(tenant, studentId, user.permissions, now);
+  // Health data of the locked grid: the gérant only (the evaluator had them while filling it in).
+  if (view && user.role !== "gerant") {
+    for (const locked of [view.validation, view.lockedGrid]) if (locked) locked.grid = withoutHealth(locked.grid);
+  }
+  return view;
 }
 
 /** /gestion/evaluations: every active student's evaluation (to validate first) and the template library. Needs "eleves.voir". */
@@ -204,12 +177,8 @@ export async function getEvaluationsOverview(): Promise<EvaluationsOverview> {
  * student's. Null until the student signed (or when the student does not exist). Needs "eleves.voir".
  */
 export async function getStudentEvaluationBilan(studentId: string): Promise<EvaluationBilan | null> {
-  const { user, tenant, now } = await staffReadContext("eleves.voir");
-  const view = evaluation.readStaffEvaluation(tenant, studentId, user.permissions, now);
-  if (!view || !view.studentSignature) return null;
-  const file = store.readStudentFile(tenant, studentId, now);
-  if (!file) return null;
-  return bilanOf(view, file.profile, schoolIssuer(tenant, now));
+  const { tenant, now } = await staffReadContext("eleves.voir");
+  return evaluation.readEvaluationBilan(tenant, studentId, now, true);
 }
 
 /**
@@ -224,13 +193,33 @@ export async function getEvaluationQuoteSuggestion(studentId: string): Promise<E
 }
 
 /**
- * « Valider la fiche » after the practical part, signed with the caller's name. Input: the 5
- * practical criteria (whole numbers 0 to 10: experience, habiletes, consignes, perception, emotions;
- * PRACTICAL_CRITERIA in src/lib/pedagogy.ts), the retained hours (propose preconisedHours(total,
- * evaluation.preconisationGearbox)), a comment. Needs "eleves.gerer". Codes "interdit",
- * "introuvable", "etat" (not "signee": not signed by the student yet, or already validated),
- * "invalide" (fieldErrors "practical.<id>", "finalHours", "comment": required when the hours differ
- * from the preconised ones), and the read-only school codes.
+ * « Brouillon enregistré »: the school's grid as typed so far, kept on the student's evaluation
+ * until « Valider et verrouiller » (it may be started before the student signs). Needs
+ * "eleves.gerer". Codes "interdit", "introuvable", "etat" (locked), and the read-only school codes.
+ */
+export async function saveStudentEvaluationGridDraft(studentId: string, input: unknown): Promise<ActionResult> {
+  const { user, tenant, now } = await staffContext();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  return evaluation.writeGridDraft(tenant, studentId, input, now);
+}
+
+/** « Effacer le brouillon ». Needs "eleves.gerer". Codes "interdit", "introuvable", "etat" (no draft), and the read-only school codes. */
+export async function eraseStudentEvaluationGridDraft(studentId: string): Promise<ActionResult> {
+  const { user, tenant, now } = await staffContext();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return evaluation.writeEraseGridDraft(tenant, studentId, now);
+}
+
+/**
+ * « Valider et verrouiller » the school's grid (8 domains, src/lib/school-grid.ts), signed with the
+ * caller's name; before the student's signature, the locked grid waits for it. Needs "eleves.gerer".
+ * Codes "interdit", "introuvable", "etat" (already locked), "invalide" (fieldErrors keyed as checkGrid:
+ * "general.phone", "scores.<item>", "qcm.q4", "decision.hours"…), and the read-only school codes.
  */
 export async function validateStudentEvaluation(
   studentId: string,
@@ -260,6 +249,36 @@ export async function resetStudentEvaluation(studentId: string, reason: string):
   return evaluation.writeResetEvaluation(tenant, studentId, reason, `${user.firstName} ${user.lastName}`, now);
 }
 
+const CANNOT_SEND = { ok: false as const, code: "interdit", error: "Vous n'avez pas le droit d'envoyer une évaluation de départ." };
+
+/**
+ * « Envoyer le questionnaire » / « Relancer » while "a_realiser": a message in the student's
+ * mailbox, never a second attempt. Needs "eleves.gerer". Codes "interdit", "introuvable", "etat"
+ * (already taken), and the read-only school codes.
+ */
+export async function inviteStudentEvaluation(studentId: string): Promise<ActionResult<{ reminded: boolean }>> {
+  const { user, tenant, now } = await staffContext();
+  if (!can(user, "eleves.gerer")) return CANNOT_SEND;
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return evaluation.writeInviteEvaluation(tenant, studentId, `${user.firstName} ${user.lastName}`, now);
+}
+
+/**
+ * « Envoyer à l'élève » / « Renvoyer à l'élève » once "validee": the sheet, already in the
+ * student's « Mes documents », announced by a message. Needs "eleves.gerer". Codes "interdit",
+ * "introuvable", "etat" (not validated), and the read-only school codes.
+ */
+export async function sendStudentEvaluationSheet(studentId: string): Promise<ActionResult<{ resent: boolean }>> {
+  const { user, tenant, now } = await staffContext();
+  if (!can(user, "eleves.gerer")) return CANNOT_SEND;
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return evaluation.writeSendEvaluationSheet(tenant, studentId, `${user.firstName} ${user.lastName}`, now);
+}
+
 // ---------------------------------------------------------------------------
 // Instructor (PWA moniteur)
 
@@ -267,7 +286,7 @@ export async function resetStudentEvaluation(studentId: string, reason: string):
  * The starting evaluation of one of the instructor's lessons' student (lesson sheet): status,
  * estimate, the 4 dimensions, the attention points to check during the practical part, the
  * school's validation. Never the balance, the quote nor the answers in detail. `validationForm`
- * (practical rubrics, bounds of the retained hours) only for an instructor the gérant granted
+ * (the school's grid to fill in) only for an instructor the gérant granted
  * "eleves.gerer", once the student signed. Null when the lesson is not the instructor's. Needs
  * "planning.voir" (the instructor's space), like every read of the lesson sheet.
  */
@@ -319,8 +338,7 @@ export async function getInstructorStudentEvaluation(studentId: string): Promise
 
 /**
  * « Valider et fixer N h au dossier » from the Bureau for an active student: same rules and codes
- * as validateStudentEvaluation (5 criteria, preconised hours, comment when the hours differ). Needs
- * "eleves.gerer", which the gérant grants per instructor; code "introuvable" when the student is not
+ * as validateStudentEvaluation. Needs "eleves.gerer", which the gérant grants per instructor; code "introuvable" when the student is not
  * one of the instructor's active students.
  */
 export async function validateAssignedStudentEvaluation(

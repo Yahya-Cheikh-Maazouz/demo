@@ -57,6 +57,7 @@ import type {
   SyncConflict,
   SyncConflictDecision,
 } from "@/lib/types";
+import { parseGrid } from "@/lib/school-grid";
 import { readEvaluationStatus, readInstructorStudentEvaluation, writeValidateEvaluation } from "./evaluation";
 import {
   NOT_ACTIVE_STUDENT,
@@ -88,6 +89,7 @@ import {
   type OfficeState,
 } from "./instructor-office";
 import { checkSignature, emargementOf, instructorContactOf, instructorLessonView } from "./instructor-space";
+import { recordTabletSkills, sealLesson } from "./lesson-file";
 import { remcCodeOf, remcSkillLabel } from "./remc";
 import { fullName, logAudit, nextId, readFreeSlots, withHourBalanceChange, writeCreateLesson, type StudentRecord, type TenantState } from "./store";
 import { livretRecordOf, readRemcGrid, writeRemcChanges } from "./student-space";
@@ -482,10 +484,8 @@ function summaryOf(t: TenantState, operation: FieldOperation): string {
     case "MOCK_EXAM_SAVE":
       return `Examen blanc${stamp}`;
     case "EVALUATION_PRACTICAL_VALIDATE": {
-      const practical = isRecord(p.practical) ? Object.values(p.practical).filter((v): v is number => typeof v === "number") : [];
-      const points = practical.reduce((sum, v) => sum + v, 0);
-      const hours = typeof p.finalHours === "number" ? `, ${formatHours(p.finalHours)} fixées` : "";
-      return `Bilan pratique de l'évaluation de départ${stamp} : ${points} / 50${hours}`;
+      const { hours } = parseGrid(p).decision;
+      return `Grille de l'évaluation de départ${stamp}${hours ? ` : ${hours} h retenues` : ""}`;
     }
     case "SCHEDULE_CONFLICT_WITHDRAW":
       return `Saisie retirée de la tablette${stamp}`;
@@ -587,6 +587,7 @@ function applyCompletion(t: TenantState, state: OfficeState, instructorId: strin
     studentSignature: p.studentSignature,
     instructorSignature: p.instructorSignature,
   });
+  sealLesson(t, state, lesson, now);
 }
 
 /**
@@ -778,6 +779,7 @@ function applyProofOnly(c: Context, lesson: Lesson, p: CompletionPayload) {
     studentSignature: p.studentSignature,
     instructorSignature: p.instructorSignature,
   });
+  sealLesson(c.t, c.state, lesson, c.now);
 }
 
 function cancelPayload(payload: unknown): { reason: FieldCancelReason; comment: string } | string {
@@ -922,7 +924,10 @@ function handleRemc(c: Context): Outcome {
   const result = writeRemcChanges(c.t, s, c.author, changes, c.at, c.now);
   if (result.unknown.length === changes.length) return rejected("Ces compétences ne font pas partie de la grille de l'élève.", ids);
   const codes = [...new Set(result.applied.map((a) => remcCodeOf(a.skillId)).filter((code): code is RemcCode => code !== null))];
-  if (lesson && lesson.status !== "annule") addWorkedCompetences(lesson, codes, c.author, c.at);
+  if (lesson && lesson.status !== "annule") {
+    recordTabletSkills(c.state, lesson, result.applied);
+    addWorkedCompetences(lesson, codes, c.author, c.at);
+  }
   const withLesson = { ...ids, lessonId: lesson?.id };
   if (result.skipped.length > 0) {
     const details = result.skipped
@@ -1039,12 +1044,7 @@ function handleEvaluation(c: Context): Outcome {
     const v = current.validation;
     return review(`La fiche était déjà validée au bureau${v ? ` (${formatHours(v.finalHours)} par ${v.validatedBy})` : ""} : vos notes n'ont pas remplacé cette validation.`);
   }
-  const input = {
-    practical: (isRecord(p.practical) ? p.practical : {}) as never,
-    finalHours: typeof p.finalHours === "number" ? p.finalHours : Number.NaN,
-    comment: typeof p.comment === "string" ? p.comment : "",
-  };
-  const result = writeValidateEvaluation(c.t.slug, lesson.studentId, input, c.author, c.now);
+  const result = writeValidateEvaluation(c.t.slug, lesson.studentId, parseGrid(p), c.author, c.now);
   if (!result.ok) return result.code === "etat" ? review(result.error) : rejected(Object.values(result.fieldErrors ?? {})[0] ?? result.error, ids);
   const firstName = c.t.students.get(lesson.studentId)?.profile.firstName ?? "l'élève";
   return { status: "applied", message: `Évaluation de départ validée : ${formatHours(result.data.validation.finalHours)} fixées au dossier de ${firstName}.`, ...ids };
@@ -1300,12 +1300,7 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
     case "EVALUATION_PRACTICAL_VALIDATE": {
       if (!s) return { ok: false, code: "introuvable", error: "L'élève de ce conflit est introuvable." };
       const p = payloadOf(operation);
-      const input = {
-        practical: (isRecord(p.practical) ? p.practical : {}) as never,
-        finalHours: typeof p.finalHours === "number" ? p.finalHours : Number.NaN,
-        comment: typeof p.comment === "string" ? p.comment : "",
-      };
-      const result = writeValidateEvaluation(t.slug, s.profile.id, input, author, now);
+      const result = writeValidateEvaluation(t.slug, s.profile.id, parseGrid(p), author, now);
       return result.ok ? null : { ok: false, code: result.code === "etat" ? "invalide" : result.code, error: Object.values(result.fieldErrors ?? {})[0] ?? result.error };
     }
     case "REMC_SKILL_UPDATE": {

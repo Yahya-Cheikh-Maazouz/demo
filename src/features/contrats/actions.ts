@@ -25,6 +25,7 @@ import {
   submitContractForSignature,
 } from "@/lib/api/contrats";
 import { parseEuros, parseQuantity } from "@/lib/billing-amounts";
+import { GRID_MAX } from "@/lib/school-grid";
 import {
   CONCLUSION_MODES,
   CONTRACT_PAYMENT_METHODS,
@@ -199,8 +200,8 @@ export async function saveEvaluationStepAction(prev: ContractActionState, formDa
         if (!Number.isFinite(hours)) fieldErrors["evaluation.hours"] = "Heures évaluées, par exemple 28 ou 28,5.";
         const points = read(formData, "evaluation.practicalPoints");
         if (points) {
-          practicalPoints = /^\d{1,2}$/.test(points) ? Number(points) : NaN;
-          if (!Number.isInteger(practicalPoints)) fieldErrors["evaluation.practicalPoints"] = "Score entier entre 0 et 50, ou laissez vide.";
+          practicalPoints = /^\d{1,2}([.,]\d)?$/.test(points) ? Number(points.replace(",", ".")) : NaN;
+          if (Number.isNaN(practicalPoints)) fieldErrors["evaluation.practicalPoints"] = `Score entre 0 et ${GRID_MAX}, par exemple 17,3, ou laissez vide.`;
         }
         if (!DAY.test(read(formData, "evaluation.date"))) fieldErrors["evaluation.date"] = "Indiquez la date de l'évaluation.";
       }

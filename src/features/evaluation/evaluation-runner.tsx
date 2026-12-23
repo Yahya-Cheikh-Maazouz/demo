@@ -5,10 +5,10 @@ import { CircleCheck, FilePen, LockKeyhole, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SubmitButton } from "@/components/ui/submit-button";
-import type { EvaluationLevelId, StartingEvaluation } from "@/lib/types";
+import type { EvaluationDraft, EvaluationLevelId, StartingEvaluation } from "@/lib/types";
 import { ANSWER_PREFIX, INITIAL_EVALUATION_STATE } from "./action-state";
-import { submitEvaluationAction } from "./actions";
-import { isStepComplete, parseDraft, readDraft, subscribeDraft, writeDraft, type EvaluationDraft } from "./draft-store";
+import { saveEvaluationDraftAction, submitEvaluationAction } from "./actions";
+import { isStepComplete, parseDraft, readDraft, settleDraft, subscribeDraft, writeDraft } from "./draft-store";
 import { IntroCard } from "./intro-card";
 import { answersSavedLabel } from "./meta";
 import { levelInputId, QuestionStep } from "./question-step";
@@ -16,21 +16,49 @@ import { levelInputId, QuestionStep } from "./question-step";
 const NO_ANSWERS: Record<string, EvaluationLevelId> = {};
 const NO_DRAFT: EvaluationDraft = { step: 0, reached: 0, answers: NO_ANSWERS };
 const NO_FLAGS: ReadonlySet<string> = new Set();
+const SAVE_DELAY_MS = 500;
+const RETRY_DELAY_MS = 5000;
+const UNSAVED = "Vos dernières réponses ne sont pas encore enregistrées. Gardez cet onglet ouvert : un nouvel essai est en cours.";
 
 /**
  * « À réaliser »: the introduction, then one screen per step (4 dimensions of 7 criteria, plus
  * « Accompagnement » for AAC / CS), then « Calculer mon estimation » (confirmation dialog, one
- * attempt). The draft (answers, step, furthest step reached) lives in sessionStorage through
- * draft-store, so a reload resumes where the student was; it is removed once the answers are
- * locked. The title of every new step takes the focus; a step cannot be left with unanswered
+ * attempt). The draft (answers, step, furthest step reached) is saved by the API shortly after each
+ * change, so the student resumes where they were on any device; draft-store keeps what is not saved
+ * yet. It is removed once the answers are locked. The title of every new step takes the focus; a step cannot be left with unanswered
  * criteria: they are flagged and the first one takes the focus.
  */
 export function EvaluationRunner({ evaluation, storageKey }: { evaluation: StartingEvaluation; storageKey: string }) {
   const { steps, levels } = evaluation;
   const total = steps.reduce((sum, s) => sum + s.criteria.length, 0);
 
-  const raw = useSyncExternalStore(subscribeDraft, () => readDraft(storageKey), () => null);
+  const local = useSyncExternalStore(subscribeDraft, () => readDraft(storageKey), () => null);
+  const savedByApi = evaluation.draft ? JSON.stringify(evaluation.draft) : null;
+  const raw = local ?? savedByApi;
   const draft = useMemo(() => parseDraft(raw, steps, levels), [raw, steps, levels]);
+
+  // The latest draft the API holds, then the failed tries since: the message below stays until one succeeds.
+  const savedRaw = useRef(savedByApi);
+  const [failures, setFailures] = useState(0);
+  useEffect(() => {
+    if (raw === null || draft === null) return;
+    if (raw === savedRaw.current) {
+      if (local === null) settleDraft(storageKey, raw);
+      return;
+    }
+    const timer = setTimeout(
+      async () => {
+        const saved = await saveEvaluationDraftAction(draft).catch(() => false);
+        if (saved) {
+          savedRaw.current = raw;
+          settleDraft(storageKey, raw);
+        }
+        setFailures((count) => (saved ? 0 : count + 1));
+      },
+      failures === 0 ? SAVE_DELAY_MS : RETRY_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [raw, local, draft, failures, storageKey]);
 
   const [state, formAction] = useActionState(submitEvaluationAction, INITIAL_EVALUATION_STATE);
   const attempt = state.attempt ?? 0;
@@ -154,7 +182,7 @@ export function EvaluationRunner({ evaluation, storageKey }: { evaluation: Start
 
   const error = state.status === "error" && state.code !== "incomplet" && state.message ? state.message : null;
   // The API's « Répondez encore à 2 questions (questions 15 et 19). », while one of them is left.
-  const notice = refusedIds.some((id) => !Object.hasOwn(answers, id)) ? (state.message ?? null) : null;
+  const notice = refusedIds.some((id) => !Object.hasOwn(answers, id)) ? (state.message ?? null) : failures > 0 ? UNSAVED : null;
 
   return (
     <div>

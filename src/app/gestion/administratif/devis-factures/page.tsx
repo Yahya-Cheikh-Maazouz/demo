@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DocumentList, DocumentListSkeleton } from "@/features/administratif/devis/document-list";
+import { BillingOverview, DocumentList, DocumentListSkeleton } from "@/features/administratif/devis/document-list";
 import { LIST_PATH, parseListParams } from "@/features/administratif/devis/meta";
 import { AdministratifHeader } from "@/features/administratif/header";
 import { getBillingList, getStaffUser } from "@/lib/api/gestion";
@@ -19,7 +19,12 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   const user = await getStaffUser();
   if (!can(user, "administratif.gerer")) return <AccessDenied what="aux devis et factures" />;
   const [list, readOnly] = await Promise.all([getBillingList(parseListParams(await searchParams)), isReadOnly()]);
-  return <DocumentList list={list} readOnly={readOnly} />;
+  return (
+    <>
+      {list.summary && <BillingOverview summary={list.summary} />}
+      <DocumentList list={list} readOnly={readOnly} />
+    </>
+  );
 }
 
 /** Nothing while the space is read-only: the subscription banner says why. */

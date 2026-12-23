@@ -4,7 +4,7 @@
 
 import { formatDateLong, formatTime } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
-import { reminderLabels, reminderReasons, type JournalEntry, type ReminderChannel, type ReminderReason } from "@/lib/student-reminders";
+import type { JournalEntry } from "@/lib/student-reminders";
 import type {
   ActionResult,
   Availability,
@@ -182,58 +182,14 @@ export function readStudentMessages(tenantSlug: string, studentId: string, now: 
   return [...ensureMailbox(t, student, now)].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
 }
 
-/** Reminder history belongs to the student file; local demo entries are visibly marked as simulations. */
+/** Journal of the student file: reminders, contacts, what the office did on the file. Demo entries are marked as simulations. */
 export function readStudentReminderHistory(tenantSlug: string, studentId: string, now: Date): JournalEntry[] {
   const tenant = tenantState(tenantSlug, now);
   seedReminderHistoryDemo(tenant, now);
   const student = tenant.students.get(studentId);
   if (!student) return [];
   return [...(student.journal ?? [])]
-    .filter((entry) => entry.category === "Relance")
     .sort((a, b) => b.date.localeCompare(a.date));
-}
-
-/** Records a manually prepared reminder; it does not claim that the selected channel delivered it. */
-export function writeManualReminder(
-  tenantSlug: string,
-  studentId: string,
-  author: string,
-  input: { reason: ReminderReason; channel: ReminderChannel; message: string; comment?: string },
-  now: Date,
-): ActionResult<{ entry: JournalEntry }> {
-  const t = tenantState(tenantSlug, now);
-  const student = t.students.get(studentId);
-  if (!student || student.profile.archived) return { ok: false, code: "introuvable", error: "Cet élève n'est pas disponible." };
-
-  const fieldErrors: Record<string, string> = {};
-  if (!reminderReasons.includes(input.reason)) fieldErrors.reason = "Choisissez un motif de relance.";
-  if (input.channel !== "E-mail" && input.channel !== "SMS") fieldErrors.channel = "Choisissez un canal disponible.";
-  if (input.channel === "E-mail" && !student.profile.email) fieldErrors.channel = "Aucune adresse e-mail n'est enregistrée pour cet élève.";
-  if (input.channel === "SMS" && !student.profile.phone) fieldErrors.channel = "Aucun numéro de téléphone n'est enregistré pour cet élève.";
-  const message = input.message.trim();
-  const comment = input.comment?.trim() ?? "";
-  if (!message) fieldErrors.message = "Le message de relance est obligatoire.";
-  if (message.length > 2000) fieldErrors.message = "Le message est limité à 2 000 caractères.";
-  if (comment.length > 500) fieldErrors.comment = "Le commentaire est limité à 500 caractères.";
-  if (Object.keys(fieldErrors).length) return { ok: false, code: "invalide", error: "Vérifiez les champs de la relance.", fieldErrors };
-
-  const entry: JournalEntry = {
-    id: nextId(t, "relance"),
-    date: now.toISOString(),
-    category: "Relance",
-    reason: input.reason,
-    origin: "manuelle",
-    label: reminderLabels[input.reason],
-    channel: input.channel,
-    author,
-    result: "Préparée · transmission manuelle non confirmée",
-    message,
-    ...(comment ? { comment } : {}),
-  };
-  student.journal ??= [];
-  student.journal.unshift(entry);
-  logAudit(t, author, "eleves", `Relance préparée pour ${fullName(student.profile)} · ${entry.label} · ${entry.channel}`, now);
-  return { ok: true, data: { entry } };
 }
 
 export function readUnreadCount(userId: string, now: Date): number {

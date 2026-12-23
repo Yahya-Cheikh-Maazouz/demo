@@ -856,21 +856,26 @@ export type StudentRow = {
 };
 
 export type StudentDirectoryRow = StudentRow & {
-  pipeline: Exclude<DashboardPipelineStatus, "prospect">;
-  pipelineLabel: string;
+  /** Not enrolled yet: nothing to follow up, only to enrol. */
+  prospect: boolean;
+  /** « Passer en inactif »: enrolled, neither archived nor followed up. */
+  inactive: boolean;
+  fileReference: string | null;
+  gearbox: TrainingGearbox;
+  pipeline: DashboardPipelineStatus;
   lastLessonAt: string | null;
   readyForExam: boolean;
-  lowCredit: boolean;
   completedHours: number;
+  /** Hours of the formula, null when it holds none. */
+  packageHours: number | null;
   amountDue: number | null;
-  /** Next unpaid scheduled instalment (null when no future due date is recorded). */
-  nextPaymentDueAt: string | null;
-  financer: string;
-  blocked: boolean;
   overdue: boolean;
-  nephStatus: NephStatus;
-  /** Most recent reminder record, used for the list's contextual follow-up summary. */
-  lastReminder: import("./student-reminders").JournalEntry | null;
+  financer: string;
+  /** What stops the student: NEPH missing, document to check, credit used up. */
+  blockers: string[];
+  followUp: import("./student-reminders").StudentFollowUp;
+  /** Lines of the student's journal (« Consulter l'historique »). */
+  actionCount: number;
 };
 
 /** Everything the staff "fiche élève" shows. */
@@ -888,7 +893,7 @@ export type StudentFile = {
   internalNotes: StudentInternalNote[];
   /** Internal in-app messages and notifications, newest first. */
   communications: Message[];
-  /** Recorded manual reminders and explicitly marked local demo simulations. */
+  /** Journal of the file: reminders, contacts, decisions of the office; local demo simulations are marked. */
   reminders: import("./student-reminders").JournalEntry[];
   stats: {
     lastLesson: Lesson | null;
@@ -1069,6 +1074,11 @@ export type RequiredDocument = {
   fileName?: string;
   /** Identity documents: only visible to gérant/assistante once uploaded. */
   sensitive: boolean;
+  /** « Exiger »: when the school asked for it (the documents of every file have none). */
+  requestedAt?: string;
+  /** Last decision of the office (received, checked, to replace) and its author. */
+  checkedAt?: string;
+  checkedBy?: string;
 };
 
 export type DownloadableDocument = {
@@ -1657,38 +1667,93 @@ export type EvaluationStudentSignature = {
 };
 
 /**
- * The 5 practical criteria scored out of 10 at validation (mise en situation, client feedback of
- * 23 Nov 2026, M13; they replace the 2 rubrics « habiletés » and « émotivité »). Labels, order and
- * maxima: PRACTICAL_CRITERIA in src/lib/pedagogy.ts.
+ * The school's grid of the starting evaluation (« grille de l'école », 8 domains, version 2 of the
+ * client's demo): filled by the gérant or the instructor, then « Valider et verrouiller ». The draft
+ * and the input share this shape (texts as typed, hours as a string). Labels, options, items and
+ * scoring: src/lib/school-grid.ts.
  */
-export type EvaluationPracticalId = "experience" | "habiletes" | "consignes" | "perception" | "emotions";
-
-export type EvaluationPracticalScore = {
-  id: EvaluationPracticalId;
-  label: string;
-  score: number;
-  max: number;
+export type SchoolGrid = {
+  general: {
+    fullName: string;
+    birthDate: string;
+    phone: string;
+    email: string;
+    /** Day of the evaluation, "2026-12-23". */
+    date: string;
+    instructor: string;
+    mode: string;
+    plannedGearbox: string;
+    vehicle: string;
+    schooling: string;
+    occupation: string;
+    nationality: string;
+    residence: string;
+    otherLicence: boolean;
+    cancelledLicence: boolean;
+    foreignLicence: boolean;
+    priorHours: string;
+    /** Health and sensory needs: staff only, never printed (withoutHealth). */
+    visionCorrection: boolean;
+    medicalVisit: boolean;
+    languageSupport: boolean;
+    accommodation: boolean;
+    observations: string;
+  };
+  experience: { licence: string; practice: string; vehicle: string; context: string; zone: string };
+  /** QCM question id ("q1"…) → "A" | "B" | "C". */
+  qcm: Record<string, string>;
+  /** Rated item id (« experience » included) → 1 to 4. */
+  scores: Record<string, number>;
+  /** Domain id → its free text (« Précisions du candidat », « Observations sur les gestes »…). */
+  notes: Record<string, string>;
+  decision: {
+    validator: string;
+    gearbox: string;
+    hours: string;
+    candidate: string;
+    date: string;
+    exception: boolean;
+    reason: string;
+    analysed: boolean;
+  };
 };
 
-/** The school's validation after the practical part (gérant, or a staff member with "eleves.gerer"). */
+export type SchoolGridLevel = "faible" | "satisfaisant" | "bon";
+
+/** « 17,3 sur 28 points · Niveau Satisfaisant »: the 7 scored domains out of 4 (never rounded before display). */
+export type SchoolGridResult = {
+  total: number;
+  max: number;
+  level: SchoolGridLevel;
+  domains: Array<{ id: string; label: string; score: number }>;
+  qcm: { correct: number; count: number; themes: Array<{ label: string; correct: number; count: number }> };
+  /** Labels of the two best domains scored 3 or more. */
+  strengths: string[];
+  /** Training range of the level, by gearbox (`max` null: « 30 h et plus »). */
+  hours: Record<TrainingGearbox, { min: number; max: number | null }>;
+};
+
+/** The school's validation of its grid (« Valider et verrouiller »), locked afterwards. */
 export type EvaluationValidation = {
   validatedAt: string;
-  /** Name of the signatory. */
+  /** Name of the signatory (« Moniteur validateur »). */
   validatedBy: string;
-  /** Hours retained for the quote and the contract; when they differ from `preconisedHours`, `comment` explains why. */
+  /** Hours retained for the quote and the contract. */
   finalHours: number;
-  /** The 5 criteria, in order. */
-  practicalScores: EvaluationPracticalScore[];
-  /** Sum of the 5 criteria (out of `practicalMax`). */
-  practicalPoints: number;
-  /** 50. */
-  practicalMax: number;
-  /** Hours preconised from `practicalPoints` (preconisedHours() of src/lib/pedagogy.ts); null for a licence without the rule (moto, BE / C / D). */
-  preconisedHours: number | null;
-  comment: string;
+  gearbox: TrainingGearbox;
+  /** « Décision du candidat ». */
+  candidateDecision: string;
+  decisionDate: string;
+  /** Reason of the exception to the legal minimum (20 h manual, 13 h automatic); null without one. */
+  exceptionReason: string | null;
+  grid: SchoolGrid;
+  result: SchoolGridResult;
 };
 
 /** The student's own evaluation (student space). */
+/** The questionnaire in progress: `step` on screen and furthest step `reached` (0-based), criterion id → level id. */
+export type EvaluationDraft = { step: number; reached: number; answers: Record<string, EvaluationLevelId> };
+
 export type StartingEvaluation = {
   status: EvaluationStatus;
   templateId: EvaluationTemplateId;
@@ -1726,6 +1791,25 @@ export type StartingEvaluation = {
    * not come from this evaluation (an extra hour, a quote made before it…). Null until then.
    */
   quote: EvaluationStudentQuote | null;
+  tracking: EvaluationTracking;
+  /** Answers saved so far, to resume on any device: student space only, while "a_realiser" (null otherwise). */
+  draft: EvaluationDraft | null;
+};
+
+/**
+ * Hand-over of the evaluation: the invitation to take it (« Envoyer le questionnaire », then
+ * « Relancer »), then the validated sheet sent to the student (« Envoyer à l'élève ») and what the
+ * student did with it. Each date is set by the matching event only; null until then.
+ */
+export type EvaluationTracking = {
+  invitedAt: string | null;
+  remindedAt: string | null;
+  /** Latest « Envoyer / Renvoyer à l'élève » of the validated sheet. */
+  sentAt: string | null;
+  /** First time the student opened their sheet. */
+  viewedAt: string | null;
+  /** First time the student asked for the PDF (print dialog opened). */
+  downloadedAt: string | null;
 };
 
 /** The evaluation's quote as the student sees it (« Prochaine étape »). */
@@ -1790,18 +1874,16 @@ export type StaffEvaluation = Omit<StartingEvaluation, "steps" | "quote"> & {
   answers: EvaluationAnswer[];
   /** Attempts cancelled by a reset, latest first. */
   previousAttempts: EvaluationResetAttempt[];
-  /** The 5 practical criteria of the validation dialog, with their maximum (10). */
-  practical: Array<{ id: EvaluationPracticalId; label: string; description: string; max: number }>;
+  /** What the school's grid needs: the BEA variant and the fields prefilled from the student file. */
+  gridForm: SchoolGridForm;
   /**
-   * Gearbox of the preconised-hours rule (preconisedHours(points, gearbox) of src/lib/pedagogy.ts),
-   * for the live proposal of the dialog; null when the licence has no rule (moto, BE / C / D).
+   * The school's grid locked before the student signed (or even answered): it becomes `validation`
+   * at the signature. Null otherwise.
    */
-  preconisationGearbox: TrainingGearbox | null;
-  /** Retained hours: the legal minimum (1 h without one) to 80 h, whole hours. */
-  finalHoursBounds: { min: number; max: number };
-  /** The caller has "eleves.gerer" and the evaluation is "signee". */
+  lockedGrid: EvaluationValidation | null;
+  /** The caller has "eleves.gerer" and the school's grid is not locked yet. */
   canValidate: boolean;
-  /** The caller has "evaluations.reinitialiser" and the evaluation is "terminee", "signee" or "validee". */
+  /** The caller has "evaluations.reinitialiser" and there is an attempt or a locked grid to cancel. */
   canReset: boolean;
   /** « Préparer le devis »: the caller has "administratif.gerer" and the student signed ("signee" or "validee"). */
   canPrepareQuote: boolean;
@@ -1814,17 +1896,25 @@ export type StaffEvaluation = Omit<StartingEvaluation, "steps" | "quote"> & {
   quote: EvaluationQuoteInfo | null;
   /** « Devis à préparer »: the student signed and no quote prepared from this evaluation is in progress. */
   quoteToPrepare: boolean;
+  /** « Envoyer le questionnaire » / « Relancer »: the caller has "eleves.gerer" and the evaluation is "a_realiser". */
+  canInvite: boolean;
+  /** « Envoyer à l'élève » / « Renvoyer à l'élève »: the caller has "eleves.gerer" and the evaluation is "validee". */
+  canSend: boolean;
 };
 
-/**
- * « Valider la fiche » (school, Bureau or tablet): the 5 practical criteria (whole numbers, 0 to
- * 10), the retained hours (proposed: the preconised hours) and a comment, required when the hours
- * differ from the preconised ones.
- */
-export type EvaluationValidationInput = {
-  practical: Record<EvaluationPracticalId, number>;
-  finalHours: number;
-  comment: string;
+/** « Valider et verrouiller » (student file or tablet): the whole grid, checked by the API (checkGrid). */
+export type EvaluationValidationInput = SchoolGrid;
+
+/** The school's grid of a student before validation: automatic gearbox (BEA: 6 QCM questions) and its prefilled draft. */
+export type SchoolGridForm = {
+  automatic: boolean;
+  /** The template is not the B one (moto, BE / C / D): the B grid applies until the client sends theirs. */
+  provisional: boolean;
+  /** Names of the school's instructors, for « Moniteur évaluateur » and « Moniteur validateur ». */
+  instructors: string[];
+  prefill: SchoolGrid;
+  /** Raised when the draft is dropped (erased or reset): a form still open must start over. */
+  draftVersion: number;
 };
 
 /** The catalogue formula preselected by « Préparer le devis ». */
@@ -1864,12 +1954,17 @@ export type EvaluationsOverviewRow = {
   packageHours: number | null;
   validatedAt: string | null;
   finalHours: number | null;
+  /** « Évaluations enregistrées »: the locked grid, signed by the student or not yet. */
+  saved: { date: string; instructor: string; hours: number; gearbox: TrainingGearbox } | null;
+  /** The school's grid is started and not locked yet (« Effacer le brouillon »). */
+  hasDraft: boolean;
   /** Printable sheet, staff side: from "signee" on, else null. */
   sheetHref: string | null;
   /** A quote prepared from this evaluation is in progress (draft, to sign or signed). */
   hasQuote: boolean;
   /** « Devis à préparer »: signed ("signee" or "validee") and no quote prepared from this evaluation in progress. */
   quoteToPrepare: boolean;
+  tracking: EvaluationTracking;
 };
 
 /** /gestion/evaluations: every active student's evaluation, and the template library. */
@@ -1896,6 +1991,10 @@ export type EvaluationBilan = {
   studentSignature: EvaluationStudentSignature;
   /** Null while the school has not validated it yet ("signee"). */
   validation: EvaluationValidation | null;
+  /** The student's path and answers, printed in full (« Réponses de l'élève »). */
+  steps: EvaluationStep[];
+  answers: EvaluationAnswer[];
+  levels: EvaluationLevel[];
   student: { firstName: string; lastName: string; birthDate: string; licence: string; office: string; enrolledAt: string };
   /** The school's identity as printed on its documents (header and legal footer). */
   school: BillingIssuer;
@@ -1917,22 +2016,13 @@ export type InstructorEvaluation = {
   /** Null until "validee". */
   validation: Pick<
     EvaluationValidation,
-    "validatedAt" | "validatedBy" | "finalHours" | "practicalScores" | "practicalPoints" | "practicalMax" | "preconisedHours"
+    "validatedAt" | "validatedBy" | "finalHours" | "gearbox" | "candidateDecision" | "result"
   > | null;
   /**
    * « Valider après le bilan pratique » from the lesson sheet or the Bureau: set only for an
    * instructor the gérant granted "eleves.gerer", once the student signed ("signee"); null otherwise.
    */
-  validationForm: {
-    /** The 5 criteria out of 10. */
-    practical: Array<{ id: EvaluationPracticalId; label: string; description: string; max: number }>;
-    /** Gearbox of the preconised-hours rule (src/lib/pedagogy.ts); null: no rule for this licence. */
-    preconisationGearbox: TrainingGearbox | null;
-    finalHoursBounds: { min: number; max: number };
-    legalMinimumHours: number | null;
-    /** The estimated range of the student's questionnaire (shown next to the preconised hours). */
-    range: { min: number; max: number };
-  } | null;
+  validationForm: SchoolGridForm | null;
 };
 
 export type CompetenceStatus ="acquis" | "en_progression" | "a_renforcer" | "non_aborde";
@@ -2637,7 +2727,10 @@ export type BillingInvoiceStatus = "a_payer" | "payee" | "annulee";
 /** A credit note has a single status: issued. */
 export type BillingStatus = QuoteStatus | BillingInvoiceStatus | "emis";
 
-/** Student of the school, prospect (contracts module) or typed by hand. */
+/** « Permis envisagé » of a quote. */
+export type QuoteLicence = "b" | "b_auto" | "aac" | "cs";
+
+/** Student of the school, prospect (not enrolled yet) or typed by hand. */
 export type BillingClientKind = "eleve" | "prospect" | "manuel";
 
 export type BillingClient = {
@@ -2649,6 +2742,9 @@ export type BillingClient = {
   address: string;
   email: string | null;
   phone: string | null;
+  /** Quotes only: Paris day "YYYY-MM-DD" and « Permis envisagé », when given. */
+  birthDate?: string | null;
+  licence?: QuoteLicence | null;
 };
 
 /** Someone a document can be made out to; their details are injected into the form. */
@@ -2659,16 +2755,20 @@ export type BillingClientChoice = {
   address: string;
   email: string | null;
   phone: string | null;
+  birthDate: string | null;
+  licence: QuoteLicence | null;
   /** "Élève · Forfait B — 20 h". */
   detail: string;
 };
 
-/** How a quote was signed. The signature itself (SMS code) comes with the contracts module. */
+/** How a quote was signed: on paper at the agency, or online (drawing and SMS code). */
 export type QuoteSignature = {
   signedAt: string;
   /** Who signed (the student, a legal guardian) or recorded it (staff, for a paper signature). */
   signedBy: string;
   method: "agence" | "en_ligne";
+  /** Online signature only. */
+  drawing?: FieldSignature;
 };
 
 /** The school as printed on a document, frozen when the document is issued. */
@@ -2702,6 +2802,10 @@ export type BillingDocument = {
   creditNoteNumber: string | null;
   cancellation: { at: string; by: string; reason: string } | null;
   payment: { at: string; method: PaymentMethod } | null;
+  /** Invoices of the Administratif module: every payment received, oldest first (absent on the invoices paid before partial payments). */
+  payments?: BillingPayment[];
+  /** Invoices: what is still to pay, in cents (computed by the API). */
+  left?: number;
   /**
    * Invoices of the Administratif module: last instant of the payment due day (« paiement à 30
    * jours »: the issue day + 30 days, unless set otherwise). An invoice "a_payer" is overdue (Impayés)
@@ -2711,6 +2815,9 @@ export type BillingDocument = {
   issuer: BillingIssuer;
   createdBy: string;
 };
+
+/** `amount` in cents. `bankedAt`: a cheque is in the portfolio (null) until it is taken to the bank. */
+export type BillingPayment = { id: string; at: string; method: PaymentMethod; amount: number; by: string; bankedAt?: string | null };
 
 export type BillingPeriodUnit = "jour" | "mois" | "annee";
 
@@ -2730,8 +2837,13 @@ export type BillingListQuery = {
   showCancelled: boolean;
 };
 
+/** Every invoice of the school, all periods (TTC, in cents); cancelled ones and credit notes left out. */
+export type BillingSummary = { invoiced: number; collected: number; remaining: number; overdue: number };
+
 export type BillingList = {
   now: string;
+  /** Null without the right "finances.voir". */
+  summary: BillingSummary | null;
   /** Normalized query (a missing or invalid date becomes today). */
   query: BillingListQuery;
   /** [from, to) instants of the period. */
@@ -2751,7 +2863,7 @@ export type BillingDocumentInput = {
   issuedOn: string;
   title: string;
   lines: BillingLineInput[];
-  /** Quotes only (1 to 365 days). */
+  /** Quotes only (14 to 365 days). */
   validityDays: number | null;
   note: string | null;
   /** Quotes only: kept as a draft (brouillon) instead of "à signer". */
@@ -2784,7 +2896,20 @@ export type BillingFormOptions = {
 };
 
 /** A document as its client (student, parent) reads it. */
-export type ClientBillingDocument = Omit<BillingDocument, "createdBy" | "origin">;
+export type ClientBillingDocument = Omit<BillingDocument, "createdBy" | "origin"> & {
+  /** One quote "à signer" opened by its reader; absent otherwise. */
+  signing?: QuoteSigning;
+};
+
+/** Online signature of a quote: the student signs, or the legal guardian of a minor. */
+export type QuoteSigning = {
+  role: "eleve" | "representant_legal";
+  signerName: string;
+  /** The reader is the person who signs. */
+  canSign: boolean;
+  /** The SMS code already sent to the reader. */
+  code: { sentAt: string; sentTo: string } | null;
+};
 
 // ---------------------------------------------------------------------------
 // Planning: search of the free slots (student filters, staff "Trouver un créneau") and the
@@ -3910,7 +4035,7 @@ export type ContractEvaluation = {
   hours: number;
   /** "YYYY-MM-DD": validation day, signature day of the sheet, or the day typed. */
   date: string;
-  /** Practical score « x / 50 »; null for an estimation (or a paper sheet without score). */
+  /** Score of the school's grid « x / 28 »; null for an estimation (or a paper sheet without score). */
   practicalScore: { points: number; max: number } | null;
   /** "estimation": « estimation, à confirmer au bilan pratique ». */
   estimated: boolean;
@@ -3987,7 +4112,7 @@ export type ContractCancellationRule = {
 };
 
 /**
- * « La formule couvre 20 h, l'évaluation en prévoit 33 h »: driving hours of the contract below the
+ * « La formule couvre 20 h, l'évaluation en prévoit 30 h »: driving hours of the contract below the
  * evaluated hours. Two ways out: add a complement line (resolveContractHoursGap "complement"), or
  * keep the formula with an acknowledgement (who, when), recalled at step 5.
  */
@@ -4220,6 +4345,8 @@ export type TrainingContract = {
   training: ContractTraining;
   /** Null while there is no evaluation to attach and nothing typed at the office. */
   evaluation: ContractEvaluation | null;
+  /** The validated sheet printed as an annex, frozen with the contract; null for a paper sheet or before the validation. */
+  evaluationSheet: EvaluationBilan | null;
   /** The evaluation is attached automatically ("auto") or typed at the office ("bureau"). */
   evaluationMode: "auto" | "bureau";
   formula: ContractFormula | null;
@@ -4330,8 +4457,10 @@ export type StudentContractSummary = {
   reference: string | null;
   /** Completeness of a draft (%), else null. */
   completeness: number | null;
+  /** When it was sent for signature. */
+  submittedAt: string | null;
   /** An avenant being prepared or signed. */
-  pendingAmendment: { id: string; reference: string; status: ContractStatus } | null;
+  pendingAmendment: { id: string; reference: string; status: ContractStatus; submittedAt: string | null } | null;
 };
 
 /** What a face-to-face signature sends (school's device). */

@@ -5,7 +5,19 @@
 //   2. the document totals are the sums of the lines, and the VAT is also summed per rate.
 // Pure: safe on the client and the server.
 
-import type { BillingLine, BillingLineInput, BillingTotals } from "@/lib/types";
+import type { BillingLine, BillingLineInput, BillingTotals, QuoteLicence } from "@/lib/types";
+
+/** Shortest validity of a quote: the client has 14 days to think it over. */
+export const QUOTE_VALIDITY_MIN_DAYS = 14;
+export const QUOTE_VALIDITY_ERROR = `Durée de validité entre ${QUOTE_VALIDITY_MIN_DAYS} et 365 jours.`;
+
+/** « Permis envisagé » of a quote. */
+export const QUOTE_LICENCE_LABELS: Record<QuoteLicence, string> = {
+  b: "Permis B, boîte manuelle",
+  b_auto: "Permis B, boîte automatique",
+  aac: "Conduite accompagnée (AAC)",
+  cs: "Conduite supervisée (CS)",
+};
 
 /** VAT rates offered on a line, in basis points (2000 = 20 %). */
 export const VAT_RATES = [2000, 1000, 550, 210, 0] as const;

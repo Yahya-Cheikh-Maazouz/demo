@@ -1,13 +1,15 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Alert } from "@/components/ui/alert";
 import { PrintButton } from "@/components/ui/print-button";
 import { BackLink as SharedBackLink } from "@/components/ui/back-link";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate } from "@/lib/format";
 import { getTenant } from "@/lib/tenant";
 import type { ClientBillingDocument } from "@/lib/types";
 import { BillingDocumentSkeleton, BillingDocumentView } from "./document-view";
 import { KIND_LABEL } from "./meta";
-import { QuoteSignaturePanel, type QuoteSigner } from "./quote-signature";
+import { QuoteSignatureNotice, QuoteSignaturePanel, type QuoteReader } from "./quote-signature";
 
 // The shell of the space (side bar, top bar, tab bar) is outside this route: hide it when
 // printing, only while this page is displayed.
@@ -18,20 +20,26 @@ body:has([data-billing-page]) :is(aside,header,nav):not([data-billing-page] *){d
 body:has([data-billing-page]) main{max-width:none!important;padding:0!important}
 }`;
 
-export type ClientDocumentLoad = Promise<{ document: ClientBillingDocument; signer: QuoteSigner } | null>;
+export type ClientDocumentLoad = Promise<(QuoteReader & { document: ClientBillingDocument }) | null>;
 
 async function Content({ load }: { load: ClientDocumentLoad }) {
   const loaded = await load;
   if (!loaded) notFound();
-  const { document: doc, signer } = loaded;
+  const { document: doc, child } = loaded;
   const tenant = await getTenant();
   return (
     <>
       <div className="mb-6 print:hidden">
         <PrintButton fileName={`${KIND_LABEL[doc.kind]} ${doc.number}`} className="w-full sm:w-auto" />
       </div>
-      {doc.kind === "devis" && doc.status === "a_signer" && <QuoteSignaturePanel doc={doc} signer={signer} />}
+      {doc.signing && <QuoteSignatureNotice doc={doc} signing={doc.signing} child={child} />}
+      {doc.signature?.method === "en_ligne" && (
+        <Alert tone="success" className="mb-6 print:hidden" title="Devis signé en ligne">
+          Signé le {formatDate(doc.signature.signedAt)} par {doc.signature.signedBy}. L&apos;auto-école le voit dans son espace.
+        </Alert>
+      )}
       <BillingDocumentView doc={doc} schoolName={tenant?.name ?? doc.issuer.legalName} initials={tenant?.logoInitials ?? ""} />
+      {doc.signing && <QuoteSignaturePanel doc={doc} signing={doc.signing} child={child} />}
     </>
   );
 }

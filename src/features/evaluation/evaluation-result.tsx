@@ -1,7 +1,8 @@
-import { BadgeCheck, CalendarDays, Check, Download, LockKeyhole, Route, UserRound } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import { BadgeCheck, CalendarDays, Check, Download, FileText, LockKeyhole, Route, UserRound } from "lucide-react";
+import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { formatDate, formatDateShort, formatHours, formatPercent, formatTime } from "@/lib/format";
 import type { EvaluationResult, EvaluationValidation, StartingEvaluation } from "@/lib/types";
+import { SchoolGridReport } from "./grid/school-grid-report";
 import { ClearEvaluationDraft } from "./clear-draft";
 import { DimensionBars } from "./dimension-bars";
 import { FREE_CHOICE_NOTE, rangeLabel, rangeSpoken } from "./meta";
@@ -181,20 +182,21 @@ export function EvaluationResultView({ evaluation, result, storageKey, readOnly 
         readOnly={readOnly}
       />
 
-      {validation && <SchoolValidation validation={validation} result={result} />}
+      {validation && <SchoolValidation validation={validation} />}
 
       {studentSignature && (
         <div className={`${card} flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between`}>
           <NextStepNote quote={evaluation.quote} hours={hours} />
           {evaluation.sheetHref && (
-            <ButtonLink
-              href={`${evaluation.sheetHref}?imprimer=1`}
-              variant="secondary"
-              icon={<Download className="size-4" aria-hidden />}
-              className="w-full shrink-0 sm:w-auto"
-            >
-              Générer la fiche PDF
-            </ButtonLink>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+              <ButtonLink href={evaluation.sheetHref} variant="secondary" icon={<FileText className="size-4" aria-hidden />}>
+                Voir ma fiche
+              </ButtonLink>
+              <a data-ui-button="" href={`${evaluation.sheetHref}/pdf`} className={buttonStyles({ variant: "secondary" })}>
+                <Download className="size-4" aria-hidden />
+                Télécharger ma fiche (PDF)
+              </a>
+            </div>
           )}
         </div>
       )}
@@ -210,19 +212,8 @@ export function EvaluationResultView({ evaluation, result, storageKey, readOnly 
   );
 }
 
-/**
- * « Validée »: the school's validation after the practical part (retained hours, the 5 criteria
- * out of 10 with their total out of 50 and the preconised hours, comment, signatory).
- */
-function SchoolValidation({ validation, result }: { validation: EvaluationValidation; result: EvaluationResult }) {
-  const inRange = validation.finalHours >= result.range.min && validation.finalHours <= result.range.max;
-  const preconised = validation.preconisedHours;
-  const volumeNote =
-    preconised !== null
-      ? preconised === validation.finalHours
-        ? "Le volume préconisé par votre bilan pratique"
-        : `Ajusté par rapport aux ${formatHours(preconised)} préconisées`
-      : `${inRange ? "Dans la fourchette estimée" : "Ajusté par rapport à l'estimation"} (${rangeLabel(result.range)})`;
+/** « Validée »: the school's locked grid (score out of 28, ranges, domains) and the retained volume. */
+function SchoolValidation({ validation }: { validation: EvaluationValidation }) {
   return (
     <section aria-labelledby="evaluation-validation" className={card}>
       <div className="flex items-start gap-3 sm:gap-4">
@@ -248,40 +239,12 @@ function SchoolValidation({ validation, result }: { validation: EvaluationValida
         <div className="rounded-2xl bg-brand-soft px-5 py-4 sm:self-start">
           <p className="text-[0.6875rem] font-bold tracking-[0.14em] text-brand uppercase">Volume retenu</p>
           <p className="mt-1 text-3xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(validation.finalHours)}</p>
-          <p className="mt-1 text-xs text-ink-muted">{volumeNote}</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Boîte {validation.gearbox} · {validation.candidateDecision.toLowerCase()} le {formatDate(validation.decisionDate)}
+          </p>
         </div>
-        {validation.practicalScores.length > 0 && (
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h3 className="text-sm font-bold text-ink">Mise en situation au volant</h3>
-              <p className="text-sm font-bold text-ink tabular-nums">
-                {validation.practicalPoints} / {validation.practicalMax} points
-                {preconised !== null && (
-                  <span className="font-semibold text-ink-muted"> · {formatHours(preconised)} préconisées</span>
-                )}
-              </p>
-            </div>
-            <DimensionBars
-              scores={validation.practicalScores.map((s) => ({
-                id: s.id,
-                label: s.label,
-                points: s.score,
-                maxPoints: s.max,
-                percent: s.max > 0 ? Math.round((s.score / s.max) * 100) : 0,
-              }))}
-              showPoints
-              className="mt-3"
-            />
-          </div>
-        )}
+        <SchoolGridReport result={validation.result} planned={validation.grid.general.plannedGearbox} className="min-w-0" />
       </div>
-
-      {validation.comment && (
-        <figure className="mt-5 border-t border-line pt-5">
-          <blockquote className="border-l-4 border-brand/40 pl-4 text-sm whitespace-pre-line text-ink">{validation.comment}</blockquote>
-          <figcaption className="mt-2 pl-5 text-sm text-ink-muted">{validation.validatedBy}</figcaption>
-        </figure>
-      )}
     </section>
   );
 }

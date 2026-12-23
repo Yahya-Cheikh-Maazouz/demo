@@ -9,6 +9,7 @@ import * as lessonReplacement from "@/lib/mock/lesson-replacement";
 
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { cache } from "react";
 import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
 import * as imports from "@/lib/mock/imports";
@@ -23,9 +24,9 @@ import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
 import * as studentSpace from "@/lib/mock/student-space";
 import { readStudentDirectory } from "@/lib/mock/student-directory";
+import * as dossier from "@/lib/mock/student-dossier";
 import * as studentsAdmin from "@/lib/mock/students-admin";
 import * as unavailability from "@/lib/mock/unavailability";
-import type { JournalEntry, ReminderChannel, ReminderReason } from "@/lib/student-reminders";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
@@ -226,10 +227,11 @@ export async function getStudentRows(): Promise<StudentRow[]> {
   return store.readStudentRows(tenant, now);
 }
 
-export async function getStudentDirectory() {
+/** Read once per request: the list, the navigation count and the phone share it. */
+export const getStudentDirectory = cache(async () => {
   const { user, tenant, now } = await readContext("eleves.voir");
   return readStudentDirectory(tenant, now, can(user, "finances.voir"));
-}
+});
 
 /** Null when the student does not exist in this auto-école. */
 export async function getStudentFile(studentId: string): Promise<StudentFile | null> {
@@ -237,29 +239,6 @@ export async function getStudentFile(studentId: string): Promise<StudentFile | n
   const file = store.readStudentFile(tenant, studentId, now);
   if (file && !can(user, "eleves.gerer")) file.internalNotes = [];
   return file;
-}
-
-/** Reminder events are scoped to one student and visible only to staff who can open the file. */
-export async function getStudentReminderHistory(studentId: string): Promise<JournalEntry[]> {
-  const { tenant, now } = await readContext("eleves.voir");
-  return studentSpace.readStudentReminderHistory(tenant, studentId, now);
-}
-
-/** Saves a manual reminder as prepared; the external mail or SMS client is opened only by the user. */
-export async function prepareStudentReminder(
-  studentId: string,
-  input: { reason: ReminderReason; channel: ReminderChannel; message: string; comment?: string },
-): Promise<ActionResult<{ entry: JournalEntry }>> {
-  const { user, tenant, now } = await context();
-  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
-  const rules = settings.readRules(tenant, now).reminders;
-  if (rules?.enabled && rules[input.reason]?.automatic) {
-    return { ok: false, code: "mode_automatique", error: "Cette relance suit une règle automatique. Consultez son historique." };
-  }
-  await settle();
-  return studentSpace.writeManualReminder(tenant, studentId, `${user.firstName} ${user.lastName}`, input, now);
 }
 
 /** Billing documents visible to this school's staff for one student; drafts are handled by the billing module's visibility rules. */
@@ -663,7 +642,7 @@ export async function reviewDocument(
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeReviewDocument(tenant, studentId, documentId, decision, reason, now);
+  return dossier.writePieceStatus(tenant, store.fullName(user), studentId, documentId, decision, reason ?? "", now);
 }
 
 export async function setStudentArchived(studentId: string, archived: boolean): Promise<ActionResult> {
@@ -672,7 +651,7 @@ export async function setStudentArchived(studentId: string, archived: boolean): 
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeArchiveStudent(tenant, studentId, archived, now);
+  return dossier.writeArchived(tenant, store.fullName(user), studentId, archived, now);
 }
 
 /** Above the threshold, without "caisse.valider", the entry waits for the gérant. */
@@ -722,13 +701,21 @@ export async function getStudentFormOptions(): Promise<StudentFormOptions> {
 }
 
 /** Codes: "quota_atteint", "invalide" and "doublon" (with `fieldErrors`). */
-export async function createStudent(input: NewStudentInput): Promise<ActionResult<{ studentId: string }>> {
+export async function createStudent(input: NewStudentInput, prospectId?: string): Promise<ActionResult<{ studentId: string }>> {
   const { user, tenant, now } = await context();
-  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  if (!can(user, "eleves.gerer")) return { ok: false, code: "interdit", error: "Votre compte ne possède pas le droit de créer un élève." };
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return studentsAdmin.writeCreateStudent(tenant, user, input, now);
+  const created = studentsAdmin.writeCreateStudent(tenant, user, input, now);
+  if (created.ok && prospectId) administratif.writeProspectEnrolled(tenant, prospectId, created.data.studentId, now);
+  return created;
+}
+
+/** « Prospect » of the list, to enrol. Null when unknown in this school, or enrolled since. */
+export async function getProspect(prospectId: string) {
+  const { tenant, now } = await readContext("eleves.gerer");
+  return administratif.readProspects(tenant, now).find((p) => p.id === prospectId) ?? null;
 }
 
 /** Only the fields present in `patch` change. Codes: "introuvable", "invalide", "doublon". */
@@ -1191,8 +1178,9 @@ export async function deleteFormula(id: string): Promise<ActionResult> {
  * filtered like the list (type, search, cancelled ones), latest first. Also used by the export.
  */
 export async function getBillingList(query: BillingListQuery): Promise<BillingList> {
-  const { tenant, now } = await readContext("administratif.gerer");
-  return administratif.readBillingList(tenant, query, now);
+  const { user, tenant, now } = await readContext("administratif.gerer");
+  const list = administratif.readBillingList(tenant, query, now);
+  return can(user, "finances.voir") ? list : { ...list, summary: null };
 }
 
 /** Null when the number does not exist in this auto-école. */
@@ -1201,7 +1189,7 @@ export async function getBillingDocument(number: string): Promise<BillingDocumen
   return administratif.readBillingDocument(tenant, number, now);
 }
 
-/** Clients (students; prospects with the contracts module), catalogue and defaults of the form. */
+/** Clients (students, then prospects), catalogue and defaults of the form. */
 export async function getBillingFormOptions(): Promise<BillingFormOptions> {
   const { tenant, now } = await readContext("administratif.gerer");
   return administratif.readBillingFormOptions(tenant, now);
@@ -1231,6 +1219,15 @@ export async function applyBillingOperation(
   if (blocked) return blocked;
   await settle();
   return administratif.writeBillingOperation(tenant, user, number, operation, now);
+}
+
+/** After « Inscrire puis créer le contrat »: the prospect's quote follows the new student. Codes "introuvable", "etat". */
+export async function attachQuoteToStudent(number: string, studentId: string): Promise<ActionResult> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  return administratif.writeAttachQuote(tenant, number, studentId, now);
 }
 
 // ---------------------------------------------------------------------------

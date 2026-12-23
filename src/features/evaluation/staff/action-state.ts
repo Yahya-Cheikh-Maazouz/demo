@@ -6,7 +6,7 @@ export type StaffEvaluationActionState = {
   /** API error code: "interdit", "introuvable", "etat", "invalide", "lecture_seule"… */
   code?: string;
   message?: string;
-  /** Keyed by the form's field names, which follow the API's keys ("practical.habiletes", "finalHours", "comment", "reason"). */
+  /** Keyed by the form's field names, which follow the API's keys ("reason", "decision.hours"…). */
   fieldErrors?: Record<string, string>;
   /** Incremented on every submit: keys the controlled forms (React resets them after an action) and the notices. */
   attempt?: number;

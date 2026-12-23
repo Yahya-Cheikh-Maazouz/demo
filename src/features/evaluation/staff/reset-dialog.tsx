@@ -28,8 +28,8 @@ export function ResetEvaluationButton({
 }: {
   studentId: string;
   firstName: string;
-  /** Current status ("terminee", "signee" or "validee"): what the reset cancels. */
-  status: Exclude<EvaluationStatus, "a_realiser">;
+  /** Current status: what the reset cancels ("a_realiser": only the grid the school locked early). */
+  status: EvaluationStatus;
   /** A quote in progress was made out to the student: it is not changed by the reset. */
   hasQuote: boolean;
 }) {
@@ -61,8 +61,14 @@ export function ResetEvaluationButton({
 
           <Alert tone="warning" title="Ce que fait la réinitialisation">
             <ul className="list-disc space-y-1 pl-4">
-              <li>{firstName} devra repasser l&apos;évaluation complète depuis son espace élève.</li>
-              <li>La tentative actuelle ({cancelled.join(", ")}) reste visible dans le dossier comme « annulée ».</li>
+              {status === "a_realiser" ? (
+                <li>La grille de l&apos;auto-école est déverrouillée et redevient un brouillon, à corriger puis à valider de nouveau.</li>
+              ) : (
+                <>
+                  <li>{firstName} devra repasser l&apos;évaluation complète depuis son espace élève.</li>
+                  <li>La tentative actuelle ({cancelled.join(", ")}) reste visible dans le dossier comme « annulée ».</li>
+                </>
+              )}
               {signed && (
                 <li>
                   La fiche signée n&apos;est plus téléchargeable et le contrat redevient verrouillé jusqu&apos;à la nouvelle signature

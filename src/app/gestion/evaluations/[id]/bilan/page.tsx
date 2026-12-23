@@ -1,12 +1,14 @@
+import { Download, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { BackLink } from "@/components/ui/back-link";
+import { buttonStyles } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BilanDocument, BilanDocumentSkeleton } from "@/features/evaluation/bilan-document";
-import { studentEvaluationHref } from "@/features/evaluation/staff/meta";
+import { SHEET_PRINT_CSS, studentEvaluationHref } from "@/features/evaluation/staff/meta";
 import { getStudentEvaluationBilan } from "@/lib/api/evaluation";
 import { getStaffUser } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
@@ -17,15 +19,6 @@ export const metadata: Metadata = {
 };
 
 const ID = /^[\w-]{1,64}$/;
-
-// The staff shell (side bar, top bar, tab bar) is outside this route: hide it when printing,
-// only while this page is displayed. The sheet's own <header> is kept.
-const PRINT_CSS = `@media print{
-@page{size:A4;margin:14mm}
-body:has([data-evaluation-bilan]){background:none}
-body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bilan] *){display:none!important}
-body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
-}`;
 
 type Params = PageProps<"/gestion/evaluations/[id]/bilan">["params"];
 
@@ -50,13 +43,17 @@ async function BilanContent({ params }: { params: Params }) {
   const studentName = `${bilan.student.firstName} ${bilan.student.lastName}`;
   return (
     <>
-      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4 print:hidden">
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row print:hidden">
+        <a data-ui-button="" href={`/gestion/evaluations/${id}/bilan/pdf`} className={buttonStyles()}>
+          <Download className="size-4" aria-hidden />
+          Télécharger la fiche (PDF)
+        </a>
         <PrintButton
           fileName={`Fiche d'évaluation de départ - ${studentName}`}
-          label="Télécharger / imprimer (PDF)"
-          className="w-full sm:w-auto"
+          label="Imprimer la fiche"
+          variant="secondary"
+          icon={<Printer className="size-4" aria-hidden />}
         />
-        <p className="text-sm text-ink-muted">Pour un PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d&apos;impression.</p>
       </div>
       <BilanDocument bilan={bilan} schoolName={tenant?.name ?? bilan.school.legalName} initials={tenant?.logoInitials ?? ""} />
     </>
@@ -71,7 +68,7 @@ async function BilanContent({ params }: { params: Params }) {
 export default function StaffEvaluationBilanPage({ params }: PageProps<"/gestion/evaluations/[id]/bilan">) {
   return (
     <div data-evaluation-bilan className="w-full">
-      <style>{PRINT_CSS}</style>
+      <style>{SHEET_PRINT_CSS}</style>
       <Suspense fallback={<Skeleton className="mb-4 h-11 w-48" />}>
         <EvaluationBackLink params={params} />
       </Suspense>

@@ -20,6 +20,7 @@ import type {
   GuardianValidation,
   Installment,
   Invoice,
+  Message,
   ParentAccount,
   PaymentMethod,
   RequiredDocument,
@@ -29,9 +30,11 @@ import { CONSENT_KEYS, ensureGuardian, guardianConsents, guardianOf, type Guardi
 import {
   ageAt,
   computeBalance,
+  findTenantBySlug,
   findUserById,
   fullName,
   logAudit,
+  nextId,
   recordPayment,
   tenantState,
   type StudentRecord,
@@ -262,6 +265,34 @@ export function linkedParentId(tenantSlug: string, s: StudentRecord, now: Date):
     if (parent?.role === "parent" && parent.tenantSlug === tenantSlug && isLinked(parent, s, now)) return parentId;
   }
   return null;
+}
+
+/** Mailbox of the legal guardian about this child (parent space « Messages »). */
+export function pushGuardianMessage(t: TenantState, s: StudentRecord, m: Pick<Message, "subject" | "body" | "direction">, now: Date): Message {
+  const message: Message = {
+    ...m, id: nextId(t, "msg"), correspondent: { kind: "ecole", name: findTenantBySlug(t.slug)?.name ?? "Votre auto-école" }, sentAt: now.toISOString(), readAt: null,
+  };
+  (s.guardianMessages ??= []).push(message);
+  return message;
+}
+
+/** The conversation with the school about this child, newest first. */
+export function readChildMessages(parentId: string, childId: string | null, now: Date): { child: GuardianChild; messages: Message[] } | null {
+  const found = findChild(parentId, childId, now);
+  return found && { child: childView(found.s, now), messages: [...(found.s.guardianMessages ?? [])].reverse() };
+}
+
+/** The guardian's message to the school, attached to the last one received. */
+export function writeChildMessage(parentId: string, childId: string, body: string, now: Date): ActionResult {
+  const found = findChild(parentId, childId, now);
+  if (!found) return NOT_FOUND;
+  const text = body.trim();
+  if (!text || text.length > 2000) return { ok: false, code: "invalide", error: "Le message doit contenir de 1 à 2 000 caractères." };
+  const { t, s } = found;
+  const last = s.guardianMessages?.findLast((m) => m.direction === "recu");
+  const subject = last ? `Re : ${last.subject.replace(/^Re : /, "")}`.slice(0, 120) : `Dossier de ${fullName(s.profile)}`;
+  pushGuardianMessage(t, s, { subject, body: text, direction: "envoye" }, now);
+  return { ok: true };
 }
 
 /**

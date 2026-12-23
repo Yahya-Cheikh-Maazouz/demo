@@ -4,7 +4,6 @@
 // Every successful write adds an audit entry (logAudit in store.ts) describing the change in
 // French, e.g. "Tarif horaire : 60 € → 62 €", "Lucie Bernard : droit « Valider la caisse » ouvert".
 
-import { defaultReminderRules, reminderLabels, reminderReasons } from "@/lib/student-reminders";
 import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatHours } from "@/lib/format";
 import type {
@@ -31,7 +30,8 @@ import type {
 } from "@/lib/types";
 import * as platform from "./platform";
 import { CONFIGURABLE_PLANNING_PERMISSIONS, ROLE_RIGHT_GROUPS } from "@/lib/permissions";
-import { DEFAULT_TENANT_SLUG, fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { readReminderRules } from "./relances";
+import { fullName,logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
 import { relabelRulePlaces } from "./unavailability";
 
 // ---------------------------------------------------------------------------
@@ -112,15 +112,7 @@ export function writeDeleteHourPack(tenantSlug: string, actor: User, packId: str
 
 export function readRules(tenantSlug: string, now: Date): SchoolRules {
   const t = tenantState(tenantSlug, now);
-  // The default demo school starts with every reminder rule visible in simulation, matching the
-  // walkthrough. The mock backend never sends e-mail or SMS; other schools keep manual defaults.
-  if (tenantSlug === DEFAULT_TENANT_SLUG && !t.settings.rules.reminders) {
-    const reminders = defaultReminderRules();
-    reminders.enabled = true;
-    for (const reason of reminderReasons) reminders[reason].automatic = true;
-    t.settings.rules.reminders = reminders;
-  }
-  return structuredClone(t.settings.rules);
+  return structuredClone({ ...t.settings.rules, reminders: readReminderRules(t) });
 }
 
 const yesNo = (value: boolean) => (value ? "oui" : "non");
@@ -247,18 +239,6 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
   if (typeof cash !== "number" || !Number.isFinite(cash) || cash < 0 || cash > 10_000) {
     fieldErrors.cashValidationThreshold = "Indiquez un montant entre 0 et 10 000 €.";
   }
-  const reminders = rules?.reminders ?? t.settings.rules.reminders ?? defaultReminderRules();
-  if (typeof reminders.enabled !== "boolean") fieldErrors["reminders.enabled"] = "Choisissez le mode de relance.";
-  if (!Number.isInteger(reminders.inactivityDays) || reminders.inactivityDays < 7 || reminders.inactivityDays > 180) {
-    fieldErrors["reminders.inactivityDays"] = "Indiquez un seuil entre 7 et 180 jours.";
-  }
-  for (const reason of reminderReasons) {
-    const rule = reminders[reason];
-    if (!rule || !Number.isInteger(rule.days) || rule.days < 1 || rule.days > 30 ||
-        typeof rule.automatic !== "boolean" || !["SMS", "E-mail"].includes(rule.channel)) {
-      fieldErrors[`reminders.${reason}`] = "Choisissez un canal et une cadence de 1 à 30 jours.";
-    }
-  }
   const control = rules?.paymentControl ?? t.settings.rules.paymentControl;
   if (!PAYMENT_CONTROL_MODES.includes(control?.mode)) fieldErrors["paymentControl.mode"] = "Choisissez le contrôle des réservations.";
   if (typeof control?.blockAtZeroWhenPaymentDue !== "boolean") fieldErrors["paymentControl.blockAtZeroWhenPaymentDue"] = "Choisissez oui ou non.";
@@ -269,7 +249,8 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
 
   // Only the known fields are kept (the input is validated above).
   const next: SchoolRules = {
-    reminders: structuredClone(reminders),
+    // Their own page writes them (relances.ts): this form never changes them.
+    reminders: t.settings.rules.reminders,
     booking: {
       minNoticeHours: booking.minNoticeHours!,
       freeCancellationHours: booking.freeCancellationHours!,
@@ -295,20 +276,6 @@ export function writeRules(tenantSlug: string, actor: User, rules: SchoolRulesIn
   };
   const before = t.settings.rules;
   const actorName = fullName(actor);
-  const previousRules = before.reminders ?? defaultReminderRules();
-  if (previousRules.enabled !== reminders.enabled) {
-    logAudit(t, actorName, "regles", `Relances automatiques · ${reminders.enabled ? "activées" : "désactivées"}`, now);
-  }
-  if (previousRules.inactivityDays !== reminders.inactivityDays) {
-    logAudit(t, actorName, "regles", `Seuil d’inactivité · ${reminders.inactivityDays} jours`, now);
-  }
-  for (const reason of reminderReasons) {
-    const rule = reminders[reason];
-    const old = previousRules[reason];
-    if (rule.days !== old.days || rule.channel !== old.channel || rule.automatic !== old.automatic) {
-      logAudit(t, actorName, "regles", `${reminderLabels[reason]} · ${rule.automatic ? "Automatique" : "Manuelle"} · ${rule.days} j · ${rule.channel}`, now);
-    }
-  }
   for (const sentence of RULE_SENTENCES) {
     const summary = sentence(before, next);
     if (summary) logAudit(t, actorName, "regles", summary, now);

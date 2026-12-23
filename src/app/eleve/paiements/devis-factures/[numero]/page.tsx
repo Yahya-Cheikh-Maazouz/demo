@@ -15,7 +15,7 @@ export default function StudentBillingDocumentPage({ params }: Props) {
   const load = params.then(async ({ numero }) => {
     if (!DOCUMENT_NUMBER_PATTERN.test(numero)) return null;
     const document = await getBillingDocument(numero);
-    return document ? { document, signer: { kind: "eleve" as const } } : null;
+    return document ? { document, child: null } : null;
   });
   return <ClientDocumentScreen load={load} backHref="/eleve/paiements#devis-factures" backLabel="Achats et paiements" />;
 }

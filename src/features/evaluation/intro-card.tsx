@@ -99,8 +99,8 @@ export function IntroCard({ evaluation, headingRef, onStart, readOnly = false }:
             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <span>
               <span className="font-bold">Une seule tentative.</span> Une fois envoyées, vos réponses sont verrouillées : seule
-              votre auto-école peut réinitialiser l&apos;évaluation. Vos réponses restent enregistrées dans cet onglet si vous
-              rechargez la page ; elles sont perdues si vous le fermez avant d&apos;avoir terminé.
+              votre auto-école peut réinitialiser l&apos;évaluation. Vos réponses sont enregistrées au fur et à mesure : vous
+              pouvez fermer la page et reprendre plus tard, même sur un autre appareil.
             </span>
           </p>
 
