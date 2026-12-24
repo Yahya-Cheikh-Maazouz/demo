@@ -164,7 +164,7 @@ export async function CodeSessionsSection() {
                       <Places session={session} />
                     </td>
                     <td className="whitespace-nowrap py-4 pl-3 lg:py-1.5">
-                      <CodeSessionAction sessionId={session.id} kind={kind} context={context} size="sm" />
+                      <CodeSessionAction sessionId={session.id} kind={kind} context={context} />
                     </td>
                   </tr>
                 ))}

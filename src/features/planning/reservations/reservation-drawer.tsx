@@ -116,12 +116,12 @@ export function ReservationDrawer({ item, onClose, now, policy, agencyPhone, rea
 }
 
 function DetailList({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-line rounded-2xl border border-line">{children}</dl>;
+  return <dl className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">{children}</dl>;
 }
 
 function Detail({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className="px-4 py-3">
+    <div className="bg-surface px-3 py-2 sm:last:odd:col-span-2">
       <dt className="flex items-center gap-1.5 text-xs font-medium text-ink-subtle">
         <Icon className="size-3.5 shrink-0" aria-hidden />
         {label}
@@ -203,7 +203,7 @@ function LessonDetails({
   const instructor = instructorLabel(lesson);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <div className="space-y-2">
         <Badge tone={status.tone} icon={status.icon}>
           {status.label}
@@ -248,7 +248,7 @@ function LessonDetails({
       </DetailList>
 
       {lesson.objective && (
-        <p className="flex items-start gap-3 rounded-2xl bg-brand-soft/60 p-4 text-sm text-ink">
+        <p className="flex items-start gap-3 rounded-xl bg-brand-soft/60 p-3 text-sm text-ink">
           <Target className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
           <span>
             <strong className="font-semibold">Consigne :</strong> {lesson.objective}
@@ -292,7 +292,7 @@ function RescheduleNotice({ lesson, readOnly, onDone }: { lesson: Lesson; readOn
   const previous = lesson.rescheduled;
   if (!previous) return null;
   return (
-    <section aria-labelledby={`deplace-${lesson.id}`} className="space-y-3 rounded-2xl border border-info/25 bg-info-soft p-4">
+    <section aria-labelledby={`deplace-${lesson.id}`} className="space-y-3 rounded-xl border border-info/25 bg-info-soft p-3.5">
       <h3 id={`deplace-${lesson.id}`} className="flex items-center gap-2 font-semibold text-info">
         <CalendarClock className="size-5 shrink-0" aria-hidden />
         L&apos;agence a déplacé cette leçon
@@ -356,7 +356,7 @@ function LessonActions({
   if (mode === "a_replanifier") {
     // Its time no longer holds (no .ics, no cancellation online): the school proposes a new one.
     return (
-      <section aria-label="Actions" className="space-y-3 border-t border-line pt-5">
+      <section aria-label="Actions" className="space-y-3 border-t border-line pt-3">
         <Alert tone="warning" icon={CalendarClock} title="Leçon à replanifier par l'auto-école" action={<CallAgency phone={agencyPhone} />}>
           Une indisponibilité de l&apos;auto-école (véhicule, moniteur ou agence) a retiré cette leçon du planning. Elle vous propose
           bientôt un nouvel horaire ; aucune heure n&apos;est décomptée d&apos;ici là. Pour l&apos;annuler ou en parler, contactez
@@ -367,7 +367,7 @@ function LessonActions({
   }
 
   return (
-    <section aria-label="Actions" className="space-y-3 border-t border-line pt-5">
+    <section aria-label="Actions" className="space-y-3 border-t border-line pt-3">
       {canSayReady && !readOnly && (
         <div className="flex flex-wrap items-center gap-2">
           <ReadyButton lessonId={lesson.id} ready={Boolean(lesson.studentReadyAt)} />
@@ -449,7 +449,7 @@ function LessonOutcome({ lesson, ended }: { lesson: Lesson; ended: boolean }) {
 function LessonReportCard({ lesson }: { lesson: Lesson }) {
   const report = lesson.report;
   return (
-    <section aria-labelledby={`compte-rendu-${lesson.id}`} className="rounded-2xl border border-line p-4">
+    <section aria-labelledby={`compte-rendu-${lesson.id}`} className="rounded-xl border border-line p-3.5">
       <h3 id={`compte-rendu-${lesson.id}`} className="flex items-center gap-2 font-bold text-ink">
         <NotebookPen className="size-4 shrink-0 text-brand" aria-hidden />
         Compte-rendu pédagogique
@@ -482,7 +482,7 @@ function LessonReportCard({ lesson }: { lesson: Lesson }) {
       ) : (
         <p className="mt-2 text-sm text-ink-muted">Le compte-rendu de cette leçon n&apos;est pas encore disponible.</p>
       )}
-      <Link href="/eleve/suivi" className="mt-4 inline-flex h-11 items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+      <Link href="/eleve/suivi" className="mt-4 inline-flex h-(--button-height) items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
         Voir mon suivi pédagogique
         <ArrowRight className="size-4" aria-hidden />
       </Link>
@@ -522,7 +522,7 @@ function CancellationSummary({ lesson }: { lesson: Lesson }) {
       </p>
 
       {justification ? (
-        <section aria-labelledby={`justificatif-${lesson.id}`} className="space-y-3 rounded-2xl border border-line p-4">
+        <section aria-labelledby={`justificatif-${lesson.id}`} className="space-y-3 rounded-xl border border-line p-3.5">
           <h3 id={`justificatif-${lesson.id}`} className="flex items-center gap-2 font-bold text-ink">
             <FileText className="size-4 shrink-0 text-brand" aria-hidden />
             Justificatif envoyé
@@ -604,7 +604,7 @@ function CodeSessionDetails({
   const instructor = `${session.instructor.firstName} ${session.instructor.lastName}`;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <Badge tone={status.tone} icon={status.icon}>
         {status.label}
       </Badge>
@@ -641,7 +641,7 @@ function CodeSessionDetails({
       {ended ? (
         <CodeAttendance session={session} />
       ) : (
-        <section aria-label="Actions" className="space-y-3 border-t border-line pt-5">
+        <section aria-label="Actions" className="space-y-3 border-t border-line pt-3">
           <AgendaLink id={session.id} />
           {readOnly ? (
             <ReadOnlyNotice>

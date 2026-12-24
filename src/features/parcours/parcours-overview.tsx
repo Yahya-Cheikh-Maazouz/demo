@@ -52,8 +52,7 @@ function PhaseHero({ track, validated, total }: { track: TrainingTrack; validate
     },
   ];
   return (
-    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl bg-linear-to-br from-brand/20 via-brand/12 to-brand/25 p-5 text-ink shadow-card sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/15 blur-3xl" />
+    <section aria-labelledby="parcours-actif" className="relative overflow-hidden rounded-3xl border border-line/80 az-menthe p-5 text-ink shadow-card sm:p-7">
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
         <div className="min-w-0 lg:w-80 lg:shrink-0">
           <p className={darkEyebrow}>Parcours actif</p>
@@ -220,7 +219,7 @@ export function ParcoursOverviewSkeleton() {
           <div className="mt-6 space-y-6">
             {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="flex gap-4">
-                <Skeleton className="size-10 shrink-0 rounded-2xl" />
+                <Skeleton className="size-(--button-height) shrink-0 rounded-2xl" />
                 <div className="flex-1 space-y-2 pt-1.5">
                   <Skeleton className="h-5 w-56 max-w-full" />
                   <Skeleton className="h-4 w-full" />

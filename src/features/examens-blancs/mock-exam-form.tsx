@@ -213,7 +213,7 @@ export function MockExamForm({
                       onClick={() => step(c.id, c.max, -1)}
                       disabled={Number.isNaN(value) || value <= 0}
                       aria-label={`Retirer un demi-point : ${c.label}`}
-                      className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line-strong text-ink hover:bg-subtle disabled:opacity-40"
+                      className="az-btn-icon shrink-0 border border-line-strong text-ink hover:bg-subtle disabled:opacity-40"
                     >
                       <Minus className="size-4" aria-hidden />
                     </button>
@@ -235,7 +235,7 @@ export function MockExamForm({
                       onClick={() => step(c.id, c.max, 1)}
                       disabled={!Number.isNaN(value) && value >= c.max}
                       aria-label={`Ajouter un demi-point : ${c.label}`}
-                      className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-line-strong text-ink hover:bg-subtle disabled:opacity-40"
+                      className="az-btn-icon shrink-0 border border-line-strong text-ink hover:bg-subtle disabled:opacity-40"
                     >
                       <Plus className="size-4" aria-hidden />
                     </button>
@@ -282,7 +282,7 @@ export function MockExamForm({
                 <label
                   key={option.value}
                   className={cn(
-                    "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand",
+                    "flex min-h-(--button-height) cursor-pointer items-center gap-3 rounded-xl border px-3.5 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand",
                     checked
                       ? option.value === "oui"
                         ? "border-danger bg-surface text-danger"
@@ -379,11 +379,11 @@ export function MockExamForm({
       )}
 
       {submit ? (
-        <SubmitButton size="lg" fullWidth icon={<ClipboardCheck className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
+        <SubmitButton fullWidth icon={<ClipboardCheck className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
           {submitLabel}
         </SubmitButton>
       ) : (
-        <OnlineSubmitButton size="lg" fullWidth icon={<ClipboardCheck className="size-5" aria-hidden />} pendingLabel="Publication…">
+        <OnlineSubmitButton fullWidth icon={<ClipboardCheck className="size-5" aria-hidden />} pendingLabel="Publication…">
           {submitLabel}
         </OnlineSubmitButton>
       )}

@@ -51,7 +51,6 @@ async function VerificationSection({ searchParams }: Pick<PageProps<"/connexion/
         {suite && <input type="hidden" name="suite" value={suite} />}
         <SubmitButton
           variant="ghost"
-          size="lg"
           fullWidth
           pendingLabel="Retour à la connexion…"
           icon={<ArrowLeft className="size-5" aria-hidden />}

@@ -5,14 +5,14 @@
 
 import { useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DIALOG_ACTIONS } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
 import { compact, type CompactTone } from "./compact";
 
 export { compact };
 
-export function CompactButton({ tone, small, className, type = "button", ...props }: ComponentProps<"button"> & { tone?: CompactTone; small?: boolean }) {
-  return <button type={type} className={compact(tone, small, className)} {...props} />;
+export function CompactButton({ tone, className, type = "button", ...props }: ComponentProps<"button"> & { tone?: CompactTone }) {
+  return <button type={type} className={compact(tone, className)} {...props} />;
 }
 
 /** The modal of the module: 620 px, blurred green backdrop, square « × ». Mount it only while open. */
@@ -21,8 +21,7 @@ export function ModuleDialog({ className, ...props }: Omit<ComponentProps<typeof
     <Dialog
       open
       className={cn(
-        "sm:max-w-[620px]! sm:rounded-2xl! backdrop:bg-[#0c2b27]/55 backdrop:backdrop-blur-[3px]",
-        "[&_h2]:text-xl [&_button[aria-label=Fermer]]:mt-0 [&_button[aria-label=Fermer]]:mr-0 [&_button[aria-label=Fermer]]:size-9 [&_button[aria-label=Fermer]]:rounded-lg [&_button[aria-label=Fermer]]:border [&_button[aria-label=Fermer]]:border-line-strong max-sm:[&_button[aria-label=Fermer]]:size-11",
+        "sm:max-w-[620px]! backdrop:bg-[#0c2b27]/55 backdrop:backdrop-blur-[3px]",
         className,
       )}
       {...props}
@@ -31,7 +30,7 @@ export function ModuleDialog({ className, ...props }: Omit<ComponentProps<typeof
 }
 
 export function DialogFooter({ children }: { children: ReactNode }) {
-  return <div className="mt-4 flex flex-wrap justify-end gap-2">{children}</div>;
+  return <div className={cn(DIALOG_ACTIONS, "-mb-[calc(1rem+env(safe-area-inset-bottom))] flex-wrap justify-end")}>{children}</div>;
 }
 
 export function ErrorNote({ children }: { children: ReactNode }) {

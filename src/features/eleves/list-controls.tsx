@@ -27,7 +27,7 @@ export function ReminderMode({ enabled, canManage }: { enabled: boolean; canMana
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       <span id="mode-relances" className="text-[13px] font-semibold text-ink">Relances</span>
-      <div role="group" aria-labelledby="mode-relances" className="inline-flex rounded-lg bg-[#e6ebea] p-[3px]">
+      <div role="group" aria-labelledby="mode-relances" className="inline-flex h-(--button-height) rounded-lg bg-[#e6ebea] p-[3px]">
         {[false, true].map((value) => (
           <button
             key={String(value)}
@@ -37,7 +37,7 @@ export function ReminderMode({ enabled, canManage }: { enabled: boolean; canMana
             title={canManage ? undefined : "Réservé aux personnes qui gèrent les règles de l’agence"}
             onClick={() => choose(value)}
             className={cn(
-              "min-h-[26px] rounded-md px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 disabled:cursor-not-allowed max-lg:min-h-10",
+              "rounded-md px-3.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 disabled:cursor-not-allowed",
               shown === value ? "bg-[#006b4a] text-white shadow-sm" : "text-ink-muted enabled:hover:text-ink",
             )}
           >
@@ -46,7 +46,7 @@ export function ReminderMode({ enabled, canManage }: { enabled: boolean; canMana
         ))}
       </div>
       {canManage && (
-        <Link href="/gestion/automatisations?vue=reglages" aria-label="Régler les relances" title="Régler les relances" className="inline-flex size-7 items-center justify-center rounded-lg text-ink-muted hover:bg-subtle hover:text-brand max-lg:size-11">
+        <Link href="/gestion/automatisations?vue=reglages" aria-label="Régler les relances" title="Régler les relances" className="az-btn-icon text-ink-muted hover:bg-subtle hover:text-brand">
           <Settings className="size-4" aria-hidden />
         </Link>
       )}
@@ -55,7 +55,7 @@ export function ReminderMode({ enabled, canManage }: { enabled: boolean; canMana
   );
 }
 
-const SELECT = "mt-1 flex w-full items-center min-h-[30px] rounded-md border border-line-strong bg-surface px-2 text-[13px] font-semibold text-ink focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink max-lg:min-h-11 max-sm:text-base";
+const SELECT = "mt-1 flex w-full items-center h-(--input-height) rounded-lg border border-line-strong bg-surface px-2 text-[13px] font-semibold text-ink focus:border-ink focus:outline-none focus:ring-1 focus:ring-ink max-lg:min-h-11 max-sm:text-base";
 
 /** Applies at once, back to the first page. */
 export function FiltersPopover({ query, instructors, financers }: { query: StudentQuery; instructors: Instructor[]; financers: string[] }) {
@@ -131,7 +131,7 @@ export function FiltersPopover({ query, instructors, financers }: { query: Stude
 /** The ticked students, else the whole filtered list. */
 export function ExportLink({ query, total }: { query: StudentQuery; total: number }) {
   const { selectedIds } = useStudentSelection();
-  if (total === 0 && selectedIds.length === 0) return <span aria-disabled className={compact("white", false, "cursor-not-allowed opacity-50")}>Exporter</span>;
+  if (total === 0 && selectedIds.length === 0) return <span aria-disabled className={compact("white", "cursor-not-allowed opacity-50")}>Exporter</span>;
   const href = studentsHref({ ...query, page: 1 }, "/gestion/eleves/export");
   const count = selectedIds.length || total;
   return (

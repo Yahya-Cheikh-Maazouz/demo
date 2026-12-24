@@ -158,7 +158,7 @@ function DeletionForm({ onSent, onKeep }: { onSent: (requestedAt: string | null)
         </div>
       )}
 
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onKeep}>
           Garder mon compte
         </Button>

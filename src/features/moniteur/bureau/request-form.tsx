@@ -236,7 +236,7 @@ export function RequestForm({ students, today, defaultDay, defaultKind, defaultS
         </div>
       )}
 
-      <OnlineSubmitButton size="lg" fullWidth icon={<Send className="size-4" aria-hidden />} pendingLabel="Envoi…">
+      <OnlineSubmitButton fullWidth icon={<Send className="size-4" aria-hidden />} pendingLabel="Envoi…">
         Envoyer au secrétariat
       </OnlineSubmitButton>
     </form>

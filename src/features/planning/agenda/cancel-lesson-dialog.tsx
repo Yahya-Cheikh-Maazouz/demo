@@ -69,7 +69,7 @@ export function CancelLessonDialog({ open, onClose, lesson, onDone }: LessonDial
               <label
                 key={kind}
                 className={cn(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2 text-sm font-semibold text-ink transition-colors",
+                  "flex min-h-(--button-height) cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2 text-sm font-semibold text-ink transition-colors",
                   reason === kind ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle",
                 )}
               >

@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("min-w-0 rounded-3xl border border-line/80 bg-surface shadow-card", className)} {...props} />;
+  return <div className={cn("min-w-0 rounded-(--card-radius) border border-line/80 bg-surface shadow-card", className)} {...props} />;
 }
 
 type CardHeaderProps = {
@@ -23,7 +23,7 @@ export function CardHeader({ title, description, action, as: Heading = "h2", ico
       className={cn(
         "flex flex-wrap justify-between",
         // Compact: the dashboard's header band (tinted strip, solid icon chip), as in tableau-de-bord/card-header.
-        compact ? "items-center gap-2 rounded-t-[inherit] border-b border-line bg-subtle/70 px-3 py-1.5" : "items-start gap-3 px-5 pt-5 staff:lg:px-4 staff:lg:pt-3",
+        compact ? "items-center gap-2 rounded-t-[inherit] border-b border-line bg-subtle/70 px-3 py-1.5" : "items-start gap-2.5 px-(--card-padding) pt-(--card-padding)",
         className,
       )}
     >
@@ -51,14 +51,14 @@ export function CardHeader({ title, description, action, as: Heading = "h2", ico
 
 export function CardBody({ className, compact = false, disclosure, children, ...props }: ComponentProps<"div"> & { compact?: boolean; disclosure?: string }) {
   if (disclosure) return (
-    <div className={cn(compact ? "px-3 py-1.5" : "px-4 py-3 staff:lg:py-2", className)} {...props}>
+    <div className={cn(compact ? "px-3 py-1.5" : "px-(--card-padding) py-2", className)} {...props}>
       <details data-card-details className="group/card-details">
-        <summary className={cn("cursor-pointer rounded-lg text-sm font-semibold text-brand focus-visible:outline-2 focus-visible:outline-brand", compact ? "min-h-8 py-1.5" : "min-h-11 py-3")}>
+        <summary className={cn("cursor-pointer rounded-lg text-sm font-semibold text-brand focus-visible:outline-2 focus-visible:outline-brand", compact ? "min-h-8 py-1.5" : "min-h-(--button-height) py-3")}>
           {disclosure}
         </summary>
         <div className="min-w-0 border-t border-line pt-3">{children}</div>
       </details>
     </div>
   );
-  return <div className={cn(compact ? "px-3 py-1.5" : "px-5 py-5 staff:lg:px-4 staff:lg:py-3", className)} {...props}>{children}</div>;
+  return <div className={cn(compact ? "px-3 py-1.5" : "px-(--card-padding) pt-2.5 pb-(--card-padding)", className)} {...props}>{children}</div>;
 }

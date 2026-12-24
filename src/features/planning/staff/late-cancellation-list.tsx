@@ -98,7 +98,7 @@ function PendingReview({ review, canDecide, onDone }: { review: LateCancellation
       </p>
       {canDecide ? (
         <LateCancellationDecision
-          className="mt-1 gap-1.5! [&_button]:h-auto [&_button]:min-h-8 [&_button]:px-2 [&_button]:py-1 [&_button]:leading-tight [&_button]:whitespace-normal"
+          className="mt-2"
           lessonId={review.lessonId}
           studentName={`${review.student.firstName} ${review.student.lastName}`.trim()}
           hours={hours}

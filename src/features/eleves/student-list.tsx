@@ -16,7 +16,7 @@ import { countStudents, selectStudents, STUDENT_FILTERS, studentsHref, trainingL
 import { SelectionBar } from "./selection-bar";
 import { StudentPageCheckbox, StudentRowCheckbox, StudentSelectionProvider } from "./student-selection";
 
-const PER_PAGE = 20;
+const PER_PAGE = 10;
 
 type Props = {
   rows: StudentDirectoryRow[];
@@ -56,7 +56,7 @@ const nameOf = (row: StudentDirectoryRow) => `${row.firstName} ${row.lastName}`;
 const fileHref = (row: StudentDirectoryRow) => (row.prospect ? `/gestion/eleves/nouveau?prospect=${encodeURIComponent(row.id)}` : `/gestion/eleves/${row.id}`);
 
 function Initials({ children, small }: { children: string; small?: boolean }) {
-  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft text-[9px] ring-1 ring-brand/10" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px] shadow-[inset_0_0_0_1px_rgb(17_33_30/0.06)]")}>{children}</span>;
+  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft lg:max-[85.375rem]:hidden text-[9px] ring-1 ring-brand/10" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px] shadow-[inset_0_0_0_1px_rgb(17_33_30/0.06)]")}>{children}</span>;
 }
 
 function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "listKey">) {
@@ -65,10 +65,12 @@ function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "l
       <Initials>{initials(row.firstName, row.lastName)}</Initials>
       <div className="min-w-0">
         <Link href={fileHref(row)} className="block text-[13px] leading-[1.35] font-bold text-ink transition-colors group-hover/row:text-brand">{nameOf(row)}</Link>
-        {row.neph
-          ? <NephCell key={listKey} studentId={row.id} name={nameOf(row)} masked={maskNeph(row.neph)} canReveal={rights.manage} />
-          : !row.prospect && <p className="text-xs font-medium text-ink-muted">NEPH : {rights.manage ? <Link href={`${fileHref(row)}?onglet=dossier#neph`} className="text-warning underline-offset-2 hover:underline">À renseigner</Link> : "À renseigner"}</p>}
-        <p className="text-xs leading-[1.4] font-semibold text-ink-muted">{trainingLabelOf(row)}{row.prospect ? " ·\u00a0Prospect" : ""}</p>
+        <div className="flex flex-wrap items-center gap-x-1.5 text-xs leading-[1.4] font-medium text-ink-muted">
+          {row.neph
+            ? <NephCell key={listKey} studentId={row.id} name={nameOf(row)} masked={maskNeph(row.neph)} canReveal={rights.manage} />
+            : !row.prospect && <span>NEPH : {rights.manage ? <Link href={`${fileHref(row)}?onglet=dossier#neph`} className="text-warning underline-offset-2 hover:underline">À renseigner</Link> : "À renseigner"}</span>}
+          <span className="font-semibold">{trainingLabelOf(row)}{row.prospect ? " ·\u00a0Prospect" : ""}</span>
+        </div>
       </div>
     </div>
   );
@@ -172,13 +174,13 @@ function Actions({ row, auto, rights, now }: Pick<RowProps, "row" | "auto" | "ri
   );
 }
 
-const CELL = "px-1.5 py-2 align-middle first:pl-3 last:pr-2";
+const CELL = "px-1.5 py-1.5 align-middle first:pl-3 last:pr-3";
 
 function DesktopRow({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
     <tr className="group/row border-t border-line first:border-t-0 transition-colors duration-150 odd:bg-surface even:bg-[#f2f4f4] hover:bg-brand-soft/60 has-checked:bg-brand-soft! has-checked:shadow-[inset_3px_0_0_var(--color-brand)]">
       <td className={CELL}>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <StudentRowCheckbox id={row.id} name={nameOf(row)} />
           <Identity row={row} rights={rights} listKey={listKey} />
         </div>
@@ -238,7 +240,7 @@ function paginationItems(current: number, last: number): Array<number | "ellipsi
   return items;
 }
 
-const PAGE_LINK = "inline-flex size-[30px] items-center justify-center rounded-lg text-[13px] font-semibold tabular-nums max-lg:size-11";
+const PAGE_LINK = "az-btn-icon tabular-nums";
 
 export function StudentList({ rows, instructors, financers, query, showFinances, auto, canManageMode, rights, notice, now }: Props) {
   const visible = selectStudents(rows, query, rights.manage);
@@ -254,14 +256,14 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
       <RememberList href={listKey} />
       <div className="min-w-0">
         <header>
-          <div className="flex flex-wrap items-baseline gap-x-2.5">
+          <div data-bar-title="" className="flex flex-wrap items-baseline gap-x-2.5">
             <h1 className="text-[26px] leading-8 font-bold tracking-tight text-ink">Élèves</h1>
             <span className="text-xs text-ink-muted">{active} élève{active > 1 ? "s" : ""} actif{active > 1 ? "s" : ""}</span>
             {notice}
           </div>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
             <ReminderMode enabled={auto} canManage={canManageMode} />
-            <div className="flex flex-wrap items-center gap-[7px]">
+            <div className="flex flex-wrap items-center gap-2">
               <FiltersPopover query={query} instructors={instructors} financers={financers} />
               <ExportLink query={query} total={visible.length} />
               {/* Everybody sees the button; the enrolment page and the server refuse without the right. */}
@@ -270,7 +272,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           </div>
         </header>
 
-        <nav aria-label="Filtrer les élèves par statut" className="mt-3 flex max-w-full gap-3 overflow-x-auto pl-1.5">
+        <nav aria-label="Filtrer les élèves par statut" className="mt-2 flex max-w-full gap-3 overflow-x-auto pl-1.5">
           {STUDENT_FILTERS.map(({ key, label }) => {
             const current = query.filter === key;
             return (
@@ -279,7 +281,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
                 href={studentsHref({ ...query, filter: key, page: 1 })}
                 scroll={false}
                 aria-current={current || undefined}
-                className={cn("-ml-1.5 inline-flex min-h-[37px] shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap transition-colors max-lg:min-h-11 xl:max-[1360px]:text-xs", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
+                className={cn("-ml-1.5 inline-flex min-h-(--button-height) shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap transition-colors max-lg:min-h-11 xl:max-[1360px]:text-xs", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
               >
                 <span>{label} · <span className={cn("tabular-nums", !current && "text-xs font-bold")}>{countStudents(rows, key)}</span></span>
               </Link>
@@ -287,7 +289,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           })}
         </nav>
 
-        <section aria-label="Liste des élèves" className="mt-3 overflow-clip rounded-2xl border border-line bg-surface shadow-card has-data-selection-bar:[--selection-bar:52px]">
+        <section aria-label="Liste des élèves" className="mt-2 overflow-clip rounded-2xl border border-line bg-surface shadow-card has-data-selection-bar:[--selection-bar:52px]">
           <SelectionBar names={Object.fromEntries(rows.map((row) => [row.id, nameOf(row)]))} canManage={rights.manage} canSeeDebts={rights.debts} />
           {visible.length === 0 ? (
             <div className="p-4">
@@ -296,27 +298,27 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           ) : (
             <>
               {/* From 1280 px the table fits: no scroll of its own, so its header can stay under the top bar. */}
-              <div className="overflow-x-auto max-md:hidden xl:overflow-visible">
+              <div className="relative overflow-x-auto max-md:hidden xl:overflow-visible">
                 <table className="w-full min-w-[1240px] table-fixed border-collapse text-left lg:min-w-[960px]">
                   <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
                   <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[1400px]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-[calc(var(--staff-bar-height)+var(--selection-bar,0px))]">
-                    <tr className="h-11 [&>th]:font-bold">
-                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[18%]")}><span className="flex items-center gap-2.5"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
-                      <th scope="col" className={cn(CELL, "w-[10.3%]")}>Parcours</th>
-                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[7.5%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
-                      <th scope="col" className={cn(CELL, "w-[9.5%]")}>Prochaine leçon</th>
-                      <th scope="col" className={cn(CELL, "w-[9%]")}>Moniteur</th>
-                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[7.5%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
-                      <th scope="col" className={cn(CELL, "w-[10.1%]")}>Statut</th>
-                      <th scope="col" className={cn(CELL, "w-[13.1%]")}>Relances & blocages</th>
-                      <th scope="col" className={cn(CELL, "w-[15%]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
+                    <tr className="h-10 [&>th]:font-bold">
+                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[19%] min-[85.375rem]:w-[20.4%]")}><span className="flex items-center gap-2"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
+                      <th scope="col" className={cn(CELL, "w-[8.6%]")}>Parcours</th>
+                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[7.8%] min-[85.375rem]:w-[7%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
+                      <th scope="col" className={cn(CELL, "w-[8.4%] min-[85.375rem]:w-[9.5%]")}>Prochaine leçon</th>
+                      <th scope="col" className={cn(CELL, "w-[7.8%]")}>Moniteur</th>
+                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[6.9%] min-[85.375rem]:w-[6.5%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
+                      <th scope="col" className={cn(CELL, "w-[10.1%] min-[85.375rem]:w-[8.8%]")}>Statut</th>
+                      <th scope="col" className={cn(CELL, "w-[12.9%]")}>Relances & blocages</th>
+                      <th scope="col" className={cn(CELL, "w-[11.5rem]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
                     </tr>
                   </thead>
                   <tbody>{pageRows.map((row) => <DesktopRow key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</tbody>
                 </table>
               </div>
               <ul className="md:hidden">{pageRows.map((row) => <PhoneCard key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</ul>
-              <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-2 border-t border-line bg-[#fafbfb] px-4 py-2 text-[13px] text-ink-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-[#fafbfb] px-3.5 py-1.5 text-[13px] text-ink-muted">
                 <p className="tabular-nums">{(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, visible.length)} sur {visible.length} élève{visible.length > 1 ? "s" : ""}</p>
                 <nav aria-label="Pages des élèves" className="flex items-center gap-1">
                   <Link aria-label="Page précédente" aria-disabled={page === 1} tabIndex={page === 1 ? -1 : undefined} href={studentsHref({ ...query, page: Math.max(1, page - 1) })} className={cn(PAGE_LINK, "hover:bg-subtle", page === 1 && "pointer-events-none opacity-40")}><ChevronLeft className="size-4" aria-hidden /></Link>

@@ -131,7 +131,7 @@ export async function FieldRecordCard({ studentId, record: providedRecord }: { s
               <ObservationList observations={recentObservations} audience="staff" headingLevel="h4" className="mt-2.5" />
               {olderObservations.length > 0 && (
                 <details className="group mt-3">
-                  <summary className="-mx-1 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
+                  <summary className="-mx-1 inline-flex min-h-(--button-height) cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
                     <span className="group-open:hidden">
                       Voir {olderObservations.length > 1 ? `les ${olderObservations.length} observations plus anciennes` : "l'observation plus ancienne"}
                     </span>

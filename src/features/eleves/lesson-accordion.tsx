@@ -30,7 +30,7 @@ function Section({ number, eyebrow, title, badge, initiallyOpen, children }: { n
   const [open, setOpen] = useState(initiallyOpen);
   const id = useId();
   return (
-    <section className="overflow-hidden rounded-xl border border-brand/20 bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <section className="overflow-hidden rounded-xl border border-brand/20 bg-surface shadow-card">
       <h4>
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-[66px] w-full items-center gap-4 px-3.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:px-6">
           <span aria-hidden className="text-[13px] font-bold text-brand">{number}</span>
@@ -83,7 +83,7 @@ function SignatureStrip({ sheet, canManage, onDone }: { sheet: LessonSheet; canM
   const { pending, error, run } = useRun();
   const { instructor, student } = sheet.signatures;
   return (
-    <div className="rounded-xl border border-brand/20 bg-surface px-3.5 py-3 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <div className="rounded-xl border border-brand/20 bg-surface px-3.5 py-3 shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <Signature label="Moniteur signataire" who={instructor} waiting="Signature attendue dans son espace" />
         <Signature label={student?.role === "Représentant légal" ? "Représentant signataire" : "Élève signataire"} who={student} waiting={sheet.requestedAt ? `Demandée le ${formatDateShort(sheet.requestedAt)} à ${formatTime(sheet.requestedAt)}` : "Pas encore signé"} />
@@ -91,7 +91,7 @@ function SignatureStrip({ sheet, canManage, onDone }: { sheet: LessonSheet; canM
           ? <p className="flex max-w-44 items-center gap-1.5 text-xs font-bold text-brand"><Check className="size-3.5 shrink-0" aria-hidden />Bilan et schémas publiés automatiquement</p>
           : <p className="max-w-52 text-xs text-ink-muted">Bilan et schémas publiés dès que les deux signatures sont là.</p>}
         {sheet.publishedAt
-          ? <a href={`/gestion/eleves/${sheet.studentId}/lecons/${sheet.id}/bilan`} className={compact("white", false, "min-h-9 px-4")}><Download className="size-3.5" aria-hidden />Télécharger le bilan</a>
+          ? <a href={`/gestion/eleves/${sheet.studentId}/lecons/${sheet.id}/bilan`} className={compact()}><Download className="size-3.5" aria-hidden />Télécharger le bilan</a>
           : canManage && !student && !sheet.requestedAt && <CompactButton disabled={pending || !sheet.comment} title={sheet.comment ? undefined : "Rédigez d’abord le bilan"} onClick={() => run(() => requestSignatureAction(sheet.id), () => onDone("Demande envoyée dans l’espace de l’élève"))}>Demander la signature</CompactButton>}
       </div>
       {sheet.tabletPending && !sheet.publishedAt && <p className="mt-2 text-xs text-warning">La tablette du moniteur a encore des saisies à envoyer : une signature peut arriver à son retour.</p>}
@@ -107,7 +107,7 @@ function Schemas({ sheet, canManage, onChoose, onDone }: { sheet: LessonSheet; c
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[15px] font-bold text-ink">{sheet.done ? "Ajouter un repère visuel" : "Préparer un repère visuel"}</p>
-        {canManage && <CompactButton aria-haspopup="dialog" className="min-h-10 px-4" onClick={onChoose}><Plus className="size-4" aria-hidden />Choisir dans la bibliothèque</CompactButton>}
+        {canManage && <CompactButton aria-haspopup="dialog" onClick={onChoose}><Plus className="size-4" aria-hidden />Choisir dans la bibliothèque</CompactButton>}
       </div>
       {sheet.schemas.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2.5">
@@ -135,7 +135,7 @@ function LessonBody({ sheet, drawings, canManage, onDone }: { sheet: LessonSheet
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const close = () => setDialog(null);
   const done = (message: string) => { close(); onDone(message); };
-  const edit = (what: Dialog, label: string) => canManage && <CompactButton small className="mt-3" aria-haspopup="dialog" onClick={() => setDialog(what)}><Pencil className="size-3" aria-hidden />{label}</CompactButton>;
+  const edit = (what: Dialog, label: string) => canManage && <CompactButton className="mt-3" aria-haspopup="dialog" onClick={() => setDialog(what)}><Pencil className="size-3" aria-hidden />{label}</CompactButton>;
   const supports = sheet.schemas.length ? plural(sheet.schemas.length, "support") : "Aucun support";
   return (
     <div className="space-y-2.5 p-3.5 max-sm:p-2">
@@ -195,7 +195,7 @@ export function LessonAccordion({ sheets, drawings, canManage, initialOpen }: { 
   const total = (done: boolean) => formatDuration(sheets.filter((s) => s.done === done).reduce((sum, s) => sum + s.durationHours, 0));
   const found = day ? sheets.filter((s) => dayKey(s.start) === day) : sheets;
   return (
-    <section aria-labelledby="lecons-titre" className="rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <section aria-labelledby="lecons-titre" className="rounded-xl border border-line bg-surface shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-t-xl border-b border-line bg-subtle px-5 py-2.5 max-sm:px-3">
         <h3 id="lecons-titre" className="text-[15px] font-bold tracking-[0.06em] text-ink-muted uppercase">Leçons de conduite</h3>
         <div className="flex flex-wrap items-center gap-3 text-[13px] font-semibold text-ink-muted">
@@ -212,7 +212,7 @@ export function LessonAccordion({ sheets, drawings, canManage, initialOpen }: { 
           const isOpen = open === s.id;
           const [, month, date] = dayKey(s.start).split("-");
           return (
-            <article key={s.id} id={`lecon-${s.id}`} className={cn("scroll-mt-60 overflow-hidden rounded-[10px] border", isOpen ? "border-brand shadow-[0_6px_14px_-6px_rgb(20_50_45/0.35)]" : "border-brand/25 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]")}>
+            <article key={s.id} id={`lecon-${s.id}`} className={cn("scroll-mt-60 overflow-hidden rounded-[10px] border", isOpen ? "border-brand shadow-[0_6px_14px_-6px_rgb(20_50_45/0.35)]" : "border-brand/25 shadow-card")}>
               <h4>
                 <button
                   type="button" aria-expanded={isOpen} aria-controls={`contenu-${s.id}`} onClick={() => setOpen(isOpen ? null : s.id)}

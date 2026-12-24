@@ -11,7 +11,7 @@ export function Avatar({
 }: {
   initials: string;
   size?: keyof typeof SIZES;
-  /** Brand background with white initials (instead of the soft brand tint). */
+  /** Brand background with white initials (instead of the soft brand tint). `lg`, the avatar of a profile, has its own gradient. */
   solid?: boolean;
   className?: string;
 }) {
@@ -20,7 +20,7 @@ export function Avatar({
       aria-hidden
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-bold",
-        solid ? "bg-brand text-on-brand" : "bg-brand-soft text-brand",
+        size === "lg" ? "bg-(image:--az-avatar) text-white ring-4 ring-white" : solid ? "bg-brand text-on-brand" : "bg-brand-soft text-brand",
         SIZES[size],
         className,
       )}

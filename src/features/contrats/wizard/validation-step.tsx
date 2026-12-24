@@ -52,7 +52,7 @@ export function MissingLinks({ contract, mentions, reread = false }: { contract:
       <ul className="mt-2 flex flex-wrap gap-2">
         {links.map((l) => (
           <li key={l.label}>
-            <Link href={l.href} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-[13px] font-semibold text-brand hover:bg-subtle lg:min-h-8">
+            <Link href={l.href} className="az-btn border border-line-strong bg-surface text-brand hover:bg-subtle">
               {l.label}
               <ArrowRight className="size-3.5" aria-hidden />
             </Link>
@@ -186,7 +186,7 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
         ]}
       />
 
-      <label className={cn("flex min-h-11 items-center gap-3 rounded-xl border border-brand/25 bg-brand-soft/50 px-3.5 py-2 text-[13px] font-semibold text-ink", can.edit ? "cursor-pointer" : "opacity-60")}>
+      <label className={cn("flex min-h-(--button-height) items-center gap-3 rounded-xl border border-brand/25 bg-brand-soft/50 px-3.5 py-2 text-[13px] font-semibold text-ink", can.edit ? "cursor-pointer" : "opacity-60")}>
         <input
           type="checkbox"
           name="reread"

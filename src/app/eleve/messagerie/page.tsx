@@ -23,7 +23,7 @@ export default function MessagingPage() {
         title="Mes échanges"
         description="Échangez avec votre moniteur ou votre auto-école."
         actions={
-          <a href={`#${COMPOSE_ID}`} className={buttonStyles({ size: "lg", className: "xl:hidden" })}>
+          <a href={`#${COMPOSE_ID}`} className={buttonStyles({ className: "xl:hidden" })}>
             <PenLine className="size-5" aria-hidden />
             Nouveau message
           </a>

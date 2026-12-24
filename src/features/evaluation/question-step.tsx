@@ -216,7 +216,7 @@ function Stepper({ steps, index, reached, answers, onGoTo }: StepScreenProps) {
                 <button
                   type="button"
                   onClick={() => onGoTo(i)}
-                  className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2 transition-colors hover:bg-brand-soft"
+                  className="flex min-h-(--button-height) min-w-0 items-center gap-2 rounded-xl px-2 transition-colors hover:bg-brand-soft"
                 >
                   {content}
                 </button>
@@ -288,7 +288,7 @@ function CriterionItem({ criterion, levels, value, missing, onChoose }: Criterio
             <label
               key={level.id}
               className={cn(
-                "relative flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-center text-sm leading-tight font-semibold transition-colors duration-150 sm:w-34",
+                "relative flex min-h-(--button-height) cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-center text-sm leading-tight font-semibold transition-colors duration-150 sm:w-34",
                 "has-focus-visible:ring-4 has-focus-visible:ring-brand/25",
                 checked
                   ? "border-brand bg-brand-soft text-brand ring-1 ring-brand"

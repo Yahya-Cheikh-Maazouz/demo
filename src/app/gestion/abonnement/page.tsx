@@ -87,7 +87,7 @@ async function SubscriptionContent() {
             {sub.suspension === "plateforme" && (
               <a
                 href={`mailto:${sub.supportEmail}`}
-                className="mt-2 inline-flex min-h-11 items-center gap-2 font-semibold break-all text-brand underline-offset-4 hover:underline"
+                className="mt-2 inline-flex min-h-(--button-height) items-center gap-2 font-semibold break-all text-brand underline-offset-4 hover:underline"
               >
                 <Mail className="size-5 shrink-0" aria-hidden />
                 {sub.supportEmail}

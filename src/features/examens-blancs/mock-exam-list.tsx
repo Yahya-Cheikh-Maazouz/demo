@@ -50,7 +50,7 @@ export function MockExamList({ exams, headingLevel: Heading = "h3", compact = fa
               </p>
               {exam.report && <p className={cn("mt-2 text-sm whitespace-pre-line text-ink-muted", compact && "line-clamp-3")}>{exam.report}</p>}
               <details className="group mt-2">
-                <summary className="-mx-1 inline-flex min-h-10 cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
+                <summary className="-mx-1 inline-flex min-h-(--button-height) cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
                   <span className="group-open:hidden">Voir le détail de la grille</span>
                   <span className="hidden group-open:inline">Masquer le détail de la grille</span>
                 </summary>

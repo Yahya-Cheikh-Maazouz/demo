@@ -149,7 +149,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
 
   const run = (item: Item, close: () => void): ReactNode => {
     const base = cn(
-      "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors",
+      "flex min-h-(--button-height) w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-colors",
       item.kind !== "link" && item.tone === "danger" ? "text-danger hover:bg-danger-soft" : "text-ink hover:bg-subtle",
     );
     const Icon = item.icon;
@@ -222,7 +222,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
               );
             }
             return (
-              <Link key={key} href={item.href} className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle">
+              <Link key={key} href={item.href} className="az-btn border border-line-strong bg-surface text-ink hover:bg-subtle">
                 <Icon className="size-4" aria-hidden />
                 {item.label}
               </Link>
@@ -245,7 +245,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
           aria-controls={panelId}
           aria-label={`Actions sur ${doc.kind === "devis" ? "le devis" : doc.kind === "facture" ? "la facture" : "l'avoir"} ${doc.number}`}
           onClick={() => setOpen((o) => !o)}
-          className="flex size-11 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink aria-expanded:bg-subtle"
+          className="az-btn-icon text-ink-muted transition-colors hover:bg-subtle hover:text-ink aria-expanded:bg-subtle"
         >
           <Ellipsis className="size-5" aria-hidden />
         </button>
@@ -343,7 +343,7 @@ export function PayDialog({ invoices, onClose, onDone, children }: Omit<DialogPr
               return (
                 <label
                   key={value}
-                  className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold has-checked:border-brand has-checked:bg-brand-soft"
+                  className="flex min-h-(--button-height) cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold has-checked:border-brand has-checked:bg-brand-soft"
                 >
                   <input type="radio" name="method" value={value} checked={method === value} onChange={() => setMethod(value)} className="size-4 accent-brand" />
                   <meta.icon className="size-4 text-ink-subtle" aria-hidden />

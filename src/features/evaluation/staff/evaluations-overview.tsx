@@ -157,7 +157,7 @@ type RowRights = { canQuote: boolean; canValidate: boolean };
 
 const twoDigits = (n: number) => String(n).padStart(2, "0");
 
-/** « Document 01 · Version 2 »: the green card, with the eight domains around one path. */
+/** « Document 01 · Version 2 »: the mint card, with the eight domains around one path. */
 function DocumentCard({ action }: { action: ReactNode }) {
   const figures = [
     [GRID_DOMAINS.length, "domaines"],
@@ -165,13 +165,13 @@ function DocumentCard({ action }: { action: ReactNode }) {
     [45, "minutes environ"],
   ];
   return (
-    <section aria-labelledby="fiche-evaluation" className="flex items-center justify-between gap-8 rounded-2xl bg-linear-to-br from-sidebar-raised to-brand px-5 py-6 text-white shadow-card sm:px-8">
+    <section aria-labelledby="fiche-evaluation" className="flex items-center justify-between gap-8 rounded-2xl border border-line az-menthe px-5 py-4 text-ink shadow-card sm:px-8">
       <div className="min-w-0 max-w-2xl">
-        <p className="text-[11px] font-bold tracking-[0.14em] text-white/80 uppercase">Document 01 · Version 2</p>
+        <p className="text-[11px] font-bold tracking-[0.14em] text-brand uppercase">Document 01 · Version 2</p>
         <h2 id="fiche-evaluation" className="mt-1.5 text-2xl leading-tight font-extrabold tracking-[-0.02em] sm:text-3xl">
           Fiche d&apos;évaluation de départ
         </h2>
-        <p className="mt-2 text-sm text-white/90">
+        <p className="mt-2 text-sm text-ink-muted">
           Un parcours guidé conforme au REMC, avec sept domaines notés, un QCM de douze questions et une restitution présentant toujours les deux fourchettes de
           formation.
         </p>
@@ -184,10 +184,10 @@ function DocumentCard({ action }: { action: ReactNode }) {
         </ul>
         {action}
       </div>
-      <div aria-hidden className="relative hidden size-52 shrink-0 rounded-full border border-white/25 lg:block">
-        <p className="absolute inset-[27%] flex flex-col items-center justify-center rounded-full bg-white/10 text-center whitespace-nowrap">
+      <div aria-hidden className="relative hidden size-52 shrink-0 rounded-full border border-line-strong lg:block">
+        <p className="absolute inset-[27%] flex flex-col items-center justify-center rounded-full bg-brand-soft text-center whitespace-nowrap">
           <span className="text-lg leading-tight font-extrabold">{GRID_DOMAINS.length} domaines</span>
-          <span className="text-[9px] font-bold tracking-[0.12em] text-white/80 uppercase">Un seul parcours</span>
+          <span className="text-[9px] font-bold tracking-[0.12em] text-ink-muted uppercase">Un seul parcours</span>
         </p>
         {GRID_DOMAINS.map(({ number }, index) => {
           const angle = (index * 2 * Math.PI) / GRID_DOMAINS.length;
@@ -312,7 +312,7 @@ function StatusPanel({ status, rows, filtered, canQuote, canValidate }: { status
       {rows.length === 0 ? <EmptyState icon={filtered ? SearchX : section.icon} title={filtered ? NO_MATCH : section.empty} /> : status === "a_realiser" ? (
         <ul aria-label="Élèves à démarrer" className="flex flex-wrap gap-1.5">
           {rows.map((row) => <li key={row.studentId}>
-            <Link href={studentEvaluationHref(row.studentId)} title={`${row.firstName} ${row.lastName} · Permis ${TEMPLATE_SHORT[row.templateId]}`} aria-label={`Ouvrir le dossier de ${row.firstName} ${row.lastName}, permis ${TEMPLATE_SHORT[row.templateId]}, évaluation à démarrer`} className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface pr-3 pl-1 text-sm font-medium text-ink transition-[background-color,border-color,scale] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-brand motion-reduce:active:scale-100 lg:min-h-8">
+            <Link href={studentEvaluationHref(row.studentId)} title={`${row.firstName} ${row.lastName} · Permis ${TEMPLATE_SHORT[row.templateId]}`} aria-label={`Ouvrir le dossier de ${row.firstName} ${row.lastName}, permis ${TEMPLATE_SHORT[row.templateId]}, évaluation à démarrer`} className="inline-flex min-h-(--button-height) items-center gap-1.5 rounded-full border border-line bg-surface pr-3 pl-1 text-sm font-medium text-ink transition-[background-color,border-color,scale] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-brand motion-reduce:active:scale-100">
               <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-bold text-brand lg:size-5">{initials(row.firstName, row.lastName)}</span>
               {row.firstName} {row.lastName}
               {row.tracking.invitedAt && <span className="text-xs font-normal text-ink-muted">· {row.tracking.remindedAt ? "relancé" : "invité"}</span>}

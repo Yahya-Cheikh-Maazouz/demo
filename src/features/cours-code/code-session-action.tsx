@@ -18,12 +18,10 @@ export function CodeSessionAction({
   sessionId,
   kind,
   context,
-  size = "md",
 }: {
   sessionId: string;
   kind: CodeSessionActionKind;
   context: string;
-  size?: "sm" | "md";
 }) {
   const [state, formAction] = useActionState(codeSessionAction, INITIAL_CODE_SESSION_STATE);
   const registered = kind === "inscrit" || kind === "inscrit_clos" || kind === "inscrit_lecture_seule";
@@ -36,7 +34,7 @@ export function CodeSessionAction({
             Inscrit
           </Badge>
         )}
-        <KindControl kind={kind} sessionId={sessionId} context={context} size={size} formAction={formAction} />
+        <KindControl kind={kind} sessionId={sessionId} context={context} formAction={formAction} />
       </div>
       {state.status === "error" && (
         <p key={state.attempt} role="alert" className="max-w-xs text-sm font-medium text-danger">
@@ -56,13 +54,11 @@ function KindControl({
   kind,
   sessionId,
   context,
-  size,
   formAction,
 }: {
   kind: CodeSessionActionKind;
   sessionId: string;
   context: string;
-  size: "sm" | "md";
   formAction: (formData: FormData) => void;
 }) {
   switch (kind) {
@@ -71,7 +67,7 @@ function KindControl({
         <form action={formAction}>
           <input type="hidden" name="sessionId" value={sessionId} />
           <input type="hidden" name="intent" value="inscrire" />
-          <SubmitButton size={size} icon={<UserPlus className="size-4" aria-hidden />} pendingLabel="Inscription…" aria-label={`S'inscrire : ${context}`}>
+          <SubmitButton icon={<UserPlus className="size-4" aria-hidden />} pendingLabel="Inscription…" aria-label={`S'inscrire : ${context}`}>
             S&apos;inscrire
           </SubmitButton>
         </form>
@@ -82,7 +78,6 @@ function KindControl({
           <input type="hidden" name="sessionId" value={sessionId} />
           <input type="hidden" name="intent" value="desinscrire" />
           <SubmitButton
-            size={size}
             variant="secondary"
             icon={<UserMinus className="size-4" aria-hidden />}
             pendingLabel="Désinscription…"
@@ -94,7 +89,7 @@ function KindControl({
       );
     case "complet":
       return (
-        <Button size={size} variant="secondary" disabled icon={<CircleSlash className="size-4" aria-hidden />} aria-label={`Complet : ${context}`}>
+        <Button variant="secondary" disabled icon={<CircleSlash className="size-4" aria-hidden />} aria-label={`Complet : ${context}`}>
           Complet
         </Button>
       );

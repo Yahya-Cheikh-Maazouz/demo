@@ -44,8 +44,7 @@ export async function SlipsTab({ canPrintPrefilled }: { canPrintPrefilled: boole
         </div>
         <ButtonLink
           href={slipHref(BLANK_SLIP_ID)}
-          size="sm"
-          className="shrink-0 lg:h-9"
+          className="shrink-0"
           icon={<Printer className="size-4" aria-hidden />}
           aria-label="Ouvrir pour imprimer le bordereau d'examen vierge"
         >
@@ -94,8 +93,7 @@ export async function SlipsTab({ canPrintPrefilled }: { canPrintPrefilled: boole
                   <ButtonLink
                     href={slipHref(slip.id)}
                     variant="secondary"
-                    size="sm"
-                    className="shrink-0 lg:h-9"
+                    className="shrink-0"
                     icon={<Printer className="size-4" aria-hidden />}
                     aria-label={`Ouvrir pour imprimer le bordereau du ${formatDate(slip.convocation)}, ${slip.centre.name}`}
                   >

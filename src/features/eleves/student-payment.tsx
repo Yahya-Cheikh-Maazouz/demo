@@ -21,7 +21,7 @@ export function PaymentButton({ invoices, cashHref, className, children }: { inv
     return () => clearTimeout(timer);
   }, [done]);
   // Nothing invoiced is left to settle: an instalment or hours are taken at the cash desk.
-  const trigger = invoices.length ? <CompactButton tone="green" className={className} onClick={() => setOpen(true)}>{children}</CompactButton> : cashHref && <Link href={cashHref} className={compact("green", false, className)}>{children}</Link>;
+  const trigger = invoices.length ? <CompactButton tone="green" className={className} onClick={() => setOpen(true)}>{children}</CompactButton> : cashHref && <Link href={cashHref} className={compact("green", className)}>{children}</Link>;
   return (
     <>
       {trigger}
@@ -42,7 +42,7 @@ export function BankChequeButton({ number, paymentId }: { number: string; paymen
       <input type="hidden" name="op" value="remettre" />
       <input type="hidden" name="number" value={number} />
       <input type="hidden" name="paymentId" value={paymentId} />
-      <CompactButton type="submit" small disabled={pending}>{pending ? "Enregistrement…" : "Remis en banque"}</CompactButton>
+      <CompactButton type="submit" disabled={pending}>{pending ? "Enregistrement…" : "Remis en banque"}</CompactButton>
       {state.status === "error" && <span role="alert" className="text-xs font-medium text-danger">{state.message}</span>}
     </form>
   );

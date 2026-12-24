@@ -52,8 +52,7 @@ export function UpgradePlan({ current, offer }: { current: PlatformPlan; offer: 
             {plural(offer.limits.offices, "site", "sites")}
           </p>
           <Button
-            className="mt-4 h-auto min-h-11 py-2.5 whitespace-normal"
-            fullWidth
+            className="mt-3"
             icon={<ArrowUpRight className="size-4 shrink-0" aria-hidden />}
             aria-haspopup="dialog"
             onClick={() => setSince(state.attempt ?? 0)}

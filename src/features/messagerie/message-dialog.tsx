@@ -25,11 +25,11 @@ export function MessageDialog({ message, now, onClose, onReply }: MessageDialogP
       title={message.subject}
       footer={
         <>
-          <Button variant="secondary" size="lg" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Fermer
           </Button>
           {received && onReply && (
-            <Button size="lg" icon={<Reply className="size-5" aria-hidden />} onClick={() => onReply(message)}>
+            <Button icon={<Reply className="size-5" aria-hidden />} onClick={() => onReply(message)}>
               Répondre
             </Button>
           )}

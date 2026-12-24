@@ -43,7 +43,7 @@ export function PasswordField({ label = "Mot de passe", hint, error, labelAside,
             aria-label="Afficher le mot de passe"
             aria-pressed={visible}
             aria-controls={id}
-            className="absolute top-0.5 right-0.5 flex size-11 items-center justify-center rounded-[10px] text-ink-subtle transition-colors hover:bg-subtle hover:text-ink"
+            className="absolute inset-y-0 right-0 flex w-(--input-height) items-center justify-center rounded-lg text-ink-subtle transition-colors hover:bg-subtle hover:text-ink"
           >
             {visible ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
           </button>

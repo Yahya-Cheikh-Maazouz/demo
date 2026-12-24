@@ -100,7 +100,7 @@ async function Statement({ params }: Pick<Props, "params">) {
 
 export default function StudentStatementPage({ params }: Props) {
   return (
-    <div data-billing-page className="mx-auto w-full max-w-4xl">
+    <div data-billing-page className="mx-auto w-full max-w-7xl">
       <style>{PRINT_CSS}</style>
       <Suspense fallback={<BillingDocumentSkeleton />}><Statement params={params} /></Suspense>
     </div>

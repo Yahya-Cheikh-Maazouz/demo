@@ -202,7 +202,7 @@ export function LeaveForm({ today, defaultDay, agencyPhone }: { today: string; d
                 agencyPhone ? (
                   <a
                     href={`tel:${agencyPhone.replace(/\s/g, "")}`}
-                    className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle"
+                    className="az-btn border border-line-strong bg-surface text-ink hover:bg-subtle"
                   >
                     <Phone className="size-4 text-brand" aria-hidden />
                     Appeler l&apos;accueil
@@ -228,7 +228,7 @@ export function LeaveForm({ today, defaultDay, agencyPhone }: { today: string; d
         </div>
       )}
 
-      <OnlineSubmitButton size="lg" fullWidth className="h-14 rounded-2xl text-base" icon={<CalendarPlus className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
+      <OnlineSubmitButton fullWidth icon={<CalendarPlus className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
         Déclarer l&apos;indisponibilité
       </OnlineSubmitButton>
     </form>

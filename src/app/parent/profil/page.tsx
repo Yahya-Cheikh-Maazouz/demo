@@ -31,7 +31,7 @@ export default function ParentProfilePage() {
 
       <div className="grid items-start gap-4 xl:gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-6">
-          <Card>
+          <Card className="az-profil">
             <CardHeader title="Vos informations" icon={<UserRound className={icon} aria-hidden />} />
             <Suspense fallback={<ParentIdentitySkeleton />}>
               <ParentIdentity />
@@ -68,7 +68,7 @@ export default function ParentProfilePage() {
               <p className="mt-1 mb-4 text-sm text-ink-muted">
                 L&apos;auto-école traite la demande. Les factures sont conservées 10&nbsp;ans, comme l&apos;exige la loi.
               </p>
-              <Suspense fallback={<Skeleton className="h-11 w-full rounded-xl sm:w-72" />}>
+              <Suspense fallback={<Skeleton className="h-(--button-height) w-full rounded-xl sm:w-72" />}>
                 <ParentDeletionSection />
               </Suspense>
             </div>
@@ -91,7 +91,6 @@ export default function ParentProfilePage() {
         <form action={logout}>
           <SubmitButton
             variant="secondary"
-            size="lg"
             icon={<LogOut className="size-5" aria-hidden />}
             pendingLabel="Déconnexion…"
             className="w-full sm:w-auto"

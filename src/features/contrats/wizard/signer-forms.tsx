@@ -74,7 +74,7 @@ function RemoteLink({ contract, signer, reference, amendmentId }: { contract: Tr
   const until = request ? `${formatDate(request.expiresAt)} à ${formatTime(request.expiresAt)}` : "";
   const what = amendmentId ? `l'avenant ${reference}` : `le contrat ${reference}`;
   const message = `Bonjour,\n\nVoici le lien pour lire et signer ${what}${student ? "" : ` de ${contract.student.firstName}`} : ${url}\n\nConnectez-vous à votre espace, puis signez avec le code reçu par SMS. Le lien est valable jusqu'au ${until}.\n\n${contract.school.tradeName || contract.school.legalName}`;
-  const share = buttonStyles({ variant: "secondary", size: "sm" });
+  const share = buttonStyles({ variant: "secondary" });
 
   return (
     <div className="space-y-3 rounded-xl border border-line bg-subtle/50 p-3 text-[13px]">
@@ -113,7 +113,7 @@ function RemoteLink({ contract, signer, reference, amendmentId }: { contract: Tr
         <input type="hidden" name="role" value={signer.role} />
         {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
         <ActionMessage state={state} />
-        <SubmitButton size="sm" variant={request && !request.expired ? "ghost" : "secondary"} icon={<Link2 className="size-4" aria-hidden />}>
+        <SubmitButton variant={request && !request.expired ? "ghost" : "secondary"} icon={<Link2 className="size-4" aria-hidden />}>
           {request ? `Créer un nouveau lien (${REMOTE_SIGNATURE_DAYS} jours)` : "Créer un lien de signature"}
         </SubmitButton>
       </form>
@@ -137,7 +137,7 @@ export function ClientSignatureForms({ contract, signer, last, amendment = null 
     <div className="space-y-3">
       {link}
       <details>
-        <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-brand lg:min-h-8">Signer finalement sur cet appareil</summary>
+        <summary className="flex min-h-(--button-height) cursor-pointer items-center text-[13px] font-semibold text-brand">Signer finalement sur cet appareil</summary>
         <div className="mt-2">{pad}</div>
       </details>
     </div>

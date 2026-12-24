@@ -49,10 +49,9 @@ function LivretHero({ livret }: { livret: Livret }) {
   return (
     <section
       aria-labelledby="livret-progression"
-      className="relative overflow-hidden rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-5 text-ink shadow-card sm:p-7"
+      className="@container relative overflow-hidden rounded-3xl border border-line/80 az-menthe p-5 text-ink shadow-card sm:p-7"
     >
-      <div aria-hidden className="pointer-events-none absolute -top-28 -right-20 size-80 rounded-full bg-brand/10 blur-3xl" />
-      <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:gap-8">
+      <div className="relative flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:gap-8">
         <div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
           <div
             role="progressbar"
@@ -85,7 +84,7 @@ function LivretHero({ livret }: { livret: Livret }) {
           </div>
         </div>
 
-        <dl className="grid grid-cols-2 gap-2 lg:w-56 lg:shrink-0 lg:grid-cols-1">
+        <dl className="grid grid-cols-2 gap-2 @3xl:w-56 @3xl:shrink-0 @3xl:grid-cols-1">
           <div className="rounded-2xl border border-line/80 bg-surface/80 px-4 py-3">
             <dt className={heroEyebrow}>Heures de conduite</dt>
             <dd className="mt-1 text-lg font-bold tabular-nums">{formatHours(livret.drivingHours)}</dd>
@@ -173,7 +172,7 @@ function InstructorNote({ note }: { note: Livret["instructorNote"] }) {
       </div>
       <Link
         href="/eleve/messagerie"
-        className="inline-flex h-11 shrink-0 items-center gap-1.5 self-start rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft sm:self-center"
+        className="az-btn shrink-0 self-start text-brand transition-colors hover:bg-brand-soft sm:self-center"
       >
         Échanger
         <span className="sr-only"> avec votre moniteur·rice</span>
@@ -187,7 +186,7 @@ export function LivretOverviewSkeleton() {
   return (
     <div className="flex flex-col gap-6">
       <LoadingLabel>Chargement de votre livret…</LoadingLabel>
-      <div className="flex flex-col gap-6 rounded-3xl border border-line/80 bg-linear-to-br from-brand-soft via-surface to-surface p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
+      <div className="flex flex-col gap-6 rounded-3xl border border-line/80 az-menthe p-5 sm:p-7 lg:flex-row lg:items-center lg:gap-8">
         <div className="flex flex-1 items-center gap-4 sm:gap-6">
           <div className="size-24 shrink-0 rounded-full border-[9px] border-brand/15 sm:size-32" />
           <div className="flex-1 space-y-2.5">

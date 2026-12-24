@@ -94,7 +94,7 @@ export function BalancePanelSkeleton() {
         <Skeleton className="h-16 rounded-xl" />
         <Skeleton className="h-16 rounded-xl" />
       </div>
-      <Skeleton className="h-11 w-full rounded-xl sm:w-48" />
+      <Skeleton className="h-(--button-height) w-full rounded-xl sm:w-48" />
     </CardBody>
   );
 }

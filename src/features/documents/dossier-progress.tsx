@@ -130,7 +130,7 @@ export function DossierProgressSkeleton() {
             <Skeleton key={i} className="h-17 rounded-xl lg:h-7" />
           ))}
         </div>
-        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-(--button-height) w-full" />
       </CardBody>
       <div className="border-t border-line px-5 py-4">
         <Skeleton className="h-15 w-full" />

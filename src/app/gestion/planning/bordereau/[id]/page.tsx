@@ -98,7 +98,7 @@ export default function BordereauPrintPage({ params }: PageProps<"/gestion/plann
           <>
             <LoadingLabel>Chargement du bordereau…</LoadingLabel>
             <Skeleton className="mb-4 h-6 w-full max-w-xl rounded-lg" />
-            <Skeleton className="mb-6 h-11 w-36 rounded-xl" />
+            <Skeleton className="mb-6 h-(--button-height) w-36 rounded-xl" />
             <BordereauDocumentSkeleton />
           </>
         }

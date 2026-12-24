@@ -105,7 +105,7 @@ export function NewSessionForm({
             state.sessionId ? (
               <Link
                 href={`/gestion/cours-code/${state.sessionId}`}
-                className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand underline-offset-2 hover:underline"
+                className="inline-flex min-h-(--button-height) items-center gap-1 text-sm font-semibold text-brand underline-offset-2 hover:underline"
               >
                 Voir la séance
                 <ArrowRight className="size-4" aria-hidden />
@@ -134,7 +134,7 @@ export function NewSessionForm({
               <label
                 key={value}
                 className={cn(
-                  "flex h-11 cursor-pointer items-center justify-center rounded-lg border border-line-strong bg-surface text-sm font-semibold text-ink transition-colors",
+                  "flex h-(--button-height) cursor-pointer items-center justify-center rounded-lg border border-line-strong bg-surface text-sm font-semibold text-ink transition-colors",
                   "hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand",
                   "has-focus-visible:ring-4 has-focus-visible:ring-brand/25",
                 )}

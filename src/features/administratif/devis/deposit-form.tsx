@@ -26,7 +26,7 @@ export function DepositForm({ offer }: { offer: DepositOffer }) {
   useFocusAfterError(formRef, state, undefined, alertRef);
   const max = formatCurrency(toEuros(offer.max));
   return (
-    <form ref={formRef} action={formAction} noValidate className="max-w-2xl">
+    <form ref={formRef} action={formAction} noValidate>
       <input type="hidden" name="studentId" value={offer.studentId} />
       <Card>
         <CardHeader title={offer.studentName} description={`Contrat ${offer.contractReference}`} icon={<ReceiptText className="size-5" aria-hidden />} />

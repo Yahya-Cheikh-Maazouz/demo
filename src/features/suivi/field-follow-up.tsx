@@ -119,7 +119,7 @@ export function FieldFollowUpSections({ data, child }: { data: StudentFieldFollo
             <ObservationList observations={recent} audience="student" />
             {older.length > 0 && (
               <details className="group mt-3">
-                <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft">
+                <summary className="inline-flex min-h-(--button-height) cursor-pointer items-center rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft">
                   <span className="group-open:hidden">
                     Voir {older.length > 1 ? `les ${older.length} retours plus anciens` : "le retour plus ancien"}
                   </span>
@@ -175,7 +175,7 @@ function MockExamReport({ exam }: { exam: MockExam }) {
         )}
 
         <details className="group mt-auto pt-4">
-          <summary className="-mx-1 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
+          <summary className="-mx-1 inline-flex min-h-(--button-height) cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
             <span className="group-open:hidden">Voir la grille détaillée</span>
             <span className="hidden group-open:inline">Masquer la grille détaillée</span>
           </summary>

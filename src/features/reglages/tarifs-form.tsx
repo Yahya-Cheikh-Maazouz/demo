@@ -124,7 +124,7 @@ export function ContractDefaultsForm({ defaults }: { defaults: ContractDefaults 
             "Les contrats déjà créés gardent leurs tarifs."
           )}
         </p>
-        <SubmitButton size="lg" pendingLabel="Enregistrement…" className="shrink-0">
+        <SubmitButton pendingLabel="Enregistrement…" className="shrink-0">
           Enregistrer les tarifs
         </SubmitButton>
       </div>

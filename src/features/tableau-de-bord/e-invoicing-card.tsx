@@ -123,8 +123,8 @@ export function EInvoicingCardSkeleton() {
       <DashboardCardHeaderSkeleton titleWidth="w-52" />
       <div className="grid gap-2 px-3 py-2">
         <Skeleton className="h-14 rounded-lg" />
-        <Skeleton className="h-10 rounded-lg" />
-        <Skeleton className="h-12 rounded-lg" />
+        <Skeleton className="h-(--button-height) rounded-lg" />
+        <Skeleton className="h-(--button-height) rounded-lg" />
       </div>
       <div className="mt-auto border-t border-line px-3 py-1.5">
         <Skeleton className="h-4 w-52 max-w-full" />

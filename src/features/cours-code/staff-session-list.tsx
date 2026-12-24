@@ -156,7 +156,7 @@ export function StaffSessionList({
               type="button"
               onClick={() => setPage((value) => Math.max(0, value - 1))}
               disabled={currentPage === 0}
-              className="h-10 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="az-btn border border-line-strong text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Précédent
             </button>
@@ -167,7 +167,7 @@ export function StaffSessionList({
               type="button"
               onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
               disabled={currentPage >= pageCount - 1}
-              className="h-10 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="az-btn border border-line-strong text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Suivant
             </button>

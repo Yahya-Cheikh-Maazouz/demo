@@ -48,7 +48,7 @@ export function PlanningIndicators({ indicators, period, alertsOpen, alertsPanel
         aria-controls={alertsPanelId}
         onClick={onToggleAlerts}
         className={cn(
-          "inline-flex h-11 items-center gap-1 rounded-lg border px-2 lg:h-9 text-left transition-colors",
+          "inline-flex h-(--button-height) items-center gap-1 rounded-lg border px-2 text-left transition-colors",
           hasAlerts ? "border-danger/30 bg-danger-soft hover:border-danger/60" : "border-line bg-surface hover:bg-subtle",
         )}
       >

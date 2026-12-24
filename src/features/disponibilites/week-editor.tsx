@@ -319,13 +319,13 @@ export function WeekEditor({ recorded }: { recorded: Availability[] }) {
                     id={`ajouter-${day}`}
                     aria-label={`Ajouter une plage · ${day}`}
                     onClick={() => setTarget({ day, id: null, ...free })}
-                    className="ml-auto inline-flex h-11 items-center gap-0.5 rounded-lg text-[13px] font-bold text-brand-strong hover:bg-brand-soft sm:h-6 sm:px-1.5"
+                    className="az-btn ml-auto text-brand-strong hover:bg-brand-soft"
                   >
                     <Plus className="size-3.5" strokeWidth={2.5} aria-hidden />
                     Ajouter une plage
                   </button>
                 ) : (
-                  <button type="button" disabled className="ml-auto h-11 px-1.5 text-xs font-semibold text-ink-subtle sm:h-6">
+                  <button type="button" disabled className="ml-auto h-(--button-height) px-1.5 text-xs font-semibold text-ink-subtle">
                     Journée complète, aucun espace libre
                   </button>
                 )}
@@ -345,15 +345,15 @@ export function WeekEditor({ recorded }: { recorded: Availability[] }) {
             action={
               status.recorded ? (
                 <>
-                  <Button size="sm" onClick={() => resolveConflict(status.recorded!, true)}>
+                  <Button onClick={() => resolveConflict(status.recorded!, true)}>
                     Garder les horaires affichés
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => resolveConflict(status.recorded!, false)}>
+                  <Button variant="secondary" onClick={() => resolveConflict(status.recorded!, false)}>
                     Reprendre ceux déjà enregistrés
                   </Button>
                 </>
               ) : (
-                <Button size="sm" onClick={() => void saver.flush()}>
+                <Button onClick={() => void saver.flush()}>
                   Réessayer
                 </Button>
               )

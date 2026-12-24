@@ -204,7 +204,7 @@ export async function ContractWizard({ id, stepParam }: { id: string; stepParam:
                       href={contractHref(contract.id, s.id)}
                       aria-current={s.id === step ? "page" : undefined}
                       className={cn(
-                        "flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-center text-[13px] font-semibold lg:min-h-8",
+                        "flex min-h-(--button-height) items-center justify-center gap-1.5 rounded-lg px-2 text-center text-[13px] font-semibold",
                         s.id === step ? "bg-surface text-brand shadow-sm" : "text-ink-muted hover:text-ink",
                       )}
                     >
@@ -243,7 +243,7 @@ function WizardHeader({ contract, user, step }: { contract: TrainingContract; us
   const schoolName = school.tradeName || school.legalName;
   const [first = "", second = ""] = schoolName.split(/\s+/);
   return (
-    <header className="space-y-3 rounded-2xl border border-brand/20 bg-brand-soft/60 p-3 sm:p-4">
+    <header className="space-y-3 rounded-2xl border border-line az-menthe p-3 sm:p-4">
       <div className="flex items-center gap-3">
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-extrabold text-on-brand">
           {initials(first, second)}
@@ -265,7 +265,7 @@ function WizardHeader({ contract, user, step }: { contract: TrainingContract; us
           {contract.status === "brouillon" ? <span aria-hidden className="size-2 rounded-full bg-success" /> : <status.icon className="size-3.5" aria-hidden />}
           {contract.status === "brouillon" ? "Brouillon enregistré" : status.label} · dossier {student.fileReference}
         </span>
-        <ButtonLink href={CONTRACTS_PATH} variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />}>
+        <ButtonLink href={CONTRACTS_PATH} variant="secondary" icon={<Plus className="size-4" aria-hidden />}>
           Nouveau contrat
         </ButtonLink>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-brand/20 bg-surface px-3 py-1.5">

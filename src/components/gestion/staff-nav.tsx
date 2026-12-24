@@ -62,7 +62,7 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
   contrats: { href: "/gestion/administratif/contrats", label: "Contrats", icon: FileSignature },
   automatisations: { href: "/gestion/automatisations", label: "Automatisations", icon: Sparkles },
   reglages: { href: "/gestion/reglages", label: "Réglages", icon: Settings },
-  abonnement: { href: "/gestion/abonnement", label: "Abonnement", icon: CreditCard },
+  abonnement: { href: "/gestion/abonnement", label: "Abonnement", short: "Formule", icon: CreditCard },
 };
 
 const SIDEBAR_GROUPS: Array<{ label: string; items: StaffSection[] }> = [
@@ -81,7 +81,7 @@ function SidebarLink({ item, active, collapsed, count }: { item: NavigationItem;
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex h-10 pointer-fine:h-9 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0",
+        "relative flex h-(--button-height) items-center gap-3 rounded-xl px-3 text-[13px] font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0",
         active
           ? "bg-surface text-brand shadow-[inset_3px_0_0_var(--color-brand),var(--shadow-card)]"
           : "text-ink-muted hover:bg-brand/10 hover:text-ink",

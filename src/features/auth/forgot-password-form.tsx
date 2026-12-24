@@ -33,7 +33,6 @@ export function ForgotPasswordForm() {
         <ButtonLink
           href="/connexion"
           variant="secondary"
-          size="lg"
           fullWidth
           icon={<ArrowLeft className="size-5" aria-hidden />}
         >
@@ -60,13 +59,12 @@ export function ForgotPasswordForm() {
         hint="L'adresse que vous utilisez pour vous connecter."
       />
       <div className="space-y-3 pt-2">
-        <SubmitButton size="lg" fullWidth pendingLabel="Envoi…">
+        <SubmitButton fullWidth pendingLabel="Envoi…">
           Recevoir le lien
         </SubmitButton>
         <ButtonLink
           href="/connexion"
           variant="ghost"
-          size="lg"
           fullWidth
           icon={<ArrowLeft className="size-5" aria-hidden />}
         >

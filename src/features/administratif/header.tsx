@@ -20,9 +20,8 @@ export function AdministratifHeader({ active, actions }: { active: Administratif
         title="Administratif"
         description="Contrats, devis et factures : l'identité de l'auto-école et ses formules y sont reprises, sans rien ressaisir."
         actions={actions}
-        className="sm:mb-6"
       />
-      <nav aria-label="Administratif" className="mb-6 border-b border-line">
+      <nav aria-label="Administratif" className="mb-3 border-b border-line">
         <ul className="-mb-px flex gap-1">
           {TABS.map(({ key, href, label, icon: Icon }) => {
             const current = key === active;
@@ -32,7 +31,7 @@ export function AdministratifHeader({ active, actions }: { active: Administratif
                   href={href}
                   aria-current={current ? "page" : undefined}
                   className={cn(
-                    "flex h-12 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors sm:px-4",
+                    "flex h-(--button-height) items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors sm:px-4",
                     current ? "border-brand text-ink" : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
                   )}
                 >

@@ -74,7 +74,7 @@ export function SessionSectionTabs({
               onClick={() => setSelected(section.id)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
               className={cn(
-                "relative flex min-h-12 min-w-0 items-center justify-center gap-1.5 whitespace-normal px-1.5 text-center text-xs leading-tight font-semibold transition-colors sm:px-3 sm:text-sm",
+                "relative flex min-h-(--button-height) min-w-0 items-center justify-center gap-1.5 whitespace-normal px-1.5 text-center text-xs leading-tight font-semibold transition-colors sm:px-3 sm:text-sm",
                 active ? "text-brand" : "text-ink-muted hover:text-ink",
               )}
             >

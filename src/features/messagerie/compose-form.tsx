@@ -133,7 +133,7 @@ export function ComposeForm({ recipients, draft, onEdit, state, action, showSucc
         </div>
       )}
 
-      <SubmitButton size="lg" fullWidth icon={<Send className="size-5" aria-hidden />} pendingLabel="Envoi…">
+      <SubmitButton fullWidth icon={<Send className="size-5" aria-hidden />} pendingLabel="Envoi…">
         Envoyer le message
       </SubmitButton>
     </form>

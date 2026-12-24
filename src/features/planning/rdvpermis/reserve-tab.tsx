@@ -20,7 +20,7 @@ function weekLabel(mondayKey: string): string {
 }
 
 const arrowClass =
-  "inline-flex size-11 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink transition-colors hover:bg-subtle lg:size-9";
+  "az-btn-icon border border-line-strong bg-surface text-ink transition-colors hover:bg-subtle";
 
 function WeekNav({ booking }: { booking: RdvPermisBooking }) {
   const { week, selection } = booking;
@@ -44,7 +44,7 @@ function WeekNav({ booking }: { booking: RdvPermisBooking }) {
           scroll={false}
           aria-current={isCurrent ? "true" : undefined}
           className={cn(
-            "inline-flex h-11 items-center rounded-lg border px-3 text-sm font-semibold transition-colors lg:h-9",
+            "az-btn border transition-colors",
             isCurrent ? "border-brand/30 bg-brand-soft text-brand" : "border-line-strong bg-surface text-ink hover:bg-subtle",
           )}
         >
@@ -115,7 +115,7 @@ export function ReserveTabSkeleton() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="space-y-5">
         <Skeleton className="h-20 rounded-xl" />
-        <Skeleton className="h-10 w-full max-w-md rounded-xl" />
+        <Skeleton className="h-(--button-height) w-full max-w-md rounded-xl" />
         <Skeleton className="h-14 rounded-xl" />
         <Skeleton className="h-20 rounded-xl" />
         <Skeleton className="h-16 w-full max-w-sm rounded-xl" />

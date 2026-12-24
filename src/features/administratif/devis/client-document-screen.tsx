@@ -55,19 +55,19 @@ export function ClientDocumentScreen({
   backLabel: string;
 }) {
   return (
-    <div data-billing-page className="mx-auto w-full max-w-4xl">
+    <div data-billing-page className="mx-auto w-full max-w-7xl">
       <style>{PRINT_CSS}</style>
       {typeof backHref === "string" ? (
         <SharedBackLink href={backHref}>{backLabel}</SharedBackLink>
       ) : (
-        <Suspense fallback={<Skeleton className="mb-4 h-11 w-32 rounded-lg" />}>
+        <Suspense fallback={<Skeleton className="mb-4 h-(--button-height) w-32 rounded-lg" />}>
           <AsyncBackLink href={backHref} label={backLabel} />
         </Suspense>
       )}
       <Suspense
         fallback={
           <>
-            <Skeleton className="mb-6 h-11 w-full rounded-xl sm:w-48" />
+            <Skeleton className="mb-6 h-(--button-height) w-full rounded-xl sm:w-48" />
             <BillingDocumentSkeleton />
           </>
         }

@@ -35,7 +35,7 @@ export function SyncNowButton({ className, iconOnly = false }: { className?: str
       aria-label={iconOnly ? "Synchroniser maintenant" : undefined}
       title={sync.online ? undefined : "Indisponible hors connexion"}
       className={cn(
-        "inline-flex h-12 min-w-12 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
+        "az-btn min-w-12 border border-line-strong bg-surface text-ink transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
     >
@@ -98,7 +98,7 @@ export function SyncBadge({ className }: { className?: string }) {
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           className={cn(
-            "inline-flex h-12 items-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors hover:bg-subtle hover:text-ink",
+            "az-btn transition-colors hover:bg-subtle hover:text-ink",
             sync.pending > 0 || toLook > 0 ? "text-ink" : "text-ink-muted",
           )}
         >

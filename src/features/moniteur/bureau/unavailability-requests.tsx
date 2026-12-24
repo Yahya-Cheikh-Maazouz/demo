@@ -51,7 +51,7 @@ export async function UnavailabilityRequests() {
           </h2>
           <Link
             href={secretariatHref({ kind: "indisponibilite" })}
-            className="-mx-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+            className="az-btn -mx-3 text-brand hover:bg-brand-soft"
           >
             Toutes mes demandes (vue Bureau)
             <ChevronRight className="size-4" aria-hidden />

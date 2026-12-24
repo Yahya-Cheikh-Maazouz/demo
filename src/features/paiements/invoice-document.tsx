@@ -180,7 +180,7 @@ export function InvoiceDocumentSkeleton() {
       <LoadingLabel>Chargement de la facture…</LoadingLabel>
       <div className="flex flex-col-reverse gap-6 sm:flex-row sm:justify-between">
         <div className="flex gap-3">
-          <Skeleton className="size-12 rounded-xl" />
+          <Skeleton className="size-(--button-height) rounded-xl" />
           <div className="space-y-2">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-4 w-24" />
@@ -212,7 +212,7 @@ export function InvoiceDocumentSkeleton() {
       <Skeleton className="mt-3 h-14 w-full" />
       <Skeleton className="mt-6 ml-auto h-6 w-40" />
       <Skeleton className="mt-8 h-13 w-full rounded-xl" />
-      <Skeleton className="mt-10 h-10 w-full" />
+      <Skeleton className="mt-10 h-(--button-height) w-full" />
     </div>
   );
 }

@@ -57,7 +57,7 @@ export function StaffPhone({ student }: { student: IncomingCallPreview | null })
           if (!open) setCallState("incoming");
           setOpen((value) => !value);
         }}
-        className="relative flex size-11 items-center justify-center rounded-xl border-0 bg-transparent p-0 text-ink-muted shadow-none transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
+        className="relative flex size-(--button-height) items-center justify-center rounded-xl border-0 bg-transparent p-0 text-ink-muted shadow-none transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
       >
         <Phone className="size-6 text-brand" strokeWidth={1.9} aria-hidden />
         <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full border border-canvas bg-[#12A66A]" />
@@ -77,7 +77,7 @@ export function StaffPhone({ student }: { student: IncomingCallPreview | null })
               </span>
               <span className="truncate text-sm font-bold text-ink">{student ? statusLabel : "Aucun appel entrant"}</span>
             </div>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-white/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
+            <button type="button" onClick={() => setOpen(false)} aria-label="Fermer" className="az-btn-icon shrink-0 text-ink-muted hover:bg-white/70 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
               <X className="size-4" aria-hidden />
             </button>
           </header>
@@ -118,19 +118,19 @@ export function StaffPhone({ student }: { student: IncomingCallPreview | null })
 
                 {callState === "incoming" ? (
                   <div className="grid grid-cols-[0.9fr_1.25fr] gap-2">
-                    <button type="button" onClick={() => setCallState("declined")} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E9C7C8] bg-white px-3 text-sm font-semibold text-[#A53E43] transition-colors hover:bg-[#FFF4F4] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#A53E43]/15">
+                    <button type="button" onClick={() => setCallState("declined")} className="az-btn border border-[#E9C7C8] bg-white text-[#A53E43] transition-colors hover:bg-[#FFF4F4] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#A53E43]/15">
                       <PhoneOff className="size-4" aria-hidden />Refuser
                     </button>
-                    <button type="button" onClick={() => setCallState("connected")} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087C70] px-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#066B61] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087C70]/25">
+                    <button type="button" onClick={() => setCallState("connected")} className="az-btn bg-[#087C70] text-white shadow-sm transition-colors hover:bg-[#066B61] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087C70]/25">
                       <PhoneCall className="size-4" aria-hidden />Décrocher
                     </button>
                   </div>
                 ) : callState === "connected" ? (
                   <div className="grid grid-cols-[1.2fr_1fr] gap-2">
-                    <a href={`tel:${tel}`} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#087C70] px-3 text-sm font-bold text-white hover:bg-[#066B61] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087C70]/25">
+                    <a href={`tel:${tel}`} className="az-btn bg-[#087C70] text-white hover:bg-[#066B61] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#087C70]/25">
                       <PhoneCall className="size-4" aria-hidden />Appeler le numéro
                     </a>
-                    <button type="button" onClick={() => setCallState("incoming")} className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3 text-sm font-semibold text-ink-muted hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15">
+                    <button type="button" onClick={() => setCallState("incoming")} className="az-btn border border-line bg-white text-ink-muted hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15">
                       Terminer l’aperçu
                     </button>
                   </div>
@@ -143,13 +143,13 @@ export function StaffPhone({ student }: { student: IncomingCallPreview | null })
               </div>
 
               <footer className="grid grid-cols-3 border-t border-line bg-white px-1.5 py-1.5">
-                <a href={`tel:${tel}`} className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
+                <a href={`tel:${tel}`} className="az-btn text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
                   <Clock3 className="size-3.5" aria-hidden />Rappel
                 </a>
-                <Link href={`/gestion/eleves/${student.id}`} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
+                <Link href={`/gestion/eleves/${student.id}`} onClick={() => setOpen(false)} className="az-btn text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
                   <FolderOpen className="size-3.5" aria-hidden />Dossier
                 </Link>
-                <Link href={`/gestion/eleves/${student.id}?onglet=historique`} onClick={() => setOpen(false)} className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
+                <Link href={`/gestion/eleves/${student.id}?onglet=historique`} onClick={() => setOpen(false)} className="az-btn text-ink-muted transition-colors hover:bg-subtle hover:text-brand">
                   <History className="size-3.5" aria-hidden />Historique
                 </Link>
               </footer>

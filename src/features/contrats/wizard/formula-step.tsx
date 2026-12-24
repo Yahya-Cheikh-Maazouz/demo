@@ -233,7 +233,7 @@ function FormulaChoices({ contract, choices, editable }: { contract: TrainingCon
 /** Folded part of the step. */
 function Summary({ children }: { children: ReactNode }) {
   return (
-    <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line px-3.5 py-1.5 text-[13px] font-semibold text-ink lg:min-h-9">
+    <summary className="flex min-h-(--button-height) cursor-pointer items-center gap-2 rounded-xl border border-line px-3.5 py-1.5 text-[13px] font-semibold text-ink">
       <span aria-hidden className="text-ink-subtle transition-transform [[open]>summary>&]:rotate-90">
         ›
       </span>
@@ -295,7 +295,7 @@ function DiscountButton({ value, selected, disabled, children }: { value: string
       aria-pressed={selected}
       disabled={disabled || pending}
       className={cn(
-        "min-h-11 rounded-full border px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed lg:min-h-8",
+        "az-btn border transition-colors disabled:cursor-not-allowed",
         selected ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface text-ink hover:bg-subtle",
         disabled && !selected && "opacity-60",
       )}
@@ -392,7 +392,7 @@ const UNIT_PRICE_SHORT: Record<UnitPriceKind, string> = { heure_conduite: "Heure
 /** As on the step: the two prices the last sentence compares side by side. */
 const UNIT_PRICE_ORDER: UnitPriceKind[] = ["heure_conduite", "accompagnement_examen", "heure_evaluation"];
 
-const cellInput = cn(inputStyles, "h-11 px-3 text-base sm:text-sm");
+const cellInput = inputStyles;
 
 function LinesForm({
   contract,
@@ -550,8 +550,7 @@ function LinesForm({
                         {editable && (
                           <Button
                             variant="danger-ghost"
-                            size="md"
-                            className="mt-5 shrink-0 px-3"
+                            className="mt-5 shrink-0"
                             onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}
                             icon={<Trash2 className="size-4" aria-hidden />}
                           >
@@ -649,7 +648,7 @@ function LinesForm({
                         <div className="col-span-2 flex flex-wrap items-end justify-between gap-3 @lg:col-span-2 @3xl:col-span-1">
                           <label
                             className={cn(
-                              "flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold",
+                              "flex h-(--button-height) items-center gap-2 rounded-xl border px-3 text-sm font-semibold",
                               line.driving ? "border-brand/40 bg-brand-soft/60 text-ink" : "border-line-strong bg-surface text-ink-muted",
                               line.unit !== "heure" ? "cursor-not-allowed opacity-60" : "cursor-pointer",
                             )}

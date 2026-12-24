@@ -121,7 +121,7 @@ function NextLesson({ overview, planningHref }: { overview: ChildOverview; plann
   const instructor = withInstructorLabel(lesson);
 
   return (
-    <Card className="relative flex flex-col justify-between overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
+    <Card className="relative flex flex-col justify-between overflow-hidden az-menthe p-5">
       <p className="eyebrow flex items-center gap-2">
         <span aria-hidden className="size-2 rounded-full bg-brand" />
         Prochaine leçon de {child.firstName}
@@ -255,7 +255,7 @@ function BalanceCard({ overview, href }: { overview: ChildOverview; href: string
             )}
           </p>
         )}
-        <Link href={href} className="inline-flex h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft">
+        <Link href={href} className="az-btn text-brand hover:bg-brand-soft">
           Paiements
           <ChevronRight className="size-4" aria-hidden />
         </Link>
@@ -306,7 +306,7 @@ function TodoCard({
       {count > 0 ? children : <p className="mt-1 text-sm text-ink-muted">{done}</p>}
       <Link
         href={href}
-        className="mt-auto -ml-2 inline-flex h-11 items-center gap-1 self-start rounded-lg px-2 pt-0 text-sm font-semibold text-brand hover:bg-brand-soft"
+        className="az-btn mt-auto -ml-3 self-start pt-0 text-brand hover:bg-brand-soft"
       >
         {linkLabel}
         <ChevronRight className="size-4" aria-hidden />
@@ -413,7 +413,7 @@ export function HomeContentSkeleton() {
             <Skeleton className="h-4 w-56 max-w-full" />
           </div>
         </div>
-        <Skeleton className="mt-5 h-11 w-full rounded-xl sm:w-64" />
+        <Skeleton className="mt-5 h-(--button-height) w-full rounded-xl sm:w-64" />
       </Card>
       <div className="grid gap-4 sm:grid-cols-2">
         <Skeleton className="h-[6.5rem] rounded-3xl" />

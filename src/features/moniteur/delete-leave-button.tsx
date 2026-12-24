@@ -22,8 +22,6 @@ export function DeleteLeaveButton({ leaveId, summary }: { leaveId: string; summa
     <>
       <Button
         variant="danger-ghost"
-        size="lg"
-        className="h-12 rounded-2xl"
         icon={<Trash2 className="size-5" aria-hidden />}
         aria-haspopup="dialog"
         disabled={!online}
@@ -72,11 +70,11 @@ function DeleteLeaveForm({ leaveId, onCancel, onDone }: { leaveId: string; onCan
           </Alert>
         </div>
       )}
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" size="lg" onClick={onCancel}>
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onCancel}>
           Garder
         </Button>
-        <OnlineSubmitButton variant="danger" size="lg" icon={<Trash2 className="size-5" aria-hidden />} pendingLabel="Suppression…">
+        <OnlineSubmitButton variant="danger" icon={<Trash2 className="size-5" aria-hidden />} pendingLabel="Suppression…">
           Supprimer l&apos;indisponibilité
         </OnlineSubmitButton>
       </div>

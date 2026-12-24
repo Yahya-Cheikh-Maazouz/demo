@@ -11,7 +11,7 @@ export default function InstructorError({ reset }: { error: Error & { digest?: s
       role="alert"
       title="Cette page n'a pas pu se charger"
       action={
-        <Button variant="secondary" size="lg" icon={<RotateCcw className="size-4" aria-hidden />} onClick={reset}>
+        <Button variant="secondary" icon={<RotateCcw className="size-4" aria-hidden />} onClick={reset}>
           Réessayer
         </Button>
       }

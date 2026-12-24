@@ -92,7 +92,7 @@ function StudentSearch({ q }: { q: string }) {
             className={cn(inputStyles, "pl-10")}
           />
         </div>
-        <Button type="submit" variant="secondary" size="lg" aria-label="Rechercher" className="px-4">
+        <Button type="submit" variant="secondary" aria-label="Rechercher">
           <Search className="size-4 sm:hidden" aria-hidden />
           <span className="hidden sm:inline">Rechercher</span>
         </Button>
@@ -134,7 +134,7 @@ export async function StudentsTab({ query }: { query: StudentsQuery }) {
                 title="Aucun élève ne correspond"
                 description="Vérifiez l'orthographe, ou cherchez par filière (B, B78, AAC, CS)."
                 action={
-                  <Link href={studentsHref({})} className="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft">
+                  <Link href={studentsHref({})} className="az-btn text-brand hover:bg-brand-soft">
                     Effacer la recherche
                   </Link>
                 }

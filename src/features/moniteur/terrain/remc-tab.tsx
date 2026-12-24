@@ -366,7 +366,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
                     .join(", ")}. Gardé sur la tablette en attendant.`}
                 </p>
               )}
-              <Button size="lg" fullWidth className="min-h-14" icon={<Save className="size-5" aria-hidden />} loading={saving} onClick={() => void save()}>
+              <Button fullWidth className="min-h-14" icon={<Save className="size-5" aria-hidden />} loading={saving} onClick={() => void save()}>
                 Enregistrer les observations
               </Button>
               <div aria-live="polite">

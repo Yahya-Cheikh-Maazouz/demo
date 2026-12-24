@@ -188,7 +188,7 @@ export function CashForm({ students, installments, now, defaultStudentId, hourly
               <label
                 key={value}
                 className={cn(
-                  "flex h-12 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
+                  "flex h-(--button-height) cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
                   checked ? "border-brand bg-brand-soft text-brand" : "border-line-strong bg-surface text-ink hover:bg-subtle",
                 )}
               >
@@ -234,7 +234,7 @@ export function CashForm({ students, installments, now, defaultStudentId, hourly
         </Alert>
       )}
 
-      <SubmitButton size="lg" fullWidth pendingLabel="Enregistrement…">
+      <SubmitButton fullWidth pendingLabel="Enregistrement…">
         Enregistrer l&apos;encaissement
       </SubmitButton>
     </form>

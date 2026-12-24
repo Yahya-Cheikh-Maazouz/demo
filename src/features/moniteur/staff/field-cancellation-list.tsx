@@ -67,7 +67,7 @@ export function FieldCancellationList({ open, handled, now, canHandle, handleRig
               ) : canHandle ? (
                 <form action={formAction} className="mt-0.5">
                   <input type="hidden" name="lessonId" value={notice.lessonId} />
-                  <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <SubmitButton variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Marquer comme traitée<span className="sr-only"> : {fullName(notice.student)}</span>
                   </SubmitButton>
                 </form>

@@ -31,10 +31,10 @@ import { NephCell } from "./list-controls";
 import { PieceRequestPanel, type MailSetup } from "./piece-request-panel";
 import type { HistoryEvent } from "./student-history";
 
-const CARD = "rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]";
+const CARD = "rounded-xl border border-line bg-surface shadow-card";
 const BOX = "rounded-lg border border-line bg-[#f4f9f8] p-2.5";
-const INPUT = cn(inputStyles, "h-[34px]! min-h-[34px] rounded-md px-2.5 text-[13px]! max-lg:h-11!");
-const SELECT = cn(INPUT, "h-7! min-h-7 w-auto! min-w-[102px] py-0! pr-1!");
+const INPUT = inputStyles;
+const SELECT = cn(INPUT, "w-auto! min-w-[102px] pr-1!");
 const STATUSES = Object.keys(PIECE_STATUS_LABELS) as DocumentStatus[];
 const stamp = (iso: string) => `${formatDateShort(iso)} à ${formatTime(iso)}`;
 const s = (n: number) => (n > 1 ? "s" : "");
@@ -50,14 +50,14 @@ function InlineField({ button, label, hint, inputMode, save }: { button: string;
   const close = () => { setValue(null); setError(null); };
   return (
     <>
-      <CompactButton small aria-expanded={value !== null} onClick={() => (value === null ? setValue("") : close())}>{button}</CompactButton>
+      <CompactButton aria-expanded={value !== null} onClick={() => (value === null ? setValue("") : close())}>{button}</CompactButton>
       {value !== null && (
         <form className="mt-2.5" noValidate onSubmit={(e) => { e.preventDefault(); run(() => save(value), close); }}>
           <label htmlFor={id} className="block text-[13px] text-ink">{label}</label>
           <input id={id} autoFocus autoComplete="off" inputMode={inputMode} maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} aria-describedby={`${id}-aide`} className={cn(INPUT, "mt-1")} />
           <p id={`${id}-aide`} className="mt-1 text-xs text-ink-muted">{hint}</p>
           <ErrorNote>{error}</ErrorNote>
-          <div className="mt-2 flex gap-2"><CompactButton type="submit" small tone="green" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</CompactButton><CompactButton small onClick={close}>Annuler</CompactButton></div>
+          <div className="mt-2 flex gap-2"><CompactButton type="submit" tone="green" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</CompactButton><CompactButton onClick={close}>Annuler</CompactButton></div>
         </form>
       )}
     </>
@@ -87,9 +87,9 @@ function Progress({ dossier: d, onClaimAll }: { dossier: StudentDossier; onClaim
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
-        {onClaimAll && <CompactButton small tone="green" disabled={!d.pieces.some(isAwaited)} onClick={onClaimAll}><Plus className="size-3.5" aria-hidden />Réclamer tout (SMS / Email)</CompactButton>}
+        {onClaimAll && <CompactButton tone="green" disabled={!d.pieces.some(isAwaited)} onClick={onClaimAll}><Plus className="size-3.5" aria-hidden />Réclamer tout (SMS / Email)</CompactButton>}
         <details className="relative [&_summary]:list-none" onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.open = false; }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-          <summary className={compact("white", true, "cursor-pointer")}><Download className="size-3.5" aria-hidden />Liste (PDF)</summary>
+          <summary className={compact("white", "cursor-pointer")}><Download className="size-3.5" aria-hidden />Liste (PDF)</summary>
           <div className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-line-strong bg-surface p-1 text-[13px] shadow-lg max-sm:right-auto max-sm:left-0">
             <a href={list} download className="block rounded-md px-2.5 py-2 text-ink hover:bg-subtle">Toutes les pièces</a>
             <a href={`${list}?filtre=a-fournir`} download className="block rounded-md px-2.5 py-2 text-ink hover:bg-subtle">À fournir uniquement</a>
@@ -117,9 +117,9 @@ function Situation({ dossier: d, canEdit }: { dossier: StudentDossier; canEdit: 
       <form noValidate className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink" onSubmit={(e) => { e.preventDefault(); run(() => birthDateAction(d.studentId, typed), () => setBirthDate(null)); }}>
         <span className="flex flex-wrap items-center gap-1.5">
           <label className="flex items-center gap-1.5">Date de naissance
-            <input type="date" value={typed} disabled={!canEdit || pending} onChange={(e) => { setBirthDate(e.target.value); setError(null); }} className={cn(INPUT, "h-[30px]! min-h-[30px] w-[120px]! px-1.5! text-xs!")} />
+            <input type="date" value={typed} disabled={!canEdit || pending} onChange={(e) => { setBirthDate(e.target.value); setError(null); }} className={cn(INPUT, "w-40!")} />
           </label>
-          {typed !== (p.birthDate ?? "") && <><CompactButton small type="submit" tone="green" disabled={pending || !typed}>Enregistrer</CompactButton><CompactButton small onClick={() => { setBirthDate(null); setError(null); }}>Annuler</CompactButton></>}
+          {typed !== (p.birthDate ?? "") && <><CompactButton type="submit" tone="green" disabled={pending || !typed}>Enregistrer</CompactButton><CompactButton onClick={() => { setBirthDate(null); setError(null); }}>Annuler</CompactButton></>}
         </span>
         <Tag tone={d.age === null ? "warning" : "success"}>{d.age === null ? "Âge à renseigner" : `Élève ${d.age < 18 ? "mineur" : "majeur"} · ${d.age} ans`}</Tag>
         {/* « Santé » is null for who may not read it: the box is not there at all. */}
@@ -158,7 +158,7 @@ const NOTHING = <span className="px-1 text-ink-subtle @max-md:hidden" aria-hidde
 
 function Section({ title, badge, children }: { title: string; badge: string; children: ReactNode }) {
   return (
-    <details open className="group/section @container rounded-xl border border-brand/60 bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <details open className="group/section @container rounded-xl border border-brand/60 bg-surface shadow-card">
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 rounded-xl px-3 py-2.5 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30">
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-ink-muted transition-transform group-open/section:rotate-0" aria-hidden />
         <FolderClosed className="size-4 shrink-0 text-brand" aria-hidden />
@@ -259,17 +259,17 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
         <LineTags priority={p.priority} off={p.need === "non_requis"} tone={STATE_TONES[state]} status={PIECE_STATE_LABELS[state]} />
         <div className={ACTIONS}>
           {state === "a_determiner" && p.id === "doc-hebergement" && edit && <>
-            <CompactButton small disabled={pending} aria-label={`Exiger : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", true))}>Exiger</CompactButton>
-            <CompactButton small disabled={pending} aria-label={`Non concerné : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", false))}>Non concerné</CompactButton>
+            <CompactButton disabled={pending} aria-label={`Exiger : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", true))}>Exiger</CompactButton>
+            <CompactButton disabled={pending} aria-label={`Non concerné : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", false))}>Non concerné</CompactButton>
           </>}
-          {isAwaited(p) && onClaim && <CompactButton small aria-label={`Réclamer : ${p.label}`} onClick={onClaim}>Réclamer</CompactButton>}
+          {isAwaited(p) && onClaim && <CompactButton aria-label={`Réclamer : ${p.label}`} onClick={onClaim}>Réclamer</CompactButton>}
           {(isAwaited(p) || (toCheck && !canCheck)) && deposit}
           {toCheck && canCheck && <>
-            <CompactButton small tone="green" disabled={pending} aria-label={`Valider : ${p.label}`} onClick={() => set("valide")}>Valider</CompactButton>
-            <CompactButton small disabled={pending} aria-label={`À corriger : ${p.label}`} onClick={() => setReason("")}>À corriger</CompactButton>
+            <CompactButton tone="green" disabled={pending} aria-label={`Valider : ${p.label}`} onClick={() => set("valide")}>Valider</CompactButton>
+            <CompactButton disabled={pending} aria-label={`À corriger : ${p.label}`} onClick={() => setReason("")}>À corriger</CompactButton>
           </>}
           {hasMore
-            ? <CompactButton small aria-expanded={more} aria-controls={id} aria-label={`État et versions : ${p.label}`} title="État et versions" onClick={() => setMore(!more)}><Ellipsis className="size-4" aria-hidden /></CompactButton>
+            ? <CompactButton aria-expanded={more} aria-controls={id} aria-label={`État et versions : ${p.label}`} title="État et versions" onClick={() => setMore(!more)}><Ellipsis className="size-4" aria-hidden /></CompactButton>
             : !asked && state !== "a_determiner" && NOTHING}
         </div>
       </div>
@@ -277,7 +277,7 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
         <div id={id} className="mx-3 mt-2 rounded-lg border border-line bg-subtle/50 px-2.5 py-2">
           {canCheck && asked && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <CompactButton small disabled={pending || toCheck || p.status === "valide"} title="Copie papier remise à l’agence : aucun fichier n’est créé" aria-label={`Marquer reçue : ${p.label}`} onClick={() => set("en_verification", "", true)}>Marquer reçue</CompactButton>
+              <CompactButton disabled={pending || toCheck || p.status === "valide"} title="Copie papier remise à l’agence : aucun fichier n’est créé" aria-label={`Marquer reçue : ${p.label}`} onClick={() => set("en_verification", "", true)}>Marquer reçue</CompactButton>
               <select aria-label={`État : ${p.label}`} value={reason === null ? p.status : "refuse"} disabled={pending} className={SELECT} onChange={(e) => {
                 const next = e.target.value as DocumentStatus;
                 setError(null);
@@ -296,9 +296,9 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
       {reason !== null && (
         <form className="mx-3 mt-2" noValidate onSubmit={(e) => { e.preventDefault(); set("refuse", reason); }}>
           <label className="block text-[13px] text-ink">Ce qui ne va pas <span className="text-ink-muted">(l’élève le verra)</span>
-            <input autoFocus value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Photo floue, document expiré…" className={cn(INPUT, "mt-1 max-w-none!")} />
+            <input autoFocus value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Photo floue, document expiré…" className={cn(INPUT, "mt-1")} />
           </label>
-          <div className="mt-2 flex gap-2"><CompactButton type="submit" small tone="green" disabled={pending}>Demander la correction</CompactButton><CompactButton small onClick={() => { setReason(null); setError(null); }}>Annuler</CompactButton></div>
+          <div className="mt-2 flex gap-2"><CompactButton type="submit" tone="green" disabled={pending}>Demander la correction</CompactButton><CompactButton onClick={() => { setReason(null); setError(null); }}>Annuler</CompactButton></div>
         </form>
       )}
       {error && <div className="mx-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -325,10 +325,10 @@ function StepRow({ studentId, step: x }: { studentId: string; step: DossierStep 
         <div className={ACTIONS}>
           {x.actions.map((a) => {
             const name = `${a.label} : ${x.label}`;
-            if ("href" in a) return <Link key={a.label} href={a.href} aria-label={name} className={compact("white", true)}>{a.label}</Link>;
-            if ("blocked" in a) return <CompactButton key={a.label} small aria-disabled title={a.blocked} aria-label={`${name}. ${a.blocked}`} className="opacity-50" onClick={() => setNote(a.blocked)}>{a.label}</CompactButton>;
-            if (a.action === "livret") return <CompactButton key={a.label} small disabled={pending} aria-label={name} onClick={() => run(() => activateLivretAction(studentId))}>{a.label}</CompactButton>;
-            return <form key={a.label} action={createContract}><input type="hidden" name="studentId" value={studentId} /><CompactButton small type="submit" disabled={creating} aria-label={name}>{creating ? "Création…" : a.label}</CompactButton></form>;
+            if ("href" in a) return <Link key={a.label} href={a.href} aria-label={name} className={compact()}>{a.label}</Link>;
+            if ("blocked" in a) return <CompactButton key={a.label} aria-disabled title={a.blocked} aria-label={`${name}. ${a.blocked}`} className="opacity-50" onClick={() => setNote(a.blocked)}>{a.label}</CompactButton>;
+            if (a.action === "livret") return <CompactButton key={a.label} disabled={pending} aria-label={name} onClick={() => run(() => activateLivretAction(studentId))}>{a.label}</CompactButton>;
+            return <form key={a.label} action={createContract}><input type="hidden" name="studentId" value={studentId} /><CompactButton type="submit" disabled={creating} aria-label={name}>{creating ? "Création…" : a.label}</CompactButton></form>;
           })}
           {x.actions.length === 0 && NOTHING}
         </div>
@@ -352,7 +352,7 @@ function ExtraPieces({ dossier: d }: { dossier: StudentDossier }) {
           {possible.map((c) => (
             <li key={c.id} className="flex items-center justify-between gap-3 py-1.5">
               <span className="min-w-0"><span className="block text-[13px] font-semibold text-ink">{c.label}</span><span className="block text-xs text-ink-muted">{c.hint}{c.applies === null && " · âge à renseigner"}</span></span>
-              <CompactButton small disabled={pending || c.applies === null} aria-label={`Exiger : ${c.label}`} onClick={() => run(() => requirePieceAction(d.studentId, c.id))}>Exiger</CompactButton>
+              <CompactButton disabled={pending || c.applies === null} aria-label={`Exiger : ${c.label}`} onClick={() => run(() => requirePieceAction(d.studentId, c.id))}>Exiger</CompactButton>
             </li>
           ))}
         </ul>
@@ -408,7 +408,7 @@ function Activity({ dossier: d, events, canCheck }: { dossier: StudentDossier; e
         </>
       )}
       <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-        <a href={`/gestion/eleves/${d.studentId}/dossier-ants`} download className={compact("white", false, "h-auto! w-full px-2! whitespace-normal!")}><Download className="size-4 shrink-0" aria-hidden />Télécharger le récapitulatif</a>
+        <a href={`/gestion/eleves/${d.studentId}/dossier-ants`} download className={compact("white", "h-auto! w-full px-2! whitespace-normal!")}><Download className="size-4 shrink-0" aria-hidden />Télécharger le récapitulatif</a>
         {canCheck && (d.validated
           ? <p className="text-[13px] text-ink-muted">Dossier validé le {formatDateShort(d.validated.at)} par {d.validated.by}.</p>
           : <CompactButton tone="outline" className="w-full" disabled={pending} onClick={() => run(() => validateDossierAction(d.studentId))}>Valider le dossier</CompactButton>)}

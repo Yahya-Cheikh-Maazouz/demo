@@ -185,10 +185,10 @@ function BookingBody({ onClose, students, studentId, gap, places, placeFor, defa
           </Alert>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" size="lg" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Fermer
           </Button>
-          <Link href={lessonHref(lesson.id)} className={buttonStyles({ size: "lg" })} onClick={onClose}>
+          <Link href={lessonHref(lesson.id)} className={buttonStyles({  })} onClick={onClose}>
             Voir la fiche
           </Link>
         </div>
@@ -314,7 +314,7 @@ function BookingBody({ onClose, students, studentId, gap, places, placeFor, defa
             {gap && !showAll ? "Créneaux libres dans ce trou" : "Vos créneaux libres (15 jours)"}
           </h3>
           {slots.status === "error" && (
-            <Button variant="ghost" size="sm" icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => reload(student, duration)}>
+            <Button variant="ghost" icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => reload(student, duration)}>
               Réessayer
             </Button>
           )}
@@ -370,7 +370,6 @@ function BookingBody({ onClose, students, studentId, gap, places, placeFor, defa
                           <li key={slot.start}>
                             <Button
                               variant="secondary"
-                              size="lg"
                               fullWidth
                               loading={busy}
                               disabled={offline || booking.status === "booking"}

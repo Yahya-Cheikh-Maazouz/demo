@@ -120,7 +120,6 @@ export function RdvPrealableForm({ lessonId, studentFirstName, accompagnateurs }
       )}
 
       <OnlineSubmitButton
-        size="lg"
         fullWidth
         className={bigButton}
         icon={<CalendarCheck2 className="size-5" aria-hidden />}

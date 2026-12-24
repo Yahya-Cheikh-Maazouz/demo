@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -13,6 +13,14 @@ export const useSidebarCollapsed = () => useContext(Collapsed);
 /** Desktop breakpoints for the sidebar, its matching opener, and the page offset. */
 export type SidebarBreakpoint = { show: string; hide: string; toggle: string; pad: string; railPad?: string };
 const FROM_LG: SidebarBreakpoint = { show: "lg:flex", hide: "lg:hidden", toggle: "lg:flex", pad: "lg:pl-64", railPad: "lg:pl-[4.5rem]" };
+
+// 1024–1279 px: the open sidebar would leave too little room for the tables and the planning.
+const NARROW_DESKTOP = "(min-width: 64rem) and (max-width: 79.99rem)";
+const onNarrowChange = (notify: () => void) => {
+  const query = window.matchMedia(NARROW_DESKTOP);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
 
 type SidebarFrameProps = {
   brand: ReactNode;
@@ -31,7 +39,9 @@ type SidebarFrameProps = {
  * rail, then hide it completely to give the page the full viewport width.
  */
 export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail = false, hiddenContentPad, children }: SidebarFrameProps) {
-  const [mode, setMode] = useState<SidebarMode>("expanded");
+  const narrow = useSyncExternalStore(onNarrowChange, () => window.matchMedia(NARROW_DESKTOP).matches, () => false);
+  const [chosen, setMode] = useState<SidebarMode | null>(null);
+  const mode = chosen ?? (iconRail && narrow ? "rail" : "expanded");
   const toggleRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
   const reduced = mode !== "expanded";
@@ -52,7 +62,7 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
             mode === "rail" ? "w-[4.5rem]" : "w-64",
           )}
         >
-          <div className={cn("flex h-20 items-center gap-1.5 px-3.5", mode === "rail" && "justify-center px-2")}>
+          <div className={cn("flex h-14 shrink-0 items-center gap-1.5 px-3.5", mode === "rail" && "justify-center px-2")}>
             <button
               ref={toggleRef}
               type="button"
@@ -64,7 +74,7 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
               aria-controls="primary-sidebar"
               aria-label={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Masquer le menu et agrandir la page"}
               title={mode === "expanded" ? (iconRail ? "Réduire le menu latéral" : "Masquer le menu latéral") : "Masquer le menu et agrandir la page"}
-              className="flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand/10 hover:text-ink"
+              className="flex size-(--button-height) shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand/10 hover:text-ink"
             >
               <ToggleIcon className="size-5" aria-hidden />
             </button>
@@ -95,7 +105,7 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
             aria-label="Ouvrir le menu latéral"
             title="Ouvrir le menu latéral"
             className={cn(
-              "fixed top-3 left-3 z-50 hidden size-11 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted shadow-card transition-colors hover:bg-brand/10 hover:text-ink print:hidden",
+              "fixed top-3 left-3 z-50 hidden size-(--button-height) items-center justify-center rounded-xl border border-line bg-surface text-ink-muted shadow-card transition-colors hover:bg-brand/10 hover:text-ink print:hidden",
               breakpoint.toggle,
             )}
           >

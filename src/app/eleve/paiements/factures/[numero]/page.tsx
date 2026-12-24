@@ -29,12 +29,12 @@ export default function InvoicePage({ params }: Props) {
   const number = params.then((p) => p.numero);
 
   return (
-    <div data-invoice-page className="mx-auto w-full max-w-3xl">
+    <div data-invoice-page className="mx-auto w-full max-w-7xl">
       <style>{PRINT_CSS}</style>
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <BackLink href="/eleve/paiements/factures" className="self-start">Factures et reçus</BackLink>
-        <Suspense fallback={<Skeleton className="h-11 w-full rounded-xl sm:w-48" />}>
+        <Suspense fallback={<Skeleton className="h-(--button-height) w-full rounded-xl sm:w-48" />}>
           <InvoicePrintAction number={number} />
         </Suspense>
       </div>

@@ -175,7 +175,7 @@ export function SchoolGridForm({ studentId, form, description, tablet }: SchoolG
                       disabled={index > reachable}
                       aria-current={current ? "step" : undefined}
                       className={cn(
-                        "flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed",
+                        "flex min-h-(--button-height) w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors disabled:cursor-not-allowed",
                         current ? "bg-brand-soft" : "enabled:hover:bg-subtle",
                       )}
                     >
@@ -467,7 +467,7 @@ function GeneralStep({ grid, instructors, errors, set }: { grid: SchoolGrid; ins
                 aria-invalid={errors["general.priorHours"] ? true : undefined}
                 aria-describedby={errors["general.priorHours"] ? "grille-heures-erreur" : undefined}
                 onChange={(e) => set({ priorHours: e.target.value })}
-                className={cn(inputStyles, "h-9! w-20! shrink-0")}
+                className={cn(inputStyles, "w-20! shrink-0")}
               />
             </label>
           </div>
@@ -525,7 +525,7 @@ function QcmStep({ grid, automatic, errors, onAnswer }: { grid: SchoolGrid; auto
                   <label
                     key={choice.value}
                     className={cn(
-                      "relative flex min-h-11 cursor-pointer items-center rounded-xl border px-3 py-2 text-sm text-ink has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
+                      "relative flex min-h-(--button-height) cursor-pointer items-center rounded-xl border px-3 py-2 text-sm text-ink has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
                       checked ? "border-brand bg-brand-soft font-semibold" : "border-line-strong hover:bg-subtle",
                     )}
                   >
@@ -701,7 +701,7 @@ function NotesField({
           aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
           onChange={(e) => onChange(e.target.value)}
-          className={cn(inputStyles, "h-auto max-w-none py-2.5")}
+          className={cn(inputStyles, "h-auto py-2.5")}
         />
       )}
     </Field>
@@ -803,7 +803,7 @@ function RatingField({
               key={score}
               onMouseEnter={() => setPointed(score)}
               className={cn(
-                "relative flex h-11 cursor-pointer items-center justify-center rounded-lg text-sm font-bold tabular-nums transition-colors has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
+                "relative flex h-(--button-height) cursor-pointer items-center justify-center rounded-lg text-sm font-bold tabular-nums transition-colors has-focus-visible:ring-4 has-focus-visible:ring-brand/20",
                 value === score ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand",
               )}
             >

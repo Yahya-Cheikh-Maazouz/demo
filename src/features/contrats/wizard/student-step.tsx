@@ -347,7 +347,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
                   options={GUARDIAN_QUALITIES.map((q) => ({ value: q, label: GUARDIAN_QUALITY_LABELS[q] }))}
                 />
                 <div className="space-y-3">
-                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink hover:bg-subtle">
+                  <label className="flex min-h-(--button-height) cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink hover:bg-subtle">
                     <input
                       type="checkbox"
                       name="legalGuardian.sameAddress"

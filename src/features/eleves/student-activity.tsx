@@ -9,7 +9,7 @@ import { ANTS_STATUS_LABELS, type StudentDossier } from "@/lib/student-dossier";
 import type { Lesson, StudentFile, StudentInternalNote } from "@/lib/types";
 import { StudentInternalNotes } from "./student-internal-notes";
 
-const CARD = "rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]";
+const CARD = "rounded-xl border border-line bg-surface shadow-card";
 const plural = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
 
 /** Asked by the student or for them, not the school's own cancellations. */

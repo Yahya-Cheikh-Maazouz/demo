@@ -59,7 +59,7 @@ export function StudentCard({ lesson, student, status, signed, now, instructorNa
   }
 
   return (
-    <section aria-labelledby="fiche-eleve" className="@container rounded-3xl border border-line/80 bg-surface p-4 shadow-card sm:p-5">
+    <section aria-labelledby="fiche-eleve" className="@container rounded-3xl border border-line/80 az-profil p-4 shadow-card sm:p-5">
       <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:justify-between">
         <div className="flex min-w-0 items-start gap-3.5">
           <Avatar initials={initials(person.firstName, person.lastName)} size="lg" />
@@ -137,7 +137,7 @@ export function StudentCard({ lesson, student, status, signed, now, instructorNa
 
       <div className="mt-4 grid grid-cols-2 gap-2 @2xl:flex @2xl:flex-wrap">
         {canStart && (
-          <Button size="lg" className={cn(TOUCH, "col-span-2")} icon={<CirclePlay className="size-5" aria-hidden />} loading={starting} onClick={() => void start()}>
+          <Button className={cn(TOUCH, "col-span-2")} icon={<CirclePlay className="size-5" aria-hidden />} loading={starting} onClick={() => void start()}>
             Démarrer la séance
           </Button>
         )}
@@ -155,7 +155,7 @@ export function StudentCard({ lesson, student, status, signed, now, instructorNa
                 toGuardian: Boolean(call.guardianName),
               }),
             )}
-            className={buttonStyles({ variant: "secondary", size: "lg", className: TOUCH })}
+            className={buttonStyles({ variant: "secondary", className: TOUCH })}
           >
             <MessageSquareText className="size-5" aria-hidden />
             SMS RDV

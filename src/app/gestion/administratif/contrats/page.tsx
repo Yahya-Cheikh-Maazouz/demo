@@ -41,7 +41,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
     <ContractList
       list={list}
       createAction={
-        <Suspense fallback={<Skeleton className="h-11 w-40 rounded-xl" />}>
+        <Suspense fallback={<Skeleton className="h-(--button-height) w-40 rounded-xl" />}>
           <CreateAction />
         </Suspense>
       }
@@ -56,7 +56,7 @@ export default function ContractsPage({ searchParams }: PageProps<"/gestion/admi
       <AdministratifHeader
         active="contrats"
         actions={
-          <Suspense fallback={<Skeleton className="h-11 w-40 rounded-xl" />}>
+          <Suspense fallback={<Skeleton className="h-(--button-height) w-40 rounded-xl" />}>
             <CreateAction />
           </Suspense>
         }

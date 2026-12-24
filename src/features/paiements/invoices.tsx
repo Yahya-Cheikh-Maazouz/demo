@@ -18,12 +18,11 @@ function InvoiceStatusBadge({ status }: { status: Invoice["status"] }) {
   );
 }
 
-function DownloadLink({ invoice, size }: { invoice: Invoice; size: "sm" | "md" }) {
+function DownloadLink({ invoice }: { invoice: Invoice }) {
   return (
     <ButtonLink
       href={invoiceHref(invoice.number)}
       variant="secondary"
-      size={size}
       icon={<Download className="size-4" aria-hidden />}
     >
       Télécharger<span className="sr-only"> la facture {invoice.number}</span>
@@ -69,7 +68,7 @@ export async function Invoices() {
               </p>
               <div className="mt-3 flex items-center justify-between gap-3">
                 <InvoiceStatusBadge status={invoice.status} />
-                <DownloadLink invoice={invoice} size="md" />
+                <DownloadLink invoice={invoice} />
               </div>
             </li>
           ))}
@@ -118,7 +117,7 @@ export async function Invoices() {
                   {formatCurrency(invoice.amount)}
                 </td>
                 <td className="py-3 text-right">
-                  <DownloadLink invoice={invoice} size="sm" />
+                  <DownloadLink invoice={invoice} />
                 </td>
               </tr>
             ))}
@@ -144,14 +143,14 @@ export function InvoicesSkeleton() {
               <Skeleton className="h-4 w-40" />
               <div className="flex items-center justify-between pt-1">
                 <Skeleton className="h-6 w-16 rounded-full" />
-                <Skeleton className="h-11 w-36 rounded-xl" />
+                <Skeleton className="h-(--button-height) w-36 rounded-xl" />
               </div>
             </div>
           ))}
         </div>
       </CardBody>
       <div className="hidden px-6 pt-4 pb-6 lg:block">
-        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-(--button-height) w-full" />
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className="flex items-center gap-6 border-t border-line py-3">
             <Skeleton className="h-4 w-28" />
@@ -159,7 +158,7 @@ export function InvoicesSkeleton() {
             <Skeleton className="h-4 w-20" />
             <Skeleton className="h-6 w-16 rounded-full" />
             <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-10 w-32 rounded-lg" />
+            <Skeleton className="h-(--button-height) w-32 rounded-lg" />
           </div>
         ))}
       </div>

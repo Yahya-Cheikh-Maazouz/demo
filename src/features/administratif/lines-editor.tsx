@@ -34,7 +34,7 @@ export function previewTotals(lines: LineDraft[]): BillingTotals {
   return computeLines(readable).totals;
 }
 
-const cellInput = cn(inputStyles, "h-11 px-3 text-base sm:text-sm");
+const cellInput = inputStyles;
 
 type LinesEditorProps = {
   lines: LineDraft[];
@@ -203,7 +203,7 @@ export function LinesEditor({ lines, onChange, newKey, defaultVatRate, errors, l
                 <button
                   type="button"
                   onClick={() => remove(i)}
-                  className="flex size-11 items-center justify-center rounded-xl text-ink-subtle transition-colors hover:bg-danger-soft hover:text-danger"
+                  className="az-btn-icon text-ink-subtle transition-colors hover:bg-danger-soft hover:text-danger"
                   aria-label={`Retirer la ligne ${n}${line.label ? ` « ${line.label} »` : ""}`}
                 >
                   <Trash2 className="size-4.5" aria-hidden />

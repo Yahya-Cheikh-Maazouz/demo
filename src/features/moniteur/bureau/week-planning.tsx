@@ -96,19 +96,19 @@ export async function WeekPlanning({ query }: { query: WeekQuery }) {
               <Link
                 href={planningHref({ ...base, week: week.prevWeekStart, lessonId: null })}
                 aria-label="Semaine précédente"
-                className="flex size-11 items-center justify-center rounded-xl text-ink-muted hover:bg-subtle hover:text-ink"
+                className="az-btn-icon text-ink-muted hover:bg-subtle hover:text-ink"
               >
                 <ChevronLeft className="size-5" aria-hidden />
               </Link>
               {!week.isCurrentWeek && (
-                <Link href={planningHref({ ...base, week: null, lessonId: null })} className={buttonStyles({ variant: "secondary", size: "sm", className: "h-11" })}>
+                <Link href={planningHref({ ...base, week: null, lessonId: null })} className={buttonStyles({ variant: "secondary", className: "h-(--button-height)" })}>
                   Cette semaine
                 </Link>
               )}
               <Link
                 href={planningHref({ ...base, week: week.nextWeekStart, lessonId: null })}
                 aria-label="Semaine suivante"
-                className="flex size-11 items-center justify-center rounded-xl text-ink-muted hover:bg-subtle hover:text-ink"
+                className="az-btn-icon text-ink-muted hover:bg-subtle hover:text-ink"
               >
                 <ChevronRight className="size-5" aria-hidden />
               </Link>
@@ -126,7 +126,7 @@ export async function WeekPlanning({ query }: { query: WeekQuery }) {
                       scroll={false}
                       aria-current={current ? "true" : undefined}
                       className={cn(
-                        "inline-flex h-10 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors",
+                        "inline-flex h-(--button-height) items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors",
                         current ? "bg-surface text-brand shadow-card" : "text-ink-muted hover:text-ink",
                       )}
                     >

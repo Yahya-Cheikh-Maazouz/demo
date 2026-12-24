@@ -47,7 +47,7 @@ export function TextLink({
     <Link
       href={href}
       className={cn(
-        "inline-flex h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-sm font-semibold whitespace-nowrap text-brand transition-colors hover:bg-brand-soft",
+        "az-btn shrink-0 text-brand transition-colors hover:bg-brand-soft",
         className,
       )}
     >

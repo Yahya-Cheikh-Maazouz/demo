@@ -36,7 +36,7 @@ export default function SchoolDocumentPage({ params }: Props) {
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <BackLink href="/eleve/documents" className="self-start">Mes documents</BackLink>
-        <Suspense fallback={<Skeleton className="h-11 w-full rounded-xl sm:w-48" />}>
+        <Suspense fallback={<Skeleton className="h-(--button-height) w-full rounded-xl sm:w-48" />}>
           <SchoolDocumentPrintAction id={id} />
         </Suspense>
       </div>

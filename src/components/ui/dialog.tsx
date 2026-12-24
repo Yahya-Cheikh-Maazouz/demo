@@ -25,7 +25,14 @@ type DialogProps = {
 
 /** Action bar of a `pinned` dialog, the last element of its form. */
 export const PINNED_ACTIONS =
-  "sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:[&>[data-ui-button]]:flex-1";
+  "sticky bottom-0 z-10 -mx-(--modal-padding) flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-(--modal-padding) pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:[&>[data-ui-button]]:flex-1";
+
+/**
+ * Actions of any other dialog, its last element: they stay in sight when the content scrolls. The
+ * scroller itself must have no bottom padding: `sticky` would lift the bar by it, over the last line.
+ */
+export const DIALOG_ACTIONS =
+  "sticky bottom-0 z-10 mt-1 flex gap-2 bg-surface pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]";
 
 /**
  * Modal built on the native <dialog>: focus trap, Escape and inert background come for free.
@@ -123,8 +130,8 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
       className={cn(
         "m-0 mt-auto w-full max-w-none rounded-t-3xl bg-surface p-0 text-ink shadow-raised",
         variant === "modal"
-          ? "sm:m-auto sm:max-w-lg sm:rounded-3xl"
-          : "sm:m-auto sm:max-w-lg sm:rounded-3xl lg:my-0 lg:mr-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[32rem] lg:max-w-none lg:rounded-r-none",
+          ? "sm:m-auto sm:max-w-lg sm:rounded-2xl"
+          : "sm:m-auto sm:max-w-lg sm:rounded-2xl lg:my-0 lg:mr-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[32rem] lg:max-w-none lg:rounded-r-none",
         "backdrop:bg-ink/50 backdrop:backdrop-blur-[2px]",
         "open:animate-[dialog-in_200ms_ease-out]",
         anchor && "inset-auto m-0! max-w-[calc(100%-1rem)] rounded-2xl",
@@ -134,19 +141,19 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
       <div
         ref={bodyRef}
         className={cn(
-          "overflow-y-auto px-5",
+          "relative overflow-y-auto px-(--modal-padding)",
           // Room for the pinned title and actions when the focus scrolls to a field.
-          pinned ? "max-h-[92dvh] scroll-pt-16 scroll-pb-20 overscroll-contain" : "max-h-[85dvh] pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
+          pinned ? "max-h-[92dvh] scroll-pt-16 scroll-pb-20 overscroll-contain" : "max-h-[85dvh] scroll-pb-20 pt-4",
           variant === "drawer" && "lg:flex lg:h-full lg:max-h-none lg:flex-col",
         )}
       >
-        <div className={cn("flex items-start justify-between gap-4", pinned && "sticky top-0 z-20 -mx-5 border-b border-line bg-surface px-5 pt-4 pb-3")}>
+        <div className={cn("flex items-start justify-between gap-4", pinned && "sticky top-0 z-20 -mx-(--modal-padding) border-b border-line bg-surface px-(--modal-padding) pt-3 pb-2.5")}>
           <div className="min-w-0">
-            <h2 ref={titleRef} id={titleId} tabIndex={-1} className="rounded-md text-lg font-bold text-ink">
+            <h2 ref={titleRef} id={titleId} tabIndex={-1} className="rounded-md text-base font-bold text-ink">
               {title}
             </h2>
             {description && (
-              <p id={descriptionId} className="mt-1 text-sm text-ink-muted">
+              <p id={descriptionId} className="mt-0.5 text-[13px] text-ink-muted">
                 {description}
               </p>
             )}
@@ -154,14 +161,14 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
           <button
             type="button"
             onClick={onClose}
-            className="-mt-1 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:bg-subtle hover:text-ink"
+            className="az-btn-icon -mt-1 -mr-2 shrink-0 text-ink-subtle hover:bg-subtle hover:text-ink"
             aria-label="Fermer"
           >
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        {children && <div className={cn("mt-4 staff:lg:mt-3", variant === "drawer" && "lg:flex-1")}>{children}</div>}
-        {footer && <div className="mt-6 staff:lg:mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
+        {children && <div className={cn("mt-3", !pinned && !footer && "pb-[calc(1rem+env(safe-area-inset-bottom))]", variant === "drawer" && "lg:flex-1")}>{children}</div>}
+        {footer && <div className={cn(DIALOG_ACTIONS, "flex-col-reverse sm:flex-row sm:justify-end")}>{footer}</div>}
       </div>
     </dialog>
   );

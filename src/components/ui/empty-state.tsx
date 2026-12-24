@@ -12,13 +12,13 @@ type EmptyStateProps = {
 
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
-    <div className={cn("flex flex-col items-center px-6 py-10 text-center", className)}>
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-subtle text-ink-subtle">
-        <Icon className="size-6" aria-hidden />
+    <div className={cn("flex flex-col items-center px-4 py-6 text-center", className)}>
+      <span className="flex size-10 items-center justify-center rounded-xl bg-subtle text-ink-subtle">
+        <Icon className="size-5" aria-hidden />
       </span>
-      <p className="mt-4 font-semibold text-ink">{title}</p>
+      <p className="mt-2.5 text-sm font-semibold text-ink">{title}</p>
       {description && <p className="mt-1 max-w-sm text-sm text-ink-muted">{description}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

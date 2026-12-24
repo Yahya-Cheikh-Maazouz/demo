@@ -99,7 +99,7 @@ export function EvaluationBilanEntrySkeleton() {
     <CardBody className="border-b border-line">
       <LoadingLabel>Chargement de la fiche d&apos;évaluation…</LoadingLabel>
       <div className="flex gap-3">
-        <Skeleton className="size-10 shrink-0 rounded-xl" />
+        <Skeleton className="size-(--button-height) shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <Skeleton className="h-5 w-48 max-w-full" />
           <Skeleton className="mt-1.5 h-4 w-full" />

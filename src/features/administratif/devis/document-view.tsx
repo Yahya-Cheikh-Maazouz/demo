@@ -318,7 +318,7 @@ export function BillingDocumentSkeleton() {
       <div className="flex flex-col-reverse gap-6 sm:flex-row sm:justify-between">
         <div className="space-y-3">
           <Skeleton className="h-3 w-16" />
-          <Skeleton className="h-10 w-56" />
+          <Skeleton className="h-(--button-height) w-56" />
           <Skeleton className="h-6 w-24 rounded-full" />
         </div>
         <div className="flex gap-3">
@@ -333,7 +333,7 @@ export function BillingDocumentSkeleton() {
       </div>
       <Skeleton className="mt-8 h-32 w-full rounded-2xl" />
       <Skeleton className="mt-8 h-7 w-72" />
-      <Skeleton className="mt-4 h-10 w-full rounded-xl" />
+      <Skeleton className="mt-4 h-(--button-height) w-full rounded-xl" />
       {[0, 1, 2, 3, 4].map((i) => (
         <Skeleton key={i} className="mt-3 h-8 w-full" />
       ))}

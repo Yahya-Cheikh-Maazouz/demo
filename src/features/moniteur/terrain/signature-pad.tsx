@@ -151,9 +151,8 @@ export function SignaturePad({
         </div>
         <Button
           variant="secondary"
-          size="md"
           // 48 px at least: signed with a finger, in the car.
-          className="min-h-12 shrink-0"
+          className="min-h-12 shrink-0 pc:min-h-(--button-height)"
           icon={<Trash2 className="size-4" aria-hidden />}
           disabled={disabled || empty}
           onClick={() => {

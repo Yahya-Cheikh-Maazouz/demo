@@ -61,7 +61,7 @@ export async function TenantBrand({ subtitle, href, size = "md", tone = "light",
 export function TenantBrandSkeleton({ size = "md" }: { size?: "md" | "lg" }) {
   return (
     <div className="flex items-center gap-3">
-      <Skeleton className={cn("rounded-xl", size === "lg" ? "size-12" : "size-9")} />
+      <Skeleton className={cn("rounded-xl", size === "lg" ? "size-(--button-height)" : "size-9")} />
       <Skeleton className="h-4 w-32" />
     </div>
   );

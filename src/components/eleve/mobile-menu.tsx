@@ -32,7 +32,7 @@ export function MobileMenu({ unread, parcours = false }: { unread: number; /** A
         <form action={logout} className="mt-5 border-t border-line pt-4">
           <button
             type="submit"
-            className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-danger hover:bg-danger-soft"
+            className="flex h-(--button-height) w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-danger hover:bg-danger-soft"
           >
             <LogOut className="size-[18px]" aria-hidden />
             Se déconnecter

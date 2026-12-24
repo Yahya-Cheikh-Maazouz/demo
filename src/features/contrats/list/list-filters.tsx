@@ -16,7 +16,7 @@ const PERIODS: Array<ContractListQuery["period"]> = ["tout", "mois", "annee"];
  */
 export function ContractListFilters({ query }: { query: ContractListQuery }) {
   return (
-    <Form action={CONTRACTS_PATH} replace scroll={false} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_14rem_14rem] sm:items-end">
+    <Form action={CONTRACTS_PATH} replace scroll={false} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_14rem] sm:items-end">
       {query.status !== "tous" && <input type="hidden" name="statut" value={query.status} />}
       <input type="hidden" name="date" value={query.date} />
       <div>
@@ -37,7 +37,7 @@ export function ContractListFilters({ query }: { query: ContractListQuery }) {
             />
         </div>
       </div>
-      <Button type="submit" variant="secondary" size="md" aria-label="Rechercher" className="w-full max-w-none">Rechercher</Button>
+      <Button type="submit" variant="secondary" aria-label="Rechercher" className="w-full">Rechercher</Button>
       <div>
         <label htmlFor="periode-contrats" className="text-sm font-semibold text-ink">
           Période

@@ -156,7 +156,7 @@ function SchoolForm({
           {({ id, describedBy, invalid }) => (
             <div
               className={cn(
-                "flex h-11 w-full items-stretch overflow-hidden rounded-xl border lg:h-9 bg-surface transition-[border-color,box-shadow] duration-150",
+                "flex h-(--input-height) w-full items-stretch overflow-hidden rounded-lg border bg-surface transition-[border-color,box-shadow] duration-150",
                 "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
                 invalid ? "border-danger focus-within:ring-danger/15" : "border-line-strong",
               )}
@@ -258,10 +258,10 @@ function SchoolForm({
       </Card>
 
       <div className="xl:col-span-full flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-        <ButtonLink href="/admin" variant="ghost" size="lg">
+        <ButtonLink href="/admin" variant="ghost">
           Annuler
         </ButtonLink>
-        <SubmitButton size="lg" pendingLabel="Création…" icon={<Building2 className="size-5" aria-hidden />}>
+        <SubmitButton pendingLabel="Création…" icon={<Building2 className="size-5" aria-hidden />}>
           Créer l&apos;auto-école
         </SubmitButton>
       </div>
@@ -294,7 +294,7 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
               href={school.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-1.5 font-semibold break-all text-brand hover:underline"
+              className="inline-flex min-h-(--button-height) items-center gap-1.5 font-semibold break-all text-brand hover:underline"
             >
               {school.url.replace(/^https?:\/\//, "")}
               <ExternalLink className="size-4 shrink-0" aria-hidden />
@@ -331,10 +331,10 @@ function CreatedPanel({ school, onCreateAnother }: { school: CreatedSchool; onCr
           remplacement obligatoire du mot de passe provisoire à la première connexion.
         </Alert>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <ButtonLink href={`/admin/auto-ecoles/${school.slug}`} size="lg">
+          <ButtonLink href={`/admin/auto-ecoles/${school.slug}`}>
             Voir la fiche de l&apos;auto-école
           </ButtonLink>
-          <Button variant="secondary" size="lg" onClick={onCreateAnother} icon={<RotateCcw className="size-4" aria-hidden />}>
+          <Button variant="secondary" onClick={onCreateAnother} icon={<RotateCcw className="size-4" aria-hidden />}>
             Créer une autre auto-école
           </Button>
         </div>
@@ -379,7 +379,6 @@ function CopyValue({ value, label }: { value: string; label: string }) {
       />
       <Button
         variant="secondary"
-        size="lg"
         onClick={copy}
         className={cn(copied && "border-success/40 text-success")}
         icon={copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}

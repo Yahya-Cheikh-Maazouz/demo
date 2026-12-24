@@ -19,7 +19,7 @@ function FormSkeleton() {
       <LoadingLabel>Chargement du formulaire…</LoadingLabel>
       <Skeleton className="h-[30rem] rounded-3xl" />
       <Skeleton className="h-80 rounded-3xl" />
-      <Skeleton className="ml-auto h-12 w-56 rounded-xl" />
+      <Skeleton className="ml-auto h-(--button-height) w-56 rounded-xl" />
     </div>
   );
 }

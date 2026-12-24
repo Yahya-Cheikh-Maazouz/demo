@@ -38,7 +38,7 @@ const yearsBefore = (today: string, years: number) => `${Number(today.slice(0, 4
 
 function Section({ id, title, description, children }: { id: FormSectionId; title: string; description: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-titre`} className="scroll-mt-32 border-t border-line pt-4 pb-5 first:border-t-0">
+    <section id={id} aria-labelledby={`${id}-titre`} className="scroll-mt-32 border-t border-line py-3.5 first:border-t-0">
       <div className="flex items-center gap-2.5">
         <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[13px] font-bold text-brand">0{FORM_SECTIONS.findIndex((s) => s.id === id) + 1}</span>
         <div>
@@ -46,7 +46,7 @@ function Section({ id, title, description, children }: { id: FormSectionId; titl
           <p className={NOTE}>{description}</p>
         </div>
       </div>
-      <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2 sm:pl-[38px]">{children}</div>
+      <div className="mt-3 grid gap-x-3 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
     </section>
   );
 }
@@ -54,15 +54,15 @@ function Section({ id, title, description, children }: { id: FormSectionId; titl
 function SelectField({ label, error, hint, required = true, className, children, ...props }: ComponentProps<"select"> & { label: string; error?: string; hint?: string }) {
   return (
     <Field label={label} error={error} hint={hint} required={required} className={className}>
-      {({ id, describedBy, invalid }) => <select id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined} required={required} className={cn(inputStyles, "max-w-none")} {...props}>{children}</select>}
+      {({ id, describedBy, invalid }) => <select id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined} required={required} className={inputStyles} {...props}>{children}</select>}
     </Field>
   );
 }
 
-function CheckCard({ title, hint, error, required, ...props }: ComponentProps<"input"> & { title: string; hint: string; error?: string }) {
+function CheckCard({ title, hint, error, required, className, ...props }: ComponentProps<"input"> & { title: string; hint: string; error?: string }) {
   const errorId = error ? `${props.name}-erreur` : undefined;
   return (
-    <div className="self-end">
+    <div className={cn("self-end", className)}>
       <label className={cn(CARD, "flex min-h-[62px] cursor-pointer items-center gap-3.5 px-3.5 py-2.5 has-focus-visible:ring-4 has-focus-visible:ring-brand/20", error && "border-danger")}>
         <input type="checkbox" value="1" required={required} aria-invalid={error ? true : undefined} aria-describedby={errorId} className="size-4 shrink-0 accent-brand" {...props} />
         <span>
@@ -77,7 +77,7 @@ function CheckCard({ title, hint, error, required, ...props }: ComponentProps<"i
 
 function PersonCard({ badge, title, hint, children }: { badge: string; title: string; hint: string; children: ReactNode }) {
   return (
-    <fieldset className={cn(CARD, "min-w-0 px-3.5 pb-3.5")}>
+    <fieldset className={cn(CARD, "min-w-0 px-3.5 pb-3.5 xl:max-[1440px]:col-span-2")}>
       <legend className="flex items-center gap-2.5 px-1">
         <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-brand-soft text-[11px] font-bold text-brand">{badge}</span>
         <span><span className="block text-sm font-bold text-ink">{title}</span><span className={cn("block", NOTE)}>{hint}</span></span>
@@ -174,9 +174,9 @@ export function StudentForm({
   return (
     <form
       key={state.attempt ?? 0} ref={formRef} action={send} noValidate onInput={() => setEdits((n) => n + 1)}
-      className="mx-auto w-full max-w-[972px] rounded-2xl border border-line bg-surface shadow-card [&_:is(input,select)]:scroll-my-32 [&_.max-w-2xl]:max-w-none [&_label]:text-[13px] [&_label]:text-ink-muted"
+      className="w-full rounded-2xl border border-line bg-surface shadow-card [&_:is(input,select)]:scroll-my-32 [&_label]:text-[13px] [&_label]:text-ink-muted"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-t-2xl bg-linear-to-br from-[#e9f3f2] to-surface px-5 pt-5 pb-4 sm:px-7">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-t-2xl az-profil px-3.5 pt-4 pb-3">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-[0.12em] text-ink-muted uppercase">Fiche complète d’inscription</p>
           <h1 className="mt-0.5 text-lg! leading-6 font-bold text-ink">{title}</h1>
@@ -187,15 +187,15 @@ export function StudentForm({
           {complete.length > 1 ? "rubriques complètes" : "rubrique complète"}<span className="sr-only"> sur {FORM_SECTIONS.length}</span>
         </p>
       </div>
-      <nav aria-label="Rubriques de la fiche" className="sticky top-(--staff-bar-height) z-20 flex gap-6 overflow-x-auto border-y border-line bg-surface px-5 [scrollbar-width:none] sm:px-9">
+      <nav aria-label="Rubriques de la fiche" className="sticky top-(--staff-bar-height) z-20 flex gap-6 overflow-x-auto border-y border-line bg-surface px-3.5 [scrollbar-width:none]">
         {FORM_SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} className={cn("flex min-h-11 shrink-0 items-center gap-1.5 text-[13px] font-semibold hover:text-brand focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand", inError.includes(s) ? "text-danger" : "text-ink-muted")}>
+          <a key={s.id} href={`#${s.id}`} className={cn("flex min-h-(--button-height) shrink-0 items-center gap-1.5 text-[13px] font-semibold hover:text-brand focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand", inError.includes(s) ? "text-danger" : "text-ink-muted")}>
             {s.label}{inError.includes(s) && <span className="sr-only"> (à corriger)</span>}
           </a>
         ))}
       </nav>
 
-      <div className="px-5 pb-5 sm:px-7">
+      <div className="px-3.5 pb-4">
         <div className="space-y-2.5 not-empty:pt-4">
           {children}
           {state.status === "error" && (
@@ -219,7 +219,7 @@ export function StudentForm({
                     <span className={cn("block truncate", NOTE)}>{photo?.file?.name ?? "JPG, PNG ou WebP · 600 Ko maximum"}</span>
                   </span>
                 </label>
-                {shownPhoto && <button type="button" onClick={() => { setPhoto(photoUrl ? { file: null, url: null } : null); setPhotoProblem(null); }} className="min-h-8 text-xs font-bold text-brand hover:underline max-lg:min-h-11">Retirer</button>}
+                {shownPhoto && <button type="button" onClick={() => { setPhoto(photoUrl ? { file: null, url: null } : null); setPhotoProblem(null); }} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">Retirer</button>}
               </div>
               {photoError && <p id="photo-erreur" role="alert" className="mt-1 text-sm font-medium text-danger">{photoError}</p>}
             </div>
@@ -263,7 +263,7 @@ export function StudentForm({
         </Section>
 
         <Section id="entourage" title="Entourage · responsable et accompagnateur" description="Coordonnées séparées des parents, du responsable légal et de l’accompagnateur">
-          <SelectField label="Situation du responsable légal" name="guardianSituation" value={situation} onChange={(event) => setChosen(event.target.value as GuardianSituation)} className="sm:col-span-2">
+          <SelectField label="Situation du responsable légal" name="guardianSituation" value={situation} onChange={(event) => setChosen(event.target.value as GuardianSituation)} className="sm:col-span-2 xl:col-span-4">
             <option value="aucun" disabled={minor}>Non concerné - élève majeur</option>
             <option value="parent1">Parent 1</option><option value="parent2">Parent 2</option><option value="autre">Autre responsable légal</option>
           </SelectField>
@@ -300,13 +300,13 @@ export function StudentForm({
             <legend className="px-1 text-[13px] font-semibold text-ink-muted">Canaux de communication acceptés <span aria-hidden className="text-danger">*</span></legend>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               <p className="text-[13px] text-ink-muted">L’élève peut accepter un, plusieurs ou tous les canaux.</p>
-              <button type="button" onClick={() => setChannels(channels.length ? [] : CONTACT_CHANNELS.map((c) => c.key))} className="min-h-8 text-xs font-bold text-brand hover:underline max-lg:min-h-11">{channels.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
+              <button type="button" onClick={() => setChannels(channels.length ? [] : CONTACT_CHANNELS.map((c) => c.key))} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">{channels.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
             </div>
-            <div className="mt-1 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="mt-1 grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-2">
               {CONTACT_CHANNELS.map(({ key, label }) => {
                 const on = channels.includes(key);
                 return (
-                  <label key={key} className={cn("flex min-h-[41px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 font-bold has-focus-visible:ring-4 has-focus-visible:ring-brand/20 max-lg:min-h-11", on ? "border-brand/60 bg-brand-soft text-brand!" : "border-line-strong bg-surface")}>
+                  <label key={key} className={cn("flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 font-bold has-focus-visible:ring-4 has-focus-visible:ring-brand/20", on ? "border-brand/60 bg-brand-soft text-brand!" : "border-line-strong bg-surface")}>
                     <input
                       type="checkbox" name="contactChannels" value={key} checked={on} data-refused={channels.length === 0 ? "" : undefined}
                       onChange={() => setChannels(on ? channels.filter((c) => c !== key) : [...channels, key])} className="size-4 accent-brand"
@@ -318,7 +318,7 @@ export function StudentForm({
             </div>
             {e("contactChannels") && <p id="canaux-erreur" className="mt-2 text-sm font-medium text-danger">{e("contactChannels")}</p>}
           </fieldset>
-          <CheckCard name="contactConsent" title="Consentement de contact" hint="Accord recueilli lors de l’inscription pour les canaux sélectionnés" defaultChecked={v("contactConsent") === "1"} required={creation} error={e("contactConsent")} />
+          <CheckCard className="xl:col-span-2" name="contactConsent" title="Consentement de contact" hint="Accord recueilli lors de l’inscription pour les canaux sélectionnés" defaultChecked={v("contactConsent") === "1"} required={creation} error={e("contactConsent")} />
         </Section>
 
         <Section id="moniteur" title="Moniteur référent" description="Affectation du référent pédagogique de l’élève">
@@ -337,7 +337,7 @@ export function StudentForm({
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-20 flex justify-end gap-2 rounded-b-2xl border-t border-line bg-surface px-5 py-3 sm:px-7">
+      <div className="sticky bottom-0 z-20 flex justify-end gap-2 rounded-b-2xl border-t border-line bg-surface px-3.5 py-2.5">
         <ButtonLink href={cancelHref} variant="secondary">Annuler</ButtonLink>
         <SubmitButton icon={creation ? <Plus className="size-4" aria-hidden /> : undefined} pendingLabel={creation ? "Création…" : "Enregistrement…"}>{creation ? "Créer le dossier élève" : "Enregistrer les modifications"}</SubmitButton>
       </div>

@@ -130,7 +130,7 @@ export function ClientContractViewSkeleton() {
   return (
     <>
       <div className="mb-6 space-y-4">
-        <Skeleton className="h-11 w-full rounded-xl sm:w-48" />
+        <Skeleton className="h-(--button-height) w-full rounded-xl sm:w-48" />
         <Skeleton className="h-20 w-full rounded-2xl" />
       </div>
       <ContractDocumentSkeleton />

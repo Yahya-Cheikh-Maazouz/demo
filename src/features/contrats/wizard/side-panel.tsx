@@ -16,7 +16,7 @@ export function SidePanel({ detail }: { detail: ContractDetail }) {
   const draft = contract.status === "brouillon";
   return (
     <details className="group rounded-2xl border border-line/80 bg-surface shadow-card">
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 text-[13px] font-semibold text-ink sm:px-5">
+      <summary className="flex min-h-(--button-height) cursor-pointer items-center gap-2 px-4 text-[13px] font-semibold text-ink sm:px-5">
         <span aria-hidden className="text-ink-subtle transition-transform group-open:rotate-90">
           ›
         </span>

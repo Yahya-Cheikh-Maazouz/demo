@@ -48,18 +48,17 @@ export function AgendaToolbar({
   onNewLesson,
 }: AgendaToolbarProps) {
   const [previousLabel, nextLabel] = STEP_LABELS[query.view];
-  const control = "max-lg:h-11 lg:h-9 lg:gap-1 lg:px-2 lg:text-xs";
-  const arrow = "flex size-11 shrink-0 lg:size-9 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-subtle hover:text-ink";
+  const arrow = "az-btn-icon text-ink-muted transition-colors hover:bg-subtle hover:text-ink";
 
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 shadow-card xl:flex-nowrap">
       {/* Greyed out once today is on screen (client's review: an active button that does nothing). */}
       {isCurrentPeriod(query, todayKey) ? (
-        <Button variant="secondary" size="sm" className={control} disabled>
+        <Button variant="secondary" disabled>
           Aujourd&apos;hui
         </Button>
       ) : (
-        <ButtonLink href={href({ date: todayKey, rdv: null })} variant="secondary" size="sm" className={control}>
+        <ButtonLink href={href({ date: todayKey, rdv: null })} variant="secondary">
           Aujourd&apos;hui
         </ButtonLink>
       )}
@@ -75,7 +74,7 @@ export function AgendaToolbar({
       <span className="sr-only">Filtres</span>
       <label
         className={cn(
-          "relative flex h-11 w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:h-9 lg:pointer-fine:h-8 xl:ml-auto 2xl:w-52",
+          "relative flex h-(--button-height) w-44 max-w-full min-w-36 items-center gap-1.5 rounded-lg border border-line-strong bg-surface pl-2 text-xs lg:pointer-fine:h-8 xl:ml-auto 2xl:w-52",
           "focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/15",
         )}
       >
@@ -96,15 +95,14 @@ export function AgendaToolbar({
         <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-ink-muted" aria-hidden />
       </label>
       {canTransfer && (
-        <Button variant="secondary" size="sm" className={control} onClick={onTransfer} aria-haspopup="dialog" icon={<ArrowLeftRight className="size-4" aria-hidden />}>
+        <Button variant="secondary" onClick={onTransfer} aria-haspopup="dialog" icon={<ArrowLeftRight className="size-4" aria-hidden />}>
           Transférer des élèves
         </Button>
       )}
       {canUnavailability && (
         <Button
           variant="secondary"
-          size="sm"
-          className={control}
+         
           onClick={onNewUnavailability}
           aria-haspopup="dialog"
           icon={<Plus className="size-4" aria-hidden />}
@@ -113,7 +111,7 @@ export function AgendaToolbar({
         </Button>
       )}
       {canCreate && (
-        <Button size="sm" className={cn(control, "ml-auto xl:ml-0")} onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
+        <Button className="ml-auto xl:ml-0" onClick={onNewLesson} aria-haspopup="dialog" icon={<Plus className="size-4" aria-hidden />}>
           Nouveau RDV
         </Button>
       )}

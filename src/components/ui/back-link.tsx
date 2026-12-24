@@ -1,19 +1,22 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
-/** Consistent, visible return action for secondary staff pages. */
+/** Return action of the secondary pages: a round chevron and the name of the page it leads to. On a computer it sits in the top bar (globals.css, [data-back-link]). */
 export function BackLink({ children, className, ...props }: ComponentProps<typeof Link> & { children: ReactNode }) {
   return (
     <Link
       {...props}
+      data-back-link=""
       className={cn(
-        "group mb-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-sm font-bold text-ink shadow-sm transition-[background-color,border-color,color,box-shadow] hover:border-brand/40 hover:bg-brand-soft hover:text-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 print:hidden",
+        "group mb-2 inline-flex min-h-(--button-height) items-center gap-2 rounded-full pr-2 text-[13px] font-medium text-ink-muted transition-colors hover:text-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/20 print:hidden",
         className,
       )}
     >
-      <ArrowLeft className="size-4 shrink-0 transition-transform group-hover:-translate-x-0.5" aria-hidden />
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand transition-colors group-hover:bg-brand group-hover:text-on-brand">
+        <ChevronLeft className="size-3.5 transition-transform group-hover:-translate-x-px" aria-hidden />
+      </span>
       {children}
     </Link>
   );

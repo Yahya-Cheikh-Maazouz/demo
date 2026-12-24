@@ -1,6 +1,7 @@
 // Top of the student file: who it is, the five shortcuts, the five tabs. Stays on screen on a computer.
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { BookOpen, Calendar, Clock, FileText, Folder, Landmark, Mail, MapPin, Pencil, Phone, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { compact } from "@/features/relances/compact";
 import { cn } from "@/lib/cn";
@@ -27,14 +28,14 @@ const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 export function StudentFileHeader({ profile, photo, stage, toComplete, rights }: { profile: StudentProfile; photo: string | null; stage: StudentDossier["stage"]; toComplete: boolean; rights: { edit: boolean; plan: boolean; invoice: boolean } }) {
   const name = `${profile.firstName} ${profile.lastName}`;
   const id = encodeURIComponent(profile.id);
-  const separator = <span aria-hidden className="text-ink-subtle max-sm:hidden">---</span>;
+  const separator = <span aria-hidden className="h-3.5 w-px bg-line-strong max-sm:hidden" />;
   return (
-    <section aria-labelledby="fiche-nom" className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-line bg-surface px-[18px] py-5 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.28)] max-sm:px-3 max-sm:py-3">
+    <section aria-labelledby="fiche-nom" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card">
       <StudentPhoto src={photo} initials={initials(profile.firstName, profile.lastName)} className="size-12 bg-brand-soft text-[15px] font-bold text-brand" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            <h1 id="fiche-nom" className="text-2xl! leading-tight font-bold tracking-tight text-ink">{name}</h1>
+            <h1 id="fiche-nom" className="text-xl! leading-tight font-bold tracking-tight text-ink">{name}</h1>
             <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", toComplete ? "bg-warning-soft text-warning" : stage === "archive" || stage === "inactif" ? "bg-subtle text-ink-muted" : "bg-brand-soft text-brand")}>{toComplete ? "À compléter" : STAGE_LABELS[stage]}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -60,24 +61,24 @@ export function StudentFileHeader({ profile, photo, stage, toComplete, rights }:
 }
 
 /** `counts`: lessons, documents not checked yet, events; `late`: a red dot on « Finances ». */
-export function StudentFileTabs({ studentId, active, counts, late, summary }: { studentId: string; active: StudentTab; counts: Partial<Record<StudentTab, number>>; late: boolean; summary: string | null }) {
+export function StudentFileTabs({ studentId, active, counts, late, summary, action }: { studentId: string; active: StudentTab; counts: Partial<Record<StudentTab, number>>; late: boolean; summary: string | null; action?: ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-3 border-b border-line">
-      <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
+      <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
         {STUDENT_TABS.map(({ key, label, icon: Icon }) => {
           const count = counts[key];
           return (
             <Link
               key={key} href={`/gestion/eleves/${studentId}?onglet=${key}`} scroll={false} aria-current={active === key ? "page" : undefined}
               className={cn(
-                "-mb-px inline-flex min-h-[46px] shrink-0 items-center gap-1 border-b-2 px-0.5 text-[17px] font-semibold focus-visible:rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+                "-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-1 text-sm font-semibold focus-visible:rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
                 active === key ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink",
               )}
             >
-              <Icon className="size-3.5" aria-hidden />{label}
+              <Icon className="size-4" aria-hidden />{label}
               {key === "finances" && late && <span className="size-2 rounded-full bg-danger" role="img" aria-label="un paiement est en retard" />}
               {count !== undefined && (key !== "dossier" || count > 0) && (
-                <span className={cn("ml-0.5 rounded-full px-2 text-base leading-[26px] tabular-nums", key === "dossier" ? "bg-warning-soft text-warning" : "bg-subtle text-ink-muted")}>
+                <span className={cn("rounded-full px-1.5 text-xs leading-5 tabular-nums", key === "dossier" ? "bg-warning-soft text-warning" : "bg-subtle text-ink-muted")}>
                   {count}{key === "dossier" && <span className="sr-only"> pièces non validées</span>}
                 </span>
               )}
@@ -85,7 +86,8 @@ export function StudentFileTabs({ studentId, active, counts, late, summary }: { 
           );
         })}
       </nav>
-      {summary && <p className="shrink-0 pb-2.5 text-xs font-semibold text-ink-muted max-2xl:hidden">{summary}</p>}
+      {summary && <p className="shrink-0 text-xs font-semibold text-ink-muted max-2xl:hidden">{summary}</p>}
+      {action}
     </div>
   );
 }

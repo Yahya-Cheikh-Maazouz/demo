@@ -19,8 +19,8 @@ const GROUPS: Array<{ title: string; reasons: ReminderReason[]; note?: string }>
 ];
 const OTHERS: ReminderReason[] = ["devis", "inactivite"];
 const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-const COLUMNS = "md:grid-cols-[38px_163px_minmax(0,1fr)_56px_100px] md:gap-x-[9px]";
-const SELECT = "flex min-h-8 items-center rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11";
+const COLUMNS = "md:grid-cols-[38px_163px_minmax(0,1fr)_56px_100px] md:gap-x-2";
+const SELECT = "flex h-(--input-height) items-center rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11";
 
 const daysText = (days: number) => `${Number.isFinite(days) ? days : "…"} jour${days > 1 ? "s" : ""}`;
 
@@ -109,16 +109,15 @@ export function ReminderRulesForm({ saved, schoolName, mailAddress, directSend, 
     <div>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl leading-7 font-bold tracking-tight text-ink">Régler les relances</h1>
+          <h1 data-bar-title="" className="text-2xl leading-7 font-bold tracking-tight text-ink">Régler les relances</h1>
           <p className="mt-1.5 text-[13px] text-ink">Choisissez quand relancer. AutoZen prépare le message, vous le vérifiez avant l’envoi.</p>
         </div>
         {canEdit ? (
-          <div className="flex flex-wrap items-center gap-[7px]">
+          <div className="flex flex-wrap items-center gap-2">
             <span role="status" className={cn("text-xs", dirty ? "text-warning" : "text-ink-muted")}>{dirty ? "Modifications non enregistrées" : done ? "Réglages enregistrés" : ""}</span>
-            <CompactButton className="px-2" disabled={pending} onClick={() => valid() && run(() => testRulesAction(rules), ({ data }) => setSimulation(data.simulation))}>Tester sans envoyer</CompactButton>
+            <CompactButton disabled={pending} onClick={() => valid() && run(() => testRulesAction(rules), ({ data }) => setSimulation(data.simulation))}>Tester sans envoyer</CompactButton>
             <CompactButton
               tone="green"
-              className="px-2"
               disabled={pending}
               onClick={() => valid() && run(() => saveRulesAction(rules), ({ data }) => {
                 setRules(data.rules);
@@ -186,7 +185,7 @@ export function ReminderRulesForm({ saved, schoolName, mailAddress, directSend, 
 
 function NumberField({ label, value, unit, min, step = 1, invalid, onChange }: { label: string; value: number; unit: string; min: number; step?: number; invalid: boolean; onChange: (value: number) => void }) {
   return (
-    <span className={cn("mx-1 inline-flex min-h-8 items-center gap-1 rounded-lg border bg-surface px-3 text-[13px] font-semibold text-ink focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20 max-lg:min-h-11", invalid ? "border-danger" : "border-[#b9c4c2]")}>
+    <span className={cn("mx-1 inline-flex h-(--input-height) items-center gap-1 rounded-lg border bg-surface px-3 text-[13px] font-semibold text-ink focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20 max-lg:min-h-11", invalid ? "border-danger" : "border-[#b9c4c2]")}>
       <input
         type="number"
         inputMode="decimal"
@@ -386,7 +385,7 @@ function Preview({ reason, rules, schoolName, canEdit, error, onRhythm, onTempla
         )}
         {error && <p role="alert" className="mt-1.5 text-xs font-medium text-danger">{error}</p>}
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          {canEdit && <CompactButton className="px-2" onClick={() => setEditing(!editing)}>{editing ? "Voir l’exemple" : "Modifier le message"}</CompactButton>}
+          {canEdit && <CompactButton onClick={() => setEditing(!editing)}>{editing ? "Voir l’exemple" : "Modifier le message"}</CompactButton>}
           {!office && <button type="button" onClick={onMailbox} className="text-[#5b3f8c] underline underline-offset-2 max-lg:min-h-11">Régler ma messagerie</button>}
         </div>
       </div>

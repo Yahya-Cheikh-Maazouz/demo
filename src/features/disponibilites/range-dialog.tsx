@@ -108,7 +108,7 @@ export function RangeDialog({
               {DAYS.map((day) => (
                 <label
                   key={day}
-                  className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft lg:h-9"
+                  className="inline-flex h-(--button-height) cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft"
                 >
                   <input
                     type="checkbox"

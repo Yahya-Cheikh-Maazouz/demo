@@ -86,29 +86,29 @@ export function FileActions({ studentId, documentId, label, current, download, l
               e.target.value = "";
               if (file) send(file, crypto.randomUUID());
             }} />
-            <CompactButton small disabled={busy} aria-disabled={locked !== null || undefined} title={locked ?? `${verb} : ${label}`} aria-label={`${verb} : ${label}`} className={cn(locked !== null && "opacity-50")} onClick={() => (locked !== null ? setNote(locked) : input.current?.click())}>
+            <CompactButton disabled={busy} aria-disabled={locked !== null || undefined} title={locked ?? `${verb} : ${label}`} aria-label={`${verb} : ${label}`} className={cn(locked !== null && "opacity-50")} onClick={() => (locked !== null ? setNote(locked) : input.current?.click())}>
               {!depositOnly && <Upload className="size-3.5" aria-hidden />}{verb}
             </CompactButton>
           </>
         )}
         {depositOnly ? null : download
-          ? <a href={download.href} download title={`Télécharger : ${download.name}`} aria-label={`Télécharger : ${label} (${download.name})`} className={compact("white", true)}><Download className="size-3.5" aria-hidden />Télécharger</a>
-          : <CompactButton small aria-disabled title={why} aria-label={`Télécharger : ${label}. ${why}`} className="opacity-50" onClick={() => setNote(why)}><Download className="size-3.5" aria-hidden />Télécharger</CompactButton>}
+          ? <a href={download.href} download title={`Télécharger : ${download.name}`} aria-label={`Télécharger : ${label} (${download.name})`} className={compact()}><Download className="size-3.5" aria-hidden />Télécharger</a>
+          : <CompactButton aria-disabled title={why} aria-label={`Télécharger : ${label}. ${why}`} className="opacity-50" onClick={() => setNote(why)}><Download className="size-3.5" aria-hidden />Télécharger</CompactButton>}
       </span>
       {busy && (
         <div className="flex basis-full items-center gap-2 text-xs text-ink-muted">
           <span className="min-w-0 truncate">{sending.file.name}</span>
           <progress max={100} value={sending.percent ?? undefined} aria-label={`Envoi : ${label}`} className="h-1.5 min-w-12 flex-1 accent-brand" />
           <span className="tabular-nums">{sending.percent === 100 ? "Enregistrement…" : `${sending.percent ?? 0} %`}</span>
-          <CompactButton small onClick={cancel} aria-label={`Annuler l'envoi : ${label}`}><X className="size-3.5" aria-hidden />Annuler</CompactButton>
+          <CompactButton onClick={cancel} aria-label={`Annuler l'envoi : ${label}`}><X className="size-3.5" aria-hidden />Annuler</CompactButton>
         </div>
       )}
       {sending?.error && (
         <div className="basis-full">
           <ErrorNote>{sending.error}</ErrorNote>
           <div className="mt-1.5 flex gap-1.5">
-            <CompactButton small tone="green" onClick={() => send(sending.file, sending.version)} aria-label={`Réessayer : ${label}`}><RotateCw className="size-3.5" aria-hidden />Réessayer</CompactButton>
-            <CompactButton small onClick={() => setSending(null)}>Abandonner</CompactButton>
+            <CompactButton tone="green" onClick={() => send(sending.file, sending.version)} aria-label={`Réessayer : ${label}`}><RotateCw className="size-3.5" aria-hidden />Réessayer</CompactButton>
+            <CompactButton onClick={() => setSending(null)}>Abandonner</CompactButton>
           </div>
         </div>
       )}

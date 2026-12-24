@@ -94,7 +94,7 @@ export default function EvaluationGridPage({ params }: PageProps<"/gestion/evalu
         fallback={
           <div>
             <LoadingLabel />
-            <Skeleton className="mb-4 h-11 w-56" />
+            <Skeleton className="mb-4 h-(--button-height) w-56" />
             <Skeleton className="mb-6 h-16 w-full sm:w-96" />
             <Skeleton className="h-96 w-full rounded-2xl" />
           </div>

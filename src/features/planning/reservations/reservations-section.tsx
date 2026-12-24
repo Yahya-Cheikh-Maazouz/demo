@@ -40,7 +40,7 @@ function WriteToInstructor() {
   return (
     <Link
       href={WRITE_TO_INSTRUCTOR_HREF}
-      className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-brand/30 bg-brand-soft/40 px-4 text-sm font-semibold whitespace-nowrap text-brand transition-colors duration-150 hover:bg-brand-soft active:scale-[0.98]"
+      className="az-btn border border-brand/30 bg-brand-soft/40 text-brand transition-colors duration-150 hover:bg-brand-soft active:scale-[0.98]"
     >
       <MessageSquareText className="size-4" aria-hidden />
       Écrire à votre moniteur
@@ -88,7 +88,7 @@ export async function ReservationsSection({ view, highlightId, tabHrefs }: Reser
                       scroll={false}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm font-semibold transition-colors",
+                        "az-btn transition-colors",
                         active ? "bg-surface text-brand shadow-card" : "text-ink-muted hover:text-ink",
                       )}
                     >
@@ -155,7 +155,7 @@ export function ReservationsSectionSkeleton() {
           </div>
           <Skeleton className="h-13 w-64 rounded-2xl" />
         </div>
-        <Skeleton className="h-11 w-56 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-56 rounded-xl" />
       </div>
       <ul className="mt-4 divide-y divide-line border-t border-line">
         {[0, 1, 2, 3].map((i) => (
@@ -168,7 +168,7 @@ export function ReservationsSectionSkeleton() {
               </div>
               <Skeleton className="h-6 w-28 rounded-full" />
             </div>
-            <Skeleton className="size-10 rounded-full" />
+            <Skeleton className="size-(--button-height) rounded-full" />
           </li>
         ))}
       </ul>

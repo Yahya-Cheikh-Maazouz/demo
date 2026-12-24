@@ -51,7 +51,7 @@ export async function CalendarFeedBody() {
       </p>
       <CopyLinkField url={url} />
       <details className="group rounded-xl border border-line">
-        <summary className="flex min-h-11 items-center justify-between gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink marker:content-none lg:min-h-9 lg:px-2 lg:text-xs hover:bg-subtle [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-(--button-height) items-center justify-between gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink marker:content-none lg:px-2 lg:text-xs hover:bg-subtle [&::-webkit-details-marker]:hidden">
           Comment l&apos;ajouter ?
           <ChevronDown
             className="size-4 text-ink-subtle transition-transform duration-150 group-open:rotate-180"
@@ -89,10 +89,10 @@ export function CalendarFeedSkeleton() {
       </div>
       <div className="space-y-1.5">
         <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-(--button-height) w-full rounded-xl" />
       </div>
-      <Skeleton className="h-11 w-full rounded-xl" />
-      <Skeleton className="h-11 w-full rounded-xl" />
+      <Skeleton className="h-(--button-height) w-full rounded-xl" />
+      <Skeleton className="h-(--button-height) w-full rounded-xl" />
       <Skeleton className="h-3 w-48" />
     </CardBody>
   );

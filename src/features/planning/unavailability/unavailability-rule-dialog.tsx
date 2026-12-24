@@ -101,7 +101,7 @@ export function UnavailabilityRuleDialog({ open, onClose, occurrence, planning, 
           {rule && canManage ? (
             <RuleActions rule={rule} planning={planning} onEdit={onEdit} onDone={onDone} layout="dialog" closeButton={closeButton} />
           ) : (
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{closeButton}</div>
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{closeButton}</div>
           )}
         </>
       )}

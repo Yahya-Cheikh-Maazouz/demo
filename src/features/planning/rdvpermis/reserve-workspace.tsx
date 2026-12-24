@@ -63,7 +63,7 @@ function SlotButton({ slotId, start, remaining, inBasket, disabled, centreName }
       aria-busy={loading || undefined}
       aria-label={`${formatTime(start)}, ${centreName} : ${full ? "complet" : `ajouter une place au panier (${places} libre${remaining > 1 ? "s" : ""})`}${inBasket > 0 ? `, ${inBasket} déjà dans le panier` : ""}`}
       className={cn(
-        "flex min-h-11 w-full items-center justify-between gap-1 rounded-lg border px-2 py-1 text-left transition-colors lg:min-h-9",
+        "flex min-h-(--button-height) w-full items-center justify-between gap-1 rounded-lg border px-2 py-1 text-left transition-colors",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
         full
           ? "cursor-not-allowed border-line bg-subtle text-ink-subtle"
@@ -155,7 +155,7 @@ function RemoveButton({ label }: { label: string }) {
       aria-label={label}
       title={label}
       disabled={pending}
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+      className="az-btn-icon shrink-0 text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
     >
       {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <X className="size-5" aria-hidden />}
     </button>
@@ -222,7 +222,7 @@ function PlaceRow({
           </label>
           <select
             id={selectId}
-            className={cn(inputStyles, "h-11 text-sm")}
+            className={cn(inputStyles, "h-(--button-height)")}
             value={studentId}
             onChange={(event) => choose(event.target.value)}
             aria-invalid={place.error ? true : undefined}

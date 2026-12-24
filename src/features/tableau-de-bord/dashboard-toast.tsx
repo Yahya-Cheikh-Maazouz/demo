@@ -82,12 +82,12 @@ export function DashboardToastProvider({ children }: { children: ReactNode }) {
               action={
                 <>
                   {toast.planningHref && (
-                    <Link href={toast.planningHref} className={buttonStyles({ variant: "secondary", size: "sm" })}>
+                    <Link href={toast.planningHref} className={buttonStyles({ variant: "secondary" })}>
                       <CalendarSearch className="size-4" aria-hidden />
                       Voir sur le planning
                     </Link>
                   )}
-                  <Button variant="ghost" size="sm" onClick={() => setToast(null)} icon={<X className="size-4" aria-hidden />}>
+                  <Button variant="ghost" onClick={() => setToast(null)} icon={<X className="size-4" aria-hidden />}>
                     Fermer<span className="sr-only"> le message</span>
                   </Button>
                 </>

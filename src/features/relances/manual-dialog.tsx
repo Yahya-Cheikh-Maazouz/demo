@@ -60,7 +60,7 @@ export function ManualDialog({ studentId, piecesOnly = false, onClose }: { stude
           disabled={!draft}
           rows={6}
           maxLength={2000}
-          className={cn(inputStyles, "mt-1 h-auto resize-y border-brand/60 py-2.5 text-[13px]! leading-[1.4] font-normal text-ink max-sm:text-base!")}
+          className={cn(inputStyles, "mt-1 h-auto resize-y border-brand/60 py-2.5 leading-[1.4] font-normal text-ink max-sm:text-base!")}
         />
       </label>
       <ErrorNote>{error ?? (draft?.recipients.length === 0 ? draft.problem : null)}</ErrorNote>

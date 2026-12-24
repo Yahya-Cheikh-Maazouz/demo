@@ -74,7 +74,7 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
                       title={ISO_WEEKDAY_LABELS[day]}
                       onClick={() => onToggleWeekday(day)}
                       className={cn(
-                        "inline-flex h-10 min-w-12 items-center justify-center rounded-full border px-3 text-sm font-semibold transition-colors lg:h-9",
+                        "az-btn min-w-12 border transition-colors",
                         on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
                       )}
                     >
@@ -97,7 +97,7 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
               </label>
               <select
                 id={ids.weeks}
-                className={cn(inputStyles, "mt-1.5 w-auto lg:h-9")}
+                className={cn(inputStyles, "mt-1.5 w-auto")}
                 value={weeks}
                 onChange={(event) => onWeeksChange(Number(event.target.value))}
               >
@@ -112,7 +112,7 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
 
             <div>
               <p className="text-sm font-semibold text-ink">Nombre de séances</p>
-              <p className="mt-1.5 flex h-11 items-center text-base font-bold text-ink tabular-nums lg:h-9">{occurrences ? occurrences.length : "…"}</p>
+              <p className="mt-1.5 flex h-(--input-height) items-center text-base font-bold text-ink tabular-nums">{occurrences ? occurrences.length : "…"}</p>
             </div>
           </div>
 

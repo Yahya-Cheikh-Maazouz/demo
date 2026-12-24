@@ -190,11 +190,11 @@ export function ContractEntriesSkeleton() {
     <CardBody>
       <LoadingLabel>Chargement du contrat…</LoadingLabel>
       <div className="flex gap-3">
-        <Skeleton className="size-10 shrink-0 rounded-xl" />
+        <Skeleton className="size-(--button-height) shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
           <Skeleton className="h-5 w-64 max-w-full" />
           <Skeleton className="mt-1.5 h-4 w-48 max-w-full" />
-          <Skeleton className="mt-3 h-11 w-44 rounded-xl" />
+          <Skeleton className="mt-3 h-(--button-height) w-44 rounded-xl" />
         </div>
       </div>
     </CardBody>

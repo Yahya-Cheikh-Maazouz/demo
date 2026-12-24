@@ -17,9 +17,9 @@ import type { AffiReadiness, ExamResult, Lesson, StaffEvaluation, StaffFieldReco
 import { HashDetails } from "./hash-details";
 import { REMC_CODES, REMC_LOOK } from "./remc-look";
 
-const CARD = "rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]";
+const CARD = "rounded-xl border border-line bg-surface shadow-card";
 const CHIP = "inline-flex min-h-[23px] items-center rounded-md border border-line-strong bg-surface px-1.5 text-[13px] text-ink-muted tabular-nums";
-const SMALL_ACTION = "inline-flex min-h-7 items-center gap-1 rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand max-lg:min-h-10";
+const SMALL_ACTION = "az-btn border border-line-strong bg-surface text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand";
 
 const BADGE = {
   done: "bg-success-soft text-brand",
@@ -125,7 +125,7 @@ function Milestones({ steps, data, canEdit }: { steps: Step[]; data: LivretData;
 
 function ExamBlock({ id, title, name, icon, date, state, children }: { id: string; title: string; name: string; icon: ReactNode; date: string | null; state: ReactNode; children?: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="overflow-hidden rounded-lg border border-line shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <section aria-labelledby={id} className="overflow-hidden rounded-lg border border-line shadow-card">
       <h4 id={id} className="border-b border-line bg-subtle px-2.5 py-2.5 text-[15px] font-bold text-ink">{title}</h4>
       <div className="flex items-start gap-2 px-2.5 py-2.5">
         <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-subtle text-ink">{icon}</span>
@@ -197,7 +197,7 @@ function EvaluationRow({ done, title, subtitle, when, detail, state }: { done: b
       <span className="min-w-0"><span className="block text-sm font-bold text-ink">{title}</span><span className="mt-0.5 block text-[13px] text-ink-muted">{subtitle}</span></span>
       <span className="text-[13px] font-medium text-ink max-md:col-start-2"><span className="block">{when}</span>{detail && <span className="block text-ink-muted">{detail}</span>}</span>
       <span className={cn("rounded-md px-2 py-1 text-center text-sm font-medium max-md:col-start-2 max-md:justify-self-start", done ? "bg-success-soft text-brand" : "bg-warning-soft text-warning")}>{state}</span>
-      <span className="flex size-9 items-center justify-center rounded-lg border border-line-strong text-ink max-md:col-start-3 max-md:row-start-1 max-lg:size-11"><MoreHorizontal className="size-4" aria-hidden /><span className="sr-only">Voir le détail et les actions</span></span>
+      <span className="az-btn-icon border border-line-strong text-ink max-md:col-start-3 max-md:row-start-1"><MoreHorizontal className="size-4" aria-hidden /><span className="sr-only">Voir le détail et les actions</span></span>
     </>
   );
 }
@@ -238,7 +238,7 @@ function Evaluations({ data, evaluation, canQuote }: { data: LivretData; evaluat
       {gap > 0 && (
         <p className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-warning-soft/60 px-5 py-2 text-[13px] text-ink max-sm:px-3">
           <span><strong>{formatDuration(hours!)} estimées</strong> pour {formatDuration(file.balance.packageHours)} souscrites : {formatDuration(gap)} à proposer à l’élève.</span>
-          {canQuote && <Link href={quoteHref(file.profile.id)} className={compact("white", true)}>Préparer un devis</Link>}
+          {canQuote && <Link href={quoteHref(file.profile.id)} className={compact()}>Préparer un devis</Link>}
         </p>
       )}
     </section>
@@ -254,11 +254,11 @@ export function StudentLivretOverview({ data, blockers, rights }: { data: Livret
           <h2 className="text-[22px]! leading-tight font-bold tracking-tight text-ink">Progression {of(profile.firstName)}</h2>
           <span className="rounded-full bg-[#dff0ea] px-2 py-0.5 text-[13px] font-semibold text-brand">Livret REMC</span>
         </div>
-        {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`} className={compact("green", false, "min-h-10 px-3.5")}><Plus className="size-4" aria-hidden />Ajouter un rendez-vous</Link>}
+        {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`} className={compact("green", "min-h-(--button-height)")}><Plus className="size-4" aria-hidden />Ajouter un rendez-vous</Link>}
       </div>
       <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {REMC_CODES.map((code) => (
-          <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+          <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
             <span className="min-w-0">
               <span className="block text-sm leading-tight font-bold" style={{ color: REMC_LOOK[code].color }}>{code} · {REMC_LOOK[code].name}</span>
               <span className="mt-1 block text-xs leading-[1.3] text-ink-muted">{REMC_LOOK[code].text}</span>

@@ -23,7 +23,7 @@ const watchDesk = (onChange: () => void) => {
 export const useDeskLayout = () => useSyncExternalStore(watchDesk, () => window.matchMedia(DESK_MEDIA).matches, () => false);
 
 /** Height of the Terrain action buttons (48 px minimum, one hand in the car). */
-export const TOUCH = "h-12 rounded-xl text-base";
+export const TOUCH = "min-h-12 text-base pc:min-h-(--button-height) pc:text-[13px]";
 
 export function TerrainStatusBadge({ status, signed, className }: { status: TerrainStatus; signed?: boolean; className?: string }) {
   const meta = TERRAIN_STATUS_META[status];
@@ -82,7 +82,7 @@ export function CallButton({
   if (!call) return null;
   const name = `${student.firstName} ${student.lastName}`;
   return (
-    <a href={telHref(call.phone)} className={buttonStyles({ variant, size: "lg", className: cn(TOUCH, className) })}>
+    <a href={telHref(call.phone)} className={buttonStyles({ variant, className: cn(TOUCH, className) })}>
       <Phone className="size-5" aria-hidden />
       {call.guardianName ? "Appeler le parent" : "Appeler"}
       <span className="sr-only">{call.guardianName ? `, représentant légal : ${call.guardianName}, pour ${name}` : ` ${name}`}</span>
@@ -105,7 +105,7 @@ export function RouteLinks({ place, className, label = "Itinéraire" }: { place:
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className={buttonStyles({ variant: "secondary", size: "lg", className: TOUCH })}
+        className={buttonStyles({ variant: "secondary", className: TOUCH })}
       >
         <Navigation className="size-5" aria-hidden />
         {label}
@@ -115,10 +115,10 @@ export function RouteLinks({ place, className, label = "Itinéraire" }: { place:
       {/* Its own row, in a grid (col-span-full) or a wrapping flex row (basis-full). */}
       <div id={panelId} hidden={!open} className="col-span-full basis-full">
         <div className="grid grid-cols-2 gap-2">
-          <a href={googleMapsHref(place)} target="_blank" rel="noopener noreferrer" className={buttonStyles({ variant: "ghost", size: "lg", className: cn(TOUCH, "border border-line") })}>
+          <a href={googleMapsHref(place)} target="_blank" rel="noopener noreferrer" className={buttonStyles({ variant: "ghost", className: cn(TOUCH, "border border-line") })}>
             Google Maps<span className="sr-only"> (nouvel onglet)</span>
           </a>
-          <a href={wazeHref(place)} target="_blank" rel="noopener noreferrer" className={buttonStyles({ variant: "ghost", size: "lg", className: cn(TOUCH, "border border-line") })}>
+          <a href={wazeHref(place)} target="_blank" rel="noopener noreferrer" className={buttonStyles({ variant: "ghost", className: cn(TOUCH, "border border-line") })}>
             Waze<span className="sr-only"> (nouvel onglet)</span>
           </a>
         </div>

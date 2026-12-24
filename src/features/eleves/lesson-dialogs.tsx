@@ -15,8 +15,8 @@ import { REMC_COMPETENCES, SCHEMA_LIMITS } from "@/lib/pedagogy";
 import type { FieldSchema, RemcCode } from "@/lib/types";
 import { addNoteAction, linkSchemaAction, savePlanAction, saveReportAction } from "./lesson-actions";
 
-const INPUT = cn(inputStyles, "h-9! min-h-9 rounded-lg px-2.5 text-[13px]! max-lg:h-11!");
-const AREA = cn(inputStyles, "h-auto! max-w-none rounded-lg px-2.5 py-2 text-[13px]!");
+const INPUT = inputStyles;
+const AREA = cn(inputStyles, "h-auto! py-2");
 const LABEL = "block text-[13px] font-semibold text-ink";
 
 type SkillRow = { key: number; code: RemcCode; label: string; percent: string };
@@ -37,11 +37,11 @@ function SkillRows({ rows, setRows, assessed }: { rows: SkillRow[]; setRows: (ro
             </select>
             <input value={r.label} onChange={(e) => change(r.key, { label: e.target.value })} list={`${id}-${r.code}`} maxLength={LESSON_LIMITS.label} placeholder="Adapter son allure" aria-label={`Compétence ${i + 1} : intitulé`} className={cn(INPUT, "min-w-0 flex-1")} />
             {assessed && <span className="flex shrink-0 items-center gap-1 text-[13px] text-ink-muted"><input type="number" min={0} max={100} step={1} inputMode="numeric" value={r.percent} onChange={(e) => change(r.key, { percent: e.target.value })} aria-label={`Compétence ${i + 1} : pourcentage`} className={cn(INPUT, "w-[68px]!")} />%</span>}
-            <CompactButton className="px-2!" aria-label={`Retirer la compétence ${i + 1}`} onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><X className="size-4" aria-hidden /></CompactButton>
+            <CompactButton aria-label={`Retirer la compétence ${i + 1}`} onClick={() => setRows(rows.filter((x) => x.key !== r.key))}><X className="size-4" aria-hidden /></CompactButton>
           </li>
         ))}
       </ul>
-      {rows.length < LESSON_LIMITS.skills && <CompactButton small className="mt-1.5" onClick={() => setRows([...rows, { key: Math.max(0, ...rows.map((r) => r.key)) + 1, code: "C1", label: "", percent: "" }])}><Plus className="size-3.5" aria-hidden />Ajouter une compétence</CompactButton>}
+      {rows.length < LESSON_LIMITS.skills && <CompactButton className="mt-1.5" onClick={() => setRows([...rows, { key: Math.max(0, ...rows.map((r) => r.key)) + 1, code: "C1", label: "", percent: "" }])}><Plus className="size-3.5" aria-hidden />Ajouter une compétence</CompactButton>}
     </fieldset>
   );
 }
@@ -150,7 +150,7 @@ export function SchemaDialog({ sheet, drawings, onClose, onDone }: { sheet: Less
         </fieldset>
         <div>
           <label htmlFor={`${id}-titre`} className={LABEL}>Titre visible dans le bilan</label>
-          <input id={`${id}-titre`} value={title} maxLength={SCHEMA_LIMITS.titleMax} onChange={(e) => setTitle(e.target.value)} className={cn(INPUT, "mt-1.5 h-10! max-w-none")} />
+          <input id={`${id}-titre`} value={title} maxLength={SCHEMA_LIMITS.titleMax} onChange={(e) => setTitle(e.target.value)} className={cn(INPUT, "mt-1.5")} />
         </div>
         <p className="rounded-lg bg-brand-soft/60 px-3 py-2 text-[13px] text-ink-muted">Le support reste dans la bibliothèque AUTOZEN : aucun fichier n’est importé ou téléchargé.</p>
         <ErrorNote>{error}</ErrorNote>

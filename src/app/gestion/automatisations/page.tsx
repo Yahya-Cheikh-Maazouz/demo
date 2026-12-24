@@ -20,11 +20,11 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
   const [{ vue }, day, settings] = await Promise.all([searchParams, getRemindersDay(), getReminderRules()]);
   const onSettings = vue === "reglages" || vue === "messagerie";
   const { rules, ...rest } = settings;
-  const tab = (current: boolean) => cn("-mb-px flex min-h-11 items-center gap-1.5 border-b-[3px] px-3 text-[13px] font-semibold", current ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink");
+  const tab = (current: boolean) => cn("-mb-px flex min-h-(--button-height) items-center gap-1.5 border-b-2 px-3 text-[13px] font-semibold", current ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink");
 
   return (
     <>
-      <nav aria-label="Automatisations" className="mb-3.5 flex border-b border-line-strong">
+      <nav aria-label="Automatisations" className="mb-3 flex border-b border-line">
         <Link href="/gestion/automatisations" aria-current={onSettings ? undefined : "page"} className={tab(!onSettings)}>
           Relances du jour <span className="rounded-full bg-[#e3f4ee] px-1.5 text-[13px] font-bold text-brand-strong tabular-nums">{day.queue.length}</span>
         </Link>
@@ -37,12 +37,12 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
 export default function AutomationsPage({ searchParams }: PageProps<"/gestion/automatisations">) {
   return (
-    <div data-white-page className="lg:pt-4 2xl:px-[78px]">
+    <div>
       <Suspense
         fallback={
           <div className="space-y-3">
             <LoadingLabel>Chargement des relances…</LoadingLabel>
-            <Skeleton className="h-11 w-full rounded-lg" />
+            <Skeleton className="h-(--button-height) w-full rounded-lg" />
             <Skeleton className="h-[34px] w-full rounded-lg" />
             <Skeleton className="h-[32rem] rounded-xl" />
           </div>

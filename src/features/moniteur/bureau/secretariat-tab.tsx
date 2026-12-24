@@ -79,7 +79,7 @@ export function RequestItem({ request, now, headingLevel: Heading = "h3" }: { re
       {request.status === "validee" && request.lessonId && (
         <Link
           href={`/moniteur/lecons/${request.lessonId}`}
-          className="-mx-2 mt-1.5 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+          className="az-btn -mx-3 mt-1.5 text-brand hover:bg-brand-soft"
         >
           Voir la leçon
           <ChevronRight className="size-4" aria-hidden />

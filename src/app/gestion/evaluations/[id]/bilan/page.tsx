@@ -69,13 +69,13 @@ export default function StaffEvaluationBilanPage({ params }: PageProps<"/gestion
   return (
     <div data-evaluation-bilan className="w-full">
       <style>{SHEET_PRINT_CSS}</style>
-      <Suspense fallback={<Skeleton className="mb-4 h-11 w-48" />}>
+      <Suspense fallback={<Skeleton className="mb-4 h-(--button-height) w-48" />}>
         <EvaluationBackLink params={params} />
       </Suspense>
       <Suspense
         fallback={
           <>
-            <Skeleton className="mb-6 h-11 w-full rounded-xl sm:w-64" />
+            <Skeleton className="mb-6 h-(--button-height) w-full rounded-xl sm:w-64" />
             <BilanDocumentSkeleton />
           </>
         }

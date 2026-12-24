@@ -53,8 +53,8 @@ export default function QuotesInvoicesPage({ searchParams }: PageProps<"/gestion
           <Suspense
             fallback={
               <>
-                <Skeleton className="h-11 w-40 rounded-xl" />
-                <Skeleton className="h-11 w-44 rounded-xl" />
+                <Skeleton className="h-(--button-height) w-40 rounded-xl" />
+                <Skeleton className="h-(--button-height) w-44 rounded-xl" />
               </>
             }
           >

@@ -319,10 +319,10 @@ export function SchemaEditor({
           </div>
         </fieldset>
         <div className="flex shrink-0 gap-2">
-          <Button variant="secondary" size="lg" icon={<Undo2 className="size-5" aria-hidden />} onClick={undo} disabled={history.length === 0}>
+          <Button variant="secondary" icon={<Undo2 className="size-5" aria-hidden />} onClick={undo} disabled={history.length === 0}>
             Annuler<span className="sr-only"> le dernier changement</span>
           </Button>
-          <Button variant="danger-ghost" size="lg" icon={<Trash2 className="size-5" aria-hidden />} onClick={clearAll} disabled={value.strokes.length === 0}>
+          <Button variant="danger-ghost" icon={<Trash2 className="size-5" aria-hidden />} onClick={clearAll} disabled={value.strokes.length === 0}>
             Effacer<span className="sr-only"> tous les traits</span>
           </Button>
         </div>
@@ -384,8 +384,7 @@ export function SchemaEditor({
           )}
         </div>
         <Button
-          size="lg"
-          className="min-h-14 py-2 sm:mt-7"
+          className="sm:mt-7"
           icon={<Save className="size-5 shrink-0" aria-hidden />}
           loading={saving}
           disabled={Boolean(disabledReason)}

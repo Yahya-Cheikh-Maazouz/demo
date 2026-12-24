@@ -55,7 +55,7 @@ function UpcomingExam({ exam, now }: { exam: RdvPermisUpcomingExam; now: string 
             exam.lessonId && (
               <Link
                 href={planningDayHref(exam.start, exam.lessonId)}
-                className="inline-flex h-11 items-center rounded-lg px-2 text-xs font-semibold text-brand underline-offset-2 hover:underline lg:h-6"
+                className="az-btn text-brand underline-offset-2 hover:underline"
               >
                 Voir sur le planning
               </Link>
@@ -132,7 +132,7 @@ export async function ExamsTab() {
             <h3 id="rdvpermis-prochains" className="text-base font-bold text-ink">
               Prochains examens
             </h3>
-            <ButtonLink href={rdvPermisHref("reserver")} size="sm" className="lg:h-9" icon={<CalendarPlus className="size-4" aria-hidden />}>
+            <ButtonLink href={rdvPermisHref("reserver")} icon={<CalendarPlus className="size-4" aria-hidden />}>
               Réserver
             </ButtonLink>
           </div>

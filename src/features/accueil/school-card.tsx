@@ -61,7 +61,7 @@ export function SchoolCardSkeleton() {
       <div className="mt-3 space-y-1">
         {[0, 1].map((i) => (
           <div key={i} className="flex min-h-14 items-center gap-3 py-1.5">
-            <Skeleton className="size-10 rounded-xl" />
+            <Skeleton className="size-(--button-height) rounded-xl" />
             <div className="space-y-1.5">
               <Skeleton className="h-3 w-14" />
               <Skeleton className="h-4 w-36" />

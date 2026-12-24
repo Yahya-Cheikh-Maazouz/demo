@@ -8,7 +8,7 @@ import { INITIAL_PLANNING_STATE } from "./action-state";
 import { readyForLessonAction } from "./actions";
 
 /** "Je suis prêt(e)": the student tells the instructor they will attend. Once sent, a badge. */
-export function ReadyButton({ lessonId, ready, size = "md" }: { lessonId: string; ready: boolean; size?: "sm" | "md" }) {
+export function ReadyButton({ lessonId, ready }: { lessonId: string; ready: boolean }) {
   const [state, formAction] = useActionState(readyForLessonAction, INITIAL_PLANNING_STATE);
   if (ready) {
     return (
@@ -20,7 +20,7 @@ export function ReadyButton({ lessonId, ready, size = "md" }: { lessonId: string
   return (
     <form action={formAction} className="contents">
       <input type="hidden" name="lessonId" value={lessonId} />
-      <SubmitButton size={size} icon={<Check className="size-4" aria-hidden />} pendingLabel="Envoi…">
+      <SubmitButton icon={<Check className="size-4" aria-hidden />} pendingLabel="Envoi…">
         Je suis prêt(e)
       </SubmitButton>
       {state.status === "error" && (

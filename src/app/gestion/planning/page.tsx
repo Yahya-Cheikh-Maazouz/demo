@@ -15,7 +15,7 @@ import { can } from "@/lib/permissions";
 export const metadata: Metadata = { title: "Planning" };
 
 function PlanningTitle() {
-  return <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>;
+  return <h1 data-bar-title="" className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>;
 }
 
 type Params = Awaited<PageProps<"/gestion/planning">["searchParams"]>;
@@ -77,13 +77,13 @@ function PlanningSkeleton() {
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <PlanningTitle />
-          <Skeleton className="h-12 w-64 max-w-full rounded-xl lg:h-10" />
+          <Skeleton className="h-(--button-height) w-64 max-w-full rounded-xl" />
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-1">
           <Skeleton className="h-9 w-28" />
           <Skeleton className="h-9 w-24" />
           <Skeleton className="h-9 w-20" />
-          <Skeleton className="h-11 w-24 lg:h-9" />
+          <Skeleton className="h-(--button-height) w-24" />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1 xl:flex-nowrap">
@@ -108,7 +108,7 @@ function RdvPermisSkeleton({ params }: { params: Params }) {
       <LoadingLabel>Chargement de RdvPermis…</LoadingLabel>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <PlanningTitle />
-        <Skeleton className="h-12 w-64 max-w-full rounded-xl lg:h-10" />
+        <Skeleton className="h-(--button-height) w-64 max-w-full rounded-xl" />
       </div>
       <RdvPermisPanelSkeleton tab={parseRdvPermisTab(params.onglet)} />
     </div>

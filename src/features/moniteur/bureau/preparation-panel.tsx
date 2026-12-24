@@ -162,7 +162,7 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
           )}
           <Link
             href={studentsHref({ studentId: student.id })}
-            className="-mx-2 mt-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+            className="az-btn -mx-3 mt-2 text-brand hover:bg-brand-soft"
           >
             Dossier pédagogique {deName(name)}
             <ChevronRight className="size-4" aria-hidden />
@@ -219,7 +219,7 @@ export function PreparationPanelSkeleton() {
       <Skeleton className="mt-5 aspect-[8/5] w-full rounded-xl" />
       <Skeleton className="mt-5 h-28 w-full rounded-xl" />
       <Skeleton className="mt-3 h-28 w-full rounded-xl" />
-      <Skeleton className="mt-3 h-11 w-full rounded-xl" />
+      <Skeleton className="mt-3 h-(--button-height) w-full rounded-xl" />
     </Card>
   );
 }

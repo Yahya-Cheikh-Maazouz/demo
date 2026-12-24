@@ -232,8 +232,7 @@ export function LabelsForm({ certifications }: { certifications: SchoolCertifica
                   name="id"
                   value={c.id}
                   variant="ghost"
-                  size="sm"
-                  className="size-11 shrink-0 rounded-full p-0 hover:bg-danger-soft hover:text-danger"
+                  className="aspect-square shrink-0 px-0 hover:bg-danger-soft hover:text-danger"
                   aria-label={`Retirer « ${c.label} »`}
                 >
                   <Trash2 className="size-4" aria-hidden />

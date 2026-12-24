@@ -276,7 +276,7 @@ function ContractRecap({ contract, base, currentId }: { contract: TrainingContra
     { label: contract.reschedulable?.depositInvoiced ? "Reste à payer, hors acompte facturé" : "Reste à payer", value: base.remaining.count > 0 ? `${euros(base.remaining.amount)} · ${base.remaining.count} échéance${base.remaining.count > 1 ? "s" : ""}` : "Tout est réglé" },
   ];
   return (
-    <aside aria-label="Contrat et avenants" className="space-y-4 lg:sticky lg:top-24">
+    <aside aria-label="Contrat et avenants" className="space-y-3 lg:sticky lg:top-[calc(var(--staff-bar-height)+0.75rem)]">
       <section aria-labelledby="avenant-contrat" className="rounded-3xl border border-line/80 bg-surface p-5 shadow-card">
         <p className="eyebrow">Contrat signé</p>
         <h2 id="avenant-contrat" className="mt-1.5 text-xl font-extrabold tracking-[-0.02em] text-ink tabular-nums">

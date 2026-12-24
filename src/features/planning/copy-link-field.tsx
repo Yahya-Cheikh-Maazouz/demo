@@ -57,7 +57,7 @@ export function CopyLinkField({ url, label = "Lien d'abonnement" }: { url: strin
         variant="secondary"
         fullWidth
         onClick={copy}
-        className={cn("lg:h-10", status === "copied" && "border-success/40 text-success")}
+        className={cn("", status === "copied" && "border-success/40 text-success")}
         icon={
           status === "copied" ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />
         }

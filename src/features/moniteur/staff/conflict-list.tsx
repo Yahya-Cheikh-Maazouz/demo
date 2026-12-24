@@ -237,11 +237,11 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
   return (
     <>
       <div className={cn("flex flex-col gap-1.5 sm:flex-row sm:flex-wrap", className)}>
-        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" icon={<Building2 className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("garder_bureau")}>
+        <Button variant="secondary" icon={<Building2 className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("garder_bureau")}>
           {/* Narrow request columns: the label wraps instead of overflowing the card. */}
           <span className="whitespace-normal">Garder la version du bureau</span>
         </Button>
-        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" icon={<TabletSmartphone className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("accepter_tablette")}>
+        <Button icon={<TabletSmartphone className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("accepter_tablette")}>
           <span className="whitespace-normal">Accepter la version de la tablette</span>
         </Button>
       </div>
@@ -269,10 +269,10 @@ function ConflictDecision({ conflict, onDone, className }: { conflict: SyncConfl
           </dl>
           <p className="text-sm text-ink-muted">La décision est définitive et inscrite au journal de l&apos;auto-école.</p>
           <div className="flex flex-col-reverse gap-1.5 sm:flex-row sm:justify-end">
-            <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={() => setOpen(false)}>
               Retour
             </Button>
-            <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight"
+            <SubmitButton
               variant={keep ? "secondary" : "primary"}
               icon={keep ? <Building2 className="size-4" aria-hidden /> : <TabletSmartphone className="size-4" aria-hidden />}
               pendingLabel="Enregistrement…"

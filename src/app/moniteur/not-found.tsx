@@ -19,7 +19,7 @@ export default function InstructorNotFound() {
           title="Cette leçon n'est pas dans votre planning"
           description="Elle n'existe pas, ou elle est donnée par un autre moniteur."
           action={
-            <ButtonLink href="/moniteur" size="lg">
+            <ButtonLink href="/moniteur">
               Revenir à ma journée
             </ButtonLink>
           }

@@ -105,7 +105,7 @@ export function LinkedChildrenSkeleton() {
   return (
     <div className="mt-3 border-t border-line px-5 py-4">
       <div className="flex items-center gap-4">
-        <Skeleton className="size-10 rounded-full" />
+        <Skeleton className="size-(--button-height) rounded-full" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-4 w-64 max-w-full" />

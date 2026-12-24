@@ -43,7 +43,7 @@ function ResolutionAction({
   canCollect: boolean;
   onResolve: IssueResolver;
 }) {
-  const action = "inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-semibold underline-offset-2 hover:underline";
+  const action = "az-btn hover:bg-brand-soft";
   const collect =
     canCollect && studentId ? (
       <Link href={`/gestion/caisse?eleve=${encodeURIComponent(studentId)}`} target="_blank" rel="noopener" className={cn(action, "text-brand")}>

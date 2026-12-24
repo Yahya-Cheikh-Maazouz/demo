@@ -47,7 +47,7 @@ function RequestCard({ lesson, now }: { lesson: InstructorLesson; now: string })
             </Link>
           </h2>
           {call && !call.guardianName && (
-            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "h-12 shrink-0 rounded-2xl text-brand" })}>
+            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "shrink-0 text-brand" })}>
               <Phone className="size-5" aria-hidden />
               Appeler
               <span className="sr-only"> {name}</span>
@@ -57,7 +57,7 @@ function RequestCard({ lesson, now }: { lesson: InstructorLesson; now: string })
         {call?.guardianName ? (
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
             <GuardianContactNote student={lesson.student} />
-            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "-ml-3 h-12 rounded-2xl text-brand" })}>
+            <a href={telHref(call.phone)} className={buttonStyles({ variant: "ghost", className: "-ml-3 text-brand" })}>
               <Phone className="size-5" aria-hidden />
               Appeler le représentant légal
               <span className="sr-only">, {call.guardianName}, pour {name}</span>

@@ -31,7 +31,7 @@ export function BookingConfirmation({ summary, pendingPayment, dismissHref }: Bo
     <button
       type="button"
       onClick={() => router.replace(dismissHref, { scroll: false })}
-      className="-mt-2.5 -mr-2 -mb-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:bg-ink/5 hover:text-ink"
+      className="az-btn-icon -mt-2.5 -mr-2 -mb-2 shrink-0 text-ink-subtle hover:bg-ink/5 hover:text-ink"
       aria-label="Masquer ce message"
     >
       <X className="size-5" aria-hidden />

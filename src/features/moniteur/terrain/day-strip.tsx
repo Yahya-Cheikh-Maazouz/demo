@@ -20,10 +20,10 @@ export function DayStrip({ lessonId, day, now }: { lessonId: string; day: string
   const students = new Map(snapshot?.students.map((s) => [s.id, s]));
 
   return (
-    <nav aria-label="Séances du jour" className="-mx-4 mb-3 sm:-mx-6 @5xl:mx-0">
-      <p className="mb-1.5 px-4 text-[0.6875rem] font-bold tracking-[0.12em] text-ink-subtle uppercase sm:px-6 @5xl:px-0">Séances du jour</p>
+    <nav aria-label="Séances du jour" className="-mx-4 mb-3 @5xl:mx-0">
+      <p className="mb-1.5 px-4 text-[0.6875rem] font-bold tracking-[0.12em] text-ink-subtle uppercase @5xl:px-0">Séances du jour</p>
       {/* `relative`: the chips' sr-only words (absolute) stay inside this scroll box instead of widening the page. */}
-      <ul className="relative flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] sm:px-6 @5xl:px-0">
+      <ul className="relative flex snap-x gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] @5xl:px-0">
         {lessons.map((lesson) => {
           const current = lesson.id === lessonId;
           const status = TERRAIN_STATUS_META[terrainStatusOf({ ...lesson, noShow: Boolean(lesson.noShow) }, now)];

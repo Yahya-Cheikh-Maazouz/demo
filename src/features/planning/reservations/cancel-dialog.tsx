@@ -133,7 +133,7 @@ function ConfirmForm({
 
       <ErrorAlert state={state} alertRef={errorRef} />
 
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onKeep}>
           {request ? "Garder ma demande" : "Garder la leçon"}
         </Button>
@@ -163,7 +163,7 @@ function ReportForm({ lesson, onKeep }: { lesson: Lesson; onKeep: () => void }) 
 
       <ErrorAlert state={state} alertRef={errorRef} />
 
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onKeep}>
           {lesson.status === "a_confirmer" ? "Garder ma demande" : "Garder la leçon"}
         </Button>

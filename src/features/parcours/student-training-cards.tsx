@@ -28,7 +28,7 @@ export function TrainingProgressCardsSkeleton({ columns = "two" }: { columns?: "
         <Card key={i} className="p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <Skeleton className="size-10 rounded-2xl" />
+              <Skeleton className="size-(--button-height) rounded-2xl" />
               <div className="space-y-2">
                 <Skeleton className="h-3 w-28" />
                 <Skeleton className="h-6 w-52 max-w-full" />

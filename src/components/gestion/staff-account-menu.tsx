@@ -38,7 +38,7 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
       <summary
         aria-label={`Menu du compte de ${name}`}
         title="Mon compte"
-        className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 [&::-webkit-details-marker]:hidden sm:gap-2.5 sm:px-2"
+        className="flex min-h-(--button-height) cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 [&::-webkit-details-marker]:hidden sm:gap-2.5 sm:px-2"
       >
         <span className="hidden min-w-0 text-right sm:block">
           <span className="block max-w-36 truncate text-sm font-semibold text-ink">{name}</span>
@@ -58,14 +58,14 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
         </div>
 
         <nav aria-label="Menu du compte" className="p-1.5">
-          <Link href="/gestion" className="flex min-h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
+          <Link href="/gestion" className="flex min-h-(--button-height) items-center gap-2.5 rounded-xl px-2.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand text-[10px] font-bold text-on-brand">{schoolInitials}</span>
             <span className="truncate">{schoolName}</span>
           </Link>
 
           {links.length > 0 && <div className="my-1.5 border-t border-line" />}
           {links.map(({ label, href, icon: Icon }) => (
-            <Link key={label} href={href} className="flex min-h-10 items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
+            <Link key={label} href={href} className="flex min-h-(--button-height) items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30">
               <Icon className="size-4 shrink-0" aria-hidden />
               {label}
             </Link>
@@ -74,7 +74,7 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
 
         <div className="border-t border-line p-1.5">
           <form action={logout}>
-            <button type="submit" className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30">
+            <button type="submit" className="flex min-h-(--button-height) w-full items-center gap-2.5 rounded-xl px-2.5 text-sm font-medium text-danger transition-colors hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30">
               <LogOut className="size-4" aria-hidden />
               Se déconnecter
             </button>

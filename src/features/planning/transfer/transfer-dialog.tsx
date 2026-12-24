@@ -20,7 +20,7 @@ import { previewTransferAction, recentTransfersAction, transferLessonsAction } f
 /** Only chooses the default type of transfer: never sent to the server. */
 const REASONS = ["Maladie", "Congés", "Formation", "Départ de l'agence", "Autre"] as const;
 const PERIOD_DAYS = 7;
-const FIELD = cn(inputStyles, "max-w-none");
+const FIELD = inputStyles;
 const BOX = "size-4 shrink-0 accent-brand";
 const STATE: Record<AccessState, { tone: "success" | "neutral" | "warning"; label: string }> = {
   valide: { tone: "success", label: "Actif" },
@@ -215,10 +215,10 @@ export function TransferDialog({ instructors, todayKey, defaultFromId, onClose }
             )}
           </Field>
           <Field label="Du" required className="sm:col-span-3">
-            {({ id }) => <input id={id} type="date" required min={todayKey} value={start} onChange={(e) => rescope(() => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value); })} className={cn(FIELD, "px-2.5")} />}
+            {({ id }) => <input id={id} type="date" required min={todayKey} value={start} onChange={(e) => rescope(() => { setStart(e.target.value); if (e.target.value > end) setEnd(e.target.value); })} className={FIELD} />}
           </Field>
           <Field label="Au" required className="sm:col-span-3">
-            {({ id }) => <input id={id} type="date" required min={start || todayKey} value={end} onChange={(e) => rescope(() => setEnd(e.target.value))} className={cn(FIELD, "px-2.5")} />}
+            {({ id }) => <input id={id} type="date" required min={start || todayKey} value={end} onChange={(e) => rescope(() => setEnd(e.target.value))} className={FIELD} />}
           </Field>
           <fieldset className="col-span-2 sm:col-span-6">
             <legend className="text-sm font-semibold text-ink">Type de remplacement</legend>
@@ -266,13 +266,13 @@ export function TransferDialog({ instructors, todayKey, defaultFromId, onClose }
                         {l.issues.map((issue) => <p key={issue} className="flex items-start gap-1.5 font-medium text-danger"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{issue}</p>)}
                         <div className="flex flex-wrap items-center gap-2">
                           {(l.others.length > 0 || choices[l.id]) && (
-                            <select aria-label={`Autre moniteur pour ${l.studentName}`} value={choices[l.id] ?? ""} onChange={(e) => { const next = { ...choices }; if (e.target.value) next[l.id] = e.target.value; else delete next[l.id]; setChoices(next); }} className={cn(FIELD, "h-8! w-auto text-[13px]! max-lg:h-11!")}>
+                            <select aria-label={`Autre moniteur pour ${l.studentName}`} value={choices[l.id] ?? ""} onChange={(e) => { const next = { ...choices }; if (e.target.value) next[l.id] = e.target.value; else delete next[l.id]; setChoices(next); }} className={cn(FIELD, "w-auto")}>
                               <option value="">Avec {fullName(to)}</option>
                               {l.others.map((o) => <option key={o.id} value={o.id}>Avec {o.name}</option>)}
                             </select>
                           )}
-                          <a href={`${agendaHref({ view: "jour", date: dayKey(l.start), instructor: ALL_INSTRUCTORS, motif: null, rdv: l.id })}&action=edit`} target="_blank" rel="noreferrer" className={compact("white", true)}>Modifier l&apos;horaire<ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">(nouvel onglet)</span></a>
-                          <CompactButton small onClick={() => setExcluded(toggle(excluded, l.id))}>Exclure cette leçon</CompactButton>
+                          <a href={`${agendaHref({ view: "jour", date: dayKey(l.start), instructor: ALL_INSTRUCTORS, motif: null, rdv: l.id })}&action=edit`} target="_blank" rel="noreferrer" className={compact()}>Modifier l&apos;horaire<ExternalLink className="size-3.5" aria-hidden /><span className="sr-only">(nouvel onglet)</span></a>
+                          <CompactButton onClick={() => setExcluded(toggle(excluded, l.id))}>Exclure cette leçon</CompactButton>
                         </div>
                       </div>
                     )}
@@ -321,7 +321,7 @@ function LessonLine({ lesson, from }: { lesson: TransferLesson; from?: string })
 
 function ModeOption({ checked, onChange, title, detail }: { checked: boolean; onChange: () => void; title: string; detail: string }) {
   return (
-    <label className={cn("flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1 has-focus-visible:ring-3 has-focus-visible:ring-brand/30 max-lg:min-h-11", checked ? "border-brand bg-brand-soft" : "border-line-strong hover:bg-subtle")}>
+    <label className={cn("flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1 has-focus-visible:ring-3 has-focus-visible:ring-brand/30", checked ? "border-brand bg-brand-soft" : "border-line-strong hover:bg-subtle")}>
       <input type="radio" name="transfert-type" checked={checked} onChange={onChange} className={BOX} />
       <span className="leading-tight"><span className="block font-semibold text-ink">{title}</span><span className="block text-xs text-ink-muted">{detail}</span></span>
     </label>
@@ -330,7 +330,7 @@ function ModeOption({ checked, onChange, title, detail }: { checked: boolean; on
 
 function StudentChip({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: ReactNode }) {
   return (
-    <label className={cn("inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 font-medium has-focus-visible:ring-3 has-focus-visible:ring-brand/30 max-lg:min-h-11", checked ? "border-brand/50 bg-brand-soft text-ink" : "border-line-strong text-ink-muted hover:bg-subtle")}>
+    <label className={cn("az-btn cursor-pointer border has-focus-visible:ring-3 has-focus-visible:ring-brand/30 max-lg:min-h-11", checked ? "border-brand/50 bg-brand-soft text-ink" : "border-line-strong text-ink-muted hover:bg-subtle")}>
       <input type="checkbox" checked={checked} onChange={onChange} className={BOX} />
       {children}
     </label>
@@ -364,8 +364,8 @@ function LinkRow({ link }: { link: AccessLink }) {
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><strong className="font-semibold text-ink">{link.name}</strong><span className="text-ink-muted">{link.role === "moniteur" ? "Remplaçant" : "Élève"}</span><Tag tone={state.tone}>{state.label}</Tag></p>
         <p className="text-xs text-ink-muted">{link.state === "valide" ? `${plural(link.lessons, "leçon")} · valable jusqu'au ${formatDate(link.expiresAt)}` : link.state === "expire" ? `Depuis le ${formatDate(link.expiresAt)}` : "Leçons réaffectées ou annulées depuis"}</p>
       </div>
-      {link.state === "valide" && <CompactButton small onClick={copy} aria-label={`Copier le lien de ${link.name}`}>{status === "copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}{status === "copied" ? "Lien copié" : "Copier le lien"}</CompactButton>}
-      {status === "manual" && <input readOnly value={url} aria-label={`Lien de ${link.name}, à copier`} onFocus={(e) => e.currentTarget.select()} className={cn(FIELD, "h-9! text-xs!")} />}
+      {link.state === "valide" && <CompactButton onClick={copy} aria-label={`Copier le lien de ${link.name}`}>{status === "copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}{status === "copied" ? "Lien copié" : "Copier le lien"}</CompactButton>}
+      {status === "manual" && <input readOnly value={url} aria-label={`Lien de ${link.name}, à copier`} onFocus={(e) => e.currentTarget.select()} className={FIELD} />}
       <span role="status" className="sr-only">{status === "copied" ? "Lien copié dans le presse-papiers." : ""}</span>
     </li>
   );

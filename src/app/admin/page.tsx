@@ -40,8 +40,8 @@ function SchoolsSkeleton() {
       </div>
       <div className="space-y-4">
         <Skeleton className="h-7 w-56" />
-        <Skeleton className="h-12 max-w-xl rounded-xl" />
-        <Skeleton className="h-11 w-full max-w-3xl rounded-xl" />
+        <Skeleton className="h-(--button-height) max-w-xl rounded-xl" />
+        <Skeleton className="h-(--button-height) w-full max-w-3xl rounded-xl" />
         <Skeleton className="h-5 w-28" />
         <Skeleton className="h-64 rounded-3xl" />
       </div>
@@ -62,7 +62,7 @@ export default function AdminHomePage({ searchParams }: PageProps<"/admin">) {
         title="Auto-écoles"
         description="Formules, état des abonnements et usage de chaque auto-école."
         actions={
-          <ButtonLink href="/admin/auto-ecoles/nouvelle" size="lg" icon={<CirclePlus className="size-5" aria-hidden />}>
+          <ButtonLink href="/admin/auto-ecoles/nouvelle" icon={<CirclePlus className="size-5" aria-hidden />}>
             Créer une auto-école
           </ButtonLink>
         }
@@ -77,9 +77,9 @@ export default function AdminHomePage({ searchParams }: PageProps<"/admin">) {
           <Suspense
             fallback={
               <div className="space-y-3">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-(--button-height) w-full" />
+                <Skeleton className="h-(--button-height) w-full" />
+                <Skeleton className="h-(--button-height) w-full" />
               </div>
             }
           >

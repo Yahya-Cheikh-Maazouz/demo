@@ -134,7 +134,6 @@ export function LessonKindForm({ lessonId, studentFirstName, current, afterAffi,
 
       <OnlineSubmitButton
         variant="secondary"
-        size="lg"
         fullWidth
         className={bigButton}
         icon={<Save className="size-5" aria-hidden />}

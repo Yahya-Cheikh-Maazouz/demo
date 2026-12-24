@@ -29,7 +29,7 @@ export function previewDrivingHours(lines: FormulaLineDraft[]): number {
   return drivingHoursOf(lines.map((l) => ({ quantity: parseQuantity(l.quantity) ?? 0, driving: l.driving })));
 }
 
-const cellInput = cn(inputStyles, "h-11 px-3 text-base xl:text-sm");
+const cellInput = inputStyles;
 /** One row per line from `xl` (8 columns); stacked cards below, where the settings column is narrower. */
 const ROW_GRID = "xl:grid-cols-[minmax(0,1fr)_4.5rem_8.25rem_6.5rem_5.75rem_5.5rem_6.5rem_2.75rem]";
 
@@ -238,7 +238,7 @@ export function FormulaLinesEditor({ lines, onChange, newKey, defaultVatRate, er
                 <input type="hidden" name={FORMULA_LINE_FIELDS.driving} value={line.driving ? "oui" : "non"} />
                 <label
                   htmlFor={ids.driving}
-                  className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink has-checked:border-brand has-checked:bg-brand-soft xl:justify-center xl:px-2"
+                  className="flex h-(--button-height) cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold text-ink has-checked:border-brand has-checked:bg-brand-soft xl:justify-center xl:px-2"
                 >
                   <input
                     id={ids.driving}
@@ -262,7 +262,7 @@ export function FormulaLinesEditor({ lines, onChange, newKey, defaultVatRate, er
                   <button
                     type="button"
                     onClick={() => remove(i)}
-                    className="flex size-11 items-center justify-center rounded-xl text-ink-subtle transition-colors hover:bg-danger-soft hover:text-danger"
+                    className="az-btn-icon text-ink-subtle transition-colors hover:bg-danger-soft hover:text-danger"
                     aria-label={`Retirer la ligne ${n}${line.label ? ` « ${line.label} »` : ""}`}
                   >
                     <Trash2 className="size-4.5" aria-hidden />

@@ -85,7 +85,7 @@ export function SlotPicker({ slots, dayLabel, instructorId, instructorName, offi
               <label
                 key={slot.start}
                 className={cn(
-                  "flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors",
+                  "flex min-h-(--button-height) cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-colors",
                   checked ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-line-strong bg-surface hover:border-brand/60",
                 )}
               >
@@ -126,7 +126,6 @@ export function SlotPicker({ slots, dayLabel, instructorId, instructorName, offi
       )}
 
       <SubmitButton
-        size="lg"
         fullWidth
         disabled={!chosen}
         className="mt-4"

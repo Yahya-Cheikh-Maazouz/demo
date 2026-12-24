@@ -19,7 +19,7 @@ export async function CallAgencyButton() {
       href={`tel:${tenant.phone.replace(/\s/g, "")}`}
       aria-label={`Appeler l'auto-école (${tenant.phone})`}
       title={`Appeler l'auto-école · ${tenant.phone}`}
-      className="flex size-11 shrink-0 items-center justify-center rounded-xl text-brand transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
+      className="flex size-(--button-height) shrink-0 items-center justify-center rounded-xl text-brand transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20"
     >
       <Phone className="size-6" strokeWidth={1.9} aria-hidden />
     </a>
@@ -48,7 +48,7 @@ export function AccountMenu({ name, initials, role, subtitle, home, links = [], 
       <summary
         aria-label={`Menu du compte de ${name}`}
         title="Mon compte"
-        className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 [&::-webkit-details-marker]:hidden sm:gap-2.5 sm:px-2"
+        className="flex min-h-(--button-height) cursor-pointer list-none items-center gap-2 rounded-xl px-1.5 text-left transition-colors hover:bg-subtle focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 [&::-webkit-details-marker]:hidden sm:gap-2.5 sm:px-2"
       >
         <span className={`hidden min-w-0 text-right ${{ sm: "sm:block", lg: "lg:block", xl: "xl:block" }[nameFrom]}`}>
           <span className="block max-w-40 truncate text-sm font-semibold text-ink">{name}</span>

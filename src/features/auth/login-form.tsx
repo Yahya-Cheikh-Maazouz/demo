@@ -105,7 +105,7 @@ export function LoginForm({
             )
           }
         />
-        <SubmitButton size="lg" fullWidth pendingLabel="Connexion…" className="mt-2">
+        <SubmitButton fullWidth pendingLabel="Connexion…" className="mt-2">
           Se connecter
         </SubmitButton>
       </form>

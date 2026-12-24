@@ -26,7 +26,7 @@ function FieldSkeleton({ hint }: { hint?: boolean }) {
   return (
     <div className="space-y-1.5">
       <Skeleton className="h-5 w-24" />
-      <Skeleton className="h-12 w-full rounded-xl" />
+      <Skeleton className="h-(--button-height) w-full rounded-xl" />
       {hint && <Skeleton className="h-4 w-3/4" />}
     </div>
   );
@@ -36,7 +36,7 @@ export function ContactSectionSkeleton() {
   return (
     <CardBody>
       <LoadingLabel>Chargement de vos coordonnées…</LoadingLabel>
-      <div className="max-w-xl space-y-5">
+      <div className="space-y-4">
         <FieldSkeleton hint />
         <div className="grid gap-5 sm:grid-cols-2">
           <FieldSkeleton hint />
@@ -46,11 +46,11 @@ export function ContactSectionSkeleton() {
         <div className="grid gap-5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
           <div className="space-y-1.5">
             <Skeleton className="h-5 w-24" />
-            <Skeleton className="h-12 w-full max-w-44 rounded-xl sm:max-w-none" />
+            <Skeleton className="h-(--button-height) w-full max-w-44 rounded-lg" />
           </div>
           <FieldSkeleton />
         </div>
-        <Skeleton className="h-12 w-full rounded-xl sm:w-36" />
+        <Skeleton className="h-(--button-height) w-full rounded-xl sm:w-36" />
       </div>
     </CardBody>
   );

@@ -81,7 +81,7 @@ export function MonthGrid({
                 "flex min-h-20 min-w-0 flex-col gap-1 border-line p-1 sm:min-h-36 sm:p-1.5",
                 index % 7 !== 0 && "border-l",
                 index >= 7 && "border-t",
-                inMonth ? (isToday ? "bg-brand-soft/40" : "bg-surface") : "bg-canvas",
+                inMonth ? (isToday ? "bg-brand-soft/40" : "bg-surface") : "bg-subtle",
               )}
             >
               <span className="flex items-center justify-between gap-1">

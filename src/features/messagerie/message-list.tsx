@@ -115,7 +115,7 @@ function FolderSwitch({
                 onClick={(event) => select(event, item.view)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150",
+                  "flex h-(--button-height) items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-[background-color,color,box-shadow] duration-150",
                   active ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:bg-surface/60 hover:text-ink",
                 )}
               >

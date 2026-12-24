@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 
 export default function InvoiceNotFound() {
   return (
-    <Card className="mx-auto flex max-w-xl flex-col items-center px-6 py-12 text-center">
+    <Card className="flex flex-col items-center px-6 py-12 text-center">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-subtle text-ink-subtle">
         <FileQuestion className="size-6" aria-hidden />
       </span>

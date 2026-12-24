@@ -11,7 +11,7 @@ import { formatCurrency, formatRelativeDay, formatTime } from "@/lib/format";
 import type { PlatformSchool, SubscriptionStatus } from "@/lib/types";
 import { filterSchools, schoolsHref, type SchoolQuery, type SchoolStatusFilter } from "./school-filters";
 
-const SEARCH_INPUT = inputStyles.replace("px-3.5", "pr-3.5 pl-11");
+const SEARCH_INPUT = cn(inputStyles, "pl-10");
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
@@ -78,7 +78,7 @@ export function SchoolList({
             className={SEARCH_INPUT}
           />
         </div>
-        <Button type="submit" variant="secondary" size="lg">
+        <Button type="submit" variant="secondary">
           Rechercher
         </Button>
       </form>
@@ -93,7 +93,7 @@ export function SchoolList({
                   href={schoolsHref({ status: key, q: query.q })}
                   aria-current={active ? "true" : undefined}
                   className={cn(
-                    "inline-flex h-11 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
+                    "az-btn transition-colors",
                     active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
                   )}
                 >

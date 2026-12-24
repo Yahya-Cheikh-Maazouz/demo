@@ -62,7 +62,7 @@ export default function EvaluationBilanPage() {
       <Suspense
         fallback={
           <>
-            <Skeleton className="mb-6 h-11 w-full rounded-xl sm:w-64" />
+            <Skeleton className="mb-6 h-(--button-height) w-full rounded-xl sm:w-64" />
             <BilanDocumentSkeleton />
           </>
         }

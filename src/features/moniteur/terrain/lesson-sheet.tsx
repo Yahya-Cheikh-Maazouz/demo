@@ -186,7 +186,7 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
         {/* Confirmations of the online actions (request, AFFI, émargement): it brings its own margin. */}
         <InstructorFeedbackRegion />
 
-        <div className="grid items-start gap-4 sm:gap-5 xl:pointer-fine:grid-cols-2 xl:[&>[role=tabpanel]]:col-span-full">
+        <div className="grid items-start gap-3 xl:pointer-fine:grid-cols-[minmax(0,1fr)_17rem] xl:[&>[role=tabpanel]]:col-span-full">
           <StudentCard
             lesson={lesson}
             student={student}

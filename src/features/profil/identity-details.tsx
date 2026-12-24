@@ -60,7 +60,7 @@ export function IdentityDetailsSkeleton() {
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="space-y-1.5">
             <Skeleton className="h-4 w-20" />
-            <Skeleton className={i === 0 ? "h-10 w-28" : "h-5 w-24"} />
+            <Skeleton className={i === 0 ? "h-(--button-height) w-28" : "h-5 w-24"} />
           </div>
         ))}
       </div>

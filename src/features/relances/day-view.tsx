@@ -10,9 +10,8 @@ import { answerReplyAction, callDoneAction, notPaidAction, postponeAction, reply
 import { PreparationDialog } from "./preparation-dialog";
 import { compact, CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, useRun } from "./ui";
 
-const CARD = "rounded-xl border border-line-strong bg-surface";
+const CARD = "rounded-xl border border-line bg-surface shadow-card";
 const NAME = "font-semibold text-ink hover:text-brand";
-const TASK_BUTTON = "min-h-[26px] px-2";
 
 const fileHref = (studentId: string, tab?: string) => `/gestion/eleves/${studentId}${tab ? `?onglet=${tab}` : ""}`;
 
@@ -32,7 +31,7 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
     <div className="space-y-2">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-2xl leading-7 font-bold tracking-tight text-ink">Relances du jour</h1>
+          <h1 data-bar-title="" className="text-2xl leading-7 font-bold tracking-tight text-ink">Relances du jour</h1>
           <p className="mt-1 text-[13px] text-ink">
             {day.enabled
               ? "L’application prépare le message. Vous l’envoyez depuis votre messagerie, puis vous confirmez."
@@ -46,9 +45,9 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
         )}
       </header>
 
-      <dl className="grid grid-cols-2 gap-[7px] pt-1 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
         {counters.map(([count, label]) => (
-          <div key={label} className="flex min-h-[34px] flex-row-reverse items-center justify-end gap-2 rounded-lg border border-line-strong bg-surface px-3">
+          <div key={label} className="flex min-h-10 flex-row-reverse items-center justify-end gap-2 rounded-lg border border-line-strong bg-surface px-3">
             <dt className="text-[13px] text-ink-muted">{label}</dt>
             <dd className="text-base font-bold text-ink tabular-nums">{count}</dd>
           </div>
@@ -60,13 +59,13 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
       <ErrorNote>{error}</ErrorNote>
 
       {day.enabled && (
-        <section aria-label="Relances à envoyer" className={cn(CARD, "px-3 pt-0.5 pb-0.5")}>
+        <section aria-label="Relances à envoyer" className={cn(CARD, "overflow-hidden")}>
           {day.queue.length === 0
             ? <p className="px-2 py-5 text-center text-[13px] text-ink-muted">Rien à envoyer aujourd’hui.</p>
             : <TaskTable rows={day.queue} actions={(x) => (
                 <>
-                  <CompactButton tone="green" small className={TASK_BUTTON} aria-label={`${x.draft ? "Reprendre" : "Préparer"} la relance de ${x.name}`} onClick={() => setPreparing(x.caseId)}>{x.draft?.delivery === "ouvert" ? "Confirmer" : "Préparer"}</CompactButton>
-                  <CompactButton small className={TASK_BUTTON} disabled={pending} aria-label={`Reporter à demain la relance de ${x.name}`} onClick={() => run(() => postponeAction(x.caseId))}>Demain</CompactButton>
+                  <CompactButton tone="green" aria-label={`${x.draft ? "Reprendre" : "Préparer"} la relance de ${x.name}`} onClick={() => setPreparing(x.caseId)}>{x.draft?.delivery === "ouvert" ? "Confirmer" : "Préparer"}</CompactButton>
+                  <CompactButton disabled={pending} aria-label={`Reporter à demain la relance de ${x.name}`} onClick={() => run(() => postponeAction(x.caseId))}>Demain</CompactButton>
                 </>
               )} />}
         </section>
@@ -77,9 +76,9 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
           <TaskTable rows={day.toHandle} actions={(x) => (
             <>
               {x.kind === "appel"
-                ? <CompactButton tone="green" small className={TASK_BUTTON} onClick={() => setCalling(x)}>Appel effectué</CompactButton>
-                : <Link href={x.group === "evaluation" ? fileHref(x.studentId, "livret") : `${fileHref(x.studentId)}/modifier`} className={compact("green", true, TASK_BUTTON)}>{x.group === "evaluation" ? "Voir l’évaluation" : "Corriger la fiche"}</Link>}
-              <CompactButton small className={TASK_BUTTON} disabled={pending} aria-label={`Reporter à demain : ${x.name}`} onClick={() => run(() => postponeAction(x.caseId))}>Demain</CompactButton>
+                ? <CompactButton tone="green" onClick={() => setCalling(x)}>Appel effectué</CompactButton>
+                : <Link href={x.group === "evaluation" ? fileHref(x.studentId, "livret") : `${fileHref(x.studentId)}/modifier`} className={compact("green")}>{x.group === "evaluation" ? "Voir l’évaluation" : "Corriger la fiche"}</Link>}
+              <CompactButton disabled={pending} aria-label={`Reporter à demain : ${x.name}`} onClick={() => run(() => postponeAction(x.caseId))}>Demain</CompactButton>
             </>
           )} />
         </Section>
@@ -91,9 +90,9 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
             {day.payments.map((p) => (
               <li key={p.caseId} className="flex min-h-[42px] flex-wrap items-center justify-between gap-2 border-t border-line py-1.5 text-[13px]">
                 <span><strong className="font-semibold text-ink">{p.name}</strong> · {formatCurrency(p.amount, { round: true })} · {p.reference ? `facture ${p.reference}` : "aucune facture dans AutoZen"}</span>
-                <span className="flex gap-[7px]">
-                  <Link href={fileHref(p.studentId, "finances")} className={compact("white", false, "px-2")}>Voir la fiche</Link>
-                  <CompactButton className="px-2" disabled={pending} onClick={() => run(() => notPaidAction(p.caseId))}>Pas payé</CompactButton>
+                <span className="flex gap-2">
+                  <Link href={fileHref(p.studentId, "finances")} className={compact()}>Voir la fiche</Link>
+                  <CompactButton disabled={pending} onClick={() => run(() => notPaidAction(p.caseId))}>Pas payé</CompactButton>
                 </span>
               </li>
             ))}
@@ -104,7 +103,7 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
       {day.replies.length > 0 && <Replies replies={day.replies} />}
 
       {day.later.length > 0 && (
-        <details className={cn(CARD, "group px-4 py-3.5")}>
+        <details className={cn(CARD, "group p-3.5")}>
           <summary className="cursor-pointer text-[13px] font-semibold text-ink">Prochaines relances et relances arrêtées ({day.later.length})</summary>
           <ul className="mt-3">
             {day.later.map((x) => (
@@ -125,7 +124,7 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
 
 function Section({ id, title, help, children }: { id?: string; title: string; help?: string; children: ReactNode }) {
   return (
-    <section id={id} className={cn(CARD, "scroll-mt-20 px-4 pt-3 pb-3")}>
+    <section id={id} className={cn(CARD, "scroll-mt-20 p-3.5")}>
       <h2 className="text-lg leading-7 font-bold text-ink">{title}</h2>
       {help && <p className="mt-1 mb-2.5 text-[13px] text-ink">{help}</p>}
       {children}
@@ -133,13 +132,13 @@ function Section({ id, title, help, children }: { id?: string; title: string; he
   );
 }
 
-const HEAD = "px-2 text-left font-semibold";
+const HEAD = "px-2 first:pl-3.5 text-left font-semibold";
 
 function TaskTable<R extends ReminderQueueItem>({ rows, actions }: { rows: R[]; actions: (row: R) => ReactNode }) {
   return (
     <table className="w-full border-collapse text-[13px] max-md:block">
       <thead className="bg-[#f1f5f4] text-xs tracking-[0.03em] text-ink-muted uppercase max-md:hidden">
-        <tr className="h-7">
+        <tr className="h-10">
           <th scope="col" className={cn(HEAD, "w-[11.2%]")}>Élève</th>
           <th scope="col" className={cn(HEAD, "w-[27.5%]")}>Motif</th>
           <th scope="col" className={cn(HEAD, "w-[7.4%] whitespace-nowrap")}>À faire</th>
@@ -149,7 +148,7 @@ function TaskTable<R extends ReminderQueueItem>({ rows, actions }: { rows: R[]; 
       </thead>
       <tbody className="max-md:block">
         {rows.map((x) => (
-          <tr key={x.caseId} className="border-b border-line last:border-0 max-md:block max-md:py-2.5 md:h-[29px] md:[&>td]:px-2">
+          <tr key={x.caseId} className="border-b border-line last:border-0 max-md:block max-md:py-2.5 md:[&>td]:px-2 md:[&>td]:py-1 md:[&>td:first-child]:pl-3.5 md:[&>td:last-child]:pr-3.5 max-md:px-3.5">
             <td className="whitespace-nowrap max-md:block"><Link href={fileHref(x.studentId)} className={NAME}>{x.name}</Link></td>
             <td className="max-md:mt-1 max-md:block"><Tag tone={x.tone}>{x.summary}</Tag></td>
             <td className="whitespace-nowrap max-md:mt-1 max-md:block">{x.action}</td>
@@ -157,7 +156,7 @@ function TaskTable<R extends ReminderQueueItem>({ rows, actions }: { rows: R[]; 
               {x.draft && <Tag tone={x.draft.delivery === "echec" ? "danger" : "info"} className="mr-2">{DELIVERY_LABELS[x.draft.delivery]} · {x.draft.by}</Tag>}
               {x.others ?? (x.draft ? null : <span className="max-md:hidden">—</span>)}
             </td>
-            <td className="max-md:mt-2 max-md:block"><span className="flex gap-[3px] md:justify-end">{actions(x)}</span></td>
+            <td className="max-md:mt-2 max-md:block"><span className="flex gap-2 md:justify-end">{actions(x)}</span></td>
           </tr>
         ))}
       </tbody>
@@ -215,9 +214,9 @@ function Reply({ reply: r }: { reply: ReminderReply }) {
         {!r.handled && !answering && (
           <span className="flex gap-1.5">
             {r.address
-              ? <a href={`mailto:${encodeURIComponent(r.address)}?subject=${encodeURIComponent(`Re : ${r.subject}`)}`} className={compact("green", true)}>Répondre par e-mail</a>
-              : <CompactButton tone="green" small onClick={() => setAnswering(true)}>Répondre</CompactButton>}
-            <CompactButton small disabled={pending} onClick={() => run(() => replyHandledAction(r.id))}>Marquer traitée</CompactButton>
+              ? <a href={`mailto:${encodeURIComponent(r.address)}?subject=${encodeURIComponent(`Re : ${r.subject}`)}`} className={compact("green")}>Répondre par e-mail</a>
+              : <CompactButton tone="green" onClick={() => setAnswering(true)}>Répondre</CompactButton>}
+            <CompactButton disabled={pending} onClick={() => run(() => replyHandledAction(r.id))}>Marquer traitée</CompactButton>
           </span>
         )}
       </div>

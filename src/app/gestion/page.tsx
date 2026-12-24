@@ -41,7 +41,7 @@ const SECTION_PATHS: Record<StaffSection, string> = {
  * renders nothing, so the others share the row.
  */
 function CardRow({ children }: { children: ReactNode }) {
-  return <div className="grid gap-2 not-has-[.dashboard-card]:hidden lg:auto-cols-fr lg:grid-flow-col">{children}</div>;
+  return <div className="grid gap-3 not-has-[.dashboard-card]:hidden lg:auto-cols-fr lg:grid-flow-col">{children}</div>;
 }
 
 /** The client's aligned rows: the lessons (two thirds) beside the coming exams, then the three action cards. */
@@ -80,7 +80,7 @@ async function HomeOrFirstSection() {
 
   return (
     <DashboardToastProvider>
-      <div className="grid gap-2 first:-mt-4 lg:first:-mt-1">
+      <div className="grid gap-3">
         <Suspense fallback={<DashboardGreetingSkeleton />}>
           <DashboardGreeting />
         </Suspense>
@@ -127,7 +127,7 @@ async function HomeOrFirstSection() {
 /** The whole page while the person's rights are read: the same blocks, in the same places. */
 function HomeSkeleton() {
   return (
-    <div className="grid gap-2 first:-mt-4 lg:first:-mt-1">
+    <div className="grid gap-3">
       <DashboardGreetingSkeleton />
       <KpiTilesSkeleton />
       <ActivityCards

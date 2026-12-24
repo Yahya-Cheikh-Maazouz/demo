@@ -48,7 +48,7 @@ export async function SettingsNav({ active }: { active: SettingsSection }) {
                 href={`/gestion/reglages?section=${section}`}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none",
+                  "flex min-h-(--button-height) items-center gap-2.5 rounded-xl px-2 py-1.5 transition-colors focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none",
                   current ? "bg-[#e3f4ee]" : "hover:bg-subtle",
                 )}
               >

@@ -27,7 +27,7 @@ export function ReplanList({ lessons, open, onToggle, onOpenLesson }: ReplanList
         aria-expanded={open}
         aria-controls="a-replanifier-liste"
         onClick={onToggle}
-        className="inline-flex h-11 items-center lg:h-9 gap-1.5 rounded-full border border-warning/50 bg-warning-soft px-2 text-xs font-bold text-warning transition-colors hover:border-warning"
+        className="az-btn border border-warning/50 bg-warning-soft text-warning transition-colors hover:border-warning"
       >
         <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} aria-hidden />
         <CalendarClock className="size-3.5" aria-hidden />À replanifier ({lessons.length})

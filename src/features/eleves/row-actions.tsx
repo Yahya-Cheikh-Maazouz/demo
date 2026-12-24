@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Ellipsis, Pause, Play, Send, Zap } from "lucide-react";
+import { ArrowRight, Ellipsis, Pause, Play, Send, Zap } from "lucide-react";
 import { archiveAction, dossierAction, inactiveAction, pauseAction, pieceStatusAction, validateDossierAction } from "@/features/relances/actions";
 import { ManualDialog } from "@/features/relances/manual-dialog";
 import { PreparationDialog } from "@/features/relances/preparation-dialog";
@@ -47,29 +47,28 @@ export function RowActions({ student: s, auto, rights }: { student: RowStudent; 
   const close = () => setView((current) => (current === view ? null : current));
 
   return (
-    // Under 1440 px the last column is too narrow for both: « ··· » goes up beside the tag.
-    <div className="relative flex items-center justify-between gap-1.5">
-      <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <span className="lg:max-[1440px]:pr-8"><Tag tone="neutral">{tag}</Tag></span>
+    <div>
+      <p className="mb-1 truncate text-xs leading-4 font-medium text-ink-muted">{tag}</p>
+      <div className="flex items-center justify-between gap-1.5">
         {manual ? (
-          <CompactButton tone="green" small className="min-h-[27px] px-2!" aria-haspopup="dialog" onClick={() => setView("relance")}><Send className="size-3" aria-hidden />Relancer</CompactButton>
+          <CompactButton tone="green" aria-haspopup="dialog" onClick={() => setView("relance")}><Send className="size-3" aria-hidden />Relancer</CompactButton>
         ) : (followed && auto && (s.remindable || s.paused)) || s.state === "archive" ? (
-          <Link href={history} className={compact("white", true, "min-h-[27px] px-2! font-medium")}>Voir l’historique</Link>
+          <Link href={history} className={compact("white", "font-medium")}>Voir l’historique</Link>
         ) : (
-          <Link href={file} className={compact("white", true, "min-h-[27px] px-2! font-medium")}>Voir la fiche</Link>
+          <Link href={file} className={compact("white", "font-medium")}>Voir la fiche</Link>
         )}
-      </div>
       {rights.manage && (
         <button
           type="button"
           aria-haspopup="dialog"
           aria-label={`${auto && followed ? "Contrôle des relances" : "Centre d’actions"} de ${s.name}`}
           onClick={() => setView(auto && followed ? "controle" : "menu")}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink-muted shadow-[0_1px_2px_rgb(17_33_30/0.05)] transition-[color,background-color,border-color,scale] duration-150 hover:border-brand/40 hover:text-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 motion-safe:active:scale-[0.96] max-lg:size-11 lg:max-[1440px]:absolute lg:max-[1440px]:top-0 lg:max-[1440px]:right-0"
+          className="az-btn-icon shrink-0 border border-line-strong bg-surface text-ink-muted shadow-[0_1px_2px_rgb(17_33_30/0.05)] transition-[color,background-color,border-color,scale] duration-150 hover:border-brand/40 hover:text-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 motion-safe:active:scale-[0.96]"
         >
           <Ellipsis className="size-4" aria-hidden />
         </button>
       )}
+      </div>
       {view === "relance" && <ManualDialog studentId={s.id} onClose={close} />}
       {view === "forcer" && <PreparationDialog target={{ studentId: s.id }} onClose={close} />}
       {(view === "controle" || view === "suspendre") && <ReminderControl student={s} confirming={view === "suspendre"} go={setView} onClose={close} />}
@@ -119,11 +118,11 @@ function ReminderControl({ student: s, confirming, go, onClose }: { student: Row
         <DialogFooter>
           <CompactButton onClick={onClose}>Fermer</CompactButton>
           <CompactButton disabled={blocked !== null} aria-describedby={blocked ? "relance-bloquee" : undefined} onClick={() => go("forcer")}>
-            Forcer l’envoi <Zap className="size-3.5 fill-[#e8467c] text-[#e8467c]" aria-hidden />
+            <Zap className="size-4" aria-hidden />Forcer l’envoi
           </CompactButton>
           <CompactButton disabled={pending} onClick={() => (s.paused ? toggle() : go("suspendre"))}>
+            {s.paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
             {s.paused ? "Reprendre les relances" : "Suspendre les relances"}
-            {s.paused ? <Play className="size-3.5 fill-brand text-brand" aria-hidden /> : <Pause className="size-3.5 fill-info text-info" aria-hidden />}
           </CompactButton>
         </DialogFooter>
       )}
@@ -140,7 +139,7 @@ function Tile({ label, hint, href, onClick, danger }: { label: string; hint: str
         <span className={cn("block text-[13px] font-semibold", danger ? "text-danger" : "text-ink")}>{label}</span>
         <span className="block text-xs font-medium text-ink-subtle">{hint}</span>
       </span>
-      <span aria-hidden className={danger ? "text-danger" : "text-ink"}>→</span>
+      <ArrowRight className={cn("size-4 shrink-0", danger ? "text-danger" : "text-ink")} aria-hidden />
     </>
   );
   return <li>{href ? <Link href={href} className={TILE}>{content}</Link> : <button type="button" onClick={onClick} className={TILE}>{content}</button>}</li>;
@@ -259,7 +258,7 @@ function ReceivedDialog({ student: s, onClose }: { student: RowStudent; onClose:
           <legend className="mb-2 text-[13px] text-ink-muted">Quelle pièce avez-vous reçue ? Elle passe à « Reçu » et reste à contrôler.</legend>
           <div className="space-y-1.5">
             {waiting.map((p) => (
-              <label key={p.id} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border border-line-strong px-3 py-2 text-[13px] font-semibold has-checked:border-brand has-checked:bg-brand-soft">
+              <label key={p.id} className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-lg border border-line-strong px-3 py-2 text-[13px] font-semibold has-checked:border-brand has-checked:bg-brand-soft">
                 <input type="radio" name="piece" className="size-4 accent-brand" checked={pieceId === p.id} onChange={() => setPieceId(p.id)} />
                 <span className="flex-1">{p.label}</span>
                 <span className="font-medium text-ink-subtle">{PIECE_STATUS_LABELS[p.status]}</span>

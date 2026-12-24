@@ -94,10 +94,10 @@ export default function BillingDocumentPage({ params, searchParams }: Props) {
   const enrolled = searchParams.then((s) => s.inscrit === "1");
   const print = searchParams.then((s) => s.imprimer === "1");
   return (
-    <div data-billing-page className="mx-auto w-full max-w-4xl">
+    <div data-billing-page className="mx-auto w-full max-w-7xl">
       <style>{PRINT_CSS}</style>
       <BackLink href={LIST_PATH}>Devis et factures</BackLink>
-      <Suspense fallback={<Skeleton className="mb-6 h-11 w-full max-w-xl rounded-xl" />}>
+      <Suspense fallback={<Skeleton className="mb-6 h-(--button-height) w-full max-w-xl rounded-xl" />}>
         <Toolbar number={number} created={created} enrolled={enrolled} print={print} />
       </Suspense>
       <Suspense fallback={<BillingDocumentSkeleton />}>

@@ -66,7 +66,7 @@ export async function RdvPermisPanel({ tab, searchParams = {} }: Props) {
                   href={rdvPermisHref(t.tab)}
                   aria-current={t.tab === tab ? "page" : undefined}
                   className={cn(
-                    "-mb-px inline-flex h-11 items-center border-b-2 px-3 text-sm font-semibold transition-colors lg:h-9",
+                    "-mb-px inline-flex h-(--button-height) items-center border-b-2 px-3 text-sm font-semibold transition-colors",
                     t.tab === tab ? "border-brand text-brand" : "border-transparent text-ink-muted hover:border-line-strong hover:text-ink",
                   )}
                 >

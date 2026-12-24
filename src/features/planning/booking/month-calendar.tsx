@@ -50,7 +50,7 @@ function weeksOf(days: BookingMonth["days"]): Cell[][] {
 
 function MonthArrow({ href, direction, month }: { href: string | null; direction: "previous" | "next"; month: string }) {
   const Icon = direction === "previous" ? ChevronLeft : ChevronRight;
-  const classes = "flex size-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface";
+  const classes = "az-btn-icon shrink-0 border border-line bg-surface";
   if (!href) {
     return (
       <span className={cn(classes, "text-ink-subtle/40")} aria-hidden>

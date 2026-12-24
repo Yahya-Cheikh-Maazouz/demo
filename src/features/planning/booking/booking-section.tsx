@@ -29,7 +29,7 @@ const CREDIT_TONE: Record<BalanceState, string> = {
 /** « CRÉDIT DISPONIBLE 4 h »: the balance after reservations, as the API computes it. */
 function CreditPill({ credit }: { credit: BookingMonth["credit"] }) {
   return (
-    <p className="inline-flex shrink-0 items-center gap-2.5 self-start h-12 rounded-xl border border-line bg-surface px-3.5 shadow-sm lg:mt-0 lg:h-9 lg:px-2">
+    <p className="inline-flex shrink-0 items-center gap-2.5 self-start h-(--button-height) rounded-lg border border-line bg-surface px-3 lg:mt-0">
       <Clock3 className="size-4 shrink-0 text-brand" aria-hidden />
       <span className="text-[11px] font-bold tracking-[0.12em] text-ink-subtle uppercase">Crédit disponible</span>
       <strong className={cn("text-lg leading-none font-extrabold tabular-nums", CREDIT_TONE[credit.state])}>
@@ -234,12 +234,12 @@ export function BookingSectionSkeleton() {
           {[0, 1].map((i) => (
             <div key={i}>
               <Skeleton className="h-3 w-20" />
-              <Skeleton className="mt-1.5 h-12 rounded-xl" />
+              <Skeleton className="mt-1.5 h-(--button-height) rounded-xl" />
               <Skeleton className="mt-1.5 h-3 w-40" />
             </div>
           ))}
         </div>
-        <Skeleton className="h-12 w-52 rounded-xl lg:mt-6" />
+        <Skeleton className="h-(--button-height) w-52 rounded-xl lg:mt-6" />
       </div>
       <div className="@container mt-5 rounded-2xl border border-line p-3 sm:p-5">
         <div className="flex items-start gap-3">

@@ -337,7 +337,7 @@ function SelectedFile({
           onClick={onRemove}
           disabled={pending}
           aria-label={`Retirer le fichier ${file.name}`}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-subtle transition-colors hover:bg-surface hover:text-ink disabled:opacity-50"
+          className="az-btn-icon shrink-0 text-ink-subtle transition-colors hover:bg-surface hover:text-ink disabled:opacity-50"
         >
           <X className="size-5" aria-hidden />
         </button>

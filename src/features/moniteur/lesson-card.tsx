@@ -11,7 +11,7 @@ import { LessonLightIndicator } from "./lesson-light";
 import { TO_SIGN_META, instructorStatusMeta, isToSign } from "./lesson-status";
 
 /** Big touch target of the cards (the instructor uses the phone in the car, with one hand). */
-export const bigButton = "h-14 rounded-2xl text-base";
+export const bigButton = "min-h-14 text-base pc:min-h-(--button-height) pc:text-[13px]";
 
 /** "tel:0612345690" */
 export const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
@@ -127,7 +127,7 @@ export function InstructorLessonCard({ lesson, now }: { lesson: InstructorLesson
 
       <div className="mt-4 grid grid-cols-2 gap-2">
         {cancelled ? (
-          <Link href={href} className={buttonStyles({ variant: "secondary", size: "lg", className: cn(bigButton, "col-span-2") })}>
+          <Link href={href} className={buttonStyles({ variant: "secondary", className: cn(bigButton, "col-span-2") })}>
             Voir la fiche
             <span className="sr-only"> de la leçon {deName(name)}</span>
             <ChevronRight className="size-5" aria-hidden />
@@ -139,7 +139,6 @@ export function InstructorLessonCard({ lesson, now }: { lesson: InstructorLesson
                 href={telHref(call.phone)}
                 className={buttonStyles({
                   variant: toSign || lesson.status === "effectue" ? "secondary" : "primary",
-                  size: "lg",
                   // The guardian's button says who it calls: it needs the whole row.
                   className: cn(bigButton, viaGuardian && "col-span-2"),
                 })}
@@ -153,7 +152,6 @@ export function InstructorLessonCard({ lesson, now }: { lesson: InstructorLesson
               href={href}
               className={buttonStyles({
                 variant: toSign ? "primary" : "secondary",
-                size: "lg",
                 // Alone on its row when the guardian's button takes the whole row, or without any number.
                 className: cn(bigButton, (viaGuardian || !call) && "col-span-2"),
               })}

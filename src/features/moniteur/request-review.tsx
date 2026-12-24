@@ -76,14 +76,12 @@ export function RequestReview({ lessonId, studentName, summary, className }: Req
       <form action={formAction} className="grid grid-cols-2 gap-2 xl:pointer-fine:flex xl:pointer-fine:flex-wrap">
         <input type="hidden" name="lessonId" value={lessonId} />
         <input type="hidden" name="decision" value="accepte" />
-        <OnlineSubmitButton size="lg" className="h-14 rounded-2xl text-base" icon={<CalendarCheck className="size-5" aria-hidden />} pendingLabel="Confirmation…">
+        <OnlineSubmitButton icon={<CalendarCheck className="size-5" aria-hidden />} pendingLabel="Confirmation…">
           Confirmer
           <span className="sr-only"> la demande {deName(studentName)}</span>
         </OnlineSubmitButton>
         <Button
           variant="secondary"
-          size="lg"
-          className="h-14 rounded-2xl text-base"
           icon={<CalendarX className="size-5" aria-hidden />}
           aria-haspopup="dialog"
           disabled={!online}
@@ -149,11 +147,11 @@ function RefuseForm({
           </Alert>
         </div>
       )}
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" size="lg" onClick={onCancel}>
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onCancel}>
           Garder la demande
         </Button>
-        <OnlineSubmitButton variant="danger" size="lg" icon={<CalendarX className="size-5" aria-hidden />} pendingLabel="Refus…">
+        <OnlineSubmitButton variant="danger" icon={<CalendarX className="size-5" aria-hidden />} pendingLabel="Refus…">
           Refuser la demande
         </OnlineSubmitButton>
       </div>

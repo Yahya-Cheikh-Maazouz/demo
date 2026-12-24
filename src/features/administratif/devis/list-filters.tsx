@@ -39,7 +39,7 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
               className={cn(inputStyles, "pl-10")}
             />
           </div>
-          <Button type="submit" variant="secondary" size="lg" aria-label="Rechercher" className="px-4">
+          <Button type="submit" variant="secondary" aria-label="Rechercher">
             <Search className="size-4 sm:hidden" aria-hidden />
             <span className="hidden sm:inline">Rechercher</span>
           </Button>
@@ -57,7 +57,7 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
           ))}
         </select>
       </div>
-      <label className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-xl px-1 text-sm font-semibold text-ink sm:col-span-2 lg:col-span-1">
+      <label className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl px-1 text-sm font-semibold text-ink sm:col-span-2 lg:col-span-1">
         <input type="checkbox" name="annulees" value="1" defaultChecked={query.showCancelled} onChange={submit} className="size-5 accent-brand" />
         Afficher les factures annulées
       </label>

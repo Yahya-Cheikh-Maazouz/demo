@@ -19,7 +19,7 @@ const NEXT: Record<BillingPeriodUnit, string> = { jour: "Jour suivant", mois: "M
 
 const chip = (active: boolean) =>
   cn(
-    "inline-flex h-11 items-center rounded-xl px-3.5 text-sm font-semibold transition-colors",
+    "az-btn transition-colors",
     active ? "bg-ink text-surface" : "text-ink-muted hover:bg-subtle hover:text-ink",
   );
 
@@ -37,13 +37,13 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
   return (
     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-center gap-1">
-        <Link href={at({ date: shiftPeriod(query.unit, query.date, -1) })} aria-label={PREVIOUS[query.unit]} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-subtle">
+        <Link href={at({ date: shiftPeriod(query.unit, query.date, -1) })} aria-label={PREVIOUS[query.unit]} className="az-btn-icon shrink-0 border border-line-strong bg-surface text-ink hover:bg-subtle">
           <ChevronLeft className="size-5" aria-hidden />
         </Link>
         <h2 className="min-w-0 flex-1 px-2 text-center text-lg font-extrabold tracking-[-0.02em] text-ink first-letter:uppercase sm:flex-none sm:text-xl" aria-live="polite">
           {periodLabel(query.unit, query.date)}
         </h2>
-        <Link href={at({ date: shiftPeriod(query.unit, query.date, 1) })} aria-label={NEXT[query.unit]} className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-subtle">
+        <Link href={at({ date: shiftPeriod(query.unit, query.date, 1) })} aria-label={NEXT[query.unit]} className="az-btn-icon shrink-0 border border-line-strong bg-surface text-ink hover:bg-subtle">
           <ChevronRight className="size-5" aria-hidden />
         </Link>
       </div>
@@ -63,7 +63,7 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
               <Link
                 href={at({ unit, date: today })}
                 aria-current={isCurrent(unit) ? "true" : undefined}
-                className={cn("inline-flex h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft", isCurrent(unit) && "bg-brand-soft")}
+                className={cn("az-btn text-brand hover:bg-brand-soft", isCurrent(unit) && "bg-brand-soft")}
               >
                 {label}
               </Link>
@@ -123,12 +123,12 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
       <div className="space-y-3 border-b border-line p-3">
         <PeriodNav query={query} today={today} />
         {query.unit === "annee" && <nav aria-label="Filtrer par mois" className="flex flex-wrap gap-1.5">
-          <Link href={listHref({ ...query, month: undefined, page: 1 })} aria-current={!query.month ? "true" : undefined} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold", !query.month ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>Toute l’année <span className={!query.month ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.reduce((sum, value) => sum + value, 0) ?? count}</span></Link>
+          <Link href={listHref({ ...query, month: undefined, page: 1 })} aria-current={!query.month ? "true" : undefined} className={cn("az-btn", !query.month ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>Toute l’année <span className={!query.month ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.reduce((sum, value) => sum + value, 0) ?? count}</span></Link>
           {Array.from({ length: 12 }, (_, index) => {
             const month = index + 1;
             const label = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2020, index, 1))).replace(".", "");
             const active = query.month === month;
-            return <Link key={month} href={listHref({ ...query, month, page: 1 })} aria-current={active ? "true" : undefined} className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold capitalize", active ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>
+            return <Link key={month} href={listHref({ ...query, month, page: 1 })} aria-current={active ? "true" : undefined} className={cn("az-btn capitalize", active ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>
               {label}<span className={active ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.[index] ?? 0}</span>
             </Link>;
           })}
@@ -213,8 +213,8 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
       {count > 20 && <nav aria-label="Pages de documents" className="flex items-center justify-between border-t border-line px-3 py-2.5">
         <p className="text-xs font-medium text-ink-muted">Page {page} sur {pageCount}</p>
         <div className="flex gap-2">
-          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={listHref({ ...query, page: Math.max(1, page - 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
-          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={listHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
+          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={listHref({ ...query, page: Math.max(1, page - 1) })} className={cn("az-btn border border-line", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
+          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={listHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("az-btn border border-line", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
         </div>
       </nav>}
     </Card>
@@ -227,14 +227,14 @@ export function DocumentListSkeleton() {
       <LoadingLabel>Chargement des devis et factures…</LoadingLabel>
       <div className="space-y-3 border-b border-line p-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:justify-between">
-          <Skeleton className="h-11 w-full max-w-72 rounded-xl" />
-          <Skeleton className="h-11 w-full max-w-md rounded-xl" />
+          <Skeleton className="h-(--button-height) w-full max-w-72 rounded-xl" />
+          <Skeleton className="h-(--button-height) w-full max-w-md rounded-xl" />
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
       <div className="flex justify-between px-3 pt-3">
         <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-11 w-28 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-28 rounded-xl" />
       </div>
       <div className="divide-y divide-line px-3">
         {[0, 1, 2, 3, 4].map((i) => (
@@ -245,7 +245,7 @@ export function DocumentListSkeleton() {
               <Skeleton className="h-4 w-64 max-w-full" />
             </div>
             <Skeleton className="h-6 w-24" />
-            <Skeleton className="size-11 rounded-xl" />
+            <Skeleton className="size-(--button-height) rounded-xl" />
           </div>
         ))}
       </div>

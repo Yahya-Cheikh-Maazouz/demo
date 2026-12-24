@@ -31,7 +31,7 @@ export function MessagingSkeleton() {
         <ul className="mt-4 divide-y divide-line border-t border-line">
           {[0, 1, 2].map((i) => (
             <li key={i} className="flex items-start gap-3 px-5 py-4">
-              <Skeleton className="size-10 rounded-full" />
+              <Skeleton className="size-(--button-height) rounded-full" />
               {/* Same line boxes as a loaded row: 16px eyebrow, 24px subject, 20px preview. */}
               <div className="min-w-0 flex-1">
                 <div className="flex h-4 items-center justify-between gap-3">
@@ -56,19 +56,19 @@ export function MessagingSkeleton() {
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-1">
             <div className="space-y-1.5">
               <TextLine className="w-24" />
-              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-(--button-height) w-full rounded-xl" />
               <TextLine className="w-56 max-w-full" />
             </div>
             <div className="space-y-1.5">
               <TextLine className="w-14" />
-              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-(--button-height) w-full rounded-xl" />
             </div>
           </div>
           <div className="space-y-1.5">
             <TextLine className="w-28" />
             <Skeleton className="h-40 w-full rounded-xl" />
           </div>
-          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-(--button-height) w-full rounded-xl" />
         </CardBody>
       </Card>
     </div>

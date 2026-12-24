@@ -15,10 +15,10 @@ export function FormSkeleton({ fields = 2, heading = false }: { fields?: number;
         {Array.from({ length: fields }, (_, i) => (
           <div key={i} className="space-y-2">
             <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-(--button-height) w-full rounded-xl" />
           </div>
         ))}
-        <Skeleton className="mt-2 h-12 w-full rounded-xl" />
+        <Skeleton className="mt-2 h-(--button-height) w-full rounded-xl" />
       </div>
     </div>
   );

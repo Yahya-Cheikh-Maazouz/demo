@@ -20,7 +20,7 @@ import type { ReminderRecipient } from "@/lib/student-reminders";
 /** How an e-mail leaves: from the school's own mailbox, or directly when it is connected. */
 export type MailSetup = { address: string | null; directSend: boolean };
 
-const FIELD = cn(inputStyles, "rounded-md px-2.5 text-[13px]!");
+const FIELD = inputStyles;
 const ROLES: Record<ReminderRecipient["role"], string> = { eleve: "élève", representant_legal: "représentant légal" };
 const TABS: Array<[ClaimChannel, string]> = [["sms", "SMS"], ["email", "Email"]];
 const reachable = (list: ReminderRecipient[]) => list.flatMap((r) => (r.problem || !r.address ? [] : [{ ...r, address: r.address }]));
@@ -39,9 +39,9 @@ function PendingRequest({ studentId, request: r, mail }: { studentId: string; re
       <p className="max-h-40 overflow-y-auto rounded-md border border-line bg-subtle/60 px-2.5 py-2 whitespace-pre-line text-ink-muted">{r.message}</p>
       <div className="flex flex-wrap gap-1.5">
         {email
-          ? <a href={gmailHref(to.map((x) => x.address), r.subject, r.message, mail.address)} target="_blank" rel="noopener noreferrer" className={compact("white", true)}>Ouvrir dans Gmail</a>
-          : to.map((x) => <a key={x.address} href={smsHref(x.address, r.message)} className={compact("white", true)}>Ouvrir le SMS{to.length > 1 && ` (${ROLES[x.role]})`}</a>)}
-        <CompactButton small onClick={() => navigator.clipboard?.writeText(r.message).then(() => setCopied(true), () => setCopied(false))}>{copied ? "Message copié" : "Copier le message"}</CompactButton>
+          ? <a href={gmailHref(to.map((x) => x.address), r.subject, r.message, mail.address)} target="_blank" rel="noopener noreferrer" className={compact()}>Ouvrir dans Gmail</a>
+          : to.map((x) => <a key={x.address} href={smsHref(x.address, r.message)} className={compact()}>Ouvrir le SMS{to.length > 1 && ` (${ROLES[x.role]})`}</a>)}
+        <CompactButton onClick={() => navigator.clipboard?.writeText(r.message).then(() => setCopied(true), () => setCopied(false))}>{copied ? "Message copié" : "Copier le message"}</CompactButton>
       </div>
       <p className="font-semibold text-ink">Le message est-il parti ?</p>
       <ErrorNote>{error}</ErrorNote>
@@ -109,9 +109,9 @@ function RequestForm({ dossier: d, target, onAll, mail, field }: { dossier: Stud
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); send(); }}>
       <p className="text-xs font-medium text-ink-muted">Aperçu de la demande · {plural(ids.length)}</p>
-      <div role="group" aria-label="Canal de la demande" className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-subtle p-1">
+      <div role="group" aria-label="Canal de la demande" className="mt-3 grid h-(--button-height) grid-cols-2 gap-1 rounded-lg bg-subtle p-[3px]">
         {TABS.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={channel === key} onClick={() => setChannel(key)} className={cn("min-h-8 rounded-md text-[13px] font-medium focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 max-lg:min-h-11", channel === key ? "bg-surface font-bold text-brand shadow-sm" : "text-ink-muted")}>{label}</button>
+          <button key={key} type="button" aria-pressed={channel === key} onClick={() => setChannel(key)} className={cn("rounded-md text-[13px] font-medium focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30", channel === key ? "bg-surface font-bold text-brand shadow-sm" : "text-ink-muted")}>{label}</button>
         ))}
       </div>
       <div className="mt-2.5 flex items-baseline justify-between gap-2">
@@ -122,7 +122,7 @@ function RequestForm({ dossier: d, target, onAll, mail, field }: { dossier: Stud
       {seen.changed && <p role="status" className="mt-2 rounded-md bg-brand-soft px-2 py-1.5 text-[13px] text-brand">{text.includes(about.list) ? "Message mis à jour : la liste des pièces a changé." : "La liste des pièces a changé : vérifiez votre message."}</p>}
       {channel === "email" && (
         <label className="mt-2 block text-xs font-medium text-ink-muted">Objet
-          <input value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} className={cn(FIELD, "mt-1 h-[34px]! min-h-[34px] max-lg:h-11!")} />
+          <input value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} className={cn(FIELD, "mt-1")} />
         </label>
       )}
       <label htmlFor={`${id}-message`} className="sr-only">Message</label>

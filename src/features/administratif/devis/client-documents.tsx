@@ -99,13 +99,13 @@ export function ClientDocumentsCard({
                       {status.label}
                     </Badge>
                     {pending ? (
-                      <ButtonLink href={hrefOf(doc.number)} size="md" className="w-full sm:w-auto" icon={<FilePen className="size-4" aria-hidden />}>
+                      <ButtonLink href={hrefOf(doc.number)} className="w-full sm:w-auto" icon={<FilePen className="size-4" aria-hidden />}>
                         Lire et signer<span className="sr-only"> le devis {doc.number}</span>
                       </ButtonLink>
                     ) : (
                       <Link
                         href={hrefOf(doc.number)}
-                        className="inline-flex h-11 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft sm:justify-self-end"
+                        className="az-btn text-brand hover:bg-brand-soft sm:justify-self-end"
                       >
                         Voir<span className="sr-only">{` ${doc.kind === "devis" ? "le devis" : doc.kind === "facture" ? "la facture" : "l'avoir"} ${doc.number}`}</span>
                         <ChevronRight className="size-4" aria-hidden />

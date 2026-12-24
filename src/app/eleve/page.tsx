@@ -48,8 +48,7 @@ export default function StudentHomePage() {
             Bonjour{" "}
             <Suspense fallback={<StudentFirstNameSkeleton />}>
               <StudentFirstName />
-            </Suspense>{" "}
-            <span aria-hidden>👋</span>
+            </Suspense>
           </>
         }
         description="Prêt(e) pour la prochaine étape ?"

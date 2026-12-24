@@ -70,7 +70,7 @@ export default async function SettingsPage({
   const requested = settingsSectionOf((await searchParams).section);
 
   return (
-    <div data-white-page className="mx-auto max-w-[1388px] 2xl:px-9">
+    <div>
       <LegacySettingsHashRedirect />
       <PageHeader title="Réglages de l’agence" description="Chaque réglage enregistré s’applique aussitôt au planning, aux documents et à l’espace des élèves." />
       <Suspense

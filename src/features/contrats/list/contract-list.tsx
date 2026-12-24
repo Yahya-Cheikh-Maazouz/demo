@@ -28,7 +28,7 @@ import { ContractListFilters } from "./list-filters";
 
 const chip = (active: boolean) =>
   cn(
-    "inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors",
+    "az-btn transition-colors",
     active ? "bg-brand text-on-brand shadow-sm" : "border border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
   );
 
@@ -76,7 +76,7 @@ function PeriodNav({ list }: { list: ContractListData }) {
       <Link
         href={at(shiftPeriod(query.period, query.date, -1))}
         aria-label={`${unit} précédent${query.period === "annee" ? "e" : ""}`}
-        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-subtle"
+        className="az-btn-icon shrink-0 border border-line-strong bg-surface text-ink hover:bg-subtle"
       >
         <ChevronLeft className="size-5" aria-hidden />
       </Link>
@@ -86,7 +86,7 @@ function PeriodNav({ list }: { list: ContractListData }) {
       <Link
         href={at(shiftPeriod(query.period, query.date, 1))}
         aria-label={`${unit} suivant${query.period === "annee" ? "e" : ""}`}
-        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-subtle"
+        className="az-btn-icon shrink-0 border border-line-strong bg-surface text-ink hover:bg-subtle"
       >
         <ChevronRight className="size-5" aria-hidden />
       </Link>
@@ -105,7 +105,7 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
   return (
     <Card>
       <div className="space-y-3 border-b border-line p-3">
-        <nav aria-label="Statut des contrats" className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+        <nav aria-label="Statut des contrats" className="overflow-x-auto">
           <ul className="flex w-max gap-2">
             {STATUS_FILTERS.map(({ key, label }) => {
               const active = query.status === key;
@@ -213,8 +213,8 @@ export function ContractList({ list, createAction }: { list: ContractListData; c
       {count > 20 && <nav aria-label="Pages de contrats" className="flex items-center justify-between border-t border-line px-3 py-2.5">
         <p className="text-xs font-medium text-ink-muted">Page {page} sur {pageCount}</p>
         <div className="flex gap-2">
-          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={contractListHref({ ...query, page: Math.max(1, page - 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
-          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={contractListHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("inline-flex min-h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
+          <Link aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} href={contractListHref({ ...query, page: Math.max(1, page - 1) })} className={cn("az-btn border border-line", page <= 1 ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Précédent</Link>
+          <Link aria-disabled={page >= pageCount} tabIndex={page >= pageCount ? -1 : undefined} href={contractListHref({ ...query, page: Math.min(pageCount, page + 1) })} className={cn("az-btn border border-line", page >= pageCount ? "pointer-events-none opacity-40" : "hover:bg-subtle")}>Suivant</Link>
         </div>
       </nav>}
     </Card>
@@ -228,14 +228,14 @@ export function ContractListSkeleton() {
       <div className="space-y-3 border-b border-line p-3">
         <div className="flex gap-2">
           {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-11 w-24 rounded-xl" />
+            <Skeleton key={i} className="h-(--button-height) w-24 rounded-xl" />
           ))}
         </div>
         <Skeleton className="h-[4.75rem] w-full rounded-xl" />
       </div>
       <div className="flex justify-between px-3 pt-3">
         <Skeleton className="h-5 w-32" />
-        <Skeleton className="h-11 w-28 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-28 rounded-xl" />
       </div>
       <div className="divide-y divide-line px-3">
         {[0, 1, 2].map((i) => (

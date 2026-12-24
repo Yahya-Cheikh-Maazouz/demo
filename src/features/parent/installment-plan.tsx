@@ -203,7 +203,7 @@ function PaymentConfirmation({
         action={
           <a
             href="#factures"
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-subtle"
+            className="az-btn border border-line-strong bg-surface text-ink hover:bg-subtle"
           >
             <ReceiptText className="size-4" aria-hidden />
             Voir les factures

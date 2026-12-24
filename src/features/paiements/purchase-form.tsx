@@ -137,7 +137,6 @@ export function PurchaseForm({ packs }: { packs: HourPack[] }) {
           </div>
           <Button
             type="submit"
-            size="lg"
             className="w-full sm:w-auto"
             icon={<Lock className="size-4" aria-hidden />}
             aria-haspopup="dialog"

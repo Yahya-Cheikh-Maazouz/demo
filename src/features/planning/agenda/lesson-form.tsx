@@ -26,7 +26,7 @@ import { useDraftCheck } from "./lesson-form/use-draft-check";
 import type { PlanningPermissions } from "./planning-permissions";
 
 /** 36px fields from `lg`: the whole form holds in a laptop screen, without scrolling the dialog. */
-const fieldStyles = cn(inputStyles, "lg:h-9");
+const fieldStyles = inputStyles;
 
 /**
  * How the form opens. `create`: from « + Nouveau RDV » (the displayed day), a free slot of the
@@ -532,7 +532,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
                   <label
                     key={option.value}
                     className={cn(
-                      "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold text-ink transition-colors lg:min-h-9",
+                      "flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold text-ink transition-colors",
                       v.status === option.value ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle",
                     )}
                   >
@@ -609,7 +609,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
             {codeAlone ? (
               <div>
                 <p className="text-sm font-semibold text-ink">Type de séance</p>
-                <p className="mt-1.5 flex h-11 items-center gap-2 rounded-xl border border-line bg-subtle px-3.5 lg:h-9 text-base font-semibold text-ink">
+                <p className="mt-1.5 flex h-(--input-height) items-center gap-2 rounded-lg border border-line bg-subtle px-3 text-sm font-semibold text-ink">
                   <School className="size-4 text-ink-subtle" aria-hidden />
                   En salle
                 </p>
@@ -715,7 +715,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               aria-expanded={optionsOpen}
               aria-controls={ids.options}
               onClick={() => setOptionsOpen((o) => !o)}
-              className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3.5 py-2 text-left lg:min-h-9 hover:bg-subtle"
+              className="flex min-h-(--button-height) w-full items-center gap-3 rounded-2xl px-3.5 py-2 text-left hover:bg-subtle"
             >
               <SlidersHorizontal className="size-4 shrink-0 text-ink-subtle" aria-hidden />
               <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-2">
@@ -911,10 +911,10 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
               Enregistrement bloqué : voir pourquoi
             </button>
           )}
-          <Button variant="secondary" className="lg:h-9" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose}>
             Annuler
           </Button>
-          <SubmitButton className="lg:h-9" disabled={saveDisabled} aria-describedby={saveDisabled ? ids.availability : undefined} pendingLabel="Enregistrement…">
+          <SubmitButton disabled={saveDisabled} aria-describedby={saveDisabled ? ids.availability : undefined} pendingLabel="Enregistrement…">
             {submitLabel}
           </SubmitButton>
         </div>

@@ -37,13 +37,13 @@ export function ImpactedLessons({ lessons, labelledBy, rule, onReplaced }: { les
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Link
                   href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=edit`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-bold text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand"
+                  className="az-btn border border-line-strong bg-surface text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand"
                 >
                   <UserRound className="size-3.5" aria-hidden /> Modifier le rendez-vous
                 </Link>
                 <Link
                   href={`/gestion/planning?vue=jour&date=${encodeURIComponent(lesson.start.slice(0, 10))}&rdv=${encodeURIComponent(lesson.lessonId)}&action=replanifier`}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand px-2.5 text-xs font-bold text-on-brand hover:bg-brand-strong"
+                  className="az-btn bg-brand text-on-brand hover:bg-brand-strong"
                 >
                   <CalendarSync className="size-3.5" aria-hidden /> Replanifier
                 </Link>

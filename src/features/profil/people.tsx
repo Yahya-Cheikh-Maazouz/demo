@@ -9,7 +9,7 @@ function ContactLink({ href, icon: Icon, label, value }: { href: string; icon: L
   return (
     <a
       href={href}
-      className="-mx-2 flex min-h-12 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-subtle"
+      className="-mx-2 flex min-h-(--button-height) items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-subtle"
     >
       <Icon className="size-4 shrink-0 text-ink-subtle" aria-hidden />
       <span className="sr-only">{label} : </span>
@@ -75,7 +75,7 @@ export function ReferentInstructorSkeleton() {
   return (
     <CardBody className="flex items-center gap-3">
       <LoadingLabel>Chargement de votre moniteur·rice référent·e…</LoadingLabel>
-      <Skeleton className="size-10 rounded-full" />
+      <Skeleton className="size-(--button-height) rounded-full" />
       <div className="space-y-1.5">
         <Skeleton className="h-5 w-32" />
         <Skeleton className="h-4 w-36" />

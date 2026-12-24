@@ -25,7 +25,7 @@ export function AvailabilitySectionSkeleton() {
       {DAYS.map((day) => (
         <DayFrame key={day} day={day} count={<Skeleton className="inline-block h-3 w-12" />}>
           <Skeleton className="h-5 w-full rounded-full" />
-          <Skeleton className="mt-[1.4rem] h-10 w-24 rounded-full sm:h-6" />
+          <Skeleton className="mt-[1.4rem] h-(--button-height) w-24 rounded-full" />
         </DayFrame>
       ))}
     </WeekFrame>

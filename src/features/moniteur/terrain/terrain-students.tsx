@@ -159,7 +159,7 @@ function StudentCard({ student, next, last, now, online }: { student: FieldStude
         {sheet && (
           <Link
             href={lessonHref(sheet.id)}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 xl:pointer-fine:flex-none text-sm font-bold text-on-brand transition-colors hover:bg-brand-strong"
+            className="az-btn flex-1 bg-brand xl:pointer-fine:flex-none text-on-brand transition-colors hover:bg-brand-strong"
           >
             {next ? "Fiche de la prochaine séance" : "Fiche de la dernière séance"}
             <ChevronRight className="size-4" aria-hidden />
@@ -168,7 +168,7 @@ function StudentCard({ student, next, last, now, online }: { student: FieldStude
         {online && (
           <Link
             href={studentsHref({ studentId: student.id })}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-line-strong xl:pointer-fine:flex-none bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:bg-subtle"
+            className="az-btn flex-1 border border-line-strong xl:pointer-fine:flex-none bg-surface text-ink transition-colors hover:bg-subtle"
           >
             <FolderOpen className="size-4" aria-hidden />
             Dossier complet (Bureau)

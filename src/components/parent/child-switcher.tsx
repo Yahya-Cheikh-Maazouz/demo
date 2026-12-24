@@ -101,7 +101,7 @@ export function FollowedChildCard({
         type="button"
         onClick={onSwitch}
         aria-haspopup="dialog"
-        className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface py-1 pr-3 pl-1 text-sm font-semibold text-ink shadow-card transition-colors hover:bg-subtle"
+        className="flex h-(--button-height) items-center gap-2 rounded-full border border-line bg-surface py-1 pr-3 pl-1 text-sm font-semibold text-ink shadow-card transition-colors hover:bg-subtle"
       >
         {child ? (
           <Avatar initials={initials(child.firstName, child.lastName)} size="sm" />
@@ -138,7 +138,7 @@ export function FollowedChildCard({
           type="button"
           onClick={onSwitch}
           aria-haspopup="dialog"
-          className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-soft text-sm font-semibold text-brand transition-colors hover:bg-brand/15"
+          className="az-btn mt-3 w-full bg-brand-soft text-brand transition-colors hover:bg-brand/15"
         >
           <ArrowLeftRight className="size-4" aria-hidden />
           Changer d&apos;enfant

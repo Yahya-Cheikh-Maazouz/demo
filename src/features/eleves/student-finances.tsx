@@ -15,7 +15,7 @@ import type { BillingDocument, StudentFile } from "@/lib/types";
 import { accountOf, accountPayments, hasPendingCheque, isLate } from "./student-account";
 import { BankChequeButton, PaymentButton } from "./student-payment";
 
-const CARD = "rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]";
+const CARD = "rounded-xl border border-line bg-surface shadow-card";
 const money = (cents: number) => formatCurrency(cents / 100);
 
 export const FINANCE_VIEWS = [["documents", "Documents"], ["reglements", "Règlements"], ["echeancier", "Échéancier"]] as const;
@@ -85,10 +85,10 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
   const linkTo = (number: string) => (rights.invoice ? staffDocumentHref(number) : undefined);
   const boxes = [["Total facturé TTC", account.billed], ["Encaissé", account.received], ["En retard", account.overdue]] as const;
   return (
-    <div className="space-y-3.5 rounded-xl border border-line p-[22px] max-sm:p-2.5">
-      <section aria-labelledby="finance-titre" className={cn(CARD, "flex flex-wrap items-center justify-between gap-3 px-4 py-4")}>
+    <div className="space-y-3">
+      <section aria-labelledby="finance-titre" className={cn(CARD, "flex flex-wrap items-center justify-between gap-3 p-3.5")}>
         <div>
-          <h2 id="finance-titre" className="text-[22px]! leading-tight font-bold text-ink">Finance</h2>
+          <h2 id="finance-titre" className="text-lg! leading-tight font-bold text-ink">Finance</h2>
           <p className="mt-0.5 text-sm text-ink-muted">{name} · {file.balance.packageName}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -121,7 +121,7 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
 
       <nav aria-label="Détail des finances" className="flex flex-wrap gap-2">
         {FINANCE_VIEWS.map(([key, label]) => (
-          <Link key={key} href={`/gestion/eleves/${id}?onglet=finances&finance=${key}`} scroll={false} aria-current={view === key ? "page" : undefined} className={cn("inline-flex min-h-[42px] items-center rounded-lg border px-3 text-[15px] font-semibold shadow-sm", view === key ? "border-brand/50 bg-brand-soft text-brand" : "border-line bg-surface text-ink hover:bg-subtle")}>{label}</Link>
+          <Link key={key} href={`/gestion/eleves/${id}?onglet=finances&finance=${key}`} scroll={false} aria-current={view === key ? "page" : undefined} className={cn("az-btn border shadow-sm", view === key ? "border-brand/50 bg-brand-soft text-brand" : "border-line bg-surface text-ink hover:bg-subtle")}>{label}</Link>
         ))}
       </nav>
 

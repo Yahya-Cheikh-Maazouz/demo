@@ -14,13 +14,13 @@ export function PlatformStats({ overview }: { overview: PlatformOverview }) {
 
   return (
     <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-      <div className="relative overflow-hidden rounded-3xl bg-sidebar p-5 text-white shadow-raised sm:col-span-2 xl:col-span-1">
-        <dt className="flex items-center gap-2 text-sm font-medium text-white/75">
-          <Wallet className="size-4 text-brand-bright" aria-hidden />
+      <div className="rounded-3xl border border-line/80 az-menthe p-5 text-ink shadow-card sm:col-span-2 xl:col-span-1">
+        <dt className="flex items-center gap-2 text-sm font-medium text-ink-muted">
+          <Wallet className="size-4 text-brand" aria-hidden />
           Revenu mensuel (MRR)
         </dt>
         <dd className="mt-2 text-4xl font-extrabold tracking-[-0.03em] tabular-nums">{formatCurrency(mrr, { round: true })}</dd>
-        <dd className="mt-1 text-sm text-white/70">{plural(countsByStatus.actif, "auto-école payante", "auto-écoles payantes")}</dd>
+        <dd className="mt-1 text-sm text-ink-muted">{plural(countsByStatus.actif, "auto-école payante", "auto-écoles payantes")}</dd>
       </div>
 
       <div className="rounded-3xl border border-line/80 bg-surface p-5 shadow-card">

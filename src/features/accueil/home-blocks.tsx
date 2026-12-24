@@ -100,7 +100,7 @@ export async function NextLessonHero() {
   const statusText = lesson.status === "confirme" && !isRescheduledPending(lesson) ? `${status.label} par votre moniteur` : status.label;
 
   return (
-    <Card className="relative overflow-hidden border-brand/20 bg-gradient-to-br from-surface via-surface to-brand-soft/70 p-5 shadow-raised">
+    <Card className="relative overflow-hidden az-menthe p-5">
       <div className="flex items-center justify-between gap-3">
         <p className="eyebrow flex items-center gap-2">
           <span aria-hidden className="size-2 rounded-full bg-brand" />
@@ -168,7 +168,7 @@ export function NextLessonHeroSkeleton() {
           <Skeleton className="h-4 w-56 max-w-full" />
         </div>
       </div>
-      <Skeleton className="mt-5 h-11 w-64 max-w-full rounded-xl" />
+      <Skeleton className="mt-5 h-(--button-height) w-64 max-w-full rounded-xl" />
     </Card>
   );
 }
@@ -239,7 +239,7 @@ export async function CreditCard() {
           </Badge>
         )}
       </div>
-      <ButtonLink href={PURCHASE_HREF} variant="secondary" size="sm" className="text-brand">
+      <ButtonLink href={PURCHASE_HREF} variant="secondary" className="text-brand">
         Recharger
       </ButtonLink>
     </Card>
@@ -383,7 +383,7 @@ export async function ParcoursCard() {
           <h2 className="font-bold text-ink">Mon parcours</h2>
           <p className="text-sm text-ink-muted">Compétences pédagogiques</p>
         </div>
-        <Link href="/eleve/suivi" className="inline-flex h-11 items-center text-sm font-semibold text-brand hover:underline">
+        <Link href="/eleve/suivi" className="inline-flex h-(--button-height) items-center text-sm font-semibold text-brand hover:underline">
           Voir le livret
         </Link>
       </div>
@@ -415,7 +415,7 @@ export async function NewsCard() {
           <h2 className="font-bold text-ink">Actualités</h2>
           <p className="text-sm text-ink-muted">Informations de votre auto-école</p>
         </div>
-        <Link href="/eleve/messagerie" className="inline-flex h-11 items-center text-sm font-semibold text-brand hover:underline">
+        <Link href="/eleve/messagerie" className="inline-flex h-(--button-height) items-center text-sm font-semibold text-brand hover:underline">
           Tout voir
         </Link>
       </div>
@@ -487,7 +487,7 @@ export async function DossierBanner() {
         </ButtonLink>
       )}
       {complete && (
-        <Link href="/eleve/documents" className="inline-flex h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
+        <Link href="/eleve/documents" className="inline-flex h-(--button-height) shrink-0 items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
           Voir mes documents
           <ArrowRight className="size-4" aria-hidden />
         </Link>

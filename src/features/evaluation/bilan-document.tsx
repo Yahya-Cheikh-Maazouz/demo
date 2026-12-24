@@ -446,9 +446,9 @@ export function BilanDocumentSkeleton() {
       </div>
       <Skeleton className="mt-8 h-44 w-full rounded-2xl" />
       <Skeleton className="mt-8 h-7 w-56" />
-      <Skeleton className="mt-4 h-10 w-full rounded-xl" />
+      <Skeleton className="mt-4 h-(--button-height) w-full rounded-xl" />
       {[0, 1, 2, 3, 4].map((i) => (
-        <Skeleton key={i} className="mt-3 h-10 w-full" />
+        <Skeleton key={i} className="mt-3 h-(--button-height) w-full" />
       ))}
       <div className="mt-8 grid gap-3 sm:grid-cols-2">
         <Skeleton className="h-28 rounded-2xl" />

@@ -43,7 +43,6 @@ export async function ExamsPlacesCard() {
             {data.canOpenRdvPermis && (
               <ButtonLink
                 href={rdvPermisHref("reserver")}
-                size="sm"
                 icon={<ArrowRight className="size-3.5" aria-hidden />}
                 className="shrink-0"
               >
@@ -86,7 +85,7 @@ export function ExamsPlacesCardSkeleton() {
       <div className="grid flex-1 content-start gap-2 p-3">
         <Skeleton className="h-20 rounded-lg" />
         <div className="grid grid-cols-2 gap-2">
-          {[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-12 rounded-lg" />)}
+          {[0, 1, 2, 3].map((row) => <Skeleton key={row} className="h-(--button-height) rounded-lg" />)}
         </div>
       </div>
       <Skeleton className="mx-3 mb-3 h-4 w-56 max-w-[calc(100%-1.5rem)]" />

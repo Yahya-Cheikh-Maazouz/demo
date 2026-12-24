@@ -112,7 +112,7 @@ export function SheetSignatureCard({ signature, acknowledgementText, contract, v
                 error={state.fieldErrors?.fullName}
               />
               <div>
-                <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1">
+                <label className="flex min-h-(--button-height) cursor-pointer items-start gap-3 py-1">
                   <input
                     type="checkbox"
                     name="acknowledged"

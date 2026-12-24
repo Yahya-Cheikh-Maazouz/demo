@@ -43,7 +43,7 @@ function ActionLink({ row }: { row: NephCorrespondence }) {
     <Link
       href={studentFileHref(row.studentId)}
       aria-label={`${action} le NEPH de ${row.name} dans son dossier`}
-      className="inline-flex h-11 items-center rounded-lg px-3 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft lg:h-9"
+      className="az-btn text-brand transition-colors hover:bg-brand-soft"
     >
       {action}
     </Link>
@@ -102,7 +102,7 @@ function ReadyCloud({ rows, labelledBy }: { rows: NephCorrespondence[]; labelled
               href={studentFileHref(row.studentId)}
               title={`${neph} · dossier ${row.fileReference} · permis ${row.permis}`}
               aria-label={`${row.name}, correspondance prête, ${neph}, dossier ${row.fileReference} : vérifier dans son dossier`}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface pr-2.5 pl-1 text-xs font-medium text-ink transition-[background-color,border-color,scale] duration-150 ease-out hover:border-success/40 hover:bg-subtle active:scale-[0.97] motion-reduce:active:scale-100 lg:h-7"
+              className="inline-flex h-(--button-height) items-center gap-1.5 rounded-full border border-line bg-surface pr-2.5 pl-1 text-xs font-medium text-ink transition-[background-color,border-color,scale] duration-150 ease-out hover:border-success/40 hover:bg-subtle active:scale-[0.97] motion-reduce:active:scale-100"
             >
               <span aria-hidden className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-success-soft text-[10px] font-bold text-success">
                 {initials(first, rest.join(" "))}
@@ -153,7 +153,7 @@ export function CorrespondenceTable({ rows, heading }: { rows: NephCorrespondenc
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Nom, dossier ou NEPH"
-            className="block h-11 w-full rounded-lg border border-line-strong bg-surface pr-3 pl-9 text-base text-ink placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none sm:text-sm lg:h-9"
+            className="block h-(--button-height) w-full rounded-lg border border-line-strong bg-surface pr-3 pl-9 text-base text-ink placeholder:text-ink-subtle focus:border-brand focus:ring-4 focus:ring-brand/15 focus:outline-none sm:text-sm"
           />
         </div>
       </div>
@@ -209,7 +209,7 @@ export function CorrespondenceTable({ rows, heading }: { rows: NephCorrespondenc
                 <button
                   type="button"
                   onClick={() => setFullTable((full) => !full)}
-                  className="-my-2 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft lg:-my-1 lg:h-7"
+                  className="az-btn -my-2 shrink-0 text-brand transition-colors hover:bg-brand-soft lg:-my-1"
                 >
                   {fullTable ? <LayoutGrid className="size-3.5" aria-hidden /> : <Table2 className="size-3.5" aria-hidden />}
                   {fullTable ? "Vue compacte" : "Tableau complet"}

@@ -430,7 +430,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
                           </optgroup>
                         ))}
                     </select>
-                    <Button variant="secondary" size="lg" onClick={addFormula} disabled={!formulaId} icon={<ListPlus className="size-4" aria-hidden />}>
+                    <Button variant="secondary" onClick={addFormula} disabled={!formulaId} icon={<ListPlus className="size-4" aria-hidden />}>
                       Ajouter
                     </Button>
                   </div>
@@ -525,7 +525,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
             <div className="mt-6 flex flex-col gap-2">
               {isQuote ? (
                 <>
-                  <SubmitButton name="intent" value="emettre" size="lg" fullWidth {...blockedProps} pendingLabel="Création…">
+                  <SubmitButton name="intent" value="emettre" fullWidth {...blockedProps} pendingLabel="Création…">
                     Créer le devis
                   </SubmitButton>
                   <SubmitButton name="intent" value="brouillon" variant="secondary" fullWidth {...blockedProps} pendingLabel="Enregistrement…">
@@ -535,7 +535,7 @@ export function DocumentForm({ kind, options, preselectedClientId, evaluationPre
                 </>
               ) : (
                 <>
-                  <SubmitButton name="intent" value="emettre" size="lg" fullWidth {...blockedProps} pendingLabel="Émission…">
+                  <SubmitButton name="intent" value="emettre" fullWidth {...blockedProps} pendingLabel="Émission…">
                     Émettre la facture
                   </SubmitButton>
                   <p className="mt-1 text-sm text-ink-subtle">

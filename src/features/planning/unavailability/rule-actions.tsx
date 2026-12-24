@@ -135,7 +135,7 @@ export function RuleActions({ rule, planning, onEdit, onDone, layout, closeButto
             changent pas.
           </p>
         </div>
-        <form action={toggleAction} className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <form action={toggleAction} className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <input type="hidden" name="ruleId" value={rule.id} />
           <input type="hidden" name="active" value="1" />
           <input type="hidden" name="confirm" value="1" />
@@ -170,7 +170,7 @@ export function RuleActions({ rule, planning, onEdit, onDone, layout, closeButto
             </Alert>
           )}
         </div>
-        <form action={deleteAction} className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <form action={deleteAction} className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <input type="hidden" name="ruleId" value={rule.id} />
           <Button variant="secondary" onClick={() => setDeleteOpen(false)}>
             Annuler

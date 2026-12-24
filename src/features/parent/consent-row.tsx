@@ -88,7 +88,7 @@ export function ConsentRow({ childId, firstName, consent }: { childId: string; f
                     setConfirmOpen(true);
                   }
                 }}
-                className="-my-1 -mr-1 inline-flex h-11 shrink-0 items-center rounded-full px-1"
+                className="-my-1 -mr-1 inline-flex h-(--button-height) shrink-0 items-center rounded-full px-1"
               >
                 <span
                   aria-hidden
@@ -137,7 +137,7 @@ export function ConsentRow({ childId, firstName, consent }: { childId: string; f
                 type="submit"
                 name="granted"
                 value="false"
-                className="mt-2 -ml-2 inline-flex h-11 items-center rounded-lg px-2 text-sm font-semibold text-ink-muted underline decoration-line-strong underline-offset-2 hover:bg-subtle hover:text-ink"
+                className="az-btn mt-2 -ml-3 text-ink-muted underline decoration-line-strong underline-offset-2 hover:bg-subtle hover:text-ink"
                 onClick={(event) => pending && event.preventDefault()}
               >
                 Ne pas autoriser

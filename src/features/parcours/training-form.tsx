@@ -4,7 +4,7 @@ import { useActionState, useId, useRef, useState } from "react";
 import { CircleAlert, PencilLine } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DIALOG_ACTIONS } from "@/components/ui/dialog";
 import { TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/cn";
@@ -52,14 +52,14 @@ function ChoiceGroup<T extends string>({
   return (
     <fieldset aria-describedby={error ? errorId : undefined} data-invalid={error ? true : undefined}>
       <legend className="text-sm font-semibold text-ink">{legend}</legend>
-      <div className="mt-2 space-y-2">
+      <div className="mt-1.5 space-y-1.5">
         {options.map((option) => {
           const checked = value === option.value;
           return (
             <label
               key={option.value}
               className={cn(
-                "flex min-h-14 items-start gap-3 rounded-2xl border px-4 py-3 transition-colors",
+                "flex min-h-(--button-height) items-start gap-2.5 rounded-xl border px-3 py-2 transition-colors",
                 option.disabled ? "cursor-not-allowed border-line bg-subtle/60" : "cursor-pointer",
                 !option.disabled && (checked ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle"),
                 "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
@@ -72,11 +72,11 @@ function ChoiceGroup<T extends string>({
                 checked={checked}
                 disabled={option.disabled}
                 onChange={() => onChange(option.value)}
-                className="mt-0.5 size-5 shrink-0 accent-brand"
+                className="mt-0.5 size-4 shrink-0 accent-brand"
               />
               <span className="min-w-0">
-                <span className={cn("block font-semibold", option.disabled ? "text-ink-subtle" : "text-ink")}>{option.label}</span>
-                <span className="block text-sm text-ink-muted">{option.hint}</span>
+                <span className={cn("block text-sm font-semibold", option.disabled ? "text-ink-subtle" : "text-ink")}>{option.label}</span>
+                <span className="block text-[13px] text-ink-muted">{option.hint}</span>
               </span>
             </label>
           );
@@ -137,8 +137,6 @@ export function TrainingEditButton(props: TrainingFormProps) {
         ref={triggerRef}
         variant="secondary"
         fullWidth={!trigger}
-        size={trigger ? "sm" : "md"}
-        className={trigger && "h-7! min-h-0! rounded-md! px-2! text-[13px]! font-medium! max-lg:h-10!"}
         icon={!trigger && <PencilLine className="size-4" aria-hidden />}
         aria-haspopup="dialog"
         onClick={openDialog}
@@ -159,7 +157,7 @@ export function TrainingEditButton(props: TrainingFormProps) {
         title={`Formation de ${firstName}`}
         description="Le profil choisi détermine l'espace de l'élève : « Mon parcours » apparaît en AAC et en CS."
       >
-        <form key={state.attempt ?? 0} ref={formRef} action={formAction} className="space-y-5">
+        <form key={state.attempt ?? 0} ref={formRef} action={formAction} className="space-y-3">
           <input type="hidden" name="studentId" value={studentId} />
           <ChoiceGroup<TrainingProfile>
             name="profile"
@@ -189,16 +187,16 @@ export function TrainingEditButton(props: TrainingFormProps) {
               hint: GEARBOX_META[key].hint,
             }))}
           />
-          <fieldset className="space-y-3">
+          <fieldset className="space-y-1.5">
             <legend className="text-sm font-semibold text-ink">Code de la route (ETG)</legend>
-            <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <label className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 text-sm">
               <input
                 type="checkbox"
                 name="codeObtained"
                 value="1"
                 checked={codeObtained}
                 onChange={(event) => setCodeObtained(event.target.checked)}
-                className="size-5 shrink-0 accent-brand"
+                className="size-4 shrink-0 accent-brand"
               />
               <span className="font-semibold text-ink">Code obtenu</span>
             </label>
@@ -233,7 +231,7 @@ export function TrainingEditButton(props: TrainingFormProps) {
               {state.message}
             </p>
           )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className={cn(DIALOG_ACTIONS, "-mb-[calc(1rem+env(safe-area-inset-bottom))] flex-col-reverse sm:flex-row sm:justify-end")}>
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Annuler
             </Button>

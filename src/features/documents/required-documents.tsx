@@ -145,7 +145,7 @@ export function RequiredDocumentListSkeleton() {
       <LoadingLabel>Chargement des pièces à fournir…</LoadingLabel>
       {[0, 1, 2].map((row) => (
         <div key={row} className="flex gap-4 px-5 py-5">
-          <Skeleton className="hidden size-11 shrink-0 rounded-xl sm:block" />
+          <Skeleton className="hidden size-(--button-height) shrink-0 rounded-xl sm:block" />
           <div className="min-w-0 flex-1">
             <div className="flex justify-between gap-3">
               <Skeleton className="h-5 w-44" />

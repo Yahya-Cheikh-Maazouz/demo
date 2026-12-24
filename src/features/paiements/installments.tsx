@@ -44,7 +44,7 @@ export function InstallmentsSkeleton() {
           </div>
         ))}
       </div>
-      <Skeleton className="h-11 w-full rounded-xl" />
+      <Skeleton className="h-(--button-height) w-full rounded-xl" />
     </CardBody>
   );
 }

@@ -20,7 +20,7 @@ export type RequestEntry = {
 const idOf = (href: string | null | undefined) => href?.match(/^(?:\/gestion)?#(.+)$/)?.[1];
 
 const NAV =
-  "inline-flex min-h-10 items-center justify-center gap-1 rounded-md border border-line bg-surface text-xs font-semibold text-ink transition-[background-color,border-color,transform] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none";
+  "az-btn border border-line bg-surface text-ink transition-[background-color,border-color,transform] duration-150 ease-out hover:border-brand/40 hover:bg-brand-soft active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none disabled:opacity-40 motion-reduce:transform-none";
 
 /** Brings a newly shown panel into view when its top is off screen or low (phone: under the menu). */
 function reveal(id: string) {
@@ -170,7 +170,7 @@ export function RequestsBrowser({ entries, labelledBy }: { entries: RequestEntry
                 reveal(entry.id);
               }}
               className={cn(
-                "group/tab relative flex min-h-12 items-start gap-2.5 border-b border-line/60 px-3 py-2 text-left transition-colors duration-150 ease-out last:border-b-0 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+                "group/tab relative flex min-h-(--button-height) items-start gap-2.5 border-b border-line/60 px-3 py-2 text-left transition-colors duration-150 ease-out last:border-b-0 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
                 !active && "hover:bg-surface/60 active:bg-surface/80",
                 active && !mark && "bg-surface lg:-mr-px",
               )}
@@ -240,11 +240,11 @@ export function RequestsBrowser({ entries, labelledBy }: { entries: RequestEntry
                     disabled={!previous}
                     onClick={() => previous && goTo(previous.id)}
                     aria-label={previous ? `Précédente : ${previous.title}` : "Précédente"}
-                    className={cn(NAV, "size-10")}
+                    className={cn(NAV, "aspect-square px-0")}
                   >
                     <ChevronLeft aria-hidden className="size-4" />
                   </button>
-                  <button type="button" disabled={!next} onClick={() => next && goTo(next.id)} className={cn(NAV, "pr-2 pl-3")}>
+                  <button type="button" disabled={!next} onClick={() => next && goTo(next.id)} className={NAV}>
                     Suivante
                     {next && <span className="sr-only"> : {next.title}</span>}
                     <ChevronRight aria-hidden className="size-4" />

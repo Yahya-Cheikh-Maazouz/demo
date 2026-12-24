@@ -23,7 +23,7 @@ const TITLE = "text-[13px] font-bold tracking-[0.08em] text-ink-muted uppercase"
 
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-t border-line px-[18px] py-3.5">
+    <section className="border-t border-line px-3.5 py-3.5">
       <div className="mb-2 flex items-center justify-between gap-2"><h3 className={TITLE}>{title}</h3>{action}</div>
       {children}
     </section>
@@ -34,7 +34,7 @@ const missing = (value: string | null | undefined, text = "À renseigner") => va
 
 function Row({ label, stacked, children }: { label: string; stacked?: boolean; children: ReactNode }) {
   return (
-    <div className={cn("py-[5px]", !stacked && "flex items-start justify-between gap-3")}>
+    <div className={cn("py-1", !stacked && "flex items-start justify-between gap-3")}>
       <dt className="shrink-0 text-xs leading-5 text-ink-muted">{label}</dt>
       <dd className={cn("min-w-0 text-sm font-semibold text-ink", !stacked && "text-right")}>{children}</dd>
     </div>
@@ -63,14 +63,14 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
   const starting = dossier.stage === "inscrit" && dossier.toComplete;
   const last = file.history.filter((l) => l.status === "effectue").slice(0, 2);
   const next = file.upcoming.slice(0, 2);
-  const pencil = rights.edit && <Link href={edit} aria-label="Modifier l’identité" className="inline-flex size-7 items-center justify-center rounded-md text-brand hover:bg-brand-soft max-lg:size-11"><Pencil className="size-3.5" aria-hidden /></Link>;
+  const pencil = rights.edit && <Link href={edit} aria-label="Modifier l’identité" className="az-btn-icon text-brand hover:bg-brand-soft"><Pencil className="size-3.5" aria-hidden /></Link>;
 
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_6px_18px_-8px_rgb(20_50_45/0.2)]">
       <div className="overscroll-contain xl:max-h-[calc(100dvh-var(--staff-bar-height)-3.5rem)] xl:overflow-y-auto xl:[scrollbar-color:var(--color-line-strong)_transparent] xl:[scrollbar-width:thin]" tabIndex={0} role="region" aria-label="Carte d’identité de l’élève">
-        <div className="flex flex-col items-center bg-linear-to-b from-[#e9f3f2] to-surface px-[18px] pt-[18px] pb-4 text-center">
+        <div className="flex flex-col items-center az-profil px-3.5 pt-3.5 pb-4 text-center">
           <span className="relative">
-            <StudentPhoto src={dossier.photo} initials={initials(profile.firstName, profile.lastName)} className="size-[84px] bg-linear-to-br from-[#147a70] to-[#58aca2] text-xl font-bold text-white ring-4 ring-white" />
+            <StudentPhoto src={dossier.photo} initials={initials(profile.firstName, profile.lastName)} className="size-[84px] bg-(image:--az-avatar) text-xl font-bold text-white ring-4 ring-white" />
             {rights.edit && <Link href={edit} aria-label={`Modifier la fiche de ${name}`} className="absolute -right-1.5 -bottom-1.5 flex size-7 items-center justify-center rounded-full border-2 border-white bg-brand text-on-brand hover:bg-brand-strong max-lg:size-11"><Pencil className="size-3" aria-hidden /></Link>}
           </span>
           <h2 className="mt-4 text-[17px]! leading-6 font-bold text-ink">{name}</h2>
@@ -78,7 +78,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
             <span className={cn("rounded-md px-2 py-0.5 font-semibold", profile.archived || dossier.stage === "inactif" ? "bg-subtle text-ink-muted" : starting ? "bg-warning-soft text-warning" : "bg-brand-soft text-brand")}>{profile.archived ? "Dossier archivé" : dossier.stage === "inactif" ? "Dossier inactif" : starting ? "Dossier à compléter" : "Dossier actif"}</span>
             <span className="border-l border-line-strong pl-2 text-xs text-ink-muted">Dossier n° {dossier.fileReference}</span>
           </p>
-          {rights.edit && <Link href={edit} className={compact("white", false, "mt-3.5 min-h-[42px] w-full")}><Pencil className="size-3.5" aria-hidden />Modifier le profil</Link>}
+          {rights.edit && <Link href={edit} className={compact("white", "mt-3.5 w-full")}><Pencil className="size-3.5" aria-hidden />Modifier le profil</Link>}
         </div>
 
         <Section title="Identité et inscription" action={pencil}>
@@ -155,7 +155,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
           <dl className="mt-1"><Row label="Non-présentations">{file.stats.noShows}</Row></dl>
         </Section>
 
-        {rights.manage && <div className="border-t border-line px-[18px] py-3 text-center"><ArchiveButton studentId={profile.id} archived={profile.archived} name={name} /></div>}
+        {rights.manage && <div className="border-t border-line px-3.5 py-3 text-center"><ArchiveButton studentId={profile.id} archived={profile.archived} name={name} /></div>}
       </div>
     </div>
   );

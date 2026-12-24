@@ -71,7 +71,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
         title="Évaluation préalable"
         description="Les heures évaluées sont gardées à part des heures de conduite du forfait : l'étape 2 vous alerte si la formule en prévoit moins."
         aside={
-          <Link href={studentEvaluationHref(contract.student.id)} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
+          <Link href={studentEvaluationHref(contract.student.id)} className="az-btn text-brand hover:bg-brand-soft">
             <ClipboardCheck className="size-4" aria-hidden />
             Voir l&apos;évaluation
           </Link>

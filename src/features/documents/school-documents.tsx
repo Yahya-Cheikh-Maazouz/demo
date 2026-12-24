@@ -50,7 +50,7 @@ export async function SchoolDocuments() {
                 </p>
                 <Link
                   href={schoolDocumentHref(document.id)}
-                  className="mt-1 -ml-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft"
+                  className="az-btn mt-1 -ml-3 text-brand transition-colors hover:bg-brand-soft"
                 >
                   <Download className="size-4" aria-hidden />
                   Télécharger
@@ -72,7 +72,7 @@ export function SchoolDocumentsSkeleton() {
       <div className="divide-y divide-line">
         {[0, 1, 2].map((row) => (
           <div key={row} className="flex gap-3 py-4 first:pt-0 last:pb-0">
-            <Skeleton className="size-10 shrink-0 rounded-xl" />
+            <Skeleton className="size-(--button-height) shrink-0 rounded-xl" />
             <div className="min-w-0 flex-1">
               <Skeleton className="h-5 w-40 max-w-full" />
               <Skeleton className="mt-1.5 h-4 w-36" />

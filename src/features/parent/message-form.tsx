@@ -21,7 +21,7 @@ export function ParentMessageForm({ childId }: { childId: string }) {
       className="space-y-3"
     >
       <label className="block text-sm font-semibold text-ink">Votre message
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={4} required className={cn(inputStyles, "mt-1.5 h-auto max-w-none py-2.5 font-normal")} />
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={4} required className={cn(inputStyles, "mt-1.5 h-auto py-2.5 font-normal")} />
       </label>
       {error && <Alert tone="danger">{error}</Alert>}
       <Button type="submit" disabled={pending || !body.trim()} icon={<Send className="size-4" aria-hidden />}>{pending ? "Envoi…" : "Envoyer à l’auto-école"}</Button>

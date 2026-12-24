@@ -35,7 +35,7 @@ import { INITIAL_UNAVAILABILITY_STATE, type UnavailabilityActionState } from "./
 import { useRulePreview } from "./use-rule-preview";
 
 /** 36px fields from `lg`: the whole form holds in a laptop screen, without scrolling the dialog. */
-const fieldStyles = cn(inputStyles, "lg:h-9");
+const fieldStyles = inputStyles;
 
 type UnavailabilityDialogProps = {
   open: boolean;
@@ -550,7 +550,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                     <label
                       key={temporality}
                       className={cn(
-                        "flex min-h-11 cursor-pointer items-center gap-2.5 lg:min-h-9 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:flex-auto",
+                        "flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold whitespace-nowrap transition-colors sm:flex-auto",
                         "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
                         v.temporality === temporality ? "border-brand bg-brand-soft text-ink" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle",
                       )}
@@ -681,7 +681,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                           update({ weekdays: toggle(v.weekdays, day) });
                         }}
                         className={cn(
-                          "inline-flex h-11 min-w-13 items-center lg:h-9 justify-center rounded-full border px-3 text-sm font-semibold capitalize transition-colors",
+                          "az-btn min-w-13 border capitalize transition-colors",
                           on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
                         )}
                       >
@@ -709,7 +709,7 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                 data-invalid={limitsError && !limitsOpen ? true : undefined}
                 aria-describedby={limitsError && !limitsOpen ? ids.limitsError : undefined}
                 onClick={() => setLimitsOpen((value) => !value)}
-                className="flex min-h-11 w-full items-center gap-2 rounded-2xl lg:min-h-9 px-3.5 text-left text-sm font-semibold text-ink hover:bg-subtle"
+                className="flex min-h-(--button-height) w-full items-center gap-2 rounded-2xl px-3.5 text-left text-sm font-semibold text-ink hover:bg-subtle"
               >
                 <ChevronRight className={cn("size-4 shrink-0 transition-transform", limitsOpen && "rotate-90")} aria-hidden />
                 <span className="flex-1">Limiter l&apos;indisponibilité selon le lieu ou le permis</span>
@@ -801,10 +801,10 @@ export function UnavailabilityDialog({ open, onClose, rule = null, planning, def
                 )}
               </div>
               <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button variant="secondary" className="lg:h-9" onClick={onClose}>
+                <Button variant="secondary" onClick={onClose}>
                   Annuler
                 </Button>
-                <SubmitButton ref={saveRef} className="lg:h-9" aria-describedby={ids.summary} pendingLabel="Enregistrement…">
+                <SubmitButton ref={saveRef} aria-describedby={ids.summary} pendingLabel="Enregistrement…">
                   {rule ? "Enregistrer les modifications" : "Enregistrer l'indisponibilité"}
                 </SubmitButton>
               </div>
@@ -885,7 +885,7 @@ function ChipGroup({
               <label
                 key={option.value}
                 className={cn(
-                  "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full lg:min-h-8 border px-3 text-sm font-semibold transition-colors",
+                  "inline-flex min-h-(--button-height) cursor-pointer items-center gap-2 rounded-full border px-3 text-sm font-semibold transition-colors",
                   "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
                   option.removed
                     ? "border-dashed border-warning bg-warning-soft text-ink"

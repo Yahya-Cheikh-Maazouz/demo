@@ -157,7 +157,7 @@ export async function HoursSummary() {
         <h2 id="heures-mois" className="text-lg font-extrabold tracking-[-0.02em] text-ink">
           {monthLabel}
         </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:pointer-fine:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Stat icon={CalendarRange} eyebrow="Effectuées" value={formatHours(month.doneHours)} detail={lessonsLabel(month.doneLessons, "effectuée")} />
           <Stat
             icon={UserX}

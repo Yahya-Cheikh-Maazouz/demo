@@ -45,7 +45,7 @@ export function RevealValue({ value, masked, maskedLabel, noun, size = "md" }: R
         aria-controls={valueId}
         aria-label={revealed ? `Masquer ${noun}` : `Afficher ${noun}`}
         onClick={() => setRevealed((r) => !r)}
-        className={`-my-2 inline-flex ${size === "lg" ? "h-12 px-3.5" : "h-11 px-3"} items-center gap-1.5 rounded-xl text-sm font-semibold text-brand transition-colors hover:bg-brand-soft`}
+        className={`az-btn -my-2 text-brand transition-colors hover:bg-brand-soft ${size === "lg" ? "min-h-12 pc:min-h-(--button-height)" : ""}`}
       >
         <Icon className="size-4" aria-hidden />
         {revealed ? "Masquer" : "Afficher"}

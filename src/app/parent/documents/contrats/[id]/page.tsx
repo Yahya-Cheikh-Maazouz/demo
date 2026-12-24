@@ -40,7 +40,7 @@ export default function ParentContractPage({ params, searchParams }: Props) {
   const id = params.then((p) => p.id);
   return (
     <ContractPage>
-      <Suspense fallback={<Skeleton className="mb-4 h-11 w-32 rounded-lg" />}>
+      <Suspense fallback={<Skeleton className="mb-4 h-(--button-height) w-32 rounded-lg" />}>
         <Back query={searchParams} />
       </Suspense>
       <Suspense fallback={<ClientContractViewSkeleton />}>

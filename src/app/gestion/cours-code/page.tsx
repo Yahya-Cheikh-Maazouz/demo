@@ -141,7 +141,7 @@ function CodeSessionsSkeleton() {
     <div className="space-y-3">
       <LoadingLabel>Chargement des cours de code…</LoadingLabel>
       <Skeleton className="h-16 rounded-xl" />
-      <Skeleton className="h-12 rounded-lg" />
+      <Skeleton className="h-(--button-height) rounded-lg" />
       <Skeleton className="h-56 rounded-2xl" />
     </div>
   );

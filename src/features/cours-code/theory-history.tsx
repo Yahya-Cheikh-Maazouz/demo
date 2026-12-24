@@ -105,7 +105,7 @@ export async function TheoryHistoryCard({ studentId, compact = false }: { studen
         icon={<GraduationCap className="size-5" aria-hidden />}
         action={
           can(user, "planning.voir") ? (
-            <Link href="/gestion/cours-code" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline">
+            <Link href="/gestion/cours-code" className="inline-flex min-h-(--button-height) items-center text-sm font-semibold text-brand hover:underline">
               Voir les séances
             </Link>
           ) : undefined

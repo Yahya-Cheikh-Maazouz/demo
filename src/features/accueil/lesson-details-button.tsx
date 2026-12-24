@@ -15,7 +15,7 @@ export function LessonDetailsButton({ title, details }: { title: string; details
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="inline-flex h-11 items-center rounded-xl px-2 text-sm font-semibold text-brand hover:underline"
+        className="az-btn text-brand hover:underline"
       >
         Voir les détails
       </button>

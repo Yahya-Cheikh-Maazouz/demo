@@ -18,8 +18,8 @@ export function EvaluationStatusTabs({ tabs, initialId }: { tabs: EvaluationStat
     document.getElementById(`evaluation-tab-${tabs[next].id}`)?.focus();
   };
   return <div>
-    <div role="tablist" aria-label="Statut des évaluations" onKeyDown={onKeyDown} className="flex gap-1 overflow-x-auto border-b border-line px-2 pt-2">
-      {tabs.map((tab) => <button key={tab.id} id={`evaluation-tab-${tab.id}`} type="button" role="tab" aria-selected={selected.id === tab.id} aria-controls={`evaluation-panel-${tab.id}`} onClick={() => setSelectedId(tab.id)} className={`-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand ${selected.id === tab.id ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink"}`}>
+    <div role="tablist" aria-label="Statut des évaluations" onKeyDown={onKeyDown} className="flex gap-1 overflow-x-auto border-b border-line px-2 pt-1">
+      {tabs.map((tab) => <button key={tab.id} id={`evaluation-tab-${tab.id}`} type="button" role="tab" aria-selected={selected.id === tab.id} aria-controls={`evaluation-panel-${tab.id}`} onClick={() => setSelectedId(tab.id)} className={`-mb-px inline-flex min-h-(--button-height) shrink-0 items-center gap-2 border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand ${selected.id === tab.id ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink"}`}>
         {tab.title}<span className={`rounded-full px-2 py-0.5 text-[11px] tabular-nums ${tab.count ? "bg-warning-soft text-warning" : "bg-subtle text-ink-subtle"}`}>{tab.count}</span>
       </button>)}
     </div>

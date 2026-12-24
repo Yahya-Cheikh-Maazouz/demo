@@ -118,7 +118,7 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
             title={gerantLosesView && group.group !== "planning" ? "Rétablissez le droit Consulter du gérant pour changer de module." : undefined}
             onClick={() => setActiveGroup(group.group)}
             className={cn(
-              "inline-flex min-h-10 items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-45",
+              "az-btn border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-45",
               activeGroupData?.group === group.group
                 ? "border-brand/40 bg-brand-soft text-brand"
                 : "border-line-strong bg-surface text-ink-muted hover:bg-subtle",
@@ -176,7 +176,7 @@ export function PermissionsForm({ matrix }: { matrix: PlanningRoleMatrix }) {
                         <label
                           key={role.key}
                           className={cn(
-                            "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 transition-colors hover:bg-subtle",
+                            "flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl border px-3 transition-colors hover:bg-subtle",
                             "sm:justify-center sm:px-0",
                             "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
                             invalid ? "border-danger" : "border-line sm:border-transparent",

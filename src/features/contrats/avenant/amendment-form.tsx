@@ -38,7 +38,7 @@ import type { AmendmentBase } from "./meta";
 
 type LineDraft = { key: string; label: string; quantity: string; unit: LineUnit; price: string; vat: string; driving: boolean };
 
-const cellInput = cn(inputStyles, "h-11 px-3 text-base sm:text-sm");
+const cellInput = inputStyles;
 const euros = (cents: number) => formatCurrency(toEuros(cents));
 
 const REASON_PLACEHOLDERS: Record<ContractAmendmentKind, string> = {
@@ -246,7 +246,7 @@ export function AmendmentForm({
                         {lines.length > 1 && (
                           <Button
                             variant="danger-ghost"
-                            className="mt-5 shrink-0 px-3"
+                            className="mt-5 shrink-0"
                             onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}
                             icon={<Trash2 className="size-4" aria-hidden />}
                           >
@@ -334,7 +334,7 @@ export function AmendmentForm({
                         <div className="col-span-2 flex flex-wrap items-end justify-between gap-3 sm:col-span-2 xl:col-span-1">
                           <label
                             className={cn(
-                              "flex h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold",
+                              "flex h-(--button-height) items-center gap-2 rounded-xl border px-3 text-sm font-semibold",
                               line.driving ? "border-brand/40 bg-brand-soft/60 text-ink" : "border-line-strong bg-surface text-ink-muted",
                               line.unit !== "heure" ? "cursor-not-allowed opacity-60" : "cursor-pointer",
                             )}

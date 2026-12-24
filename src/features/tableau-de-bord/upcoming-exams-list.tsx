@@ -46,6 +46,29 @@ export function UpcomingExamsList(props: LessonSheetData) {
           <span className="text-2xl leading-none font-extrabold tracking-[-0.02em] text-ink tabular-nums">{exams.length}</span>
           <span className="text-sm font-medium">{exams.length > 1 ? "examens au planning" : "examen au planning"}</span>
         </p>
+        {/* The window at a glance: one cell per day, marked when an exam is planned. */}
+        <ol aria-label={`Examens des ${EXAM_WINDOW_DAYS} prochains jours`} className="mt-2 grid h-18 grid-cols-7 gap-1">
+          {Array.from({ length: EXAM_WINDOW_DAYS }, (_, offset) => {
+            const iso = new Date(now + offset * DAY_MS).toISOString();
+            const count = exams.filter((exam) => dayKey(exam.start) === dayKey(iso)).length;
+            return (
+              <li
+                key={offset}
+                className={cn(
+                  "flex min-w-0 flex-col items-center justify-between rounded-md border px-0.5 py-1.5 text-center",
+                  count > 0 ? "border-brand/40 bg-brand-soft" : "border-line/70 bg-subtle/40",
+                )}
+              >
+                <span className={cn("text-xs leading-none", offset === 0 ? "font-bold text-brand" : "font-medium text-ink-muted")}>
+                  {formatWeekdayShort(iso)}
+                </span>
+                <span className="text-sm leading-none font-bold text-ink tabular-nums">{formatDayOfMonth(iso)}</span>
+                <span aria-hidden className={cn("size-1.5 rounded-full", count > 0 ? "bg-brand" : "bg-line")} />
+                <span className="sr-only">{count > 0 ? countOf(count, "examen", "examens") : "aucun examen"}</span>
+              </li>
+            );
+          })}
+        </ol>
         {exams.length === 0 ? (
           <p className="mt-1.5 text-sm text-ink-muted">Aucun examen au planning dans les {EXAM_WINDOW_DAYS} prochains jours.</p>
         ) : (
@@ -87,29 +110,6 @@ export function UpcomingExamsList(props: LessonSheetData) {
             Et {countOf(exams.length - shown.length, "autre examen", "autres examens")} cette semaine.
           </p>
         )}
-        {/* The window at a glance: one cell per day, marked when an exam is planned; it takes the height left by the list. */}
-        <ol aria-label={`Examens des ${EXAM_WINDOW_DAYS} prochains jours`} className="mt-2 grid min-h-14 flex-1 grid-cols-7 gap-1">
-          {Array.from({ length: EXAM_WINDOW_DAYS }, (_, offset) => {
-            const iso = new Date(now + offset * DAY_MS).toISOString();
-            const count = exams.filter((exam) => dayKey(exam.start) === dayKey(iso)).length;
-            return (
-              <li
-                key={offset}
-                className={cn(
-                  "flex min-w-0 flex-col items-center justify-between rounded-md border px-0.5 py-1.5 text-center",
-                  count > 0 ? "border-brand/40 bg-brand-soft" : "border-line/70 bg-subtle/40",
-                )}
-              >
-                <span className={cn("text-xs leading-none", offset === 0 ? "font-bold text-brand" : "font-medium text-ink-muted")}>
-                  {formatWeekdayShort(iso)}
-                </span>
-                <span className="text-sm leading-none font-bold text-ink tabular-nums">{formatDayOfMonth(iso)}</span>
-                <span aria-hidden className={cn("size-1.5 rounded-full", count > 0 ? "bg-brand" : "bg-line")} />
-                <span className="sr-only">{count > 0 ? countOf(count, "examen", "examens") : "aucun examen"}</span>
-              </li>
-            );
-          })}
-        </ol>
       </div>
       {sheet.dialogs}
     </DashboardCard>

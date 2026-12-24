@@ -66,7 +66,7 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId }: Cli
             onSelect(null);
             requestAnimationFrame(() => inputRef.current?.focus());
           }}
-          className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-muted hover:bg-surface hover:text-ink"
+          className="az-btn shrink-0 text-ink-muted hover:bg-surface hover:text-ink"
           aria-label={`Changer de client (${selected.name})`}
         >
           <X className="size-4" aria-hidden />

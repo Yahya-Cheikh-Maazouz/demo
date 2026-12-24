@@ -49,7 +49,7 @@ function RuleToggle({
   const id = useId();
   return (
     <div className="sm:col-span-2">
-      <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center gap-4 rounded-xl border border-line px-3.5 py-2.5 transition-colors hover:border-line-strong">
+      <label htmlFor={id} className="flex min-h-(--button-height) cursor-pointer items-center gap-4 rounded-xl border border-line px-3.5 py-2.5 transition-colors hover:border-line-strong">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-ink">{label}</span>
           <span id={`${id}-hint`} className="mt-0.5 block text-[13px] text-ink-muted">

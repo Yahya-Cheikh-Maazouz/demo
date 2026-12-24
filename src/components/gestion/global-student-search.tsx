@@ -112,7 +112,7 @@ export function GlobalStudentSearch({ showInvoices }: { showInvoices: boolean })
                     <Link
                       href={student.prospect ? `/gestion/eleves/nouveau?prospect=${encodeURIComponent(student.id)}` : `/gestion/eleves/${student.id}`}
                       onClick={() => setOpen(false)}
-                      className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 px-2 text-sm font-semibold text-ink hover:text-brand"
+                      className="flex min-h-(--button-height) min-w-0 flex-1 items-center gap-2.5 px-2 text-sm font-semibold text-ink hover:text-brand"
                     >
                       <UserRound className="size-4 shrink-0 text-brand" aria-hidden />
                       <span className="truncate">{student.name}{student.prospect && <span className="font-normal text-ink-subtle"> · Prospect</span>}</span>

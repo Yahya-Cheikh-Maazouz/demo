@@ -146,7 +146,7 @@ export function StudentCombobox({
           aria-invalid={invalid || undefined}
           aria-required
           placeholder="Rechercher un élève (nom, dossier)"
-          className={cn(inputStyles, "pr-11 pl-10 lg:h-9")}
+          className={cn(inputStyles, "pr-11 pl-10")}
           value={query}
           onChange={(event) => {
             onQueryChange(event.target.value);

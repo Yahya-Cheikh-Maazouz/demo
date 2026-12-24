@@ -70,13 +70,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         }
       >
-        <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
-          <div className="flex h-14 items-center gap-2 px-4 sm:gap-3 sm:px-6">
+        <header className="sticky top-0 z-40 bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
+          <div className="flex h-14 items-center gap-2 px-(--page-padding) sm:gap-3">
             <div className="min-w-0 lg:hidden">
               <PlatformBrand href="/admin" subtitle="Back-office" />
             </div>
             <div className="ml-auto flex shrink-0 items-center">
-              <Suspense fallback={<Skeleton className="h-11 w-11 rounded-xl sm:w-48" />}>
+              <Suspense fallback={<Skeleton className="h-(--button-height) w-11 rounded-xl sm:w-48" />}>
                 <AdminAccount />
               </Suspense>
             </div>
@@ -87,7 +87,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           id="contenu"
           tabIndex={-1}
           data-premium-layout
-          className="staff-density w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-3 lg:pb-10"
+          className="staff-density w-full px-(--page-padding) pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none lg:pt-3 lg:pb-4"
         >
           {children}
         </main>

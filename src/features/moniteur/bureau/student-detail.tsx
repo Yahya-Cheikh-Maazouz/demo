@@ -45,7 +45,7 @@ function PhoneLine({ phone, owner }: { phone: string; owner: string }) {
         maskedLabel={`masqué, se termine par ${phone.slice(-2)}`}
         noun={`le téléphone ${deName(owner)}`}
       />
-      <a href={telHref(phone)} aria-label={`Appeler ${owner}`} className={buttonStyles({ variant: "secondary", size: "md" })}>
+      <a href={telHref(phone)} aria-label={`Appeler ${owner}`} className={buttonStyles({ variant: "secondary" })}>
         <Phone className="size-4" aria-hidden />
         Appeler
       </a>
@@ -267,7 +267,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
             <PanelHeading id="dossier-examens">Examens blancs ({detail.mockExams.length})</PanelHeading>
             <Link
               href={examsHref(detail.id)}
-              className="-mx-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+              className="az-btn -mx-3 text-brand hover:bg-brand-soft"
             >
               <ClipboardCheck className="size-4" aria-hidden />
               Rédiger un examen blanc
@@ -288,7 +288,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
 function RemcGridDetail({ grid }: { grid: RemcGrid }) {
   return (
     <details className="group mt-3">
-      <summary className="-mx-1 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
+      <summary className="-mx-1 inline-flex min-h-(--button-height) cursor-pointer items-center rounded-lg px-1 text-sm font-semibold text-brand hover:bg-brand-soft">
         <span className="group-open:hidden">Voir le détail des sous-compétences</span>
         <span className="hidden group-open:inline">Masquer le détail des sous-compétences</span>
       </summary>
@@ -367,7 +367,7 @@ export function StudentDetailSkeleton() {
           <Skeleton className="h-8 w-56" />
           <Skeleton className="h-5 w-72 max-w-full" />
         </div>
-        <Skeleton className="h-11 w-52 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-52 rounded-xl" />
       </div>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <Skeleton className="h-36 rounded-2xl" />

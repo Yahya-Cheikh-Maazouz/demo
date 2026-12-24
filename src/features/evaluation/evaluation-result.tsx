@@ -45,7 +45,7 @@ export function EvaluationResultView({ evaluation, result, storageKey, readOnly 
       <ClearEvaluationDraft storageKey={storageKey} focusId={RESULT_TITLE_ID} />
 
       <section aria-labelledby={RESULT_TITLE_ID} className="overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-card">
-        <div className="grid gap-6 bg-linear-to-br from-brand-soft via-surface to-surface p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-center lg:gap-10">
+        <div className="grid gap-6 az-menthe p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:items-center lg:gap-10">
           <div className="min-w-0">
             <p className="eyebrow">
               Estimation personnalisée · <time dateTime={result.submittedAt}>{formatDateShort(result.submittedAt)}</time>
@@ -53,6 +53,7 @@ export function EvaluationResultView({ evaluation, result, storageKey, readOnly 
             <h1
               id={RESULT_TITLE_ID}
               tabIndex={-1}
+              data-bar-title=""
               className="mt-3 scroll-mt-24 text-[1.75rem] leading-[1.08] font-extrabold tracking-[-0.035em] text-ink outline-none sm:text-4xl"
             >
               Votre parcours recommandé

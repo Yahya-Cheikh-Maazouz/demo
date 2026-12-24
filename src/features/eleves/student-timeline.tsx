@@ -42,13 +42,13 @@ export function StudentTimeline({ events, name, contact, initialFilter = "tous" 
   };
 
   return (
-    <section aria-labelledby="historique-titre" className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+    <section aria-labelledby="historique-titre" className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
       <dl className="grid divide-line bg-subtle/60 sm:grid-cols-3 sm:divide-x">
         {([["Dernier contact", contact.last ?? "Aucun"], ["Prochaine action", contact.next ?? "À définir"], ["Canal préféré", "E-mail + notification"]] as const).map(([label, value]) => (
-          <div key={label} className="px-[18px] py-1.5"><dt className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{label}</dt><dd className="text-sm font-semibold text-ink first-letter:uppercase">{value}</dd></div>
+          <div key={label} className="px-3.5 py-1.5"><dt className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{label}</dt><dd className="text-sm font-semibold text-ink first-letter:uppercase">{value}</dd></div>
         ))}
       </dl>
-      <div className="px-[22px] py-4 max-sm:px-3">
+      <div className="px-3.5 py-4 max-sm:px-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 id="historique-titre" className="text-lg! font-bold text-ink">Historique de {name}</h2>
@@ -60,10 +60,10 @@ export function StudentTimeline({ events, name, contact, initialFilter = "tous" 
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-ink-subtle" aria-hidden />
             <input
               type="search" value={search} onChange={(e) => { setSearch(e.target.value); setShown(PAGE); }} placeholder="Rechercher un événement…"
-              className="min-h-[38px] w-full rounded-lg border border-line-strong bg-surface pr-2 pl-8 text-[13px] text-ink placeholder:text-ink-subtle focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none max-lg:min-h-11 max-sm:text-base"
+              className="h-(--input-height) w-full rounded-lg border border-line-strong bg-surface pr-2 pl-8 text-[13px] text-ink placeholder:text-ink-subtle focus:border-brand focus:ring-2 focus:ring-brand/15 focus:outline-none max-sm:text-base"
             />
           </label>
-          <CompactButton className="min-h-[38px]" onClick={exportVisible} disabled={visible.length === 0}><Download className="size-4" aria-hidden />Exporter</CompactButton>
+          <CompactButton onClick={exportVisible} disabled={visible.length === 0}><Download className="size-4" aria-hidden />Exporter</CompactButton>
         </div>
       </div>
 
@@ -72,7 +72,7 @@ export function StudentTimeline({ events, name, contact, initialFilter = "tous" 
           <button
             key={key} type="button" aria-pressed={filter === key} onClick={() => { setFilter(key); setShown(PAGE); }}
             className={cn(
-              "min-h-[38px] rounded-full border px-3 text-[13px] font-medium focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none max-lg:min-h-10",
+              "az-btn border focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none",
               filter === key ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink hover:bg-subtle",
             )}
           >

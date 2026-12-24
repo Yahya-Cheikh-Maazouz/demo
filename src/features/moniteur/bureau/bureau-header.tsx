@@ -32,20 +32,19 @@ function Kpi({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-4">
+    <div className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-3.5">
       <dt className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
           <Icon className="size-4" aria-hidden />
         </span>
         {label}
       </dt>
-      {/* Centred in the room the row's tallest KPI leaves, instead of a blank band under it. */}
-      <dd className="mt-2 flex min-w-0 flex-1 flex-col justify-center">{children}</dd>
+      <dd className="mt-2 min-w-0">{children}</dd>
       {href && hrefLabel && (
-        <dd className="mt-2">
+        <dd className="mt-auto pt-1">
           <Link
             href={href}
-            className="-mx-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-brand hover:bg-brand-soft"
+            className="az-btn -mx-3 text-brand hover:bg-brand-soft"
           >
             {hrefLabel}
             <ChevronRight className="size-4" aria-hidden />
@@ -72,8 +71,8 @@ export async function BureauHeader() {
   ].filter(Boolean);
 
   return (
-    <Card className="mb-5 p-4 sm:p-5 lg:mb-3">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+    <Card className="az-profil mb-3 p-4">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar initials={initials(instructor.firstName, instructor.lastName)} size="lg" solid className="hidden sm:inline-flex" />
           <div className="min-w-0">
@@ -113,7 +112,7 @@ export async function BureauHeader() {
       </div>
 
       {/* The alerts (last) get two columns of five on a wide screen: their list no longer sets a tall row for the 3 short KPIs. */}
-      <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5 xl:[&>:last-child]:col-span-2">
+      <dl className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5 xl:[&>:last-child]:col-span-2">
         <Kpi icon={Clock3} label="Heures réalisées cette semaine">
           <p>
             <span className={big}>{formatHours(kpis.doneHours)}</span>
@@ -137,8 +136,8 @@ export async function BureauHeader() {
             <p className="text-sm text-ink-muted">Aucune AFFI ni examen à venir.</p>
           ) : (
             <>
-              <p className="text-sm font-bold text-ink">{alertWords.join(" · ")}</p>
-              <ul className="mt-1.5 space-y-1">
+              <p className="text-sm font-bold text-ink">{alertWords.join(" · ")}{alerts.length > 3 && <span className="text-xs font-normal text-ink-subtle"> · +{alerts.length - 3} dans « Mes élèves »</span>}</p>
+              <ul className="mt-1">
                 {alerts.slice(0, 3).map((alert) => {
                   const Icon = ALERT_ICONS[alert.kind];
                   return (
@@ -156,7 +155,6 @@ export async function BureauHeader() {
                   );
                 })}
               </ul>
-              {alerts.length > 3 && <p className="mt-1 text-xs text-ink-subtle">et {alerts.length - 3} de plus dans « Mes élèves »</p>}
             </>
           )}
         </Kpi>
@@ -167,9 +165,9 @@ export async function BureauHeader() {
 
 export function BureauHeaderSkeleton() {
   return (
-    <Card className="mb-5 p-4 sm:p-5">
+    <Card className="az-profil mb-3 p-4">
       <LoadingLabel>Chargement de votre bureau…</LoadingLabel>
-      <div className="flex flex-col gap-4 xl:flex-row xl:justify-between">
+      <div className="flex flex-col gap-3 xl:flex-row xl:justify-between">
         <div className="flex items-start gap-4">
           <Skeleton className="hidden size-16 rounded-full sm:block" />
           <div className="space-y-2">
@@ -181,7 +179,7 @@ export function BureauHeaderSkeleton() {
         </div>
         <Skeleton className="h-20 w-full rounded-2xl xl:w-80" />
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-32 rounded-2xl" />
         ))}

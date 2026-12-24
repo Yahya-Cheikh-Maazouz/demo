@@ -202,7 +202,6 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
           {!off && <RouteLinks place={item.meetingPoint} />}
           {action.start ? (
             <Button
-              size="lg"
               className={cn(TOUCH, "col-span-2 sm:col-span-1")}
               icon={<Icon className="size-5" aria-hidden />}
               loading={starting}
@@ -216,7 +215,6 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
               href={href}
               className={buttonStyles({
                 variant: action.primary ? "primary" : "secondary",
-                size: "lg",
                 className: cn(TOUCH, off ? "col-span-2 sm:col-span-3" : "col-span-2 sm:col-span-1"),
               })}
             >

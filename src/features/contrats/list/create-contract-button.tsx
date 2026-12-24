@@ -36,7 +36,7 @@ export function CreateContractButton({ students, canEnrol }: { students: Contrac
           <div className="space-y-4">
             <p className="text-sm text-ink-muted">Tous les élèves inscrits ont déjà un contrat (en cours ou signé).</p>
             {canEnrol && (
-              <Link href="/gestion/eleves/nouveau" className="inline-flex h-11 items-center gap-2 rounded-xl px-1 text-sm font-semibold text-brand hover:underline">
+              <Link href="/gestion/eleves/nouveau" className="az-btn text-brand hover:underline">
                 <UserPlus className="size-4" aria-hidden />
                 Inscrire un nouvel élève
               </Link>

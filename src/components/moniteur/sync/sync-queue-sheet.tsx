@@ -75,7 +75,7 @@ function QueueRow({
                 .catch(() => setHiding(false));
             }}
             disabled={hiding}
-            className="-ml-2.5 mt-1 inline-flex h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-50"
+            className="az-btn -ml-2.5 mt-1 text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-50"
           >
             <EyeOff className="size-4" aria-hidden />
             Masquer

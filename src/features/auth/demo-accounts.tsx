@@ -54,7 +54,7 @@ export function DemoAccounts({
                 id="demo-profile"
                 value={selectedEmail}
                 onChange={(event) => setSelectedEmail(event.target.value)}
-                className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/15"
+                className="h-(--button-height) w-full rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-ink outline-none transition-[border-color,box-shadow] focus:border-brand focus:ring-4 focus:ring-brand/15"
               >
                 {accounts.map((account) => (
                   <option key={account.email} value={account.email}>
@@ -65,7 +65,6 @@ export function DemoAccounts({
             </label>
             <Button
               variant="secondary"
-              size="md"
               onClick={fill}
               icon={<ArrowRight className="size-4" aria-hidden />}
             >

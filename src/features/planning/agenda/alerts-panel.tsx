@@ -80,7 +80,7 @@ export function AlertsPanel({ id, alerts, period, hrefFor, onClose, onOpenConfli
                     }
                     onClose("navigate");
                   }}
-                  className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink transition-colors hover:bg-subtle"
+                  className="az-btn shrink-0 border border-line-strong text-ink transition-colors hover:bg-subtle"
                 >
                   {alert.unavailabilityRuleId ? "Voir les RDV concernés" : "Voir sur le planning"}
                   <span className="sr-only">

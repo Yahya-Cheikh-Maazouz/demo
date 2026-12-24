@@ -25,7 +25,7 @@ export function EraseDraftButton({ drafts }: { drafts: Array<{ id: string; name:
   return (
     <div className="flex items-center gap-2 text-sm text-ink-muted">
       <span role="status">{state.status === "success" && state.message}</span>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(true)} aria-haspopup="dialog">
+      <Button variant="ghost" onClick={() => setOpen(true)} aria-haspopup="dialog">
         Effacer le brouillon
       </Button>
       <Dialog

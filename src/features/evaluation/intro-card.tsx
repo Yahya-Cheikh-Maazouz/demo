@@ -42,13 +42,14 @@ export function IntroCard({ evaluation, headingRef, onStart, readOnly = false }:
     <div className="space-y-5 sm:space-y-6">
       <section aria-labelledby={INTRO_TITLE_ID} className="overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-card">
         {/* From lg, the warning spans both columns under the title and the side panel (prototype layout). */}
-        <div className="grid gap-6 bg-linear-to-br from-brand-soft via-surface to-surface p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:gap-x-10 lg:gap-y-6">
+        <div className="grid gap-6 az-menthe p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_15.5rem] lg:gap-x-10 lg:gap-y-6">
           <div className="min-w-0">
             <p className="eyebrow">Évaluation de départ · {durationLabel(evaluation.estimatedMinutes)}</p>
             <h1
               id={INTRO_TITLE_ID}
               ref={headingRef}
               tabIndex={-1}
+              data-bar-title=""
               className="mt-3 scroll-mt-24 text-[1.75rem] leading-[1.08] font-extrabold tracking-[-0.035em] text-ink outline-none sm:text-4xl"
             >
               Construisons un parcours qui vous ressemble

@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 /** The sheet exists once the student has signed it, after their answers. */
 export default function EvaluationBilanNotFound() {
   return (
-    <Card className="mx-auto flex max-w-xl flex-col items-center px-6 py-12 text-center">
+    <Card className="flex flex-col items-center px-6 py-12 text-center">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-subtle text-ink-subtle">
         <FileClock className="size-6" aria-hidden />
       </span>

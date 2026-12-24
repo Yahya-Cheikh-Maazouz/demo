@@ -26,8 +26,8 @@ export function TodayLessonsSkeleton() {
               <Skeleton className="size-8 rounded-full" />
               <Skeleton className="h-4 w-20 max-w-full" />
             </div>
-            <Skeleton className="h-12 rounded-xl" />
-            <Skeleton className="h-12 rounded-xl" />
+            <Skeleton className="h-(--button-height) rounded-xl" />
+            <Skeleton className="h-(--button-height) rounded-xl" />
           </div>
         ))}
       </div>

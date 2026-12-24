@@ -24,7 +24,6 @@ export function AbsentButton({ lessonId, studentName, summary }: { lessonId: str
     <>
       <Button
         variant="secondary"
-        size="lg"
         fullWidth
         className={bigButton}
         icon={<UserX className="size-5" aria-hidden />}
@@ -77,11 +76,11 @@ function AbsentForm({ lessonId, onCancel, onDone }: { lessonId: string; onCancel
           </Alert>
         </div>
       )}
-      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" size="lg" onClick={onCancel}>
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="secondary" onClick={onCancel}>
           L&apos;élève est là
         </Button>
-        <OnlineSubmitButton variant="danger" size="lg" icon={<UserX className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
+        <OnlineSubmitButton variant="danger" icon={<UserX className="size-5" aria-hidden />} pendingLabel="Enregistrement…">
           Confirmer l&apos;absence
         </OnlineSubmitButton>
       </div>

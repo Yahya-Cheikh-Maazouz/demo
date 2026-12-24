@@ -163,8 +163,8 @@ export default function ContractDocumentPage({ params, searchParams }: Props) {
       <Suspense
         fallback={
           <>
-            <Skeleton className="mb-4 h-11 w-40 rounded-lg" />
-            <Skeleton className="mb-6 h-11 w-full max-w-xl rounded-xl" />
+            <Skeleton className="mb-4 h-(--button-height) w-40 rounded-lg" />
+            <Skeleton className="mb-6 h-(--button-height) w-full max-w-xl rounded-xl" />
           </>
         }
       >

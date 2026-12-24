@@ -221,7 +221,7 @@ export function StudentContractCardSkeleton() {
       </div>
       <div className="space-y-3 px-5 py-5">
         <Skeleton className="h-16 rounded-2xl" />
-        <Skeleton className="h-11 w-48 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-48 rounded-xl" />
       </div>
     </Card>
   );

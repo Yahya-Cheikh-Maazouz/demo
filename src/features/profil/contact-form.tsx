@@ -6,7 +6,6 @@ import { Alert } from "@/components/ui/alert";
 import { Field, TextField, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
-import { cn } from "@/lib/cn";
 import { INITIAL_CONTACT_STATE, type ContactField } from "./action-state";
 import { updateContactDetailsAction } from "./actions";
 
@@ -47,7 +46,7 @@ export function ContactForm({ saved }: { saved: ContactValues }) {
       onInput={() => {
         if (state.status === "success") setEditedAfterAttempt(state.attempt);
       }}
-      className="max-w-xl space-y-5"
+      className="space-y-4"
     >
       <TextField
         label="E-mail"
@@ -110,7 +109,7 @@ export function ContactForm({ saved }: { saved: ContactValues }) {
               aria-invalid={invalid || undefined}
               defaultValue={value("postalCode")}
               // Narrow on mobile (5 digits), while its error message keeps the full width.
-              className={cn(inputStyles, "max-w-44 sm:max-w-none")}
+              className={inputStyles}
             />
           )}
         </Field>
@@ -138,7 +137,6 @@ export function ContactForm({ saved }: { saved: ContactValues }) {
       )}
 
       <SubmitButton
-        size="lg"
         icon={<Save className="size-5" aria-hidden />}
         pendingLabel="Enregistrement…"
         className="w-full sm:w-auto"

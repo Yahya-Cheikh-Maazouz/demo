@@ -5,11 +5,10 @@ import { getStaffUser } from "@/lib/api/gestion";
 import { getDashboardHeader } from "@/lib/api/tableau-de-bord";
 import { dayKey, formatDateLong } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import { SURFACE } from "./card-header";
 import { NewLessonButton } from "./new-lesson-button";
 import { readDashboardPlanning } from "./planning-data";
 
-const FRAME = `${SURFACE} flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1.5`;
+const FRAME = "flex flex-wrap items-center justify-between gap-x-3 gap-y-2";
 
 /** « Nouveau RDV » with the planning's data; nothing without "planning.gerer" (and eleves.voir). */
 async function NewLessonAction() {
@@ -31,13 +30,13 @@ export async function DashboardGreeting() {
   return (
     <header className={FRAME}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-        <h1 className="text-lg leading-tight font-extrabold tracking-[-0.03em] text-ink">Bonjour, {header.firstName}</h1>
+        <h1 data-bar-title="" className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Bonjour, {header.firstName}</h1>
         <p className="text-sm leading-tight text-ink-muted">
           L&apos;essentiel de votre journée à <span className="font-semibold text-ink">{header.schoolName}</span>
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="inline-flex h-8 items-center gap-2 rounded-xl border border-line bg-surface px-2 text-sm font-semibold text-ink">
+        <p className="inline-flex h-(--button-height) items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] font-semibold text-ink">
           <CalendarDays className="size-4 shrink-0 text-ink-subtle" aria-hidden />
           <span className="sr-only">Nous sommes le </span>
           <time dateTime={today}>
@@ -45,7 +44,7 @@ export async function DashboardGreeting() {
           </time>
         </p>
         {mayBook && (
-          <Suspense fallback={<Skeleton className="h-8 w-32 rounded-xl" />}>
+          <Suspense fallback={<Skeleton className="h-(--button-height) w-32 rounded-lg" />}>
             <NewLessonAction />
           </Suspense>
         )}
@@ -63,8 +62,8 @@ export function DashboardGreetingSkeleton() {
         <Skeleton className="h-4 w-56 max-w-full" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="h-8 w-40 rounded-xl" />
-        <Skeleton className="h-8 w-32 rounded-xl" />
+        <Skeleton className="h-(--button-height) w-40 rounded-lg" />
+        <Skeleton className="h-(--button-height) w-32 rounded-lg" />
       </div>
     </div>
   );

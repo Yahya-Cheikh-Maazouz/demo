@@ -15,7 +15,7 @@ export const SHORTCUTS = [
 export function WeekFrame({ shortcuts, badge, children }: { shortcuts: ReactNode; badge: ReactNode; children: ReactNode }) {
   return (
     <>
-      <Card className="bg-linear-to-br from-surface to-brand-soft px-4 py-3.5 sm:px-[17px]">
+      <Card className="az-menthe px-4 py-3.5 sm:px-3.5">
         <PageHeader
           className="mb-0!"
           eyebrow="Mon planning"
@@ -49,7 +49,7 @@ export function DayFrame({ day, count, children }: { day: Day; count: ReactNode;
   return (
     <section
       aria-labelledby={`jour-${day}`}
-      className="grid gap-x-0 gap-y-2.5 border-b border-line px-4 pt-3 pb-2 sm:grid-cols-[92px_minmax(0,1fr)] sm:px-[15px]"
+      className="grid gap-x-0 gap-y-2.5 border-b border-line px-4 pt-3 pb-2 sm:grid-cols-[92px_minmax(0,1fr)] sm:px-3.5"
     >
       <div className="flex items-baseline justify-between gap-2 sm:block">
         <h3 id={`jour-${day}`} className="text-sm font-bold text-ink sm:text-[13px]">

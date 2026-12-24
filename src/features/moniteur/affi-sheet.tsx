@@ -48,7 +48,6 @@ export function AffiSheet({ lessonId, studentName, summary, ready, describedBy }
     <>
       <Button
         ref={triggerRef}
-        size="lg"
         fullWidth
         className={bigButton}
         icon={<FileSignature className="size-5" aria-hidden />}
@@ -212,7 +211,7 @@ function AffiDialog({
           <button
             type="button"
             onClick={() => onClose(false)}
-            className="-mr-2 flex size-12 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:bg-subtle hover:text-ink"
+            className="az-btn-icon -mr-2 shrink-0 text-ink-subtle hover:bg-subtle hover:text-ink"
             aria-label="Fermer sans valider"
           >
             <X className="size-6" aria-hidden />
@@ -264,10 +263,10 @@ function AffiDialog({
         </div>
 
         <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-line px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
-          <Button variant="secondary" size="lg" className={bigButton} icon={<Eraser className="size-5" aria-hidden />} onClick={setup}>
+          <Button variant="secondary" className={bigButton} icon={<Eraser className="size-5" aria-hidden />} onClick={setup}>
             Effacer
           </Button>
-          <OnlineSubmitButton size="lg" className={bigButton} disabled={!signed} pendingLabel="Validation…">
+          <OnlineSubmitButton className={bigButton} disabled={!signed} pendingLabel="Validation…">
             Valider l&apos;AFFI
           </OnlineSubmitButton>
         </div>

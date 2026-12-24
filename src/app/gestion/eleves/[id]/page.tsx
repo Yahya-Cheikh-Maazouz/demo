@@ -87,17 +87,17 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   const initialFilter = HISTORY_FILTERS.find((f) => f.key === query.filtre)?.key ?? "tous";
 
   return (
-    <div className="grid items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_291px]">
+    <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_291px]">
       <div className="min-w-0">
       <div className="z-30 bg-surface xl:sticky xl:top-[var(--staff-bar-height)]">
         <StudentFileHeader profile={profile} photo={dossier.photo} stage={dossier.stage} toComplete={dossier.stage === "inscrit" && dossier.toComplete} rights={{ edit: canEdit, plan: canPlan && !profile.archived, invoice: canInvoice && !profile.archived && !readOnly }} />
-        {activeTab === "finances" && canSeeFinances && !profile.archived && !readOnly && (
-          <div className="flex justify-end pt-6"><PaymentButton className="shadow-md" invoices={canInvoice ? invoicesToSettle(billingDocuments) : []} cashHref={can(user, "caisse.encaisser") ? `/gestion/caisse?eleve=${encodeURIComponent(profile.id)}` : null}><Plus className="size-3.5" aria-hidden />Nouvel encaissement</PaymentButton></div>
-        )}
         <StudentFileTabs
           studentId={profile.id} active={activeTab} late={due.overdue > 0}
           counts={{ livret: sheets.length, dossier: file.documents.filter((d) => d.status !== "valide").length, historique: events.length }}
           summary={activeTab === "livret" ? `${name} · ${licenceName(profile)} · ${dossier.nephMasked ? `NEPH ${dossier.nephMasked}` : "NEPH à renseigner"}` : null}
+          action={activeTab === "finances" && canSeeFinances && !profile.archived && !readOnly && (
+            <PaymentButton invoices={canInvoice ? invoicesToSettle(billingDocuments) : []} cashHref={can(user, "caisse.encaisser") ? `/gestion/caisse?eleve=${encodeURIComponent(profile.id)}` : null}><Plus className="size-3.5" aria-hidden />Nouvel encaissement</PaymentButton>
+          )}
         />
       </div>
 
@@ -112,8 +112,8 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
             <StudentLivretOverview data={{ file, training, record: fieldRecord, evaluation, theory }} blockers={dossier.examBlockers} rights={{ edit: canEdit, plan: canPlan && !profile.archived, quote: canInvoice && canEdit }} />
             <LessonAccordion key={asked ?? ""} sheets={sheets} drawings={(fieldRecord?.schemas ?? []).filter((x) => x.lessonId === null)} canManage={canEdit} initialOpen={asked} />
             {profile.training !== "B" && <StaffTraining studentId={profile.id} firstName={profile.firstName} track={training.track} readiness={training.readiness} canManage={canManage && !profile.archived} relationships={relationships} compactLivret />}
-            <HashDetails className="rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]" summaryClassName={MORE} summary="Suivi terrain, examens blancs et observations"><div className="p-2.5 pt-0"><FieldRecordCard studentId={profile.id} record={fieldRecord} /></div></HashDetails>
-            <HashDetails className="rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]" summaryClassName={MORE} summary="Cours de code suivis"><div className="p-2.5 pt-0"><Suspense fallback={<TheoryHistoryCardSkeleton />}><TheoryHistoryCard studentId={profile.id} compact /></Suspense></div></HashDetails>
+            <HashDetails className="rounded-xl border border-line bg-surface shadow-card" summaryClassName={MORE} summary="Suivi terrain, examens blancs et observations"><div className="p-2.5 pt-0"><FieldRecordCard studentId={profile.id} record={fieldRecord} /></div></HashDetails>
+            <HashDetails className="rounded-xl border border-line bg-surface shadow-card" summaryClassName={MORE} summary="Cours de code suivis"><div className="p-2.5 pt-0"><Suspense fallback={<TheoryHistoryCardSkeleton />}><TheoryHistoryCard studentId={profile.id} compact /></Suspense></div></HashDetails>
           </div>}
 
           {activeTab === "finances" && (canSeeFinances
@@ -172,8 +172,8 @@ function StudentFileSkeleton() {
 
 export default function GestionStudentFilePage({ params, searchParams }: Props) {
   return (
-    <div data-white-page className="mx-auto max-w-[1388px] lg:px-9">
-      <nav aria-label="Fil d’Ariane" className="mb-4 flex items-center gap-2 text-[15px] text-ink-muted">
+    <div>
+      <nav data-bar-title="" aria-label="Fil d’Ariane" className="mb-4 flex items-center gap-2 text-[15px] text-ink-muted">
         <BackToList className="text-brand hover:underline">Élèves</BackToList><span aria-hidden>/</span><span aria-current="page">Dossier élève</span>
       </nav>
       <Suspense fallback={<StudentFileSkeleton />}>

@@ -350,7 +350,6 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
           )}
           {!readOnly && (
             <Button
-              size="lg"
               fullWidth
               className="min-h-14 sm:w-44 xl:pointer-fine:w-36"
               icon={<CalendarPlus className="size-5" aria-hidden />}
@@ -430,7 +429,7 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
               title="Ce jour n'est pas sur la tablette"
               description="Hors connexion, la tablette garde la veille et les 7 prochains jours. Ce jour s'affichera au retour du réseau."
               action={
-                <Button variant="secondary" size="lg" onClick={() => setOfflineDate(today)}>
+                <Button variant="secondary" onClick={() => setOfflineDate(today)}>
                   Revenir à aujourd&apos;hui
                 </Button>
               }
@@ -470,7 +469,6 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
                     {!readOnly && (
                       <Button
                         variant="ghost"
-                        size="sm"
                         icon={<Plus className="size-4" aria-hidden />}
                         disabled={!canBook}
                         aria-describedby={bookHint ? "terrain-rdv-aide" : undefined}
@@ -510,7 +508,6 @@ export function TerrainDay({ day, requestedDate, students, readOnly }: TerrainDa
                 {!readOnly && (
                   <Button
                     variant="secondary"
-                    size="lg"
                     className={TOUCH}
                     icon={<Plus className="size-5" aria-hidden />}
                     disabled={!canBook}

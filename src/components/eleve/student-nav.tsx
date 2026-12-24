@@ -159,7 +159,7 @@ function NavGroups({
                     aria-label={count > 0 ? `${label}${unreadLabel(count)}` : undefined}
                     title={collapsed ? label : undefined}
                     className={cn(
-                      "relative flex h-11 pointer-fine:h-9 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0 group-data-[collapsed]/sidebar:h-10",
+                      "relative flex h-(--button-height) pointer-fine:h-9 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:px-0 group-data-[collapsed]/sidebar:h-10",
                       inSidebar
                         ? current
                           ? "bg-surface text-brand shadow-[inset_3px_0_0_var(--color-brand),var(--shadow-card)]"

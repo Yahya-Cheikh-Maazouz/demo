@@ -13,7 +13,7 @@ export async function AuthHelp() {
       <a
         href={`tel:${tenant.phone.replace(/\s/g, "")}`}
         aria-label={`Appeler ${tenant.name} au ${tenant.phone}`}
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 font-semibold text-brand tabular-nums hover:bg-brand-soft"
+        className="az-btn text-brand tabular-nums hover:bg-brand-soft"
       >
         <Phone className="size-4" aria-hidden />
         {tenant.phone}

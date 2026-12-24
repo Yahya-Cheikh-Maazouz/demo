@@ -107,7 +107,7 @@ export function RequestsSectionSkeleton() {
       <DashboardCardHeaderSkeleton titleWidth="w-40" chip />
       <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         <div className="flex flex-col gap-1 border-b border-line bg-subtle/40 p-2 lg:rounded-bl-[11px] lg:border-r lg:border-b-0">
-          {[0, 1, 2].map((row) => <Skeleton key={row} className="h-11 rounded-md" />)}
+          {[0, 1, 2].map((row) => <Skeleton key={row} className="h-(--button-height) rounded-md" />)}
         </div>
         <div className="p-3">
           <Skeleton className="h-32 rounded-md" />

@@ -23,11 +23,11 @@ function ReviewButtons({ entry }: { entry: CashEntry }) {
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="entryId" value={entry.id} />
-      <SubmitButton name="decision" value="valide" size="sm" icon={<Check className="size-4" aria-hidden />}>
+      <SubmitButton name="decision" value="valide" icon={<Check className="size-4" aria-hidden />}>
         Valider
         <span className="sr-only"> l&apos;encaissement de {entry.studentName}</span>
       </SubmitButton>
-      <SubmitButton name="decision" value="refuse" variant="secondary" size="sm" icon={<X className="size-4" aria-hidden />}>
+      <SubmitButton name="decision" value="refuse" variant="secondary" icon={<X className="size-4" aria-hidden />}>
         Refuser
         <span className="sr-only"> l&apos;encaissement de {entry.studentName}</span>
       </SubmitButton>

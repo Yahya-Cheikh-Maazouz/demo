@@ -71,7 +71,7 @@ export function PaymentHistorySkeleton() {
       <div className="divide-y divide-line">
         {Array.from({ length: 3 }, (_, i) => (
           <div key={i} className="flex gap-3 py-3.5">
-            <Skeleton className="size-10 shrink-0 rounded-xl" />
+            <Skeleton className="size-(--button-height) shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
               <div className="flex justify-between gap-3">
                 <Skeleton className="h-4 w-20" />

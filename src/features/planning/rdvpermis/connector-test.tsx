@@ -13,7 +13,7 @@ export function ConnectorTest({ lastTestLabel }: { lastTestLabel: string | null 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <form action={dispatch}>
-        <SubmitButton variant="secondary" size="sm" className="lg:h-9" icon={<PlugZap className="size-4" aria-hidden />} pendingLabel="Test en cours…">
+        <SubmitButton variant="secondary" icon={<PlugZap className="size-4" aria-hidden />} pendingLabel="Test en cours…">
           Tester le connecteur
         </SubmitButton>
       </form>

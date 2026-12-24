@@ -42,7 +42,7 @@ export default function ProfilePage() {
 
       <div className="grid items-start gap-4 lg:gap-2 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex min-w-0 flex-col gap-5 lg:gap-2">
-          <Card>
+          <Card className="az-profil">
             <Suspense fallback={<IdentityHeaderSkeleton />}>
               <IdentityHeader />
             </Suspense>

@@ -21,7 +21,7 @@ const COMMANDS = [
 
 const students = (count: number) => `${count} élève${count > 1 ? "s" : ""}`;
 const BUTTON =
-  "inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 text-[13px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-55 max-lg:min-h-11";
+  "az-btn border border-white/25 bg-white/10 text-white transition-colors hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-55 max-lg:min-h-11";
 
 type Names = Record<string, string>;
 
@@ -110,8 +110,8 @@ function GroupDialog({ action, ids, names, onClose, onDone }: { action: GroupAct
         <div className="space-y-3 text-[13px]">
           {action === "message" && plan.targets.length > 0 && (
             <>
-              <label className="block font-semibold">Objet<input data-autofocus value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} className={cn(inputStyles, "mt-1 h-10! text-[13px]! font-normal max-sm:text-base!")} /></label>
-              <label className="block font-semibold">Message<textarea value={body} rows={5} maxLength={2000} onChange={(e) => setBody(e.target.value)} className={cn(inputStyles, "mt-1 h-auto! py-2 text-[13px]! font-normal max-sm:text-base!")} /></label>
+              <label className="block font-semibold">Objet<input data-autofocus value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} className={cn(inputStyles, "mt-1 font-normal max-sm:text-base!")} /></label>
+              <label className="block font-semibold">Message<textarea value={body} rows={5} maxLength={2000} onChange={(e) => setBody(e.target.value)} className={cn(inputStyles, "mt-1 h-auto! py-2 font-normal max-sm:text-base!")} /></label>
             </>
           )}
           <section>

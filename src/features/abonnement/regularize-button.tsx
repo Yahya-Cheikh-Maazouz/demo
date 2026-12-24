@@ -47,9 +47,8 @@ export function RegularizeButton({ amount, planName }: { amount: number | null; 
   return (
     <>
       <Button
-        size="lg"
-        className="h-auto min-h-12 w-full py-2.5 whitespace-normal sm:w-auto"
-        icon={<CreditCard className="size-5 shrink-0" aria-hidden />}
+        className="w-full sm:w-auto"
+        icon={<CreditCard className="size-4 shrink-0" aria-hidden />}
         aria-haspopup="dialog"
         onClick={() => setSince(state.attempt ?? 0)}
       >
@@ -64,7 +63,7 @@ export function RegularizeButton({ amount, planName }: { amount: number | null; 
         {open && (
           <form action={formAction} className="space-y-4">
             <p className="flex gap-3 rounded-2xl bg-subtle p-4 text-sm text-ink-muted">
-              <LockKeyhole className="size-5 shrink-0 text-brand" aria-hidden />
+              <LockKeyhole className="size-4 shrink-0 text-brand" aria-hidden />
               La carte est saisie sur le formulaire sécurisé de notre prestataire de paiement : elle n&apos;est jamais
               enregistrée par l&apos;auto-école. En démonstration, le paiement est accepté immédiatement.
             </p>

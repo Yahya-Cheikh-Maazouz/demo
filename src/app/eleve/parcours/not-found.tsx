@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 /** A B student opening /eleve/parcours (or its log book): the rubric is not part of their training. */
 export default function ParcoursNotFound() {
   return (
-    <Card className="mx-auto mt-6 max-w-xl">
+    <Card>
       <EmptyState
         icon={Route}
         title="Rubrique réservée à la conduite accompagnée ou supervisée"

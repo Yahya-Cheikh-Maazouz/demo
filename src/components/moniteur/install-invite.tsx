@@ -62,7 +62,7 @@ export function InstallInvite() {
       <button
         type="button"
         onClick={close}
-        className="-mt-1 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-subtle hover:bg-ink/5 hover:text-ink"
+        className="az-btn-icon -mt-1 shrink-0 text-ink-subtle hover:bg-ink/5 hover:text-ink"
         aria-label="Fermer l'invitation à installer l'app"
       >
         <X className="size-5" aria-hidden />

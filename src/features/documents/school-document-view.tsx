@@ -202,7 +202,7 @@ export function SchoolDocumentViewSkeleton() {
       <LoadingLabel>Chargement du document…</LoadingLabel>
       <div className="flex flex-col-reverse gap-6 sm:flex-row sm:justify-between">
         <div className="flex gap-3">
-          <Skeleton className="size-12 rounded-xl" />
+          <Skeleton className="size-(--button-height) rounded-xl" />
           <div className="space-y-2">
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-4 w-24" />

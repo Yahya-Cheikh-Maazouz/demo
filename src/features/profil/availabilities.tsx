@@ -9,7 +9,7 @@ function EditLink() {
   return (
     <Link
       href="/eleve/disponibilites"
-      className="-mx-2 inline-flex h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft"
+      className="az-btn -mx-3 text-brand transition-colors hover:bg-brand-soft"
     >
       Modifier mes disponibilités
       <ArrowRight className="size-4" aria-hidden />
@@ -68,7 +68,7 @@ export function AvailabilitiesSkeleton() {
           </div>
         ))}
       </div>
-      <Skeleton className="h-11 w-52" />
+      <Skeleton className="h-(--button-height) w-52" />
     </CardBody>
   );
 }

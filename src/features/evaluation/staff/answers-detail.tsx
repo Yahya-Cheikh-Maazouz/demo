@@ -29,7 +29,7 @@ export function AnswersDetail({ steps, answers, levels, result, idPrefix }: Answ
 
   return (
     <details className="group rounded-2xl border border-line">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-2 font-semibold text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-(--button-height) cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-2 font-semibold text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
         <span>
           Voir les réponses <span className="font-normal text-ink-muted">({answers.length})</span>
           <span className="block text-sm font-normal text-ink-muted">

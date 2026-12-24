@@ -90,7 +90,7 @@ export function SignatureFields({ draft, label, description, disabled = false, e
         <label
           htmlFor={ackId}
           className={cn(
-            "flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors",
+            "flex min-h-(--button-height) cursor-pointer items-start gap-3 rounded-xl border px-3.5 py-3 text-sm transition-colors",
             draft.acknowledged ? "border-brand/40 bg-brand-soft/50" : "border-line-strong bg-surface hover:bg-subtle",
             disabled && "cursor-not-allowed opacity-60",
             errors?.acknowledged && !draft.acknowledged && "border-danger/60",

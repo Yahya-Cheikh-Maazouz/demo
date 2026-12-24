@@ -290,7 +290,7 @@ export function IdentityForm({ identity, representative }: { identity: SchoolIde
             "Les documents déjà émis gardent l'identité de leur date d'émission."
           )}
         </p>
-        <SubmitButton size="lg" pendingLabel="Enregistrement…" className="shrink-0">
+        <SubmitButton pendingLabel="Enregistrement…" className="shrink-0">
           Enregistrer l&apos;identité
         </SubmitButton>
       </div>

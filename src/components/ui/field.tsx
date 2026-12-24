@@ -3,11 +3,11 @@ import { CircleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /**
- * 44px high (touch target), 40px on a desktop in the staff space; 16px text on phones so iOS does not
- * zoom on focus, 14px from `sm`. At most 42rem wide by default; settings forms may use their full column.
+ * 44px high (touch target), 36px with a mouse (--input-height); 16px text on phones so iOS does not
+ * zoom on focus, 14px from `sm`.
  */
 export const inputStyles = cn(
-  "flex h-11 w-full max-w-2xl items-center rounded-xl border border-line-strong bg-surface px-3.5 text-base text-ink sm:text-sm staff:lg:[&:not(textarea)]:h-10",
+  "flex h-(--input-height) w-full items-center rounded-lg border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm",
   "placeholder:text-ink-subtle transition-[border-color,box-shadow] duration-150",
   "focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15",
   "disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-subtle",

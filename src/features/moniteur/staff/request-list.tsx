@@ -113,7 +113,7 @@ function OutcomeNotice({ outcome, onDismiss }: { outcome: RequestOutcome; onDism
         role="status"
         title={outcome.decision === "refusee" ? "Demande refusée" : outcome.kind === "creneau_eleve" ? "Créneau validé" : "Indisponibilité validée"}
         action={
-          <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="ghost" onClick={onDismiss}>
+          <Button variant="ghost" onClick={onDismiss}>
             Masquer ce message
           </Button>
         }
@@ -311,11 +311,11 @@ function RequestDecision({
   return (
     <>
       <div className={cn("flex flex-col gap-1.5 sm:flex-row sm:flex-wrap", className)}>
-        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" icon={<Check className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("validee")}>
+        <Button icon={<Check className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("validee")}>
           Valider
           <span className="sr-only"> la demande de {fullName(request.instructor)}</span>
         </Button>
-        <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" icon={<X className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("refusee")}>
+        <Button variant="secondary" icon={<X className="size-4" aria-hidden />} aria-haspopup="dialog" onClick={() => start("refusee")}>
           Refuser
           <span className="sr-only"> la demande de {fullName(request.instructor)}</span>
         </Button>
@@ -383,21 +383,21 @@ function RequestDecision({
           <p className="text-sm text-ink-muted">La décision est inscrite au journal de l&apos;auto-école.</p>
 
           <div className="flex flex-col-reverse gap-1.5 sm:flex-row sm:flex-wrap sm:justify-end">
-            <Button size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={() => setOpen(false)}>
               Retour
             </Button>
             {refuse ? (
-              <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="danger" name="force" value="0" icon={<X className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+              <SubmitButton variant="danger" name="force" value="0" icon={<X className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                 Refuser la demande
               </SubmitButton>
             ) : (
               <>
                 {conflicts.length > 0 && canForce && (
-                  <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" variant="secondary" name="force" value="1" icon={<ShieldAlert className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <SubmitButton variant="secondary" name="force" value="1" icon={<ShieldAlert className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Valider malgré le conflit
                   </SubmitButton>
                 )}
-                <SubmitButton size="sm" className="h-auto! min-h-8 px-2! py-1 leading-tight" name="force" value="0" icon={<Check className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                <SubmitButton name="force" value="0" icon={<Check className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                   {request.kind === "creneau_eleve" ? "Valider et ajouter au planning" : "Valider l'indisponibilité"}
                 </SubmitButton>
               </>

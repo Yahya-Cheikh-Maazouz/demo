@@ -191,7 +191,7 @@ export function PaymentsContentSkeleton() {
       <Card className="p-5 lg:col-span-2">
         <Skeleton className="h-6 w-56" />
         <Skeleton className="mt-2 h-4 w-48" />
-        <Skeleton className="mt-6 h-12 w-40" />
+        <Skeleton className="mt-6 h-(--button-height) w-40" />
         <Skeleton className="mt-4 h-3 w-full rounded-full" />
         <Skeleton className="mt-4 h-32 w-full rounded-xl" />
       </Card>
@@ -208,13 +208,13 @@ export function PaymentsContentSkeleton() {
             </div>
           ))}
         </div>
-        <Skeleton className="mt-5 h-11 w-full rounded-xl" />
+        <Skeleton className="mt-5 h-(--button-height) w-full rounded-xl" />
       </Card>
       <Card className="p-5 lg:col-span-3">
         <Skeleton className="h-6 w-32" />
         <div className="mt-6 space-y-4">
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-10 w-full" />
+            <Skeleton key={i} className="h-(--button-height) w-full" />
           ))}
         </div>
       </Card>

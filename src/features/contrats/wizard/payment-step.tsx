@@ -87,7 +87,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
         tone="info"
         title="Choisissez d'abord la formule et ses prix"
         action={
-          <Link href={contractHref(contract.id, "formule")} className="inline-flex h-11 items-center rounded-xl px-1 text-sm font-semibold text-brand underline-offset-2 hover:underline">
+          <Link href={contractHref(contract.id, "formule")} className="az-btn text-brand underline-offset-2 hover:underline">
             Aller à l&apos;étape 2, Formule & Tarifs
           </Link>
         }
@@ -253,7 +253,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
                         disabled={!editable}
                         aria-invalid={dateError ? true : undefined}
                         aria-describedby={dateError ? `echeance-${i}-date-err` : undefined}
-                        className={cn(inputStyles, "h-11 text-base sm:text-sm")}
+                        className={cn(inputStyles, "h-(--button-height)")}
                       />
                       {dateError && (
                         <p id={`echeance-${i}-date-err`} className="mt-1 text-xs font-semibold text-danger">
@@ -273,7 +273,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
                         disabled={!editable}
                         aria-invalid={amountError ? true : undefined}
                         aria-describedby={amountError ? `echeance-${i}-montant-err` : undefined}
-                        className={cn(inputStyles, "h-11 text-base tabular-nums sm:text-sm")}
+                        className={cn(inputStyles, "h-(--button-height) tabular-nums")}
                       />
                       {amountError && (
                         <p id={`echeance-${i}-montant-err`} className="mt-1 text-xs font-semibold text-danger">

@@ -572,7 +572,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     <div className={cn("space-y-1", replanOpen && "[--planning-sticky-gap:0px]")} aria-busy={isNavigating || isMoving || undefined}>
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>
+          <h1 data-bar-title="" className="text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink">Planning</h1>
           <AgendaTabs active={query.view} hrefs={tabHrefs} showRdvPermis={permissions.canRdvPermis} />
         </div>
         <PlanningIndicators
@@ -624,9 +624,9 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
               title={feedback.message}
               action={
                 <>
-                  {feedback.action?.href && <Link href={feedback.action.href} className={buttonStyles({ variant: "secondary", size: "sm" })}>{feedback.action.label}</Link>}
-                  {feedback.action?.onClick && <Button variant="secondary" size="sm" onClick={feedback.action.onClick}>{feedback.action.label}</Button>}
-                  <Button variant="ghost" size="sm" onClick={() => setFeedback(null)} icon={<X className="size-4" aria-hidden />}>
+                  {feedback.action?.href && <Link href={feedback.action.href} className={buttonStyles({ variant: "secondary" })}>{feedback.action.label}</Link>}
+                  {feedback.action?.onClick && <Button variant="secondary" onClick={feedback.action.onClick}>{feedback.action.label}</Button>}
+                  <Button variant="ghost" onClick={() => setFeedback(null)} icon={<X className="size-4" aria-hidden />}>
                     Fermer<span className="sr-only"> le message</span>
                   </Button>
                 </>
@@ -646,7 +646,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
           <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
           <span className="flex-1">Aucun rendez-vous trouvé pour « {studentQuery.trim()} ».</span>
-          <Button variant="secondary" size="sm" onClick={() => setStudentQuery("")}>
+          <Button variant="secondary" onClick={() => setStudentQuery("")}>
             Effacer la recherche
           </Button>
         </div>
@@ -660,7 +660,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
             </strong>{" "}
             pour « {studentQuery.trim()} ».
           </span>
-          <Button variant="secondary" size="sm" onClick={() => setStudentQuery("")}>
+          <Button variant="secondary" onClick={() => setStudentQuery("")}>
             Effacer la recherche
           </Button>
         </div>
@@ -669,7 +669,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-surface px-4 py-3 text-sm text-ink-muted">
           <SearchX className="size-5 shrink-0 text-ink-subtle" aria-hidden />
           <span className="flex-1">Aucun créneau de cette catégorie sur cette période.</span>
-          <Button variant="secondary" size="sm" onClick={() => setMotif(null)}>
+          <Button variant="secondary" onClick={() => setMotif(null)}>
             Afficher tout
           </Button>
         </div>
@@ -701,9 +701,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
             label="Imprimer"
             fileName={`Planning · ${period}`}
             variant="ghost"
-            size="sm"
             icon={<Printer className="size-4" aria-hidden />}
-            className="h-11 gap-1! px-1! text-xs! lg:h-9"
           />
         </div>
       </div>
@@ -905,7 +903,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
 
 function PlanningToggle({ label, pressed, onClick }: { label: string; pressed: boolean; onClick: () => void }) {
   return (
-    <Button variant="ghost" size="sm" aria-pressed={pressed} onClick={onClick} className="h-11 gap-1! px-1! text-xs! lg:h-9">
+    <Button variant="ghost" aria-pressed={pressed} onClick={onClick}>
       <span aria-hidden className={cn("flex h-4 w-7 items-center rounded-full px-0.5", pressed ? "bg-brand" : "bg-ink-subtle")}>
         <span className={cn("size-3 rounded-full bg-white transition-transform", pressed && "translate-x-3")} />
       </span>
@@ -954,7 +952,7 @@ function InstructorHeader({ instructor, vehicleLabel, onTransfer }: { instructor
         {details && <p className="text-xs text-ink-muted">{details}</p>}
       </div>
       {onTransfer && (
-        <button type="button" onClick={onTransfer} aria-haspopup="dialog" aria-label={`Transférer les élèves de ${instructor.firstName} ${instructor.lastName}`} title="Transférer ses élèves" className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-brand lg:size-8 print:hidden">
+        <button type="button" onClick={onTransfer} aria-haspopup="dialog" aria-label={`Transférer les élèves de ${instructor.firstName} ${instructor.lastName}`} title="Transférer ses élèves" className="az-btn-icon ml-auto shrink-0 text-ink-muted transition-colors hover:bg-subtle hover:text-brand print:hidden">
           <ArrowLeftRight className="size-4" aria-hidden />
         </button>
       )}

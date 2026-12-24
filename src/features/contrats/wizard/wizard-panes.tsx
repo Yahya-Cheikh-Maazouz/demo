@@ -26,7 +26,7 @@ export function WizardPanes({ form, preview }: { form: ReactNode; preview: React
             type="button"
             aria-pressed={view === v.key}
             onClick={() => setView(v.key)}
-            className={cn("min-h-11 rounded-lg text-sm font-semibold", view === v.key ? "bg-surface text-brand shadow-sm" : "text-ink-muted")}
+            className={cn("min-h-(--button-height) rounded-lg text-sm font-semibold", view === v.key ? "bg-surface text-brand shadow-sm" : "text-ink-muted")}
           >
             {v.label}
           </button>
@@ -41,7 +41,7 @@ export function WizardPanes({ form, preview }: { form: ReactNode; preview: React
           // « À compléter » leads to a field of the step.
           onClick={(e) => (e.target as Element).closest("a") && setView("saisie")}
           className={cn(
-            "min-w-0 rounded-2xl bg-line/50 p-2 focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none sm:p-3 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto",
+            "min-w-0 rounded-2xl bg-line/50 p-2 focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none sm:p-3 xl:sticky xl:top-[calc(var(--staff-bar-height)+0.75rem)] xl:max-h-[calc(100dvh-var(--staff-bar-height)-1.5rem)] xl:overflow-y-auto",
             view !== "apercu" && "max-xl:hidden",
           )}
         >

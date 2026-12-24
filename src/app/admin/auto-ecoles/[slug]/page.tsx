@@ -54,7 +54,7 @@ async function SchoolHeader({ params }: { params: Promise<{ slug: string }> }) {
       eyebrow="Auto-école"
       title={school.name}
       description={
-        <a href={school.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand hover:underline">
+        <a href={school.url} target="_blank" rel="noreferrer" className="inline-flex min-h-(--button-height) items-center gap-1.5 font-semibold text-brand hover:underline">
           {hostOf(school.url)}
           <ExternalLink className="size-4" aria-hidden />
           <span className="sr-only">(nouvel onglet)</span>
@@ -226,7 +226,7 @@ export default function AdminSchoolPage({ params }: PageProps<"/admin/auto-ecole
         fallback={
           <div className="mb-6 space-y-3 sm:mb-8">
             <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-10 w-72 max-w-full" />
+            <Skeleton className="h-(--button-height) w-72 max-w-full" />
             <Skeleton className="h-6 w-56" />
           </div>
         }

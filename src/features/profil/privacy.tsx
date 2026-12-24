@@ -25,7 +25,7 @@ export function PrivacySettings() {
         <p className="mt-1 mb-4 text-sm text-ink-muted">
           Votre auto-école traite la demande. Vos factures sont conservées 10&nbsp;ans, comme l&apos;exige la loi.
         </p>
-        <Suspense fallback={<Skeleton className="h-11 w-full rounded-xl sm:w-52 xl:w-full" />}>
+        <Suspense fallback={<Skeleton className="h-(--button-height) w-full rounded-xl sm:w-52 xl:w-full" />}>
           <AccountDeletionSection />
         </Suspense>
       </div>

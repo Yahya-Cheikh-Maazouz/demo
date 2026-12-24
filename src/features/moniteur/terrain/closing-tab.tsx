@@ -400,7 +400,6 @@ function ClosingForm({
           Horodatage de la tablette et empreinte SHA-256 de la séance signée, transmis au bureau à la synchronisation.
         </p>
         <Button
-          size="lg"
           fullWidth
           className="min-h-14 shrink-0 py-2 @3xl:w-auto"
           icon={<CircleCheck className="size-5 shrink-0" aria-hidden />}
@@ -696,17 +695,16 @@ function CancelForm({ lesson, started, now, onDone }: { lesson: FieldLesson; sta
             {chosen.hint.slice(1)}
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button size="lg" variant="danger" className="min-h-14" loading={busy} onClick={() => void send()}>
+            <Button variant="danger" className="min-h-14" loading={busy} onClick={() => void send()}>
               Confirmer {chosen.id === "absence_retard" ? "l'absence" : "l'annulation"}
             </Button>
-            <Button size="lg" variant="secondary" className="min-h-14" onClick={() => setConfirming(false)} disabled={busy}>
+            <Button variant="secondary" className="min-h-14" onClick={() => setConfirming(false)} disabled={busy}>
               Revenir
             </Button>
           </div>
         </div>
       ) : (
         <Button
-          size="lg"
           fullWidth
           variant="secondary"
           className="min-h-14"
@@ -739,7 +737,6 @@ function NextLessonButton({ online, readOnly, onOpen, firstName }: { online: boo
   return (
     <div>
       <Button
-        size="lg"
         fullWidth
         className="min-h-14 sm:w-auto"
         icon={<CalendarPlus className="size-5" aria-hidden />}

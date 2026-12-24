@@ -39,7 +39,7 @@ export function DialogRow({ title, detail, figure, href, srAction }: DialogRowPr
   return (
     <li>
       {href ? (
-        <Link href={href} className="flex min-h-12 items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-subtle">
+        <Link href={href} className="flex min-h-(--button-height) items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-subtle">
           {body}
           <ArrowRight className="size-4 shrink-0 text-ink-subtle" aria-hidden />
           {srAction && <span className="sr-only">: {srAction}</span>}

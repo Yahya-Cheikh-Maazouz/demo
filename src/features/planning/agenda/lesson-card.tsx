@@ -447,7 +447,7 @@ export function ClusterCard({ onOpenDay, onSelectLesson, ...card }: ClusterCardP
               const who = lesson.instructor;
               return (
                 <button key={lesson.id} type="button" data-autofocus={index === 0 || undefined} aria-label={lessonAccessibleName(lesson)} aria-haspopup="dialog"
-                  className="flex min-h-11 w-full flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-left hover:bg-subtle"
+                  className="flex min-h-(--button-height) w-full flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-left hover:bg-subtle"
                   onClick={() => { setAnchor(null); onSelectLesson(lesson.id); }}>
                   <span className="font-semibold tabular-nums">{shortRange(lesson.start, lesson.end)}</span>
                   <span className="min-w-0 flex-1">

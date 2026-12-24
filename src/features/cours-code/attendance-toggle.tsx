@@ -65,7 +65,7 @@ function Option({
       disabled={pending}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex h-11 min-w-28 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors disabled:cursor-wait",
+        "az-btn min-w-28 transition-colors disabled:cursor-wait",
         selected
           ? value === "present"
             ? "bg-success text-white"

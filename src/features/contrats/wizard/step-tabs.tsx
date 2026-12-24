@@ -26,7 +26,7 @@ export function StepTabs({ contractId, steps, current }: { contractId: string; s
                 href={contractHref(contractId, (screens.find((s) => !s.complete) ?? screens[0]).id)}
                 aria-current={active ? "step" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center gap-2 rounded-full border px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors lg:min-h-8",
+                  "az-btn border transition-colors",
                   active ? "border-brand bg-brand text-on-brand" : "border-line bg-surface text-ink hover:bg-subtle",
                 )}
               >

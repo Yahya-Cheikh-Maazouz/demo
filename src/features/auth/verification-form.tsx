@@ -72,7 +72,7 @@ export function VerificationForm({ suite }: { suite?: string }) {
           />
         )}
       </Field>
-      <SubmitButton size="lg" fullWidth pendingLabel="Vérification…">
+      <SubmitButton fullWidth pendingLabel="Vérification…">
         Vérifier
       </SubmitButton>
     </form>

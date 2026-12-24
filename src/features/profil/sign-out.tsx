@@ -37,7 +37,6 @@ export function SignOutSection() {
       <form action={logout}>
         <SubmitButton
           variant="secondary"
-          size="lg"
           icon={<LogOut className="size-5" aria-hidden />}
           pendingLabel="Déconnexion…"
           className="w-full sm:w-auto"

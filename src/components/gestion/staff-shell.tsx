@@ -180,8 +180,8 @@ export function StaffShell({ children }: { children: ReactNode }) {
           </Suspense>
         }
       >
-        <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
-          <div className="flex h-14 items-center gap-1 px-2 sm:gap-3 sm:px-6">
+        <header className="sticky top-0 z-40 bg-canvas/95 pt-[env(safe-area-inset-top)] text-ink backdrop-blur-md print:hidden">
+          <div className="flex h-14 items-center gap-1 px-2 sm:gap-3 sm:px-(--page-padding)">
             <div className="min-w-0 shrink-0 max-sm:[&_a>span:last-child]:sr-only lg:hidden">
               <Suspense fallback={<Skeleton className="size-9" />}>
                 <TenantBrand href="/gestion" />
@@ -202,7 +202,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
           id="contenu"
           tabIndex={-1}
           data-premium-layout
-          className="w-full px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none sm:px-6 lg:px-6 lg:pt-3 lg:pb-10"
+          className="w-full overflow-x-clip px-(--page-padding) pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] outline-none lg:pt-3 lg:pb-4"
         >
           <Suspense fallback={null}>
             <StaffSubscriptionBanner />
