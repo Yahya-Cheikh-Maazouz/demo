@@ -23,7 +23,7 @@ import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
 import * as studentSpace from "@/lib/mock/student-space";
-import { readStudentDirectory } from "@/lib/mock/student-directory";
+import { readStudentDirectory, readStudentDue } from "@/lib/mock/student-directory";
 import * as dossier from "@/lib/mock/student-dossier";
 import * as studentsAdmin from "@/lib/mock/students-admin";
 import * as unavailability from "@/lib/mock/unavailability";
@@ -87,7 +87,6 @@ import type {
 } from "@/lib/types";
 import type {
   AccompagnateurInput,
-  AffiReadiness,
   TrainingInput,
   TrainingStepId,
   TrainingTrack,
@@ -112,7 +111,6 @@ import type {
   Planning,
   PricingSettings,
   Quota,
-  RequiredDocument,
   SchoolRules,
   SchoolRulesInput,
   StudentBookingControl,
@@ -241,6 +239,12 @@ export async function getStudentFile(studentId: string): Promise<StudentFile | n
   return file;
 }
 
+/** What the student still owes, in euros: the same figures as the list and the reminders. */
+export async function getStudentDue(studentId: string): Promise<{ left: number; overdue: number }> {
+  const { tenant, now } = await readContext("finances.voir");
+  return readStudentDue(tenant, studentId, now);
+}
+
 /** Billing documents visible to this school's staff for one student; drafts are handled by the billing module's visibility rules. */
 export async function getStudentBillingDocuments(studentId: string): Promise<import("@/lib/types").BillingDocument[]> {
   const { tenant, now } = await readContext("finances.voir");
@@ -288,6 +292,12 @@ export async function getStudentGuardianDecisions(studentId: string): Promise<Gu
 export async function getStudentChoices(): Promise<Array<{ id: string; name: string; gearbox: Vehicle["gearbox"] }>> {
   const { tenant, now } = await readContext("eleves.voir");
   return store.readStudentChoices(tenant, now);
+}
+
+/** Unpaid instalments by student, the earliest first; none without "finances.voir". */
+export async function getOpenInstallments(): Promise<Record<string, import("@/lib/types").Installment[]>> {
+  const { user, tenant, now } = await context();
+  return can(user, "caisse.encaisser") && can(user, "finances.voir") ? store.readOpenInstallments(tenant, now) : {};
 }
 
 /** Today's cash entries, the amount above which the gérant must validate, and the package hourly rate. */
@@ -631,20 +641,6 @@ export async function getStudentTheoryHistory(studentId: string): Promise<Studen
   return codeSessions.readStudentTheoryHistory(tenant, studentId, now);
 }
 
-export async function reviewDocument(
-  studentId: string,
-  documentId: string,
-  decision: "valide" | "refuse",
-  reason?: string,
-): Promise<ActionResult<{ document: RequiredDocument }>> {
-  const { user, tenant, now } = await context();
-  if (!can(user, "documents.valider")) return forbidden("documents.valider");
-  const blocked = subscriptionBlock(tenant, now);
-  if (blocked) return blocked;
-  await settle();
-  return dossier.writePieceStatus(tenant, store.fullName(user), studentId, documentId, decision, reason ?? "", now);
-}
-
 export async function setStudentArchived(studentId: string, archived: boolean): Promise<ActionResult> {
   const { user, tenant, now } = await context();
   if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
@@ -660,6 +656,8 @@ export async function recordCashEntry(input: {
   amount: number;
   method: CashMethod;
   hours: number;
+  /** Codes with it: "echeance" (settled meanwhile, or less left than the amount). */
+  installmentId?: string;
   note?: string;
 }): Promise<ActionResult<{ entry: CashEntry }>> {
   const { user, tenant, now } = await context();
@@ -1009,7 +1007,7 @@ export async function regularizeSubscription(): Promise<ActionResult<{ status: S
 /** The student's training and, for AAC / CS, where they stand before the AFFI. Null when the student does not exist here. */
 export async function getStudentTraining(
   studentId: string,
-): Promise<{ now: string; track: TrainingTrack; readiness: AffiReadiness } | null> {
+): Promise<ReturnType<typeof parcours.readStaffTraining>> {
   const { tenant, now } = await readContext("eleves.voir");
   return parcours.readStaffTraining(tenant, studentId, now);
 }

@@ -8,17 +8,8 @@ import { formatDate } from "@/lib/format";
 import { getTenant } from "@/lib/tenant";
 import type { ClientBillingDocument } from "@/lib/types";
 import { BillingDocumentSkeleton, BillingDocumentView } from "./document-view";
-import { KIND_LABEL } from "./meta";
+import { KIND_LABEL, PRINT_CSS } from "./meta";
 import { QuoteSignatureNotice, QuoteSignaturePanel, type QuoteReader } from "./quote-signature";
-
-// The shell of the space (side bar, top bar, tab bar) is outside this route: hide it when
-// printing, only while this page is displayed.
-const PRINT_CSS = `@media print{
-@page{size:A4;margin:14mm}
-body:has([data-billing-page]){background:none}
-body:has([data-billing-page]) :is(aside,header,nav):not([data-billing-page] *){display:none!important}
-body:has([data-billing-page]) main{max-width:none!important;padding:0!important}
-}`;
 
 export type ClientDocumentLoad = Promise<(QuoteReader & { document: ClientBillingDocument }) | null>;
 

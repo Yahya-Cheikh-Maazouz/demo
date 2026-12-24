@@ -19,7 +19,7 @@ export const STUDENT_TABS = [
 ] as const satisfies ReadonlyArray<{ key: string; label: string; icon: LucideIcon }>;
 export type StudentTab = (typeof STUDENT_TABS)[number]["key"];
 
-export const licenceName = (p: Pick<StudentProfile, "gearbox">) => `Permis B ${p.gearbox}`;
+export const licenceName = (p: Pick<StudentProfile, "gearbox">) => `Permis B ${p.gearbox === "manuelle" ? "manuel" : p.gearbox}`;
 const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
 export function StudentFileHeader({ profile, stage, rights }: { profile: StudentProfile; stage: StudentDossier["stage"]; rights: { edit: boolean; plan: boolean; invoice: boolean } }) {
@@ -59,7 +59,7 @@ export function StudentFileHeader({ profile, stage, rights }: { profile: Student
 export function StudentFileTabs({ studentId, active, counts, late, summary }: { studentId: string; active: StudentTab; counts: Partial<Record<StudentTab, number>>; late: boolean; summary: string | null }) {
   return (
     <div className="flex items-end justify-between gap-3 border-b border-line">
-      <nav aria-label="Sections de la fiche élève" className="flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+      <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
         {STUDENT_TABS.map(({ key, label, icon: Icon }) => {
           const count = counts[key];
           return (

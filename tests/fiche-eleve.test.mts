@@ -5,8 +5,10 @@ import * as administratif from "@/lib/mock/administratif";
 import { officeContext } from "@/lib/mock/instructor-office";
 import * as lessons from "@/lib/mock/lesson-file";
 import { writeCreateLessons } from "@/lib/mock/planning-staff";
+import { readStudentDue } from "@/lib/mock/student-directory";
+import { accountOf, accountPayments } from "@/features/eleves/student-account";
 import { buildStudentHistory } from "@/features/eleves/student-history";
-import { findUserById, readStudentFile, tenantState, type StudentRecord, type TenantState } from "@/lib/mock/store";
+import { findUserById, readStudentFile, tenantState, writeCashEntry, writeReviewCashEntry, type StudentRecord, type TenantState } from "@/lib/mock/store";
 import { isEffectiveContact } from "@/lib/student-reminders";
 import type { Lesson } from "@/lib/types";
 
@@ -114,6 +116,11 @@ test("factures : 1 680 € − 1 200 € = 480 €, règlement partiel, espèces
   assert.deepEqual([total, total - left, left], [168000, 120000, 48000]);
   const last = docs.find((x) => x.number === d)!;
   assert.deepEqual([last.status, last.payment, last.payments![0].bankedAt], ["a_payer", null, null]);
+  // The screen, the statement and the list of students show the same figures.
+  const bills = administratif.readAllBillingDocuments(SCHOOL, at(11)).filter((x) => [a, b, c, d].includes(x.number));
+  const account = accountOf(bills, readStudentDue(SCHOOL, "u-jules", at(11)));
+  assert.deepEqual([account.billed, account.received, account.left, account.notInvoiced], [168000, 120000, 48000, 0]);
+  assert.deepEqual(accountPayments(bills, []).map((p) => [p.method, p.amount]).sort(), [["carte", 5000], ["carte", 50530], ["carte", 61940], ["cheque", 2530]].sort());
 
   assert.equal(code(pay(d, "carte", 48001)), "invalide");
   assert.equal(code(pay(d, "carte", 0)), "invalide");
@@ -161,4 +168,26 @@ test("historique : un événement par fait, brouillon jamais « dernier contact 
   const blind = buildStudentHistory(file, [], [reply], { finances: false, invoices: false });
   assert.ok(!JSON.stringify(blind.filter((e) => e.id === "j1" || e.id === "reponse-m2")).includes("480"));
   assert.ok(!blind.some((e) => e.title.startsWith("Règlement")));
+});
+
+test("caisse : l'acompte réduit l'échéance en retard, le solde la règle, jamais plus que le reste", () => {
+  const actor = { ...jules.profile, id: "u-gerant", role: "gerant", permissions: ["caisse.valider"] } as never;
+  jules.installments = [{ id: "ech-t", label: "2ᵉ versement", amount: 360, hours: 6, dueAt: "2026-12-10T10:00:00.000Z", status: "a_venir" }];
+  const cash = (amount: number, hours: number, who = actor) => writeCashEntry(SCHOOL, who, { studentId: "u-jules", amount, hours, method: "carte", installmentId: "ech-t" }, NOW);
+  const due = () => readStudentDue(SCHOOL, "u-jules", NOW);
+  const before = due();
+
+  assert.equal(code(cash(360.01, 6)), "echeance");
+  ok(cash(100.5, 1.5));
+  assert.deepEqual([before.left - due().left, due().overdue], [100.5, 259.5]);
+  assert.deepEqual(jules.installments.map((i) => [i.amount, i.hours, i.status]), [[259.5, 4.5, "a_venir"], [100.5, 1.5, "payee"]]);
+
+  // Above the threshold, nothing is settled before the gérant's validation.
+  t.settings.rules.cashValidationThreshold = 200;
+  const clerk = { ...jules.profile, id: "u-assistante", role: "assistante", permissions: ["caisse.encaisser"] } as never;
+  const { entry } = ok(cash(259.5, 4.5, clerk)).data;
+  assert.deepEqual([entry.status, due().overdue], ["a_valider", 259.5]);
+  ok(writeReviewCashEntry(SCHOOL, actor, entry.id, "valide", NOW));
+  assert.equal(due().overdue, 0);
+  assert.equal(code(cash(1, 0)), "echeance");
 });

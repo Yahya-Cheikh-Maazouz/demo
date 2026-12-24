@@ -198,6 +198,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
                   <p className={cn("font-bold text-ink tabular-nums sm:text-right", cancelled && "text-ink-subtle line-through")}>
                     <span className="sr-only">Montant TTC : </span>
                     {formatCurrency(toEuros(doc.totals.totalTtc))}
+                    {doc.payments && !!doc.left && <span className="block text-xs font-semibold text-warning">Reste {formatCurrency(toEuros(doc.left))}</span>}
                   </p>
                   <Badge tone={status.tone} icon={status.icon} className="sm:w-26 sm:justify-center">
                     {status.label}

@@ -25,6 +25,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
+import { formatCurrency } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { documentOperationAction } from "./actions";
@@ -71,7 +72,7 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
     if (doc.invoiceNumber) items.push({ kind: "link", href: staffDocumentHref(doc.invoiceNumber), label: `Voir la facture ${doc.invoiceNumber}`, icon: ReceiptText });
   } else if (doc.kind === "facture") {
     if (doc.status !== "annulee" && doc.hasSpace) items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
-    if (doc.status === "a_payer") items.push({ kind: "dialog", dialog: "payer", label: "Marquer comme payée…", icon: HandCoins });
+    if (doc.status === "a_payer") items.push({ kind: "dialog", dialog: "payer", label: "Enregistrer un règlement…", icon: HandCoins });
     if (doc.status !== "annulee") items.push({ kind: "dialog", dialog: "annuler", label: "Annuler la facture…", icon: Ban, tone: "danger" });
     if (doc.creditNoteNumber) items.push({ kind: "link", href: staffDocumentHref(doc.creditNoteNumber), label: `Voir l'avoir ${doc.creditNoteNumber}`, icon: FileText });
   } else if (doc.invoiceNumber) {
@@ -102,7 +103,7 @@ type DocumentActionsProps = {
 
 /**
  * Actions on a quote or an invoice: send it to the student, make the contract from a quote, record a signature or a refusal at
- * the agency, convert a signed quote into an invoice, mark an invoice as paid, cancel it by a
+ * the agency, convert a signed quote into an invoice, record a payment, cancel it by a
  * credit note. In the list, the result shows under the row (the component returns the menu and
  * the message as siblings: the row is a grid, or a flex row with `flex-wrap`).
  */
@@ -190,7 +191,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
 
   const dialogs = (
     <>
-      <PayDialog open={dialog === "payer"} onClose={() => setDialog(null)} onDone={setFeedback} doc={doc} />
+      {dialog === "payer" && <PayDialog onClose={() => setDialog(null)} onDone={setFeedback} invoices={[{ number: doc.number, left: doc.left ?? doc.totals.totalTtc }]} />}
       <CancelDialog open={dialog === "annuler"} onClose={() => setDialog(null)} onDone={setFeedback} doc={doc} />
     </>
   );
@@ -287,57 +288,82 @@ function useDone(state: OperationState, onClose: () => void, onDone: (state: Ope
   }, [state]);
 }
 
-function PayDialog({ open, onClose, onDone, doc }: DialogProps) {
+type OpenInvoice = { number: string; title?: string; left: number };
+
+/** A payment received outside the application, whole or partial. Mount it only while open. */
+export function PayDialog({ invoices, onClose, onDone, children }: Omit<DialogProps, "open" | "doc"> & { invoices: OpenInvoice[]; children?: ReactNode }) {
   const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
   const formRef = useRef<HTMLFormElement>(null);
+  const [number, setNumber] = useState(invoices[0].number);
+  const [method, setMethod] = useState<PaymentMethod>("virement");
+  // The invoice is refreshed under the dialog: what was typed stays, the amount left follows.
+  const { left } = invoices.find((i) => i.number === number) ?? invoices[0];
+  const [typed, setTyped] = useState<string | null>(null);
+  const amount = typed ?? (left / 100).toFixed(2).replace(".", ",");
   useFocusAfterError(formRef, state);
   useDone(state, onClose, onDone);
-  const error = state.status === "error" ? state.fieldErrors?.method : undefined;
+  const errors = state.status === "error" ? state.fieldErrors : undefined;
   return (
     <Dialog
-      open={open}
+      open
       onClose={onClose}
-      title={`Marquer la facture ${doc.number} comme payée`}
+      title={invoices.length === 1 ? `Règlement de la facture ${number}` : "Enregistrer un règlement"}
       description="Pour un règlement reçu hors de l'application (virement, chèque…). Les paiements en ligne et ceux de la caisse sont enregistrés automatiquement."
     >
       <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
-        <input type="hidden" name="number" value={doc.number} />
         <input type="hidden" name="op" value="payer" />
         {state.status === "error" && state.code !== "champs" && (
           <Alert tone="danger" role="alert">
             {state.message}
           </Alert>
         )}
-        <fieldset aria-describedby={error ? "payer-erreur" : undefined}>
+        {invoices.length === 1 ? (
+          <input type="hidden" name="number" value={number} />
+        ) : (
+          <Field label="Facture à régler" required>
+            {({ id, describedBy }) => (
+              <select id={id} name="number" value={number} onChange={(e) => { setNumber(e.target.value); setTyped(null); }} aria-describedby={describedBy} className={inputStyles}>
+                {invoices.map((i) => <option key={i.number} value={i.number}>{`${i.title ?? i.number} · reste ${formatCurrency(i.left / 100)}`}</option>)}
+              </select>
+            )}
+          </Field>
+        )}
+        <Field label="Montant reçu (€)" required error={errors?.amount} hint={`Reste à payer : ${formatCurrency(left / 100)}. Un montant inférieur est un règlement partiel.`}>
+          {({ id, describedBy, invalid }) => (
+            <input id={id} name="amount" inputMode="decimal" autoComplete="off" required value={amount} onChange={(e) => setTyped(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles} />
+          )}
+        </Field>
+        <fieldset aria-describedby={errors?.method ? "payer-erreur" : undefined}>
           <legend className="mb-2 text-sm font-semibold text-ink">
             Moyen de paiement <span className="text-danger" aria-hidden>*</span>
           </legend>
           <div className="grid grid-cols-2 gap-2">
-            {PAY_METHODS.map((method, i) => {
-              const meta = PAYMENT_METHOD_META[method];
+            {PAY_METHODS.map((value) => {
+              const meta = PAYMENT_METHOD_META[value];
               return (
                 <label
-                  key={method}
+                  key={value}
                   className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-3 text-sm font-semibold has-checked:border-brand has-checked:bg-brand-soft"
                 >
-                  <input type="radio" name="method" value={method} defaultChecked={i === 0} className="size-4 accent-brand" />
+                  <input type="radio" name="method" value={value} checked={method === value} onChange={() => setMethod(value)} className="size-4 accent-brand" />
                   <meta.icon className="size-4 text-ink-subtle" aria-hidden />
                   {meta.label}
                 </label>
               );
             })}
           </div>
-          {error && (
+          {errors?.method && (
             <p id="payer-erreur" className="mt-1.5 text-sm font-medium text-danger">
-              {error}
+              {errors.method}
             </p>
           )}
         </fieldset>
+        {children}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose}>
             Fermer
           </Button>
-          <SubmitButton pendingLabel="Enregistrement…">Marquer comme payée</SubmitButton>
+          <SubmitButton pendingLabel="Enregistrement…">Enregistrer le règlement</SubmitButton>
         </div>
       </form>
     </Dialog>

@@ -1,11 +1,11 @@
-import type { StudentDirectoryRow } from "@/lib/types";
+import type { Balance, DashboardPendingCollection, StudentDirectoryRow } from "@/lib/types";
 import { readProspects } from "./administratif";
 import { fileReferenceOf } from "./contracts";
 import { FINANCERS } from "./data";
 import { lessonsByStudent, pipelineStatusOf, readDashboardPendingCollections, readyWithoutExamOf } from "./dashboard";
 import { readFollowUps, readReminderRules } from "./relances";
 import { doneDrivingHours } from "./student-space";
-import { ageAt, bookingControlOf, computeBalance, remainingPackageAmount, studentRowOf, tenantState } from "./store";
+import { ageAt, bookingControlOf, computeBalance, remainingPackageAmount, studentRowOf, tenantState, type StudentRecord } from "./store";
 import { seedReminderHistoryDemo } from "./student-reminder-seed";
 
 /** A person met before the enrolment: contact details only, everything else is still to do. */
@@ -27,6 +27,20 @@ function prospectRow(p: ReturnType<typeof readProspects>[number], showFinances: 
   };
 }
 
+/** Left to pay, in euros: the « Solde » of the list. `overdue`: the part past its due date. */
+function dueOf(student: StudentRecord, balance: Balance, collection: DashboardPendingCollection | undefined) {
+  // Without a schedule the package itself carries the outstanding amount.
+  const unscheduled = student.installments.length ? 0 : remainingPackageAmount(student, balance);
+  return { left: (collection?.left ?? 0) + unscheduled, overdue: collection?.overdue ?? 0 };
+}
+
+export function readStudentDue(tenant: string, studentId: string, now: Date): { left: number; overdue: number } {
+  const t = tenantState(tenant, now);
+  const student = t.students.get(studentId);
+  if (!student) return { left: 0, overdue: 0 };
+  return dueOf(student, computeBalance(t, studentId, now), readDashboardPendingCollections(tenant, now).find((c) => c.studentId === studentId));
+}
+
 /** Full NEPH inside: filter on the server, send only masked values to the browser. */
 export function readStudentDirectory(tenant: string, now: Date, showFinances: boolean) {
   const t = tenantState(tenant, now);
@@ -44,8 +58,7 @@ export function readStudentDirectory(tenant: string, now: Date, showFinances: bo
     const lastLesson = studentLessons
       .filter((lesson) => lesson.status === "effectue")
       .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))[0];
-    // Without a schedule the package itself carries the outstanding amount.
-    const unscheduled = student.installments.length ? 0 : remainingPackageAmount(student, balance);
+    const due = dueOf(student, balance, collection);
     const followUp = followUps.get(row.id)!;
     return {
       ...row,
@@ -58,8 +71,8 @@ export function readStudentDirectory(tenant: string, now: Date, showFinances: bo
       readyForExam: ready.has(row.id),
       completedHours: doneDrivingHours(t, row.id),
       packageHours: Math.max(balance.packageHours, balance.paidHours) || null,
-      overdue: (collection?.overdue ?? 0) > 0,
-      amountDue: showFinances ? (collection?.left ?? 0) + unscheduled : null,
+      overdue: due.overdue > 0,
+      amountDue: showFinances ? due.left : null,
       financer: profile.financer || "Personnel",
       blockers: [
         ...(row.neph ? [] : ["NEPH manquant"]),

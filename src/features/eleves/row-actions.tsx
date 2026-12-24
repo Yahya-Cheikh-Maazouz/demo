@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { Pause, Play, Send, Zap } from "lucide-react";
+import { Ellipsis, Pause, Play, Send, Zap } from "lucide-react";
 import { archiveAction, dossierAction, inactiveAction, pauseAction, pieceStatusAction, validateDossierAction } from "@/features/relances/actions";
 import { ManualDialog } from "@/features/relances/manual-dialog";
 import { PreparationDialog } from "@/features/relances/preparation-dialog";
@@ -47,9 +47,10 @@ export function RowActions({ student: s, auto, rights }: { student: RowStudent; 
   const close = () => setView((current) => (current === view ? null : current));
 
   return (
-    <div className="flex items-center justify-between gap-1.5">
+    // Under 1440 px the last column is too narrow for both: « ··· » goes up beside the tag.
+    <div className="relative flex items-center justify-between gap-1.5">
       <div className="flex min-w-0 flex-col items-start gap-1.5">
-        <Tag tone="neutral">{tag}</Tag>
+        <span className="lg:max-[1440px]:pr-8"><Tag tone="neutral">{tag}</Tag></span>
         {manual ? (
           <CompactButton tone="green" small className="min-h-[27px] px-2!" aria-haspopup="dialog" onClick={() => setView("relance")}><Send className="size-3" aria-hidden />Relancer</CompactButton>
         ) : (followed && auto && (s.remindable || s.paused)) || s.state === "archive" ? (
@@ -64,9 +65,9 @@ export function RowActions({ student: s, auto, rights }: { student: RowStudent; 
           aria-haspopup="dialog"
           aria-label={`${auto && followed ? "Contrôle des relances" : "Centre d’actions"} de ${s.name}`}
           onClick={() => setView(auto && followed ? "controle" : "menu")}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-line-strong bg-surface pb-1 text-[13px] leading-none font-bold tracking-wider text-ink-muted hover:bg-subtle hover:text-ink max-lg:size-11"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink-muted shadow-[0_1px_2px_rgb(17_33_30/0.05)] transition-[color,background-color,border-color,scale] duration-150 hover:border-brand/40 hover:text-brand focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 motion-safe:active:scale-[0.96] max-lg:size-11 lg:max-[1440px]:absolute lg:max-[1440px]:top-0 lg:max-[1440px]:right-0"
         >
-          <span aria-hidden>···</span>
+          <Ellipsis className="size-4" aria-hidden />
         </button>
       )}
       {view === "relance" && <ManualDialog studentId={s.id} onClose={close} />}

@@ -29,6 +29,8 @@ type TrainingFormProps = {
   today: string;
   /** The AFFI is signed: the profile can still change, the AFFI stays recorded. */
   affiValidated: boolean;
+  /** Small button with this text instead of the full-width « Modifier la formation ». */
+  trigger?: string;
 };
 
 function ChoiceGroup<T extends string>({
@@ -95,7 +97,7 @@ function ChoiceGroup<T extends string>({
  * gearbox (BM / BA) and the code (ETG). The student's menu follows the profile at once.
  */
 export function TrainingEditButton(props: TrainingFormProps) {
-  const { studentId, firstName, age, today, affiValidated } = props;
+  const { studentId, firstName, age, today, affiValidated, trigger } = props;
   const [open, setOpen] = useState(false);
   const [profile, setProfile] = useState(props.profile);
   const [gearbox, setGearbox] = useState(props.gearbox);
@@ -130,16 +132,18 @@ export function TrainingEditButton(props: TrainingFormProps) {
   const generalError = state.status === "error" && !fieldErrors ? state.message : null;
 
   return (
-    <div className="space-y-3">
+    <div className="grid gap-3">
       <Button
         ref={triggerRef}
         variant="secondary"
-        fullWidth
-        icon={<PencilLine className="size-4" aria-hidden />}
+        fullWidth={!trigger}
+        size={trigger ? "sm" : "md"}
+        className={trigger && "h-7! min-h-0! rounded-md! px-2! text-[13px]! font-medium! max-lg:h-10!"}
+        icon={!trigger && <PencilLine className="size-4" aria-hidden />}
         aria-haspopup="dialog"
         onClick={openDialog}
       >
-        Modifier la formation
+        {trigger ?? "Modifier la formation"}
       </Button>
       {notice?.message && (
         <Alert key={notice.attempt} tone={notice.status === "success" ? "success" : "info"}>

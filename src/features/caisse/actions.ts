@@ -28,10 +28,12 @@ export async function recordCashAction(prev: CashActionState, formData: FormData
   const amount = parseAmount(read(formData, "amount"));
   const method = read(formData, "method") as CashMethod;
   const hours = Number(read(formData, "hours").replace(",", "."));
+  const installmentId = read(formData, "installmentId");
   const note = read(formData, "note").slice(0, 200);
 
   const fieldErrors: CashActionState["fieldErrors"] = {};
   if (!ID.test(studentId)) fieldErrors.studentId = "Choisissez l'élève.";
+  if (installmentId && !ID.test(installmentId)) fieldErrors.installmentId = "Choisissez ce que l'élève règle.";
   if (!Number.isFinite(amount) || amount <= 0) fieldErrors.amount = "Saisissez un montant, par exemple 300 ou 120,50.";
   else if (amount > MAX_AMOUNT) fieldErrors.amount = `Le montant ne peut pas dépasser ${formatCurrency(MAX_AMOUNT, { round: true })}.`;
   if (!METHODS.includes(method)) fieldErrors.method = "Choisissez le moyen de paiement.";
@@ -43,7 +45,7 @@ export async function recordCashAction(prev: CashActionState, formData: FormData
   }
 
   try {
-    const result = await recordCashEntry({ studentId, amount: Math.round(amount * 100) / 100, method, hours, note });
+    const result = await recordCashEntry({ studentId, amount: Math.round(amount * 100) / 100, method, hours, installmentId, note });
     if (!result.ok) return { status: "error", code: result.code, message: result.error, attempt };
     refresh();
     const { entry } = result.data;

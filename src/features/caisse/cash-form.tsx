@@ -7,8 +7,8 @@ import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
-import { formatCurrency } from "@/lib/format";
-import type { CashMethod } from "@/lib/types";
+import { formatCurrency, formatDateShort } from "@/lib/format";
+import type { CashMethod, Installment } from "@/lib/types";
 import { INITIAL_CASH_STATE } from "./action-state";
 import { recordCashAction } from "./actions";
 
@@ -16,6 +16,9 @@ const METHODS: CashMethod[] = ["especes", "cheque", "carte", "virement"];
 
 type CashFormProps = {
   students: Array<{ id: string; name: string }>;
+  /** Unpaid instalments by student, the earliest first. */
+  installments: Record<string, Installment[]>;
+  now: string;
   /** Student opened from their file (?eleve=…). */
   defaultStudentId?: string;
   hourlyRate: number;
@@ -24,29 +27,34 @@ type CashFormProps = {
   needsValidationAbove: boolean;
 };
 
-/** Hours bought with `amount` at the package rate, rounded down to the half hour. */
-const hoursFor = (amount: number, rate: number) => Math.floor((amount / rate) * 2) / 2;
+const toText = (value: number) => String(value).replace(".", ",");
+/** Part of `hours`, sold at `price`, bought with `amount`; rounded down to the half hour. */
+const hoursFor = (amount: number, hours: number, price: number) => Math.floor(((amount * hours) / price) * 2 + 1e-9) / 2;
 
 /** New payment taken at the agency. Fields are controlled so they survive a validation error. */
-export function CashForm({ students, defaultStudentId, hourlyRate, threshold, needsValidationAbove }: CashFormProps) {
+export function CashForm({ students, installments, now, defaultStudentId, hourlyRate, threshold, needsValidationAbove }: CashFormProps) {
   const [state, formAction] = useActionState(recordCashAction, INITIAL_CASH_STATE);
   const [studentId, setStudentId] = useState(defaultStudentId ?? "");
-  const [amount, setAmount] = useState("");
+  // null: not touched, the form proposes the value.
+  const [installmentId, setInstallmentId] = useState<string | null>(null);
+  const [typedAmount, setAmount] = useState<string | null>(null);
   const [method, setMethod] = useState<CashMethod>("especes");
-  const [hours, setHours] = useState("");
-  const [hoursTouched, setHoursTouched] = useState(false);
+  const [typedHours, setHours] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
 
   // After a recorded entry, start from a clean form (the student stays selected for a second
   // payment). Adjusting state while rendering, when the action result changes, avoids an effect.
   const [handledState, setHandledState] = useState(state);
+  const restart = () => {
+    setInstallmentId(null);
+    setAmount(null);
+    setHours(null);
+  };
   if (state !== handledState) {
     setHandledState(state);
     if (state.status === "success") {
-      setAmount("");
-      setHours("");
-      setHoursTouched(false);
+      restart();
       setNote("");
     }
   }
@@ -54,7 +62,13 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
     if (state.status === "success") amountRef.current?.focus();
   }, [state]);
 
+  // A late instalment is what the student most likely comes to pay.
+  const open = installments[studentId] ?? [];
+  const installment = installmentId === null ? open.find((i) => i.dueAt < now) : open.find((i) => i.id === installmentId);
+  const amount = typedAmount ?? (installment ? toText(installment.amount) : "");
   const numericAmount = Number(amount.replace(/[\s €]/g, "").replace(",", "."));
+  const proposedHours = numericAmount > 0 ? toText(installment ? hoursFor(numericAmount, installment.hours, installment.amount) : hoursFor(numericAmount, 1, hourlyRate)) : "";
+  const hours = typedHours ?? proposedHours;
   const overThreshold = needsValidationAbove && Number.isFinite(numericAmount) && numericAmount > threshold;
   const errors = state.status === "error" ? state.fieldErrors : undefined;
 
@@ -80,7 +94,10 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
             aria-invalid={invalid || undefined}
             className={inputStyles}
             value={studentId}
-            onChange={(event) => setStudentId(event.target.value)}
+            onChange={(event) => {
+              setStudentId(event.target.value);
+              restart();
+            }}
           >
             <option value="" disabled>
               Choisir un élève
@@ -94,8 +111,32 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
         )}
       </Field>
 
+      {open.length > 0 && (
+        <Field label="Ce que l'élève règle" error={errors?.installmentId}>
+          {({ id, describedBy, invalid }) => (
+            <select
+              id={id}
+              name="installmentId"
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+              className={inputStyles}
+              value={installment?.id ?? ""}
+              onChange={(event) => {
+                restart();
+                setInstallmentId(event.target.value);
+              }}
+            >
+              {open.map((i) => (
+                <option key={i.id} value={i.id}>{`${i.label} · ${formatCurrency(i.amount)} · ${i.dueAt < now ? "en retard depuis le" : "prévue le"} ${formatDateShort(i.dueAt)}`}</option>
+              ))}
+              <option value="">Heures en plus ou frais</option>
+            </select>
+          )}
+        </Field>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Montant (€)" required error={errors?.amount}>
+        <Field label="Montant (€)" required error={errors?.amount} hint={installment && "Un montant plus petit est un acompte : le reste garde sa date."}>
           {({ id, describedBy, invalid }) => (
             <input
               ref={amountRef}
@@ -109,18 +150,14 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
               placeholder="300"
               className={inputStyles}
               value={amount}
-              onChange={(event) => {
-                setAmount(event.target.value);
-                const value = Number(event.target.value.replace(/[\s €]/g, "").replace(",", "."));
-                if (!hoursTouched) setHours(Number.isFinite(value) && value > 0 ? String(hoursFor(value, hourlyRate)).replace(".", ",") : "");
-              }}
+              onChange={(event) => setAmount(event.target.value)}
             />
           )}
         </Field>
         <Field
           label="Heures créditées"
           error={errors?.hours}
-          hint={`Proposé à ${formatCurrency(hourlyRate, { round: true })} / h. Mettez 0 pour des frais.`}
+          hint={installment ? "Heures prévues par cette échéance." : `Proposé à ${formatCurrency(hourlyRate, { round: true })} / h. Mettez 0 pour des frais.`}
         >
           {({ id, describedBy, invalid }) => (
             <input
@@ -133,10 +170,7 @@ export function CashForm({ students, defaultStudentId, hourlyRate, threshold, ne
               placeholder="5"
               className={inputStyles}
               value={hours}
-              onChange={(event) => {
-                setHours(event.target.value);
-                setHoursTouched(true);
-              }}
+              onChange={(event) => setHours(event.target.value)}
             />
           )}
         </Field>

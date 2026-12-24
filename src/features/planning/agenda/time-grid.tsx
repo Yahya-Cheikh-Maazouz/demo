@@ -573,11 +573,13 @@ export function TimeGrid({
                   // Keep that card compact so a wrapped motif (e.g. « Examen blanc ») doesn't push
                   // the signature status into the bottom border.
                   const compactInGlobal = fit && minutes > 60 && minutes <= 90;
-                  const density = place.lanes > 2
+                  const wanted = place.lanes > 2
                     ? "mini"
                     : narrowLane || compactInGlobal
                       ? "compact"
                       : densityFor(minutes);
+                  // The compact card is drawn for a full-height hour: any lower, its status would be cut by the bottom border.
+                  const density = wanted === "compact" && cardHeight < HOUR_PX - 2 ? "short" : wanted;
                   return (
                     <LessonCard
                       key={item.id}

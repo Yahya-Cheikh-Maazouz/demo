@@ -12,7 +12,7 @@ import { CompactButton, DialogFooter, ErrorNote, ModuleDialog, useRun } from "./
  * « Envoyer une relance manuelle »: a message in the internal mailbox, never an e-mail nor an SMS.
  * The same `requestId` goes with every try, so a lost answer never sends the message twice.
  */
-export function ManualDialog({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+export function ManualDialog({ studentId, piecesOnly = false, onClose }: { studentId: string; piecesOnly?: boolean; onClose: () => void }) {
   const [draft, setDraft] = useState<ManualReminderDraft | null>(null);
   const [message, setMessage] = useState("");
   const requestId = useRef<string>(null);
@@ -20,7 +20,7 @@ export function ManualDialog({ studentId, onClose }: { studentId: string; onClos
 
   useEffect(() => {
     let current = true;
-    manualDraftAction(studentId).then(
+    manualDraftAction(studentId, piecesOnly).then(
       (result) => {
         if (!current) return;
         if (!result.ok) return setError(result.error);
@@ -32,12 +32,12 @@ export function ManualDialog({ studentId, onClose }: { studentId: string; onClos
     return () => {
       current = false;
     };
-  }, [studentId, setError]);
+  }, [studentId, piecesOnly, setError]);
 
   const send = () => {
     requestId.current ??= crypto.randomUUID();
     const id = requestId.current;
-    run(() => sendManualAction(studentId, { message, requestId: id }), onClose);
+    run(() => sendManualAction(studentId, { message, requestId: id }, piecesOnly), onClose);
   };
   const plural = (draft?.recipients.length ?? 0) > 1;
 

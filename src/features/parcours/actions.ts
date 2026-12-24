@@ -13,7 +13,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const PROFILES: TrainingProfile[] = ["B", "AAC", "CS"];
 const GEARBOXES: TrainingGearbox[] = ["manuelle", "automatique"];
 const LESSON_KINDS: LessonKindChoice[] = ["conduite", "conduite_accompagnateur", "rdv_pedagogique"];
-const TRAINING_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "affi", "rdv_prealable"];
+const TRAINING_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "examen_code", "affi", "rdv_prealable"];
 const KIND_LABELS: Record<LessonKindChoice, string> = {
   conduite: "leçon de conduite",
   conduite_accompagnateur: "leçon de conduite avec accompagnateur",

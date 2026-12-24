@@ -945,6 +945,8 @@ export type CashEntry = {
   amount: number;
   method: CashMethod;
   hours: number;
+  /** Instalment it settles, in full or in part. */
+  installmentId?: string;
   note?: string;
   createdAt: string;
   createdBy: string;
@@ -2406,6 +2408,7 @@ export type TrainingStepId =
   | "conduite"
   | "rdv_pedagogique"
   | "livret_remc"
+  | "examen_code"
   | "affi"
   | "rdv_prealable";
 

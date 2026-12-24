@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/ui/page-header";
+import { LessonReports } from "@/features/eleves/lesson-reports";
 import { TrainingProgressCards, TrainingProgressCardsSkeleton } from "@/features/parcours/student-training-cards";
 import { FieldFollowUp, FieldFollowUpSkeleton } from "@/features/suivi/field-follow-up";
 import { LivretOverview, LivretOverviewSkeleton } from "@/features/suivi/livret-overview";
@@ -23,6 +24,7 @@ export default function SuiviPage() {
         title="Mon livret de compétences"
         description="Comprenez votre niveau actuel et le prochain objectif à travailler."
       />
+      <Suspense fallback={null}><LessonReports /></Suspense>
       <div className="grid items-start gap-4 lg:gap-2 xl:grid-cols-2">
           <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-2">
           <div className="order-1 min-w-0">

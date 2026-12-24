@@ -942,6 +942,13 @@ export const REQUIRED_DOCUMENTS: Array<{
     fileName: "piece-identite.pdf",
   },
   {
+    id: "doc-ephoto",
+    label: "Photo-signature numérique",
+    description: "Ticket e-photo délivré par un photographe ou une cabine agréés ANTS.",
+    sensitive: false,
+    fileName: "ticket-ephoto.jpg",
+  },
+  {
     id: "doc-domicile",
     label: "Justificatif de domicile",
     description: "Facture ou attestation de moins de 6 mois à votre nom.",
@@ -949,22 +956,15 @@ export const REQUIRED_DOCUMENTS: Array<{
     fileName: "facture-energie.pdf",
   },
   {
-    id: "doc-ephoto",
-    label: "Photo et signature numériques (e-photo)",
-    description: "Ticket e-photo délivré par un photographe ou une cabine agréés ANTS.",
-    sensitive: false,
-    fileName: "ticket-ephoto.jpg",
-  },
-  {
     id: "doc-assr",
-    label: "ASSR 2 ou ASR",
+    label: "Attestation ASSR 2 ou ASR",
     description: "Attestation scolaire de sécurité routière, ou attestation de sécurité routière.",
     sensitive: false,
     fileName: "attestation-assr.pdf",
   },
   {
     id: "doc-jdc",
-    label: "Certificat JDC",
+    label: "Certificat de JDC",
     description: "Certificat de participation à la Journée défense et citoyenneté (17 à 25 ans).",
     sensitive: false,
     fileName: "certificat-jdc.pdf",

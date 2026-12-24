@@ -105,7 +105,7 @@ export function AlertMark({ lesson, className }: { lesson: PlanningLesson; class
   );
 }
 
-export type CardDensity = "mini" | "compact" | "regular";
+export type CardDensity = "mini" | "short" | "compact" | "regular";
 
 /**
  * Outlined lesson (« Voir sur le planning », after a save): a pulsing amber halo, thicker than the
@@ -151,7 +151,8 @@ type LessonCardProps = {
  * « Moniteur : Prénom Nom » on one line (the name alone, then the initials, as the card narrows) or
  * « En Salle », the status and a red « Alerte ». A half grows past the middle only when its content
  * needs it.
- * Up to 1 hour (compact), zone 2 is one row: initials and status. Under 45 minutes (mini), one line
+ * Up to 1 hour (compact), zone 2 is one row: initials and status. A card too low for the compact one
+ * (short) keeps two lines: the mini line, then that row. Under 45 minutes (mini), one line
  * « 11:30 Emma Rousseau »: the motif by the card's colour, red marks for an alert or an absence, the
  * rest in the tooltip. A button: click or Enter opens the sheet; its accessible name carries every
  * detail.
@@ -176,6 +177,35 @@ export function LessonCard({
   const inRoom = isInRoom(lesson);
   const student = `${lesson.student.firstName} ${lesson.student.lastName}`;
   const motif = motifsLabel(lesson);
+  const timeAndStudent = (
+    <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", cancelled && "line-through")}>
+      <span className="shrink-0 tabular-nums">{formatTime(lesson.start)}</span>
+      {/* A narrow card shortens the first name, like the grouped rows, rather than cutting the last name. */}
+      <span className="truncate font-bold">
+        <span className="@min-[8.5rem]/card:hidden">{lesson.student.firstName.charAt(0)}.</span>
+        <span className="hidden @min-[8.5rem]/card:inline">{lesson.student.firstName}</span> {lesson.student.lastName}
+      </span>
+      {density === "mini" && <MiniMarks lesson={lesson} />}
+    </span>
+  );
+  const instructorAndStatus = (
+    <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px]">
+      {inRoom ? (
+        <span className="shrink-0 font-bold text-ink">{IN_ROOM_LABEL}</span>
+      ) : (
+        !instructorInColumn &&
+        lesson.instructor && (
+          <InstructorShort
+            firstName={lesson.instructor.firstName}
+            lastName={lesson.instructor.lastName}
+            visibility={initialsVisibility(cardStatus(lesson).short ?? cardStatus(lesson).label)}
+          />
+        )
+      )}
+      <StatusPill lesson={lesson} inCard className="min-w-0" />
+      {density === "short" && lesson.alerts.length > 0 && <TriangleAlert className="ml-auto size-3 shrink-0 text-danger" aria-hidden strokeWidth={2.5} />}
+    </span>
+  );
 
   return (
     <div
@@ -189,9 +219,11 @@ export function LessonCard({
         inRoom && "border-dashed",
         density === "mini"
           ? cn("justify-center", compactMargins ? "px-1" : "px-1.5")
-          : compactMargins
-            ? "px-1.5 py-0.5"
-            : "px-2 py-1",
+          : density === "short"
+            ? "px-1.5 pt-0.5 pb-1"
+            : compactMargins
+              ? "px-1.5 py-0.5"
+              : "px-2 py-1",
         draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
         highlighted
           ? cn(HIGHLIGHT_CLASS, "z-20")
@@ -203,10 +235,11 @@ export function LessonCard({
         onClick={() => onSelect(lesson.id)} aria-label={lessonAccessibleName(lesson)} aria-haspopup="dialog"
         className="absolute inset-0 z-10 rounded-[inherit] focus-visible:outline-2 focus-visible:outline-brand" />
       {density === "mini" ? (
-        <span className={cn("flex min-w-0 items-center gap-1 text-xs leading-4", cancelled && "line-through")}>
-          <span className="shrink-0 tabular-nums">{formatTime(lesson.start)}</span>
-          <span className="truncate font-bold">{student}</span>
-          <MiniMarks lesson={lesson} />
+        timeAndStudent
+      ) : density === "short" ? (
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          {timeAndStudent}
+          {instructorAndStatus}
         </span>
       ) : (
         <>
@@ -239,21 +272,7 @@ export function LessonCard({
           {/* Zone 2: instructor or « En Salle », status, alert. */}
           <span className="flex min-w-0 flex-1 flex-col justify-center-safe gap-0.5 pt-0.5">
             {density === "compact" ? (
-              <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px]">
-                {inRoom ? (
-                  <span className="shrink-0 font-bold text-ink">{IN_ROOM_LABEL}</span>
-                ) : (
-                  !instructorInColumn &&
-                  lesson.instructor && (
-                    <InstructorShort
-                      firstName={lesson.instructor.firstName}
-                      lastName={lesson.instructor.lastName}
-                      visibility={initialsVisibility(cardStatus(lesson).short ?? cardStatus(lesson).label)}
-                    />
-                  )
-                )}
-                <StatusPill lesson={lesson} inCard className="min-w-0" />
-              </span>
+              instructorAndStatus
             ) : (
               <>
                 <span className="flex min-w-0 items-center gap-1 text-[11px] leading-[14px] text-ink-muted">

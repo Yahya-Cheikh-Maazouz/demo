@@ -8,7 +8,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { CashEntries } from "@/features/caisse/cash-entries";
 import { CashForm } from "@/features/caisse/cash-form";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
-import { getCashDay, getStaffUser, getStudentChoices } from "@/lib/api/gestion";
+import { getCashDay, getOpenInstallments, getStaffUser, getStudentChoices } from "@/lib/api/gestion";
 import { formatCurrency, formatDateLong } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import type { CashMethod } from "@/lib/types";
@@ -21,7 +21,7 @@ const ID = /^[\w-]{1,64}$/;
 async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion/caisse">["searchParams"] }) {
   const user = await getStaffUser();
   if (!can(user, "caisse.encaisser")) return <AccessDenied what="à la caisse" />;
-  const [day, students, params] = await Promise.all([getCashDay(), getStudentChoices(), searchParams]);
+  const [day, students, installments, params] = await Promise.all([getCashDay(), getStudentChoices(), getOpenInstallments(), searchParams]);
   const preselected = typeof params.eleve === "string" && ID.test(params.eleve) ? params.eleve : undefined;
 
   const validated = day.entries.filter((e) => e.status === "valide");
@@ -72,6 +72,8 @@ async function CashContent({ searchParams }: { searchParams: PageProps<"/gestion
           <CardBody compact>
             <CashForm
               students={students}
+              installments={installments}
+              now={day.now}
               defaultStudentId={students.some((s) => s.id === preselected) ? preselected : undefined}
               hourlyRate={day.hourlyRate}
               threshold={day.threshold}

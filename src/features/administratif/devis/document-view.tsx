@@ -233,6 +233,10 @@ export function BillingDocumentView({ doc, schoolName, initials }: DocumentViewP
               </span>
             )}
           </p>
+          {(doc.left || (doc.payments?.length ?? 0) > 1) && doc.payments?.map((p) => (
+            <p key={p.id} className="text-ink-muted">Règlement de {amount(p.amount)} le {formatDate(p.at)} {PAYMENT_METHOD_META[p.method].phrase}</p>
+          ))}
+          {doc.payments && !!doc.left && <p className="font-semibold">Reste à payer : {amount(doc.left)}</p>}
           {isQuote && doc.validityDays !== null && <p>Devis valable {doc.validityDays} jours.</p>}
           {doc.kind === "avoir" && doc.invoiceNumber && (
             <p>

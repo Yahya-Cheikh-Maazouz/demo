@@ -15,6 +15,8 @@ import type { ManualReminderDraft, ReminderPreparation, ReminderReply, ReminderR
 import type { ActionResult } from "@/lib/types";
 import { context, forbidden, ID, INVALID, readContext, write } from "./staff";
 
+/** « Relancer pour les pièces manquantes »: this reason only. */
+const aboutOf = (piecesOnly: boolean) => (piecesOnly ? "pieces" as const : undefined);
 const isDebt = (caseId: string) => caseId.endsWith(":impaye");
 
 // ---------------------------------------------------------------------------
@@ -46,10 +48,10 @@ export async function getPendingReplies(): Promise<ReminderReply[]> {
   return can(user, "eleves.gerer") ? relances.readReminderReplies(tenant, now).filter((r) => !r.handled) : [];
 }
 
-export async function getManualDraft(studentId: string): Promise<ActionResult<{ draft: ManualReminderDraft }>> {
+export async function getManualDraft(studentId: string, piecesOnly = false): Promise<ActionResult<{ draft: ManualReminderDraft }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
-  const draft = ID.test(studentId) ? relances.readManualDraft(tenant, studentId, now) : null;
+  const draft = ID.test(studentId) ? relances.readManualDraft(tenant, studentId, now, aboutOf(piecesOnly)) : null;
   return draft ? { ok: true, data: { draft } } : { ok: false, code: "introuvable", error: "Cet élève n'est pas disponible." };
 }
 
@@ -62,11 +64,11 @@ export async function getPreparation(caseId: string): Promise<ActionResult<{ pre
 }
 
 /** « Forcer l'envoi »: which message to prepare for this student. */
-export async function getForcedPreparation(studentId: string): Promise<ActionResult<{ preparation: ReminderPreparation }>> {
+export async function getForcedPreparation(studentId: string, piecesOnly = false): Promise<ActionResult<{ preparation: ReminderPreparation }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
   if (!ID.test(studentId)) return INVALID;
-  const found = relances.readForcedCaseId(tenant, studentId, now);
+  const found = relances.readForcedCaseId(tenant, studentId, now, aboutOf(piecesOnly));
   return found.ok ? getPreparation(found.data.caseId) : found;
 }
 
@@ -159,17 +161,17 @@ export async function cancelPaymentReceived(caseId: string): Promise<ActionResul
 // One student
 
 /** Reminder state and answers of one student, for the file (« Historique »). */
-export async function getStudentRelances(studentId: string): Promise<{ followUp: StudentFollowUp | null; replies: ReminderReply[] }> {
+export async function getStudentRelances(studentId: string): Promise<{ auto: boolean; followUp: StudentFollowUp | null; replies: ReminderReply[] }> {
   const { tenant, now } = await readContext("eleves.voir");
-  return { followUp: relances.readFollowUps(tenant, now).get(studentId) ?? null, replies: relances.readReminderReplies(tenant, now, studentId) };
+  return { auto: relances.readReminderRules(store.tenantState(tenant, now)).enabled, followUp: relances.readFollowUps(tenant, now).get(studentId) ?? null, replies: relances.readReminderReplies(tenant, now, studentId) };
 }
 
 export async function setRemindersPaused(studentId: string, paused: boolean): Promise<ActionResult> {
   return write("eleves.gerer", [studentId], ({ tenant, actor, now }) => relances.writePause(tenant, studentId, actor, paused, now));
 }
-export async function sendManualReminder(studentId: string, input: { message: string; requestId: string }): Promise<ActionResult> {
+export async function sendManualReminder(studentId: string, input: { message: string; requestId: string }, piecesOnly = false): Promise<ActionResult> {
   return write("eleves.gerer", [studentId], ({ tenant, actor, now }): ActionResult => {
-    const result = relances.writeManualReminder(tenant, studentId, actor, input, now);
+    const result = relances.writeManualReminder(tenant, studentId, actor, input, now, aboutOf(piecesOnly));
     return result.ok ? { ok: true } : result;
   });
 }

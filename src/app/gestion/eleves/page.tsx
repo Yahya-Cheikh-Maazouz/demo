@@ -40,7 +40,7 @@ function StudentsSkeleton() {
 
 export default function GestionStudentsPage({ searchParams }: PageProps<"/gestion/eleves">) {
   return (
-    <div data-white-page className="lg:px-9">
+    <div data-white-page className="2xl:px-9">
       <Suspense fallback={<StudentsSkeleton />}>
         <StudentsContent searchParams={searchParams} />
       </Suspense>

@@ -15,7 +15,7 @@ export async function QuotaNotice({ keys }: { keys?: QuotaKey[] }) {
   const reached = quotas.some((q) => q.used >= q.limit);
 
   return (
-    <Link href="/gestion/abonnement#formules" className={cn("inline-flex items-center gap-1 text-xs hover:underline", reached ? "font-semibold text-danger" : "text-warning")}>
+    <Link href="/gestion/abonnement#formules" className={cn("inline-flex items-baseline gap-1 text-xs hover:underline", reached ? "font-semibold text-danger" : "text-warning")}>
       <TriangleAlert className="size-3 shrink-0 self-center" aria-hidden />
       {quotas.map((q) => `${q.used} / ${q.limit} ${q.label.toLocaleLowerCase("fr-FR")}`).join(" · ")} {reached ? "· limite atteinte" : "inclus dans votre formule"}
     </Link>

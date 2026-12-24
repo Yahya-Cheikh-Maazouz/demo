@@ -8,6 +8,7 @@
 // The staff administration modules (students-admin.ts, imports.ts, settings.ts) build on the
 // exports of the "Shared with the admin mock modules" section; this file never imports them.
 
+import { CASH_LIMIT, CASH_LIMIT_ERROR } from "@/lib/billing-amounts";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
 import { askedAtEnrolment } from "@/lib/student-dossier";
 import type {
@@ -464,7 +465,20 @@ export function tenantState(slug: string, now: Date): TenantState {
     state = seedTenant(slug, now);
     tenantStates.set(slug, state);
   }
+  if (!renamedStates.has(state)) renamePieces(state);
   return state;
+}
+
+const renamedStates = new WeakSet<TenantState>();
+
+/** Data saved before 24 Dec 2026 keeps the pieces' first names and order: brought in line once. */
+function renamePieces(state: TenantState): void {
+  renamedStates.add(state);
+  const rank = (d: RequiredDocument) => (REQUIRED_DOCUMENTS.findIndex((x) => x.id === d.id) + 1) || REQUIRED_DOCUMENTS.length + 1;
+  for (const { requiredDocuments } of state.students.values()) {
+    for (const d of requiredDocuments) d.label = REQUIRED_DOCUMENTS.find((x) => x.id === d.id)?.label ?? d.label;
+    requiredDocuments.sort((a, b) => rank(a) - rank(b));
+  }
 }
 
 /** Tenant and record of a student who has a login. */
@@ -3043,15 +3057,47 @@ export function writeReviewLessonRequest(
  * Records a payment taken at the agency. Above the threshold, it waits for someone with
  * "caisse.valider" (the hours and the invoice only come once validated).
  */
+export function readOpenInstallments(tenantSlug: string, now: Date): Record<string, Installment[]> {
+  return Object.fromEntries([...tenantState(tenantSlug, now).students.values()].flatMap((s) => {
+    const open = s.installments.filter((i) => i.status !== "payee").sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+    return open.length > 0 ? [[s.profile.id, open.map((i) => ({ ...i }))]] : [];
+  }));
+}
+
+const INSTALLMENT_CLOSED = { ok: false as const, code: "echeance", error: "Cette échéance est déjà réglée, ou il reste moins que ce montant à payer dessus. Vérifiez l'échéancier de l'élève." };
+
+/** The instalment of a cash entry can still take its amount (or the entry is for hours or fees). */
+function installmentOpen(s: StudentRecord, { installmentId, amount }: Pick<CashEntry, "installmentId" | "amount">): boolean {
+  return !installmentId || s.installments.some((i) => i.id === installmentId && i.status !== "payee" && Math.round(amount * 100) <= Math.round(i.amount * 100));
+}
+
+/** Money received: payment, invoice, and the instalment. After a part payment, what is left keeps its id and its due date. */
+function collectCashEntry(t: TenantState, s: StudentRecord, entry: CashEntry, now: Date): void {
+  const installment = entry.installmentId ? s.installments.find((i) => i.id === entry.installmentId) : undefined;
+  const left = installment ? Math.round((installment.amount - entry.amount) * 100) / 100 : 0;
+  const part = left > 0 ? " (acompte)" : "";
+  entry.invoiceNumber = recordPayment(t, entry.studentId, now, installment ? `${s.package.name} · ${installment.label}${part}` : "Encaissement à l'agence", entry.amount, entry.hours, entry.method).number;
+  if (!installment) return;
+  const paid = { status: "payee" as const, paidAt: now.toISOString(), paidMethod: entry.method, invoiceNumber: entry.invoiceNumber };
+  if (!part) {
+    Object.assign(installment, paid);
+    return;
+  }
+  s.installments.push({ ...installment, id: `${installment.id}-${entry.id}`, label: `${installment.label}${part}`, amount: entry.amount, hours: entry.hours, ...paid });
+  Object.assign(installment, { amount: left, hours: Math.max(0, installment.hours - entry.hours) });
+}
+
 export function writeCashEntry(
   tenantSlug: string,
   actor: User,
-  input: { studentId: string; amount: number; method: CashMethod; hours: number; note?: string },
+  input: { studentId: string; amount: number; method: CashMethod; hours: number; installmentId?: string; note?: string },
   now: Date,
 ): ActionResult<{ entry: CashEntry }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(input.studentId);
   if (!s) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  if (input.method === "especes" && input.amount * 100 > CASH_LIMIT) return { ok: false, code: "especes", error: CASH_LIMIT_ERROR };
+  if (!installmentOpen(s, input)) return INSTALLMENT_CLOSED;
   const needsValidation = input.amount > t.settings.rules.cashValidationThreshold && !actor.permissions.includes("caisse.valider");
   const entry: CashEntry = {
     id: `cash-${t.slug}-${t.cashEntries.length + 1}-${now.getTime()}`,
@@ -3060,14 +3106,13 @@ export function writeCashEntry(
     amount: input.amount,
     method: input.method,
     hours: input.hours,
+    installmentId: input.installmentId || undefined,
     note: input.note || undefined,
     createdAt: now.toISOString(),
     createdBy: fullName(actor),
     status: needsValidation ? "a_valider" : "valide",
   };
-  if (!needsValidation) {
-    entry.invoiceNumber = recordPayment(t, input.studentId, now, "Encaissement à l'agence", input.amount, input.hours, input.method).number;
-  }
+  if (!needsValidation) collectCashEntry(t, s, entry, now);
   t.cashEntries.push(entry);
   return { ok: true, data: { entry } };
 }
@@ -3084,11 +3129,11 @@ export function writeReviewCashEntry(
   if (!entry || entry.status !== "a_valider") {
     return { ok: false, code: "deja_traite", error: "Cet encaissement a déjà été traité." };
   }
+  const s = t.students.get(entry.studentId);
+  if (decision === "valide" && (!s || !installmentOpen(s, entry))) return INSTALLMENT_CLOSED;
   entry.status = decision;
   entry.reviewedBy = fullName(actor);
-  if (decision === "valide") {
-    entry.invoiceNumber = recordPayment(t, entry.studentId, now, "Encaissement à l'agence", entry.amount, entry.hours, entry.method).number;
-  }
+  if (s && decision === "valide") collectCashEntry(t, s, entry, now);
   return { ok: true, data: { entry } };
 }
 

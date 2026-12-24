@@ -10,6 +10,7 @@
 import { dayKey, formatDate, formatHours } from "@/lib/format";
 import { parisDateTime } from "@/lib/paris-time";
 import { countsHours } from "@/lib/planning-motifs";
+import { EXAM_BLOCKED, examBlockersOf } from "@/lib/student-dossier";
 import type {
   AccompagnateurInput,
   ActionResult,
@@ -17,6 +18,7 @@ import type {
   AffiRecord,
   AffiRequirement,
   CarnetAccess,
+  ExamResult,
   InstructorTraining,
   Lesson,
   LessonKindChoice,
@@ -47,6 +49,7 @@ import {
   welcomeGuardianAsAccompagnateur,
 } from "./parcours-seed";
 import { ageAt, fullName, logAudit, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
+import { examResultsOf } from "./exam-results";
 import { readLivretFor } from "./student-space";
 import { cleanText, normalizeDate, normalizePhone } from "./validators";
 
@@ -171,15 +174,15 @@ export function readStaffTraining(
   tenantSlug: string,
   studentId: string,
   now: Date,
-): { now: string; track: TrainingTrack; readiness: AffiReadiness } | null {
+): { now: string; track: TrainingTrack; readiness: AffiReadiness; exams: ExamResult[] } | null {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s) return null;
-  return { now: now.toISOString(), track: trackView(t, s), readiness: readiness(t, s, now) };
+  return { now: now.toISOString(), track: trackView(t, s), readiness: readiness(t, s, now), exams: examResultsOf(t).filter((r) => r.studentId === studentId) };
 }
 
 const PROFILE_NAMES = { B: "formation traditionnelle (B)", AAC: "conduite accompagnée (AAC)", CS: "conduite supervisée (CS)" } as const;
-const PLANNABLE_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "affi", "rdv_prealable"];
+const PLANNABLE_STEPS: TrainingStepId[] = ["evaluation_initiale", "code", "conduite", "rdv_pedagogique", "livret_remc", "examen_code", "affi", "rdv_prealable"];
 
 /** Saves or removes a target date for a milestone in the staff-side student livret. */
 export function writeTrainingStepDate(
@@ -207,6 +210,8 @@ export function writeTrainingStepDate(
     if (normalizedDate < dayKey(now.toISOString())) {
       return { ok: false, code: "date_passee", error: "La date cible doit être aujourd’hui ou dans le futur." };
     }
+    const blockers = stepId === "examen_code" ? examBlockersOf(s) : [];
+    if (blockers.length > 0) return EXAM_BLOCKED(blockers);
   }
 
   const track = ensureTrack(s);

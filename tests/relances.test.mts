@@ -227,10 +227,21 @@ test("relance manuelle : vrai message interne, une trace par envoi même répét
   assert.equal(relances.writeManualReminder(SCHOOL, "s-romain", "Claire", { message: " ", requestId: "abcdefgh-2" }, NOW).ok, false);
 });
 
+test("relance des pièces : ne parle que des pièces, même avec un impayé", () => {
+  owe(romain, 300);
+  const [document] = romain.requiredDocuments;
+  document.status = "manquant";
+  assert.ok(relances.readManualDraft(SCHOOL, "s-romain", NOW)!.reasons.includes("impaye"));
+  const draft = relances.readManualDraft(SCHOOL, "s-romain", NOW, "pieces")!;
+  assert.deepEqual(draft.reasons, ["pieces"]);
+  assert.ok(draft.body.includes(document.label));
+  assert.doesNotMatch(draft.body, /300/);
+});
+
 test("réponses : e-mail rattaché une seule fois à la bonne relance, inconnu refusé", () => {
   owe(romain, 300);
   send(NOW);
-  const mail = { id: "msg-1", from: romain.profile.email, subject: "Re : Votre paiement", body: "Je paie demain" };
+  const mail = { id: "msg-1", from: `Romain Lemoine <${romain.profile.email}>`, subject: "Re : Votre paiement", body: "Je paie demain" };
   ok(relances.writeInboundReply(SCHOOL, mail, plus(1)));
   ok(relances.writeInboundReply(SCHOOL, mail, plus(1)));
   assert.equal(relances.readReminderReplies(SCHOOL, plus(1), "s-romain").length, 1);

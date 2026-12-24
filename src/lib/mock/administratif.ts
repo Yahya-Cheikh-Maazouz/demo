@@ -16,7 +16,7 @@
 // Prospects (people asking for a quote, not enrolled yet) are listed after the students; once
 // enrolled from their quote, their documents move to the student (writeAttachQuote).
 
-import { computeLines, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import { CASH_LIMIT, CASH_LIMIT_ERROR, computeLines, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
 import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type {
@@ -72,8 +72,6 @@ const g = globalThis as unknown as { __aeBilling?: Map<string, BillingState> };
 const states = (g.__aeBilling ??= new Map());
 
 export const DOCUMENT_NUMBER_PATTERN = /^(D|F|AV)\d{6}-\d{5}$/;
-/** Legal limit of a payment in cash to a professional, in cents. */
-const CASH_LIMIT = 100_000;
 
 const PAYMENT_METHODS: PaymentMethod[] = ["carte", "klarna", "especes", "cheque", "virement"];
 
@@ -909,7 +907,7 @@ export function writeBillingOperation(
         : amount > left
           ? `Le montant dépasse le reste à payer (${formatCurrency(left / 100)}).`
           : operation.method === "especes" && (doc.payments ?? []).filter((p) => p.method === "especes").reduce((sum, p) => sum + p.amount, amount) > CASH_LIMIT
-            ? "Le règlement d'une facture en espèces est plafonné à 1 000 € : choisissez un autre moyen de paiement."
+            ? CASH_LIMIT_ERROR
             : null;
       if (amountError) return { ok: false, code: "invalide", error: amountError, fieldErrors: { amount: amountError } };
       doc.payments = [

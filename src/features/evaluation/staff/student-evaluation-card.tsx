@@ -32,7 +32,7 @@ import { AnswersDetail } from "./answers-detail";
 import { SchoolGridReport } from "../grid/school-grid-report";
 import { contractMetaOf, rangeLabel } from "../meta";
 import { DimensionScores } from "./dimension-scores";
-import { criteriaLabel, EVALUATION_ANCHOR, evaluationGridHref, quoteHref, STAFF_STATUS_META, studentEvaluationHref } from "./meta";
+import { criteriaLabel, EVALUATION_ANCHOR, evaluationGridHref, quoteHref, STAFF_STATUS_META } from "./meta";
 import { ResetEvaluationButton } from "./reset-dialog";
 import { SendEvaluationButton } from "./send-button";
 
@@ -169,34 +169,6 @@ export async function StudentEvaluationCard({ studentId, evaluation: providedEva
         )}
       </CardBody>
     </Card>
-  );
-}
-
-/** « Règle REMC » in the « Dossier » tab (client's demo video): the validated sheet, one click away. */
-export function EvaluationRuleCard({ evaluation }: { evaluation: StaffEvaluation }) {
-  const valid = evaluation.status === "validee";
-  return (
-    <section
-      aria-labelledby="regle-remc"
-      className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-l-4 border-line bg-surface px-3 py-2.5", valid ? "border-l-success" : "border-l-warning")}
-    >
-      <span aria-hidden className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", valid ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>
-        {valid ? <Check className="size-4" /> : <Hourglass className="size-4" />}
-      </span>
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="eyebrow">Règle REMC</p>
-        <h2 id="regle-remc" className="text-sm font-bold text-ink">
-          {valid ? "Conduite autorisée" : "Évaluation de départ à valider"}
-        </h2>
-        <p className="text-xs text-ink-muted">
-          {valid ? "La fiche d'évaluation initiale est validée et archivée." : "La fiche d'évaluation initiale n'est pas encore validée et signée."}
-        </p>
-      </div>
-      <Badge tone={valid ? "success" : "warning"}>{valid ? "Conforme" : "À compléter"}</Badge>
-      <ButtonLink href={(valid && evaluation.sheetHref) || studentEvaluationHref(evaluation.student.id)} variant="secondary" size="sm">
-        {valid ? "Voir la fiche" : "Voir l'évaluation"}
-      </ButtonLink>
-    </section>
   );
 }
 

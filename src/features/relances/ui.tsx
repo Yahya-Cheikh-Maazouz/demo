@@ -80,7 +80,7 @@ const BADGE_TONES = {
 /** Compact pastel label of the tables (11.5 px in the reference, 12 px here to stay readable). */
 export function Tag({ tone, strong, className, children }: { tone: keyof typeof BADGE_TONES; strong?: boolean; className?: string; children: ReactNode }) {
   return (
-    <span className={cn("inline-block max-w-full rounded-md border px-1.5 py-px text-xs leading-[1.35]", strong ? "font-bold" : "font-medium", BADGE_TONES[tone], className)}>
+    <span className={cn("inline-block max-w-full rounded-md border px-1.5 py-px text-xs leading-[1.35] text-balance", strong ? "font-bold" : "font-medium", BADGE_TONES[tone], className)}>
       {children}
     </span>
   );

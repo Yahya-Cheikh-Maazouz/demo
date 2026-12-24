@@ -4,27 +4,13 @@
 // which checks the rights, then refreshes the page. A network failure rejects the call in the
 // browser: useRun() catches it there and nothing typed is lost.
 
-import { refresh } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import * as dossier from "@/lib/api/dossier";
 import { setStudentArchived } from "@/lib/api/gestion";
 import * as relances from "@/lib/api/relances";
 import type { AntsStatus, ConditionalPieceId, StudentDossier } from "@/lib/student-dossier";
 import type { ReminderRules } from "@/lib/student-reminders";
 import type { ActionResult, DocumentStatus } from "@/lib/types";
-
-const NO_ANSWER = { ok: false as const, code: "reseau", error: "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez." };
-
-async function answer<R extends { ok: boolean }>(call: () => Promise<R>, refreshed = true): Promise<R | typeof NO_ANSWER> {
-  try {
-    const result = await call();
-    if (refreshed && result.ok) refresh();
-    return result;
-  } catch (error) {
-    unstable_rethrow(error);
-    return NO_ANSWER;
-  }
-}
+import { answer } from "./answer";
 
 // ---------------------------------------------------------------------------
 // Mode and rules
@@ -45,20 +31,20 @@ export async function saveMailAddressAction(address: string) {
 // ---------------------------------------------------------------------------
 // One student
 
-export async function manualDraftAction(studentId: string) {
-  return answer(() => relances.getManualDraft(String(studentId)), false);
+export async function manualDraftAction(studentId: string, piecesOnly = false) {
+  return answer(() => relances.getManualDraft(String(studentId), piecesOnly === true), false);
 }
-export async function sendManualAction(studentId: string, input: { message: string; requestId: string }) {
-  return answer(() => relances.sendManualReminder(studentId, { message: String(input.message), requestId: String(input.requestId) }));
+export async function sendManualAction(studentId: string, input: { message: string; requestId: string }, piecesOnly = false) {
+  return answer(() => relances.sendManualReminder(studentId, { message: String(input.message), requestId: String(input.requestId) }, piecesOnly === true));
 }
 export async function pauseAction(studentId: string, paused: boolean) {
   return answer(() => relances.setRemindersPaused(studentId, paused === true));
 }
 
 /** The message to review, with how it can leave: directly, or from the school's own mailbox. */
-export async function preparationAction(target: { caseId: string } | { studentId: string }) {
+export async function preparationAction(target: { caseId: string } | { studentId: string; piecesOnly?: boolean }) {
   return answer(async () => {
-    const found = "caseId" in target ? await relances.getPreparation(String(target.caseId)) : await relances.getForcedPreparation(String(target.studentId));
+    const found = "caseId" in target ? await relances.getPreparation(String(target.caseId)) : await relances.getForcedPreparation(String(target.studentId), target.piecesOnly === true);
     if (!found.ok) return found;
     const { mailAddress, directSend } = await relances.getReminderRules();
     return { ok: true as const, data: { preparation: found.data.preparation, mailAddress, directSend } };

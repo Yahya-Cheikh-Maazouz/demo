@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { applyBillingOperation, createBillingDocument, type BillingOperation } from "@/lib/api/gestion";
 import { createContractFromQuote } from "@/lib/api/contrats";
-import { QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import { parseEuros, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import { formatCurrency } from "@/lib/format";
 import type { BillingClientKind, PaymentMethod, QuoteLicence } from "@/lib/types";
 import { contractHref } from "@/features/contrats/meta";
 import { readLines } from "../lines-form-data";
@@ -89,11 +90,11 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
   redirect(`${staffDocumentHref(number)}?cree=1`);
 }
 
-const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "annuler", "contrat"] as const;
+const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "remettre", "annuler", "contrat"] as const;
 type Op = (typeof OPERATIONS)[number];
 
 /**
- * Send, sign, refuse, make the contract (opens it), convert into an invoice (opens it), mark as paid, cancel by a credit note
+ * Send, sign, refuse, make the contract (opens it), convert into an invoice (opens it), record a payment, take a cheque to the bank, cancel by a credit note
  * (opens the credit note: from the list, the cancelled invoice leaves the default view).
  */
 export async function documentOperationAction(prev: OperationState, formData: FormData): Promise<OperationState> {
@@ -112,7 +113,14 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
     if (!METHODS.includes(method)) {
       return { status: "error", op, code: "champs", message: "Choisissez le moyen de paiement.", fieldErrors: { method: "Choisissez le moyen de paiement." }, attempt };
     }
-    operation = { op, method };
+    const amount = parseEuros(read(formData, "amount"));
+    if (amount === null || amount <= 0) {
+      const error = "Saisissez un montant, par exemple 300 ou 120,50.";
+      return { status: "error", op, code: "champs", message: error, fieldErrors: { amount: error }, attempt };
+    }
+    operation = { op, method, amount };
+  } else if (op === "remettre") {
+    operation = { op, paymentId: read(formData, "paymentId") };
   } else if (op === "annuler") {
     const reason = read(formData, "reason").replace(/\s+/g, " ");
     if (reason.length < 3 || reason.length > 300) {
@@ -155,7 +163,8 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
         finaliser: `Devis ${number} finalisé : il est prêt à être signé.`,
         signer: `Devis ${number} marqué comme signé. Vous pouvez maintenant le transformer en facture.`,
         refuser: `Devis ${number} marqué comme refusé.`,
-        payer: `Facture ${number} marquée comme payée.`,
+        payer: doc.left ? `Règlement enregistré sur la facture ${number}. Reste à payer : ${formatCurrency(doc.left / 100)}.` : `Règlement enregistré : la facture ${number} est soldée.`,
+        remettre: "Chèque remis en banque.",
       };
       return { status: "success", op, message: messages[op], attempt };
     }

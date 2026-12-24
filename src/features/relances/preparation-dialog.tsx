@@ -21,7 +21,7 @@ const gmailHref = (to: string[], subject: string, body: string, account: string 
  * « Préparer » and « Forcer l'envoi »: the payment question for a debt, then the e-mail to review.
  * Opening Gmail proves nothing: the reminder counts once the person says it left.
  */
-export function PreparationDialog({ target, onClose }: { target: { caseId: string } | { studentId: string }; onClose: () => void }) {
+export function PreparationDialog({ target, onClose }: { target: { caseId: string } | { studentId: string; piecesOnly?: boolean }; onClose: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notPaid, setNotPaid] = useState(false);
@@ -29,10 +29,11 @@ export function PreparationDialog({ target, onClose }: { target: { caseId: strin
   const { pending, error, run } = useRun();
   const key = "caseId" in target ? target.caseId : target.studentId;
   const byCase = "caseId" in target;
+  const piecesOnly = !byCase && target.piecesOnly === true;
 
   useEffect(() => {
     let current = true;
-    preparationAction(byCase ? { caseId: key } : { studentId: key }).then(
+    preparationAction(byCase ? { caseId: key } : { studentId: key, piecesOnly }).then(
       (result) => {
         if (!current) return;
         if (!result.ok) return setLoadError(result.error);
@@ -45,7 +46,7 @@ export function PreparationDialog({ target, onClose }: { target: { caseId: strin
     return () => {
       current = false;
     };
-  }, [key, byCase]);
+  }, [key, byCase, piecesOnly]);
 
   // One dialog for every step: replacing it by another one would close the new one too.
   const p = loaded?.preparation;

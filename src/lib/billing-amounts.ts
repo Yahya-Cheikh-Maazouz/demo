@@ -19,6 +19,10 @@ export const QUOTE_LICENCE_LABELS: Record<QuoteLicence, string> = {
   cs: "Conduite supervisée (CS)",
 };
 
+/** Legal limit of a payment in cash to a professional, in cents. */
+export const CASH_LIMIT = 100_000;
+export const CASH_LIMIT_ERROR = "Le règlement d'une facture en espèces est plafonné à 1 000 € : choisissez un autre moyen de paiement.";
+
 /** VAT rates offered on a line, in basis points (2000 = 20 %). */
 export const VAT_RATES = [2000, 1000, 550, 210, 0] as const;
 

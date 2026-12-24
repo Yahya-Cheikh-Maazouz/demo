@@ -607,13 +607,13 @@ function waitOf({ rules, scenario }: Found, now: Date): string | null {
   return slot > now ? `Hors jours et heures d'envoi. Prochain créneau : ${whenLabel(slot, now)} à ${rules.fromHour} h.` : null;
 }
 
-/** « Forcer l'envoi »: the student's first scenario, due or not. Still a draft to read again. */
-export function readForcedCaseId(tenantSlug: string, studentId: string, now: Date): ActionResult<{ caseId: string }> {
+/** « Forcer l'envoi »: the student's first scenario (with `about`: the one of this reason), due or not. Still a draft to read again. */
+export function readForcedCaseId(tenantSlug: string, studentId: string, now: Date, about?: ReminderReason): ActionResult<{ caseId: string }> {
   const t = tenantState(tenantSlug, now);
   const rules = readReminderRules(t);
   if (!rules.enabled) return MANUAL_MODE;
   const { active, paused } = reconcile(t, rules, now);
-  const mine = active.filter((x) => x.s.profile.id === studentId && x.group !== "evaluation" && x.step?.kind === "email" && x.state !== "paiement_signale");
+  const mine = active.filter((x) => x.s.profile.id === studentId && x.group !== "evaluation" && x.step?.kind === "email" && x.state !== "paiement_signale" && (!about || x.motives.some((m) => m.reason === about)));
   if (mine.length > 0) return { ok: true, data: { caseId: mine[0].caseId } };
   return paused.some((x) => x.s.profile.id === studentId)
     ? { ok: false, code: "en_pause", error: "Les relances de cet élève sont suspendues. Reprenez-les d'abord." }
@@ -817,19 +817,20 @@ export function writePause(tenantSlug: string, studentId: string, actor: string,
   return { ok: true };
 }
 
-export function readManualDraft(tenantSlug: string, studentId: string, now: Date): ManualReminderDraft | null {
+/** `about`: this reason only. */
+export function readManualDraft(tenantSlug: string, studentId: string, now: Date, about?: ReminderReason): ManualReminderDraft | null {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s || s.profile.archived) return null;
-  const motives = motivesOf(factsOf(t, now), s, readReminderRules(t)).filter((m) => m.reason !== "evaluation" && (m.reason !== "echeance" || m.triggerAt <= now));
+  const motives = motivesOf(factsOf(t, now), s, readReminderRules(t)).filter((m) => (about ? m.reason === about : m.reason !== "evaluation") && (m.reason !== "echeance" || m.triggerAt <= now));
   const reasons = motives.map((m) => m.reason);
   const { recipients, problem } = recipientsOf(t, s, reasons, "interne", now);
   const name = recipients.length === 1 ? recipients[0].name : fullName(s.profile);
   const lines = motives.map((m) => `• ${m.reason === "devis" ? `Devis ${m.elements[0]} à signer` : m.reason === "neph" ? "Numéro NEPH à transmettre" : m.elements.join("\n• ")}`);
-  const about = recipients[0]?.role === "representant_legal" ? `le dossier de ${fullName(s.profile)}` : "votre dossier";
+  const topic = recipients[0]?.role === "representant_legal" ? `le dossier de ${fullName(s.profile)}` : "votre dossier";
   return {
     studentId, name: fullName(s.profile), recipients, problem, reasons,
-    body: `Bonjour ${name},\n${lines.length > 0 ? `Voici les points à vérifier dans ${about} :\n${lines.join("\n")}` : "Nous faisons le point sur votre formation. Contactez-nous si vous avez une question."}`,
+    body: `Bonjour ${name},\n${lines.length > 0 ? `Voici les points à vérifier dans ${topic} :\n${lines.join("\n")}` : "Nous faisons le point sur votre formation. Contactez-nous si vous avez une question."}`,
   };
 }
 
@@ -838,10 +839,10 @@ export function readManualDraft(tenantSlug: string, studentId: string, now: Date
  * the guardian of a minor), never an e-mail nor an SMS. `requestId` comes from the form: sending it
  * again after a lost answer finds the message already written.
  */
-export function writeManualReminder(tenantSlug: string, studentId: string, actor: string, input: { message: string; requestId: string }, now: Date): ActionResult<{ entry: JournalEntry }> {
+export function writeManualReminder(tenantSlug: string, studentId: string, actor: string, input: { message: string; requestId: string }, now: Date, about?: ReminderReason): ActionResult<{ entry: JournalEntry }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
-  const draft = readManualDraft(tenantSlug, studentId, now);
+  const draft = readManualDraft(tenantSlug, studentId, now, about);
   if (!s || !draft) return NOT_FOUND;
   if (!/^[\w-]{8,64}$/.test(input.requestId)) return { ok: false, code: "invalide", error: "Rechargez la page avant d'envoyer." };
   const id = `relance-${input.requestId}`;
@@ -901,7 +902,8 @@ export function writeInboundReply(tenantSlug: string, input: { id: string; from:
   const state = stateOf(t);
   const known = state.inbound.find((x) => x.id === input.id);
   if (known) return { ok: true, data: { studentId: known.studentId } };
-  const from = input.from.trim().toLowerCase();
+  // « Romain Lemoine <romain@exemple.fr> », the usual form of the sender.
+  const from = (/<([^<>]+)>\s*$/.exec(input.from)?.[1] ?? input.from).trim().toLowerCase();
   const last = [...t.students.values()]
     .flatMap((s) => (s.journal ?? []).filter((e) => e.channel === "E-mail" && isEffectiveContact(e) && e.recipients?.some((r) => !r.problem && r.address?.toLowerCase() === from)).map((e) => ({ s, e })))
     .sort((a, b) => b.e.date.localeCompare(a.e.date))[0];

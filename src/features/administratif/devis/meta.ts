@@ -118,7 +118,7 @@ export function exportFileName(unit: BillingPeriodUnit, date: string): string {
 /** What the actions need to know about a document. */
 export type ActionTarget = Pick<
   BillingDocument,
-  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals"
+  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals" | "left"
 > & { clientName: string; hasSpace: boolean };
 
 /** « Inscrire puis créer le contrat »: the enrolment form filled in from the quote. */
@@ -136,6 +136,7 @@ export function actionTarget(doc: BillingDocument): ActionTarget {
     invoiceNumber: doc.invoiceNumber,
     creditNoteNumber: doc.creditNoteNumber,
     totals: doc.totals,
+    left: doc.left,
     clientName: doc.client.name,
     hasSpace: doc.client.kind === "eleve",
   };
@@ -159,3 +160,12 @@ export function legalFooter(issuer: BillingIssuer): string[] {
   ];
   return [company, numbers].map((parts) => parts.filter(Boolean).join(" · "));
 }
+
+// The shell of the space (side bar, top bar, tab bar) is outside the printable page: hide it when
+// printing, only while an element with data-billing-page is displayed.
+export const PRINT_CSS = `@media print{
+@page{size:A4;margin:14mm}
+body:has([data-billing-page]){background:none}
+body:has([data-billing-page]) :is(aside,header,nav):not([data-billing-page] *){display:none!important}
+body:has([data-billing-page]) main{max-width:none!important;padding:0!important}
+}`;

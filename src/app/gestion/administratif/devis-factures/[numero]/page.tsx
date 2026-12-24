@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { DocumentActions } from "@/features/administratif/devis/document-actions";
 import { BillingDocumentSkeleton, BillingDocumentView } from "@/features/administratif/devis/document-view";
-import { actionTarget, DOCUMENT_NUMBER_PATTERN, KIND_LABEL, LIST_PATH } from "@/features/administratif/devis/meta";
+import { actionTarget, DOCUMENT_NUMBER_PATTERN, KIND_LABEL, LIST_PATH, PRINT_CSS } from "@/features/administratif/devis/meta";
 import { getBillingDocument, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
@@ -22,15 +22,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { numero } = await params;
   return { title: DOCUMENT_NUMBER_PATTERN.test(numero) ? numero : "Document" };
 }
-
-// The staff shell (side bar, top bar, tab bar) is outside this route: hide it when printing, only
-// while this page is displayed.
-const PRINT_CSS = `@media print{
-@page{size:A4;margin:14mm}
-body:has([data-billing-page]){background:none}
-body:has([data-billing-page]) :is(aside,header,nav):not([data-billing-page] *){display:none!important}
-body:has([data-billing-page]) main{max-width:none!important;padding:0!important}
-}`;
 
 /** The document, or null without the right; notFound() when it does not exist in this school. */
 const loadDocument = cache(async (number: string): Promise<BillingDocument | null> => {

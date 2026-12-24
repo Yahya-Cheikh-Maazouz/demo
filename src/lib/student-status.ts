@@ -29,7 +29,9 @@ export function studentIssues(row: StudentDirectoryRow): RowBadge[] {
   // Below the reminder threshold, a late payment is still a late payment.
   if (row.overdue && !motives.some((m) => m.reason === "impaye")) issues.unshift({ label: "Paiement en retard", tone: "danger" });
   if (row.contract.state === "a_creer" || row.contract.state === "brouillon") issues.push({ label: STUDENT_CONTRACT_STATE_LABELS[row.contract.state], tone: "warning" });
-  for (const label of row.blockers) if (!issues.some((i) => i.label === label)) issues.push({ label, tone: "danger" });
+  for (const label of row.blockers) {
+    if (!issues.some((i) => i.label === label)) issues.push({ label, tone: "danger" });
+  }
   return issues.length > 0 ? issues : [{ label: "Dossier à jour", tone: "success" }];
 }
 

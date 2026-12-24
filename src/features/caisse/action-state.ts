@@ -5,7 +5,7 @@ export type CashActionState = {
   status: "idle" | "success" | "error";
   code?: string;
   message?: string;
-  fieldErrors?: Partial<Record<"studentId" | "amount" | "method" | "hours", string>>;
+  fieldErrors?: Partial<Record<"studentId" | "installmentId" | "amount" | "method" | "hours", string>>;
   /** Incremented on every submit: lets the UI react to a repeated identical result. */
   attempt?: number;
 };

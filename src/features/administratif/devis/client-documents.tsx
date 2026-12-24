@@ -91,6 +91,7 @@ export function ClientDocumentsCard({
                   <p className={cn("text-right font-bold text-ink tabular-nums", doc.status === "annulee" && "text-ink-subtle line-through")}>
                     <span className="sr-only">Montant TTC : </span>
                     {formatCurrency(toEuros(doc.totals.totalTtc))}
+                    {doc.payments && !!doc.left && <span className="block text-xs font-semibold text-warning">Reste {formatCurrency(toEuros(doc.left))}</span>}
                   </p>
                   {/* Phone: status and action on their own row. From `sm`, cells of the row. */}
                   <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:contents">

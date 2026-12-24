@@ -211,7 +211,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     setFormOpen(true);
   }
 
-  // Entry from the student file: /gestion/planning?nouveau=1&eleve=<id> opens the form with that student (A05).
+  // Entry from the student file: /gestion/planning?nouveau=1&eleve=<id> opens the form with that student (A05), on an exam with &motif=examen.
   const entryKey = searchParams.get("nouveau") === "1" ? `nouveau:${searchParams.get("eleve") ?? ""}` : null;
   const [handledEntry, setHandledEntry] = useState<string | null>(null);
   if (entryKey !== handledEntry) {
@@ -219,7 +219,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     if (entryKey !== null && permissions.canCreate) {
       const eleve = searchParams.get("eleve");
       const studentId = eleve && students.some((s) => s.id === eleve) ? eleve : undefined;
-      setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode: { kind: "create", dayKey: defaultDay, ...(studentId ? { studentId } : {}) } }));
+      setForm((previous) => ({ key: (previous?.key ?? 0) + 1, mode: { kind: "create", dayKey: defaultDay, ...(studentId ? { studentId } : {}), ...(searchParams.get("motif") === "examen" ? { motifs: ["examen"] } : {}) } }));
       setFormOpen(true);
     }
   }

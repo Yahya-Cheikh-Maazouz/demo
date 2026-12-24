@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { compact } from "@/features/relances/compact";
 import { Tag } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
-import { dayKey, formatCurrency, formatDateShort, formatDayMonthShortYear, formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
+import { dayKey, formatCurrency, formatDateShort, formatDayMonthShort, formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
 import { DELIVERY_LABELS } from "@/lib/student-reminders";
 import { canBeReminded, isActiveStudent, studentBadges, studentIssues } from "@/lib/student-status";
 import type { Instructor, StudentDirectoryRow } from "@/lib/types";
@@ -55,7 +55,7 @@ const nameOf = (row: StudentDirectoryRow) => `${row.firstName} ${row.lastName}`;
 const fileHref = (row: StudentDirectoryRow) => (row.prospect ? `/gestion/eleves/nouveau?prospect=${encodeURIComponent(row.id)}` : `/gestion/eleves/${row.id}`);
 
 function Initials({ children, small }: { children: string; small?: boolean }) {
-  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft text-[9px]" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px]")}>{children}</span>;
+  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft text-[9px] ring-1 ring-brand/10" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px] shadow-[inset_0_0_0_1px_rgb(17_33_30/0.06)]")}>{children}</span>;
 }
 
 function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "listKey">) {
@@ -63,11 +63,11 @@ function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "l
     <div className="flex min-w-0 items-center gap-2">
       <Initials>{initials(row.firstName, row.lastName)}</Initials>
       <div className="min-w-0">
-        <Link href={fileHref(row)} className="block text-[13px] leading-[1.35] font-bold text-ink hover:text-brand">{nameOf(row)}</Link>
-        <p className="text-xs leading-[1.4] font-semibold text-ink-muted">{trainingLabelOf(row)}{row.prospect ? " · Prospect" : ""}</p>
+        <Link href={fileHref(row)} className="block text-[13px] leading-[1.35] font-bold text-ink transition-colors group-hover/row:text-brand">{nameOf(row)}</Link>
         {row.neph
           ? <NephCell key={listKey} studentId={row.id} name={nameOf(row)} masked={maskNeph(row.neph)} canReveal={rights.manage} />
           : !row.prospect && <p className="text-xs font-medium text-ink-muted">NEPH : {rights.manage ? <Link href={`${fileHref(row)}?onglet=dossier#neph`} className="text-warning underline-offset-2 hover:underline">À renseigner</Link> : "À renseigner"}</p>}
+        <p className="text-xs leading-[1.4] font-semibold text-ink-muted">{trainingLabelOf(row)}{row.prospect ? " ·\u00a0Prospect" : ""}</p>
       </div>
     </div>
   );
@@ -100,7 +100,12 @@ function NextLesson({ row, now }: { row: StudentDirectoryRow; now: string }) {
   return (
     <>
       {row.nextLesson
-        ? <p className="text-[13px] font-bold text-ink">{formatDayMonthShortYear(row.nextLesson)} · {formatTime(row.nextLesson)}</p>
+        ? (
+          <p className="flex flex-wrap gap-x-1.5 text-[13px] font-bold whitespace-nowrap text-ink tabular-nums">
+            <span>{formatDayMonthShort(row.nextLesson)}</span>
+            <span className="font-medium text-ink-muted">{formatTime(row.nextLesson)}</span>
+          </p>
+        )
         : <p className="text-[13px] font-bold text-[#8a4b1a]">Aucune</p>}
       <p className="text-xs font-semibold text-ink-muted">{activityLabel(row, now)}</p>
     </>
@@ -126,17 +131,19 @@ function Money({ row, showFinances }: { row: StudentDirectoryRow; showFinances: 
 }
 
 function Status({ row, now }: { row: StudentDirectoryRow; now: string }) {
-  return <div className="flex flex-col items-start gap-1">{studentBadges(row, now).map((b, i) => <Tag key={b.label} tone={b.tone} strong={i === 0}>{b.label}</Tag>)}</div>;
+  return <div className="flex flex-col items-start gap-1">{studentBadges(row, now).map((b, i) => <Tag key={b.label} tone={b.tone} strong={i === 0} className="whitespace-nowrap">{b.label}</Tag>)}</div>;
 }
 
 function Issues({ row }: { row: StudentDirectoryRow }) {
   const { last } = row.followUp;
+  const issues = studentIssues(row);
   return (
     <div className="flex flex-col items-start gap-1">
-      {studentIssues(row).map((b) => <Tag key={b.label} tone={b.tone}>{b.label}</Tag>)}
+      {issues.length === 0 && !last && <span className="text-[13px] text-ink-subtle"><span aria-hidden>—</span><span className="sr-only">Aucune relance ni blocage</span></span>}
+      {issues.map((b) => <Tag key={b.label} tone={b.tone}>{b.label}</Tag>)}
       {last && (
         <p className="text-xs leading-[1.35] font-medium text-ink-muted">
-          Dernière relance · {formatDateShort(last.date)} · {last.channel} · {last.delivery ? DELIVERY_LABELS[last.delivery] : last.result}
+          Dernière relance · <span className="whitespace-nowrap">{formatDateShort(last.date)}</span> · {last.channel} · {last.delivery ? DELIVERY_LABELS[last.delivery] : last.result}
         </p>
       )}
     </div>
@@ -168,7 +175,7 @@ const CELL = "px-1.5 py-2 align-middle first:pl-3 last:pr-2";
 
 function DesktopRow({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
-    <tr className="border-t border-line odd:bg-surface even:bg-[#f1f4f4]">
+    <tr className="group/row border-t border-line first:border-t-0 transition-colors duration-150 odd:bg-surface even:bg-[#f2f4f4] hover:bg-brand-soft/60 has-checked:bg-brand-soft! has-checked:shadow-[inset_3px_0_0_var(--color-brand)]">
       <td className={CELL}>
         <div className="flex items-center gap-2.5">
           <StudentRowCheckbox id={row.id} name={nameOf(row)} />
@@ -189,7 +196,7 @@ function DesktopRow({ row, auto, rights, showFinances, now, listKey }: RowProps)
 
 function PhoneCard({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
-    <li className="space-y-2.5 border-t border-line p-3 first:border-t-0 even:bg-[#f1f4f4]">
+    <li className="space-y-2.5 border-t border-line p-3 first:border-t-0 even:bg-[#f2f4f4]">
       <div className="flex items-start justify-between gap-2">
         <Identity row={row} rights={rights} listKey={listKey} />
         <StudentRowCheckbox id={row.id} name={nameOf(row)} />
@@ -271,35 +278,36 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
                 href={studentsHref({ ...query, filter: key, page: 1 })}
                 scroll={false}
                 aria-current={current || undefined}
-                className={cn("-ml-1.5 inline-flex min-h-[37px] shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap max-lg:min-h-11", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
+                className={cn("-ml-1.5 inline-flex min-h-[37px] shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap transition-colors max-lg:min-h-11 xl:max-[1360px]:text-xs", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
               >
-                {label} · <span className={cn("tabular-nums", !current && "text-xs font-bold")}>{countStudents(rows, key)}</span>
+                <span>{label} · <span className={cn("tabular-nums", !current && "text-xs font-bold")}>{countStudents(rows, key)}</span></span>
               </Link>
             );
           })}
         </nav>
 
-        <section aria-label="Liste des élèves" className="mt-3 overflow-hidden rounded-xl border border-line-strong bg-surface shadow-card">
+        <section aria-label="Liste des élèves" className="mt-3 overflow-clip rounded-2xl border border-line bg-surface shadow-card">
           {visible.length === 0 ? (
             <div className="p-4">
               <EmptyState icon={CircleAlert} title="Aucun élève trouvé" description="Modifiez la recherche ou les filtres." action={<ButtonLink href="/gestion/eleves" variant="secondary">Tout réinitialiser</ButtonLink>} />
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto max-md:hidden">
-                <table className="w-full min-w-[1160px] table-fixed border-collapse text-left">
+              {/* From 1280 px the table fits: no scroll of its own, so its header can stay under the top bar. */}
+              <div className="overflow-x-auto max-md:hidden xl:overflow-visible">
+                <table className="w-full min-w-[1240px] table-fixed border-collapse text-left lg:min-w-[960px]">
                   <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
-                  <thead className="text-[13px] leading-[1.2] tracking-[0.04em] text-ink uppercase">
-                    <tr className="h-[46px] [&>th]:font-semibold">
-                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[17.4%]")}><span className="flex items-center gap-2.5"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
-                      <th scope="col" className={cn(CELL, "w-[11%]")}>Parcours</th>
-                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[8%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
-                      <th scope="col" className={cn(CELL, "w-[10.4%]")}>Prochaine leçon</th>
-                      <th scope="col" className={cn(CELL, "w-[9.6%]")}>Moniteur</th>
-                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[8.2%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
-                      <th scope="col" className={cn(CELL, "w-[8.8%]")}>Statut</th>
-                      <th scope="col" className={cn(CELL, "w-[13%]")}>Relances & blocages</th>
-                      <th scope="col" className={cn(CELL, "w-[13.6%]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
+                  <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[1400px]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-(--staff-bar-height)">
+                    <tr className="h-11 [&>th]:font-bold">
+                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[18%]")}><span className="flex items-center gap-2.5"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
+                      <th scope="col" className={cn(CELL, "w-[10.3%]")}>Parcours</th>
+                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[7.5%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
+                      <th scope="col" className={cn(CELL, "w-[9.5%]")}>Prochaine leçon</th>
+                      <th scope="col" className={cn(CELL, "w-[9%]")}>Moniteur</th>
+                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[7.5%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
+                      <th scope="col" className={cn(CELL, "w-[10.1%]")}>Statut</th>
+                      <th scope="col" className={cn(CELL, "w-[13.1%]")}>Relances & blocages</th>
+                      <th scope="col" className={cn(CELL, "w-[15%]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
                     </tr>
                   </thead>
                   <tbody>{pageRows.map((row) => <DesktopRow key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</tbody>

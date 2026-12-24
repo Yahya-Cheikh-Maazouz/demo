@@ -19,7 +19,7 @@ export type OperationState = {
   op?: string;
   code?: string;
   message?: string;
-  fieldErrors?: Partial<Record<"reason" | "method", string>>;
+  fieldErrors?: Partial<Record<"reason" | "method" | "amount", string>>;
   attempt?: number;
 };
 

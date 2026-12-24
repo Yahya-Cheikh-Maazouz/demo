@@ -1,339 +1,277 @@
+// Tab « Livret » of the student file, above the lessons: the four competences, the milestones, the
+// two exams, the evaluations.
+
 import Link from "next/link";
-import {
-  BookOpenCheck,
-  CalendarPlus,
-  CarFront,
-  Check,
-  CircleDashed,
-  ClipboardCheck,
-  FileCheck2,
-  GraduationCap,
-  MessageSquareText,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { dayKey, formatDateShort, formatHours, formatPercent, formatTime } from "@/lib/format";
-import type { AffiReadiness, Lesson, StaffEvaluation, StaffFieldRecord, StudentProfile, TrainingStepId, TrainingTrack } from "@/lib/types";
+import type { ReactNode } from "react";
+import { CarFront, Check, Clock, FileText, MoreHorizontal, Plus } from "lucide-react";
 import { JourneyStepDate } from "@/features/parcours/journey-step-date";
+import { TrainingEditButton } from "@/features/parcours/training-form";
+import { SendEvaluationButton } from "@/features/evaluation/staff/send-button";
+import { quoteHref } from "@/features/evaluation/staff/meta";
+import { StudentEvaluationCard } from "@/features/evaluation/staff/student-evaluation-card";
+import { compact } from "@/features/relances/compact";
+import { cn } from "@/lib/cn";
+import { ageAt, dayKey, formatDateShort, formatDuration, formatTime } from "@/lib/format";
+import { motifsOf } from "@/lib/planning-motifs";
+import type { AffiReadiness, ExamResult, Lesson, StaffEvaluation, StaffFieldRecord, StudentFile, StudentTheoryHistory, TrainingStepId, TrainingTrack } from "@/lib/types";
+import { HashDetails } from "./hash-details";
+import { REMC_CODES, REMC_LOOK } from "./remc-look";
 
-type StepTone = "success" | "info" | "warning" | "neutral";
-type JourneyStep = { id: TrainingStepId | null; label: string; detail: string; state: string; tone: StepTone; complete: boolean; canSchedule: boolean; targetDate: string | null };
+const CARD = "rounded-xl border border-line bg-surface shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]";
+const CHIP = "inline-flex min-h-[23px] items-center rounded-md border border-line-strong bg-surface px-1.5 text-[13px] text-ink-muted tabular-nums";
+const SMALL_ACTION = "inline-flex min-h-7 items-center gap-1 rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-brand max-lg:min-h-10";
 
-const STEP_TONE: Record<StepTone, string> = {
-  success: "text-success",
-  info: "text-info",
-  warning: "text-warning",
-  neutral: "text-ink-subtle",
-};
-
-const COMPETENCE_TONE = {
-  C1: "text-brand",
-  C2: "text-info",
-  C3: "text-success",
-  C4: "text-warning",
+const BADGE = {
+  done: "bg-success-soft text-brand",
+  planned: "bg-info-soft text-[#3d5a80]",
+  todo: "bg-info-soft text-[#3d5a80]",
+  warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
 } as const;
+const State = ({ tone, children }: { tone: keyof typeof BADGE; children: ReactNode }) => <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium", BADGE[tone])}>{children}</span>;
 
-function ProgressRing({ value, label, tone }: { value: number | null; label: string; tone: string }) {
-  const safeValue = Math.min(100, Math.max(0, value ?? 0));
-  const radius = 16;
-  const circumference = 2 * Math.PI * radius;
+/** « d'Arthur », « de Jules ». */
+const of = (name: string) => (/^[aeiouyhàâäéèêëîïôöùûü]/i.test(name) ? `d’${name}` : `de ${name}`);
+
+function Ring({ value, code }: { value: number | null; code: keyof typeof REMC_LOOK }) {
+  const length = 2 * Math.PI * 19;
   return (
-    <span role="img" aria-label={`${label} : ${value === null ? "pas encore évaluée" : `${value} %`}`} className={`relative flex size-10 shrink-0 items-center justify-center ${tone}`}>
-      <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
-        <circle cx="20" cy="20" r={radius} fill="none" stroke="var(--color-line)" strokeWidth="3" />
-        {value !== null && <circle cx="20" cy="20" r={radius} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${circumference}`} strokeDashoffset={circumference * (1 - safeValue / 100)} />}
+    <span role="img" aria-label={value === null ? `${code} : pas encore évaluée` : `${code} : ${value} %`} className="relative flex size-[46px] shrink-0 items-center justify-center text-xs font-bold tabular-nums" style={{ color: REMC_LOOK[code].color }}>
+      <svg viewBox="0 0 44 44" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
+        <circle cx="22" cy="22" r="19" fill="none" stroke="var(--color-line)" strokeWidth="3.5" />
+        {value !== null && value > 0 && <circle cx="22" cy="22" r="19" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={length} strokeDashoffset={length * (1 - value / 100)} />}
       </svg>
-      <span className="relative text-[10px] font-bold tabular-nums text-ink">{value === null ? "—" : `${value}%`}</span>
+      <span aria-hidden>{value === null ? "—" : `${value} %`}</span>
     </span>
   );
 }
 
-function evaluationMeta(evaluation: StaffEvaluation | null) {
-  if (!evaluation) return { label: "À réaliser", tone: "warning" as const, date: null };
-  const status = {
-    a_realiser: { label: "À réaliser", tone: "warning" as const },
-    terminee: { label: "Signature attendue", tone: "warning" as const },
-    signee: { label: "À valider", tone: "info" as const },
-    validee: { label: "Validée", tone: "success" as const },
-  }[evaluation.status];
-  const date = evaluation.validation?.validatedAt ?? evaluation.studentSignature?.signedAt ?? evaluation.result?.submittedAt ?? null;
-  return { ...status, date };
-}
-
-function lessonOfType(lessons: Lesson[], type: Lesson["type"], now: string, completedOnly = false) {
-  return lessons
-    .filter((lesson) => lesson.type === type && lesson.status !== "annule" && (!completedOnly || lesson.status === "effectue"))
-    .sort((a, b) => completedOnly ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start))
-    .find((lesson) => (completedOnly ? true : lesson.start >= now)) ?? null;
-}
-
-function journeySteps({
-  student,
-  track,
-  readiness,
-  record,
-  evaluation,
-  upcoming,
-  history,
-  now,
-}: {
-  student: StudentProfile;
-  track: TrainingTrack | null;
-  readiness: AffiReadiness | null;
+type Step = { label: string; id: TrainingStepId | null; date: string | null; done: boolean; doneLabel?: "Terminé" | "Validé"; planned?: string | null };
+type LivretData = {
+  file: StudentFile;
+  training: { track: TrainingTrack; readiness: AffiReadiness; exams: ExamResult[] };
   record: StaffFieldRecord | null;
   evaluation: StaffEvaluation | null;
-  upcoming: Lesson[];
-  history: Lesson[];
-  now: string;
-}): JourneyStep[] {
-  const lessons = [...history, ...upcoming];
-  const completedDriving = lessons.some((lesson) => lesson.type === "conduite" && lesson.status === "effectue");
-  const plannedDriving = lessonOfType(upcoming, "conduite", now);
-  const completedPedagogy = lessonOfType(history, "rdv_pedagogique", now, true);
-  const plannedPedagogy = lessonOfType(upcoming, "rdv_pedagogique", now);
-  const evaluationStatus = evaluationMeta(evaluation);
-  const remcPercent = record?.remc.percent ?? null;
-  const remcDone = remcPercent === 100;
-  const remcStarted = Boolean(record?.remc.updatedAt) || (remcPercent !== null && remcPercent > 0);
-  const hours = track?.hours;
-  const hoursDone = Boolean(hours && hours.done >= hours.required);
-  const hoursStarted = Boolean(hours && hours.done > 0);
+  theory: StudentTheoryHistory | null;
+};
 
-  const steps: JourneyStep[] = [
-    { id: null, label: "Inscription", detail: formatDateShort(student.enrolledAt), state: "Terminée", tone: "success", complete: true, canSchedule: false, targetDate: null },
-    {
-      id: "evaluation_initiale",
-      label: "Évaluation initiale",
-      detail: evaluationStatus.date ? formatDateShort(evaluationStatus.date) : "Questionnaire de départ",
-      state: evaluationStatus.label,
-      tone: evaluationStatus.tone,
-      complete: evaluation?.status === "validee",
-      canSchedule: !evaluation || evaluation.status === "a_realiser",
-      targetDate: null,
-    },
-    {
-      id: "code",
-      label: "Code de la route",
-      detail: track?.codeObtainedAt ? `Obtenu le ${formatDateShort(track.codeObtainedAt)}` : "Résultat à renseigner",
-      state: track?.codeObtainedAt ? "Obtenu" : "À obtenir",
-      tone: track?.codeObtainedAt ? "success" : "neutral",
-      complete: Boolean(track?.codeObtainedAt),
-      canSchedule: !track?.codeObtainedAt,
-      targetDate: null,
-    },
-    {
-      id: "conduite",
-      label: "Conduite",
-      detail: hours ? `${formatHours(hours.done)} / ${formatHours(hours.required)} au forfait` : "Séances pratiques",
-      state: hoursDone ? "Volume atteint" : completedDriving ? "En cours" : plannedDriving ? `Prochain cours · ${formatDateShort(plannedDriving.start)}` : hoursStarted ? "En cours" : "À planifier",
-      tone: hoursDone ? "success" : hoursStarted || completedDriving ? "info" : plannedDriving ? "info" : "neutral",
-      complete: hoursDone,
-      canSchedule: !hoursDone,
-      targetDate: null,
-    },
-    {
-      id: "rdv_pedagogique",
-      label: "Rendez-vous pédagogique",
-      detail: completedPedagogy ? `Effectué le ${formatDateShort(completedPedagogy.start)}` : plannedPedagogy ? `Prévu le ${formatDateShort(plannedPedagogy.start)}` : "Suivi avec le moniteur",
-      state: completedPedagogy ? "Effectué" : plannedPedagogy ? "Planifié" : "À planifier",
-      tone: completedPedagogy ? "success" : plannedPedagogy ? "info" : "neutral",
-      complete: Boolean(completedPedagogy),
-      canSchedule: !completedPedagogy,
-      targetDate: null,
-    },
-    {
-      id: "livret_remc",
-      label: "Livret REMC",
-      detail: remcPercent === null ? "Progression non renseignée" : `${formatPercent(remcPercent)} de progression`,
-      state: remcDone ? "Validé" : remcStarted ? "En cours" : "À démarrer",
-      tone: remcDone ? "success" : remcStarted ? "info" : "neutral",
-      complete: remcDone,
-      canSchedule: !remcDone,
-      targetDate: null,
-    },
+const byStart = (a: Lesson, b: Lesson) => a.start.localeCompare(b.start);
+const attended = (l: Lesson) => l.status === "effectue" && !l.noShow;
+
+/** The milestones, from what happened (never from the date that was aimed at). */
+export function journeySteps({ file, training: { track, exams }, record, evaluation, theory }: LivretData): Step[] {
+  const lessons = [...file.history, ...file.upcoming].filter((l) => l.status !== "annule").sort(byStart);
+  const first = (motif: Lesson["type"], done: boolean) => lessons.find((l) => motifsOf(l).includes(motif) && (done ? attended(l) : l.start >= file.now))?.start ?? null;
+  const firstCode = [first("code", true), ...(theory?.entries.filter((e) => e.attendance === "present").map((e) => e.start) ?? []), track.codeObtainedAt].filter((d) => d !== null).sort()[0] ?? null;
+  const mock = [first("examen_blanc", true), ...(record?.mockExams.map((e) => e.date) ?? [])].filter((d) => d !== null).sort()[0] ?? null;
+  const evaluated = evaluation?.status === "validee" ? (evaluation.validation?.validatedAt ?? null) : null;
+  const drive = first("conduite", true);
+  const meeting = first("rdv_pedagogique", true);
+  const passed = exams.find((e) => e.result === "admis")?.date ?? null;
+  const steps: Step[] = [
+    { id: null, label: "Inscription", date: file.profile.enrolledAt, done: true },
+    { id: "evaluation_initiale", label: "Évaluation initiale", date: evaluated, done: evaluation?.status === "validee", planned: first("evaluation", false) },
+    { id: "code", label: "Entrée en code", date: firstCode, done: firstCode !== null, planned: theory?.entries.filter((e) => e.start > file.now).map((e) => e.start).sort()[0] },
+    { id: "conduite", label: "Entrée en conduite", date: drive, done: drive !== null, planned: first("conduite", false) },
+    { id: "rdv_pedagogique", label: "Rendez-vous pédagogique", date: meeting, done: meeting !== null, doneLabel: "Validé", planned: first("rdv_pedagogique", false) },
+    { id: "livret_remc", label: "Bilan intermédiaire", date: mock, done: mock !== null, doneLabel: "Validé", planned: first("examen_blanc", false) },
+    { id: "examen_code", label: "Examen théorique", date: track.codeObtainedAt, done: track.codeObtainedAt !== null, doneLabel: "Validé" },
+    { id: null, label: "Examen pratique", date: passed, done: passed !== null, doneLabel: "Validé", planned: first("examen", false) },
   ];
-
-  if (student.training === "AAC" || student.training === "CS") {
-    steps.push({
-      id: "affi",
-      label: "Attestation AFFI",
-      detail: track?.affi ? `Délivrée le ${formatDateShort(track.affi.validatedAt)}` : readiness?.ready ? "Prérequis réunis" : "Prérequis à compléter",
-      state: track?.affi ? "Validée" : readiness?.ready ? "Prête à signer" : "À compléter",
-      tone: track?.affi ? "success" : readiness?.ready ? "info" : "neutral",
-      complete: Boolean(track?.affi),
-      canSchedule: !track?.affi,
-      targetDate: null,
-    });
-    steps.push({
-      id: "rdv_prealable",
-      label: "Rendez-vous préalable",
-      detail: track?.rdvPrealable ? `Effectué le ${formatDateShort(track.rdvPrealable.date)}` : "Après validation de l’AFFI",
-      state: track?.rdvPrealable ? "Effectué" : "À planifier",
-      tone: track?.rdvPrealable ? "success" : "neutral",
-      complete: Boolean(track?.rdvPrealable),
-      canSchedule: Boolean(track?.affi) && !track?.rdvPrealable,
-      targetDate: null,
-    });
+  if (track.profile !== "B") {
+    steps.splice(6, 0,
+      { id: "affi", label: "Attestation AFFI", date: track.affi?.validatedAt ?? null, done: track.affi !== null, doneLabel: "Validé" },
+      { id: "rdv_prealable", label: "Rendez-vous préalable", date: track.rdvPrealable?.date ?? null, done: track.rdvPrealable !== null, doneLabel: "Validé" });
   }
-
-  return steps.map((step) => {
-    const targetDate = step.id ? track?.plannedStepDates[step.id] ?? null : null;
-    if (!targetDate || !step.canSchedule) return { ...step, targetDate };
-    return {
-      ...step,
-      targetDate,
-      detail: `Date cible · ${formatDateShort(targetDate)}`,
-      state: "Planifié",
-      tone: "info",
-    };
-  });
+  return steps;
 }
 
-function ExamRow({ title, detail, state, tone }: { title: string; detail: string; state: string; tone: "success" | "info" | "neutral" }) {
+function Milestones({ steps, data, canEdit }: { steps: Step[]; data: LivretData; canEdit: boolean }) {
+  const done = steps.filter((s) => s.done).length;
+  const { track } = data.training;
   return (
-    <li className="flex min-w-0 items-center gap-2.5 px-3 py-2.5">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-brand">
-        <FileCheck2 className="size-4" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold leading-tight text-ink">{title}</span>
-        <span className="mt-0.5 block truncate text-xs text-ink-muted">{detail}</span>
-      </span>
-      <Badge tone={tone}>{state}</Badge>
-    </li>
-  );
-}
-
-export function StudentLivretOverview({
-  student,
-  track,
-  readiness,
-  record,
-  evaluation,
-  upcoming,
-  history,
-  now,
-  canPlan,
-  canSetDates,
-}: {
-  student: StudentProfile;
-  track: TrainingTrack | null;
-  readiness: AffiReadiness | null;
-  record: StaffFieldRecord | null;
-  evaluation: StaffEvaluation | null;
-  upcoming: Lesson[];
-  history: Lesson[];
-  now: string;
-  canPlan: boolean;
-  canSetDates: boolean;
-}) {
-  const steps = journeySteps({ student, track, readiness, record, evaluation, upcoming, history, now });
-  const completeCount = steps.filter((step) => step.complete).length;
-  const examLessons = [...upcoming, ...history]
-    .filter((lesson) => lesson.type === "examen" && lesson.status !== "annule")
-    .sort((a, b) => a.start.localeCompare(b.start));
-  const practicalExam = examLessons.find((lesson) => lesson.start >= now && lesson.status !== "effectue") ?? [...examLessons].reverse()[0] ?? null;
-  const practicalExamState = practicalExam ? (practicalExam.status === "effectue" ? "Effectué" : practicalExam.start >= now ? "Planifié" : "À renseigner") : "À planifier";
-  const practicalExamTone = practicalExam?.status === "effectue" ? "success" : practicalExam ? "info" : "neutral";
-  const evalMeta = evaluationMeta(evaluation);
-  const lastMockExam = record?.mockExams[0] ?? null;
-  const lastObservation = record?.observations[0] ?? null;
-  const planHref = `/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(student.id)}`;
-
-  return (
-    <section aria-label="Aperçu du livret élève" className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="text-base font-bold tracking-tight text-ink">Progression de {student.firstName}</h2>
-          <Badge tone="brand" icon={BookOpenCheck}>Livret REMC</Badge>
+    <section aria-labelledby="etapes-titre" className={cn(CARD, "px-4 pt-4 pb-2.5")}>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-ink-muted">Parcours et étapes</p>
+          <h3 id="etapes-titre" className="text-base font-bold text-ink">Étapes du parcours</h3>
         </div>
-        {canPlan && !student.archived && <ButtonLink href={planHref} variant="primary" size="sm" className="h-8 px-2.5 text-xs" icon={<CalendarPlus className="size-3.5" aria-hidden />}>Ajouter un rendez-vous</ButtonLink>}
+        <div className="w-28">
+          <p className="mb-1.5 text-right text-xs text-ink-muted"><strong className="text-brand">{done} / {steps.length}</strong> validées</p>
+          <div className="h-1 rounded-full bg-line"><div className="h-full rounded-full bg-brand" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
+        </div>
       </div>
-
-      <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-        {["C1", "C2", "C3", "C4"].map((code) => {
-          const competence = record?.remc.competences.find((item) => item.code === code);
-          const title = competence?.label ?? `${code} · compétence`;
+      <ol>
+        {steps.map((step, i) => {
+          const target = step.id ? (track.plannedStepDates[step.id] ?? null) : null;
+          const booked = !step.done && (step.planned ?? null);
           return (
-            <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
-              <span className="min-w-0">
-                <span className={`block text-sm font-bold leading-tight ${COMPETENCE_TONE[code as keyof typeof COMPETENCE_TONE]}`}>{code} · {title.replace(/^C[1-4]\s*[·:–-]?\s*/i, "")}</span>
-                <span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-muted">{competence?.title ?? "Progression à compléter dans le livret"}</span>
-              </span>
-              <ProgressRing value={competence?.percent ?? null} label={code} tone={COMPETENCE_TONE[code as keyof typeof COMPETENCE_TONE]} />
+            <li key={step.label} className="relative flex min-h-[42px] flex-wrap items-center gap-x-2 gap-y-1 py-1">
+              {i < steps.length - 1 && <span aria-hidden className="absolute top-1/2 left-2 h-full border-l border-dashed border-line-strong" />}
+              <span className={cn("relative flex size-[17px] shrink-0 items-center justify-center rounded-full border", step.done ? "border-brand bg-brand text-on-brand" : "border-ink-subtle/60 bg-surface")}>{step.done && <Check className="size-3" strokeWidth={3} aria-hidden />}</span>
+              <span className="min-w-0 flex-1 pl-0.5 text-sm font-semibold text-ink">{step.label}</span>
+              {step.done ? step.date && <span className={CHIP}>{formatDateShort(step.date)}</span>
+                : booked ? <span className={CHIP}>{formatDateShort(booked)}</span>
+                  : step.id && canEdit ? <JourneyStepDate studentId={data.file.profile.id} stepId={step.id} label={step.label} date={target} minDate={dayKey(data.file.now)} />
+                    : target && <span className={CHIP}>{formatDateShort(target)}</span>}
+              <State tone={step.done ? "done" : booked || target ? "planned" : "todo"}>{step.done ? (step.doneLabel ?? "Terminé") : booked || target ? "Planifié" : "À planifier"}</State>
             </li>
           );
         })}
-      </ul>
-
-      <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)]">
-        <Card className="overflow-hidden rounded-2xl">
-          <CardHeader compact title="Étapes du parcours" icon={<Check className="size-4" aria-hidden />} action={<span className="text-xs font-semibold text-ink-muted tabular-nums">{completeCount} / {steps.length} terminées</span>} />
-          <CardBody compact className="py-0">
-            <ol className="divide-y divide-line">
-              {steps.map((step) => (
-                <li key={step.label} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5">
-                  <span className={`flex size-5 shrink-0 items-center justify-center ${STEP_TONE[step.tone]}`}>
-                    {step.complete ? <Check className="size-4" strokeWidth={2.5} aria-hidden /> : <CircleDashed className="size-4" aria-hidden />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs font-semibold leading-tight text-ink">{step.label}</span>
-                    <span className="block truncate text-[10px] leading-tight text-ink-muted">{step.detail}</span>
-                  </span>
-                  <Badge tone={step.tone} className="px-2 py-0.5 text-[10px]">{step.state}</Badge>
-                  {canSetDates && step.id && step.canSchedule && <JourneyStepDate studentId={student.id} stepId={step.id} label={step.label} date={step.targetDate} minDate={dayKey(now)} />}
-                </li>
-              ))}
-            </ol>
-          </CardBody>
-        </Card>
-
-        <Card className="overflow-hidden rounded-2xl">
-          <CardHeader compact title="Examens" icon={<GraduationCap className="size-4" aria-hidden />} />
-          <ul className="divide-y divide-line">
-            <ExamRow
-              title="Examen théorique · Code"
-              detail={track?.codeObtainedAt ? `Obtenu le ${formatDateShort(track.codeObtainedAt)}` : "Résultat à renseigner après l’épreuve"}
-              state={track?.codeObtainedAt ? "Obtenu" : "À planifier"}
-              tone={track?.codeObtainedAt ? "success" : "neutral"}
-            />
-            <ExamRow
-              title="Examen pratique · Conduite"
-              detail={practicalExam ? `${formatDateShort(practicalExam.start)} à ${formatTime(practicalExam.start)}` : "Aucune date enregistrée"}
-              state={practicalExamState}
-              tone={practicalExamTone}
-            />
-          </ul>
-        </Card>
-      </div>
-
-      <Card className="overflow-hidden rounded-2xl">
-        <CardHeader compact title="Évaluations & bilans" icon={<ClipboardCheck className="size-4" aria-hidden />} description="Derniers repères pédagogiques de l’élève" />
-        <ul className="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <li className="min-w-0">
-            <Link href="#evaluation-depart" className="flex items-center gap-2 px-3 py-2 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
-              <ClipboardCheck className="size-4 shrink-0 text-brand" aria-hidden />
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-ink">Évaluation de départ</span><span className="block truncate text-[10px] text-ink-muted">{evalMeta.date ? formatDateShort(evalMeta.date) : "Questionnaire initial"}</span></span>
-              <Badge tone={evalMeta.tone} className="px-2 py-0.5 text-[10px]">{evalMeta.label}</Badge>
-            </Link>
-          </li>
-          <li className="min-w-0">
-            <Link href="#suivi-terrain-examens" className="flex items-center gap-2 px-3 py-2 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
-              <CarFront className="size-4 shrink-0 text-brand" aria-hidden />
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-ink">Examens blancs</span><span className="block truncate text-[10px] text-ink-muted">{lastMockExam ? `Dernier publié le ${formatDateShort(lastMockExam.date)}` : "Aucun résultat publié"}</span></span>
-              <Badge tone="neutral" className="px-2 py-0.5 text-[10px]">{record?.mockExams.length ?? 0}</Badge>
-            </Link>
-          </li>
-          <li className="min-w-0">
-            <Link href="#suivi-terrain-observations" className="flex items-center gap-2 px-3 py-2 transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand">
-              <MessageSquareText className="size-4 shrink-0 text-brand" aria-hidden />
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-ink">Bilans pédagogiques</span><span className="block truncate text-[10px] text-ink-muted">{lastObservation ? `Dernier retour le ${formatDateShort(lastObservation.date)}` : "Aucun retour enregistré"}</span></span>
-              <Badge tone="neutral" className="px-2 py-0.5 text-[10px]">{record?.observations.length ?? 0}</Badge>
-            </Link>
-          </li>
-        </ul>
-      </Card>
+      </ol>
     </section>
+  );
+}
+
+function ExamBlock({ id, title, name, icon, date, state, children }: { id: string; title: string; name: string; icon: ReactNode; date: string | null; state: ReactNode; children?: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="overflow-hidden rounded-lg border border-line shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+      <h4 id={id} className="border-b border-line bg-subtle px-2.5 py-2.5 text-[15px] font-bold text-ink">{title}</h4>
+      <div className="flex items-start gap-2 px-2.5 py-2.5">
+        <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-subtle text-ink">{icon}</span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-ink">{name}</p>
+          <p className="mt-1 text-xs font-medium text-ink">{date ?? "Date non renseignée"}</p>
+          {children && <div className="mt-2 flex flex-wrap items-center gap-1.5">{children}</div>}
+        </div>
+        {state}
+      </div>
+    </section>
+  );
+}
+
+function Exams({ data, rights, blockers }: { data: LivretData; rights: { edit: boolean; plan: boolean }; blockers: string[] }) {
+  const { file, training: { track, exams } } = data;
+  const { profile, now } = file;
+  const coming = file.upcoming.filter((l) => motifsOf(l).includes("examen")).sort(byStart)[0];
+  const last = exams.at(-1);
+  const target = track.plannedStepDates.examen_code ?? null;
+  const planning = `/gestion/planning?vue=semaine&nouveau=1&motif=examen&eleve=${encodeURIComponent(profile.id)}`;
+  // The same answer as the server's: an exam is not booked while something is missing.
+  const blocked = blockers.length > 0;
+  const reason = blocked && (!track.codeObtainedAt || (last?.result !== "admis" && !coming)) && (
+    <p className="rounded-md bg-warning-soft px-2 py-1.5 text-xs text-warning"><strong>Réservation bloquée :</strong> {blockers.join(", ")}. <Link href={`/gestion/eleves/${profile.id}?onglet=dossier`} className="font-semibold underline">Compléter le dossier</Link></p>
+  );
+  const disabled = <button type="button" disabled className={cn(SMALL_ACTION, "cursor-not-allowed opacity-60")}><Plus className="size-3.5" aria-hidden />Programmer l’examen</button>;
+  return (
+    <section aria-labelledby="examens-titre" className={cn(CARD, "space-y-2.5 p-4")}>
+      <h3 id="examens-titre" className="text-base font-bold text-ink">Examens</h3>
+      <ExamBlock
+        id="examen-code" title="Examen théorique (Code)" name="Examen théorique" icon={<FileText className="size-4" />}
+        date={track.codeObtainedAt ? formatDateShort(track.codeObtainedAt) : target && formatDateShort(target)}
+        state={track.codeObtainedAt ? <State tone="done">Réussi</State> : target ? <State tone="planned">Planifié</State> : <State tone="todo">À planifier</State>}
+      >
+        {rights.edit && (track.codeObtainedAt ? (
+          <TrainingEditButton
+            trigger="Modifier la date" studentId={profile.id} firstName={profile.firstName} age={ageAt(profile.birthDate, now)} profile={profile.training} gearbox={profile.gearbox}
+            codeObtainedOn={dayKey(track.codeObtainedAt)} today={dayKey(now)} affiValidated={track.affi !== null}
+          />
+        ) : <>
+          {blocked && !target ? disabled : <JourneyStepDate studentId={profile.id} stepId="examen_code" label="Examen théorique" date={target} minDate={dayKey(now)} empty="Programmer l’examen" change="Modifier la date" />}
+          <TrainingEditButton
+            trigger="Saisir la réussite" studentId={profile.id} firstName={profile.firstName} age={ageAt(profile.birthDate, now)} profile={profile.training} gearbox={profile.gearbox}
+            codeObtainedOn={null} today={dayKey(now)} affiValidated={track.affi !== null}
+          />
+        </>)}
+      </ExamBlock>
+      <ExamBlock
+        id="examen-conduite" title="Examen pratique (Conduite)" name="Examen pratique" icon={<CarFront className="size-4" />}
+        date={coming ? `${formatDateShort(coming.start)} à ${formatTime(coming.start)}` : last ? formatDateShort(last.date) : null}
+        state={coming ? <State tone="planned">Planifié</State> : last?.result === "admis" ? <State tone="done">Réussi</State> : last ? <State tone="danger">Ajourné</State> : <State tone="todo">À planifier</State>}
+      >
+        {rights.plan && (coming
+          ? <Link href={`/gestion/planning?vue=jour&date=${dayKey(coming.start)}&rdv=${encodeURIComponent(coming.id)}`} className={SMALL_ACTION}>Modifier la date</Link>
+          : last?.result !== "admis" && (blocked ? disabled : <Link href={planning} className={SMALL_ACTION}><Plus className="size-3.5" aria-hidden />Programmer l’examen</Link>))}
+      </ExamBlock>
+      {reason}
+    </section>
+  );
+}
+
+const ROW = "grid cursor-pointer list-none grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-subtle/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand md:grid-cols-[34px_minmax(0,1fr)_146px_130px_36px] max-sm:px-3 [&::-webkit-details-marker]:hidden";
+
+function EvaluationRow({ done, title, subtitle, when, detail, state }: { done: boolean; title: string; subtitle: string; when: string; detail?: string; state: string }) {
+  return (
+    <>
+      <span aria-hidden className={cn("flex size-[34px] items-center justify-center rounded-lg", done ? "bg-success-soft text-brand" : "bg-warning-soft text-warning")}>{done ? <Check className="size-4" /> : <Clock className="size-4" />}</span>
+      <span className="min-w-0"><span className="block text-sm font-bold text-ink">{title}</span><span className="mt-0.5 block text-[13px] text-ink-muted">{subtitle}</span></span>
+      <span className="text-[13px] font-medium text-ink max-md:col-start-2"><span className="block">{when}</span>{detail && <span className="block text-ink-muted">{detail}</span>}</span>
+      <span className={cn("rounded-md px-2 py-1 text-center text-sm font-medium max-md:col-start-2 max-md:justify-self-start", done ? "bg-success-soft text-brand" : "bg-warning-soft text-warning")}>{state}</span>
+      <span className="flex size-9 items-center justify-center rounded-lg border border-line-strong text-ink max-md:col-start-3 max-md:row-start-1 max-lg:size-11"><MoreHorizontal className="size-4" aria-hidden /><span className="sr-only">Voir le détail et les actions</span></span>
+    </>
+  );
+}
+
+function Evaluations({ data, evaluation, canQuote }: { data: LivretData; evaluation: StaffEvaluation; canQuote: boolean }) {
+  const { result, validation, tracking, status } = evaluation;
+  const { file } = data;
+  const meeting = [...file.history].find((l) => motifsOf(l).includes("evaluation") && attended(l));
+  const hours = validation?.finalHours ?? null;
+  const gap = hours !== null ? hours - file.balance.packageHours : 0;
+  return (
+    <section aria-labelledby="evaluations-titre" className={cn(CARD, "overflow-hidden")}>
+      <div className="flex items-center justify-between border-b border-line bg-subtle px-5 py-3 max-sm:px-3">
+        <h3 id="evaluations-titre" className="text-[15px] font-bold tracking-[0.06em] text-ink-muted uppercase">Évaluations</h3>
+        <span className="text-[13px] font-bold text-ink-muted">2</span>
+      </div>
+      <HashDetails summaryClassName={ROW} summary={
+        <EvaluationRow
+          done={result !== null} title="Évaluation en ligne" subtitle={result ? "Questionnaire rempli par l’élève" : tracking.invitedAt ? "Questionnaire transmis à l’élève" : "Questionnaire à transmettre à l’élève"}
+          when={result ? formatDateShort(result.submittedAt) : "En attente"} detail={result ? formatTime(result.submittedAt) : undefined} state={result ? "Complétée" : "À compléter"}
+        />
+      }>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line bg-subtle/50 px-5 py-3 text-[13px] text-ink-muted max-sm:px-3">
+          <p className="min-w-0 flex-1">{result ? "Les réponses et le résultat sont dans le détail de l’évaluation de départ, ci-dessous." : tracking.invitedAt ? `Invitation envoyée le ${formatDateShort(tracking.invitedAt)}${tracking.remindedAt ? `, relancée le ${formatDateShort(tracking.remindedAt)}` : ""}.` : "L’élève n’a pas encore reçu le lien du questionnaire."}</p>
+          {evaluation.canInvite && <SendEvaluationButton studentId={file.profile.id} kind="questionnaire" again={tracking.invitedAt !== null} />}
+        </div>
+      </HashDetails>
+      <HashDetails className="border-t border-line" summaryClassName={ROW} summary={
+        <EvaluationRow
+          done={status === "validee"} title="Évaluation de départ" subtitle={validation?.validatedBy ?? evaluation.lockedGrid?.validatedBy ?? "Moniteur à désigner"}
+          when={validation ? formatDateShort(meeting?.start ?? validation.validatedAt) : "En attente"}
+          detail={validation ? `${formatTime(meeting?.start ?? validation.validatedAt)}${meeting ? ` · ${formatDuration(meeting.durationHours)}` : ""}` : undefined}
+          state={status === "validee" && hours !== null ? `Validée · ${formatDuration(hours)}` : status === "signee" ? "À valider" : status === "terminee" ? "À signer" : "À réaliser"}
+        />
+      }>
+        <div className="border-t border-line bg-subtle/50 p-3"><StudentEvaluationCard studentId={file.profile.id} evaluation={evaluation} /></div>
+      </HashDetails>
+      {gap > 0 && (
+        <p className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-warning-soft/60 px-5 py-2 text-[13px] text-ink max-sm:px-3">
+          <span><strong>{formatDuration(hours!)} estimées</strong> pour {formatDuration(file.balance.packageHours)} souscrites : {formatDuration(gap)} à proposer à l’élève.</span>
+          {canQuote && <Link href={quoteHref(file.profile.id)} className={compact("white", true)}>Préparer un devis</Link>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function StudentLivretOverview({ data, blockers, rights }: { data: LivretData; blockers: string[]; rights: { edit: boolean; plan: boolean; quote: boolean } }) {
+  const { profile } = data.file;
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-[22px]! leading-tight font-bold tracking-tight text-ink">Progression {of(profile.firstName)}</h2>
+          <span className="rounded-full bg-[#dff0ea] px-2 py-0.5 text-[13px] font-semibold text-brand">Livret REMC</span>
+        </div>
+        {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`} className={compact("green", false, "min-h-10 px-3.5")}><Plus className="size-4" aria-hidden />Ajouter un rendez-vous</Link>}
+      </div>
+      <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {REMC_CODES.map((code) => (
+          <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.24)]">
+            <span className="min-w-0">
+              <span className="block text-sm leading-tight font-bold" style={{ color: REMC_LOOK[code].color }}>{code} · {REMC_LOOK[code].name}</span>
+              <span className="mt-1 block text-xs leading-[1.3] text-ink-muted">{REMC_LOOK[code].text}</span>
+            </span>
+            <Ring code={code} value={data.record?.remc.updatedAt ? (data.record.remc.competences.find((c) => c.code === code)?.percent ?? null) : null} />
+          </li>
+        ))}
+      </ul>
+      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+        <Milestones steps={journeySteps(data)} data={data} canEdit={rights.edit} />
+        <Exams data={data} rights={rights} blockers={blockers} />
+      </div>
+      {data.evaluation && <Evaluations data={data} evaluation={data.evaluation} canQuote={rights.quote && data.evaluation.canPrepareQuote} />}
+    </>
   );
 }

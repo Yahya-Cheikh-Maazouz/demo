@@ -37,7 +37,7 @@ export function StudentRowCheckbox({ id, name }: { id: string; name: string }) {
   return (
     <input
       type="checkbox"
-      className="size-4 accent-brand"
+      className="size-4 shrink-0 accent-brand"
       checked={selectedIds.includes(id)}
       onChange={(event) => toggle(id, event.currentTarget.checked)}
       aria-label={`Sélectionner ${name}`}

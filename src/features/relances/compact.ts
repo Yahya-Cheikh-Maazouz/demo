@@ -3,9 +3,9 @@
 import { cn } from "@/lib/cn";
 
 const BASE =
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold whitespace-nowrap transition-[color,background-color,border-color,scale] duration-150 motion-safe:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:opacity-50";
 const TONES = {
-  white: "border border-line-strong bg-surface text-ink hover:bg-subtle",
+  white: "border border-line-strong bg-surface text-ink shadow-[0_1px_2px_rgb(17_33_30/0.05)] hover:border-brand/40 hover:bg-subtle",
   green: "border border-brand bg-brand text-on-brand shadow-sm hover:bg-brand-strong",
   outline: "border border-brand/45 bg-surface text-brand hover:bg-brand-soft",
   danger: "border border-danger/30 bg-surface text-danger hover:bg-danger-soft",
