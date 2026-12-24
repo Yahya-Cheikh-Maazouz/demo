@@ -48,7 +48,8 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
   if (!ID.test(id)) notFound();
   const canManage = can(user, "eleves.gerer");
-  const requestedTab = typeof query.onglet === "string" ? query.onglet : "bilan";
+  // « Pédagogie » is the « Livret »: links kept from the former name still open it.
+  const requestedTab = query.onglet === "pedagogie" ? "livret" : typeof query.onglet === "string" ? query.onglet : "bilan";
   const activeTab: StudentTab = STUDENT_TABS.some((tab) => tab.key === requestedTab) ? requestedTab as StudentTab : "bilan";
   const [file, training, relationships, readOnly, billingDocuments, due, fieldRecord, evaluation, dossier, sheets, relances, theory] = await Promise.all([
     getStudentFile(id),

@@ -44,9 +44,12 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** The Bureau view (PC, online only: student files, private notes): never copied, nor served from a copy. */
-function isBureauPage(url) {
-  return url.pathname === "/moniteur/bureau" || url.pathname.startsWith("/moniteur/bureau/");
+/**
+ * Never copied, nor served from a copy: the Bureau view (PC, online only: student files, private
+ * notes) and the personal links, whose validity the server checks at each opening.
+ */
+function isOnlineOnlyPage(url) {
+  return url.pathname === "/moniteur/bureau" || url.pathname.startsWith("/moniteur/bureau/") || url.pathname.startsWith("/moniteur/acces/");
 }
 
 function isInstructorPage(url) {
@@ -54,7 +57,7 @@ function isInstructorPage(url) {
     url.origin === self.location.origin &&
     (url.pathname === "/moniteur" || url.pathname.startsWith("/moniteur/")) &&
     !url.pathname.endsWith(".js") &&
-    !isBureauPage(url)
+    !isOnlineOnlyPage(url)
   );
 }
 

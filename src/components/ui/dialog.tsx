@@ -15,8 +15,17 @@ type DialogProps = {
   footer?: ReactNode;
   /** "drawer": full-height panel on the right from `lg` (details next to a calendar). */
   variant?: "modal" | "drawer";
+  /**
+   * A long form: the title stays visible, the page behind does not scroll. The form ends with its
+   * actions in `PINNED_ACTIONS`, so that they stay visible too.
+   */
+  pinned?: boolean;
   className?: string;
 };
+
+/** Action bar of a `pinned` dialog, the last element of its form. */
+export const PINNED_ACTIONS =
+  "sticky bottom-0 z-10 -mx-5 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-sm:[&>[data-ui-button]]:flex-1";
 
 /**
  * Modal built on the native <dialog>: focus trap, Escape and inert background come for free.
@@ -27,7 +36,7 @@ type DialogProps = {
  * is one (an unnamed scroller): the title then takes the focus (WAI-ARIA dialog pattern). React's
  * `autoFocus` cannot do it: it runs before showModal(), while the dialog is still hidden.
  */
-export function Dialog({ open, anchor, onClose, title, description, children, footer, variant = "modal", className }: DialogProps) {
+export function Dialog({ open, anchor, onClose, title, description, children, footer, variant = "modal", pinned = false, className }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -100,6 +109,7 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
+      data-pinned={pinned || undefined}
       onCancel={(event) => {
         // React propagates `cancel` along the component tree (the DOM event does not bubble): a
         // confirmation opened from inside another dialog would close its parent too on Escape.
@@ -124,11 +134,13 @@ export function Dialog({ open, anchor, onClose, title, description, children, fo
       <div
         ref={bodyRef}
         className={cn(
-          "max-h-[85dvh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
+          "overflow-y-auto px-5",
+          // Room for the pinned title and actions when the focus scrolls to a field.
+          pinned ? "max-h-[92dvh] scroll-pt-16 scroll-pb-20 overscroll-contain" : "max-h-[85dvh] pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]",
           variant === "drawer" && "lg:flex lg:h-full lg:max-h-none lg:flex-col",
         )}
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className={cn("flex items-start justify-between gap-4", pinned && "sticky top-0 z-20 -mx-5 border-b border-line bg-surface px-5 pt-4 pb-3")}>
           <div className="min-w-0">
             <h2 ref={titleRef} id={titleId} tabIndex={-1} className="rounded-md text-lg font-bold text-ink">
               {title}

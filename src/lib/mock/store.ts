@@ -119,6 +119,7 @@ import { readEvaluationStatus } from "./evaluation";
 // Training contracts (contracts.ts imports this file too): seeded with the school's state, read by
 // the student list and file.
 import { readStudentContractSummary, seedContracts } from "./contracts";
+import { withdrawAccess } from "./lesson-access";
 // Unavailability rules (unavailability.ts imports this file too) and the planning demo (planning-seed.ts).
 import { instructorUnavailable, seedRule, unavailabilityIssues, vehicleUnavailable } from "./unavailability";
 import { seedPlanningDemo } from "./planning-seed";
@@ -334,6 +335,8 @@ export type StudentRecord = {
   lowBalanceNotified?: boolean;
   installments: Installment[];
   requiredDocuments: RequiredDocument[];
+  /** Files received, oldest first, by document id (contracts and amendments included). */
+  files?: Record<string, import("@/lib/types").PieceVersion[]>;
   downloadables: DownloadableDocument[];
   deletionRequestedAt?: string;
   /** Set for students created by an import, so the import can be undone in bulk. */
@@ -437,6 +440,9 @@ export type TenantState = {
   leaves: Leave[];
   /** Unavailability rules of the staff planning (unavailability.ts). */
   unavailabilityRules: UnavailabilityRule[];
+  /** « Transférer des élèves » (lesson-transfer.ts) and the personal links it gave (lesson-access.ts). */
+  transfers?: import("./lesson-transfer").TransferRecord[];
+  lessonAccess?: import("./lesson-access").LessonAccess[];
   cashEntries: CashEntry[];
   imports: Map<string, ImportRecord>;
   audit: AuditEntry[];
@@ -1336,7 +1342,7 @@ export function withHourBalanceChange(t: TenantState, studentId: string, now: Da
   const { availableHours, lowThresholdHours, packageHours } = computeBalance(t, studentId, now);
   if (availableHours > lowThresholdHours) {
     delete student.lowBalanceNotified;
-  } else if (before.availableHours > lowThresholdHours && !student.lowBalanceNotified) {
+  } else if (availableHours < before.availableHours && !student.lowBalanceNotified) {
     const remaining = formatDuration(Math.max(0, availableHours));
     const pack = packageHours > 0 ? ` sur votre forfait de ${formatDuration(packageHours)}` : "";
     notifyStudent(t, studentId, "Il vous reste peu d'heures",
@@ -1364,6 +1370,15 @@ export function paymentDueOf(s: StudentRecord, balance: Balance): boolean {
 }
 
 /**
+ * The credit limits what is booked, online and at the office: « Contrôle selon les paiements » with
+ * « Bloquer à zéro si un paiement reste dû », a payment due, and no manual unblock by the gérant.
+ */
+export function creditLimits(t: TenantState, s: StudentRecord, balance: Balance): boolean {
+  const control = t.settings.rules.paymentControl;
+  return control.mode === "controle_paiements" && control.blockAtZeroWhenPaymentDue && paymentDueOf(s, balance) && !(control.allowManualUnblock && s.bookingUnblock);
+}
+
+/**
  * How the school's payment control applies to the student now. Blocked (no driving request from
  * the student space) when: "controle_paiements", « Bloquer à zéro si un paiement reste dû » on,
  * less than 1 h bookable, a payment due, and no manual unblock by the gérant. "sans_blocage", the
@@ -1374,8 +1389,7 @@ export function bookingControlOf(t: TenantState, s: StudentRecord, now: Date, ba
   const paymentDue = paymentDueOf(s, balance);
   const bookableHours = balance.afterReservationsHours;
   const manualUnblock = control.allowManualUnblock && s.bookingUnblock ? { ...s.bookingUnblock } : null;
-  const blocked =
-    control.mode === "controle_paiements" && control.blockAtZeroWhenPaymentDue && paymentDue && bookableHours < 1 && manualUnblock === null;
+  const blocked = bookableHours < 1 && creditLimits(t, s, balance);
   return {
     mode: control.mode,
     bookableHours,
@@ -1397,13 +1411,9 @@ function creditMessage(after: number): string {
       : "Votre crédit d'heures est épuisé. Rechargez votre forfait pour réserver une nouvelle leçon.";
 }
 
-/** The credit must cover a driving request of `hours` (same conditions as bookingControlOf, for this duration). */
+/** The credit must cover a driving request of `hours` (bookingControlOf, for this duration). */
 function creditCovers(t: TenantState, s: StudentRecord, balance: Balance, hours: number): boolean {
-  const control = t.settings.rules.paymentControl;
-  if (control.mode === "sans_blocage" || !control.blockAtZeroWhenPaymentDue) return true;
-  if (control.allowManualUnblock && s.bookingUnblock) return true;
-  if (!paymentDueOf(s, balance)) return true;
-  return balance.afterReservationsHours >= hours;
+  return !creditLimits(t, s, balance) || balance.afterReservationsHours >= hours;
 }
 
 /** Instalments past their due date and not paid (« 480 € à payer »), and the oldest due date. */
@@ -1613,7 +1623,8 @@ export function resourceIssues(t: TenantState, c: BookingCandidate): PlanningIss
       .filter((p) => p.driving && dayKey(new Date(p.start).toISOString()) === day)
       .reduce((sum, p) => sum + (p.end - p.start) / HOUR_MS, 0);
     const total = drivingHoursOn(t, studentId, day, c.ignoreLessonId) + pendingHours + (c.end - c.start) / HOUR_MS;
-    if (total > cap + 1e-9) {
+    // An edit that adds no hour to the day (another instructor, another vehicle) is never refused for it.
+    if (total > Math.max(cap, drivingHoursOn(t, studentId, day)) + 1e-9) {
       add({
         kind: "plafond",
         blocking: true,
@@ -2536,24 +2547,6 @@ export function writePayInstallment(
   return { ok: true, data: { invoice } };
 }
 
-export function writeUploadDocument(
-  userId: string,
-  documentId: string,
-  fileName: string,
-  now: Date,
-): ActionResult<{ document: RequiredDocument }> {
-  const doc = studentContext(userId, now).s.requiredDocuments.find((d) => d.id === documentId);
-  if (!doc) return { ok: false, code: "introuvable", error: "Pièce inconnue." };
-  if (doc.status === "valide") {
-    return { ok: false, code: "deja_valide", error: "Cette pièce est déjà validée par l'auto-école." };
-  }
-  doc.status = "en_verification";
-  doc.fileName = fileName;
-  doc.uploadedAt = now.toISOString();
-  doc.rejectionReason = undefined;
-  return { ok: true, data: { document: doc } };
-}
-
 export function writeContactDetails(
   userId: string,
   input: Pick<StudentProfile, "email" | "phone" | "phoneSecondary" | "address">,
@@ -2992,6 +2985,8 @@ export function applyMove(
   lesson.start = startIso;
   lesson.end = new Date(move.end).toISOString();
   lesson.durationHours = (move.end - move.start) / HOUR_MS;
+  // Another instructor: the link the previous replacement received no longer opens this lesson.
+  if (instructorChanged) withdrawAccess(t, lesson.id, "moniteur", now);
   lesson.instructor = move.instructor;
   lesson.vehicle = move.vehicle;
   if (instructorChanged && move.vehicle && move.instructor && !lesson.office) {

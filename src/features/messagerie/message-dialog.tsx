@@ -1,7 +1,7 @@
 "use client";
 
 import { Reply } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import type { Message } from "@/lib/types";
 import { CorrespondentAvatar } from "./correspondent-avatar";
@@ -51,6 +51,7 @@ export function MessageDialog({ message, now, onClose, onReply }: MessageDialogP
         </div>
       </div>
       <p className="mt-4 text-base leading-relaxed break-words whitespace-pre-line text-ink">{message.body}</p>
+      {message.link && <ButtonLink href={message.link.href} className="mt-3">{message.link.label}</ButtonLink>}
     </Dialog>
   );
 }

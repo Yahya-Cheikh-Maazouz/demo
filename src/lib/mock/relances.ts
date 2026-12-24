@@ -236,7 +236,7 @@ function emailProblem(email: string | null | undefined): string | null {
  * the guardian may sign (contract, avenant, quote) goes to the guardian alone. Someone who cannot
  * be reached stays in the list with the reason: never replaced silently, never counted as sent.
  */
-function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | "email", now: Date): { recipients: ReminderRecipient[]; problem: string | null } {
+export function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | "email", now: Date): { recipients: ReminderRecipient[]; problem: string | null } {
   const { profile: p } = s;
   const student: ReminderRecipient = {
     role: "eleve", name: fullName(p), address: channel === "email" ? p.email : null,
@@ -277,7 +277,7 @@ const toneOf = (x: Pick<Scenario, "motives">) => reminderTones[x.motives[0].reas
 const actionOf = (x: Scenario) =>
   x.group === "evaluation" ? "Finaliser l'évaluation" : x.state === "decision" ? x.problem! : x.step ? stepLabel(x.step, x.rhythm) : "Séquence terminée";
 
-const lastContactOf = (s: StudentRecord): JournalEntry | null =>
+export const lastContactOf = (s: StudentRecord): JournalEntry | null =>
   (s.journal ?? []).filter((e) => e.category === "Relance" && isEffectiveContact(e)).reduce<JournalEntry | null>((last, e) => (last && last.date > e.date ? last : e), null);
 
 /** The student's scenarios, the one to do today first. `endOfDay`: end of the day being prepared. */

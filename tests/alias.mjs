@@ -3,6 +3,9 @@ import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
+// Nothing on disk: neither the demo state nor the files received.
+process.env.DEMO_STATE_FILE = "";
+
 const SRC = new URL("../src/", import.meta.url);
 
 registerHooks({

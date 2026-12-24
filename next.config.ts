@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
     // proxy.ts runs on those routes and buffers request bodies (10 MB by default).
     proxyClientMaxBodySize: "11mb",
   },
+  // The former « Pédagogie » screen: its content is in the « Livret » of each student.
+  redirects: async () => [{ source: "/gestion/pedagogie", destination: "/gestion/eleves", permanent: false }],
   turbopack: {
     rules: {
       "*.css": {

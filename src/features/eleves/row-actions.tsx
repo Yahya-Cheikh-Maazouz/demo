@@ -27,7 +27,7 @@ export type RowStudent = {
   actionCount: number;
   quote: string | null;
 };
-export type RowRights = { manage: boolean; validate: boolean; quotes: boolean };
+export type RowRights = { manage: boolean; validate: boolean; quotes: boolean; debts: boolean };
 
 type View = "menu" | "controle" | "suspendre" | "relance" | "forcer" | "valider" | "document" | "inactif" | "archiver";
 
@@ -104,9 +104,11 @@ type Go = (view: View) => void;
 function ReminderControl({ student: s, confirming, go, onClose }: { student: RowStudent; confirming: boolean; go: Go; onClose: () => void }) {
   const { pending, error, run } = useRun();
   const toggle = () => run(() => pauseAction(s.id, !s.paused), onClose);
+  const blocked = s.paused ? "Reprenez d’abord les relances pour forcer un envoi." : s.remindable ? null : "Rien à relancer pour cet élève : aucun envoi à forcer.";
   return (
     <ModuleDialog title={confirming ? "Suspendre les relances ?" : "Contrôle des relances"} description={s.name} onClose={onClose}>
       {confirming && <p className="text-[13px] text-ink-muted">Aucune relance ne sera proposée pour cet élève tant que vous ne les reprenez pas. Son statut et son historique ne changent pas.</p>}
+      {!confirming && blocked && <p id="relance-bloquee" className="text-[13px] text-ink-muted">{blocked}</p>}
       <ErrorNote>{error}</ErrorNote>
       {confirming ? (
         <DialogFooter>
@@ -116,7 +118,7 @@ function ReminderControl({ student: s, confirming, go, onClose }: { student: Row
       ) : (
         <DialogFooter>
           <CompactButton onClick={onClose}>Fermer</CompactButton>
-          <CompactButton disabled={!s.remindable || s.paused} title={s.paused ? "Reprenez d’abord les relances" : s.remindable ? undefined : "Rien à relancer pour cet élève"} onClick={() => go("forcer")}>
+          <CompactButton disabled={blocked !== null} aria-describedby={blocked ? "relance-bloquee" : undefined} onClick={() => go("forcer")}>
             Forcer l’envoi <Zap className="size-3.5 fill-[#e8467c] text-[#e8467c]" aria-hidden />
           </CompactButton>
           <CompactButton disabled={pending} onClick={() => (s.paused ? toggle() : go("suspendre"))}>
@@ -269,7 +271,7 @@ function ReceivedDialog({ student: s, onClose }: { student: RowStudent; onClose:
       <ErrorNote>{loadError ?? error}</ErrorNote>
       <DialogFooter>
         <CompactButton onClick={onClose}>{waiting.length > 0 ? "Annuler" : "Fermer"}</CompactButton>
-        {waiting.length > 0 && <CompactButton tone="green" disabled={!pieceId || pending} onClick={() => run(() => pieceStatusAction(s.id, pieceId!, "en_verification"), onClose)}>Confirmer la réception</CompactButton>}
+        {waiting.length > 0 && <CompactButton tone="green" disabled={!pieceId || pending} onClick={() => run(() => pieceStatusAction(s.id, pieceId!, "en_verification", "", true), onClose)}>Confirmer la réception</CompactButton>}
       </DialogFooter>
     </ModuleDialog>
   );

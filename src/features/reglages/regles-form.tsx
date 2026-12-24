@@ -1,12 +1,12 @@
 "use client";
 
-import { Banknote, BookOpen, CalendarCheck, CalendarX, Info, Sparkles, WalletCards } from "lucide-react";
+import { Banknote, BellRing, BookOpen, CalendarCheck, CalendarX, Info, LockKeyhole, LockKeyholeOpen, SlidersHorizontal, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { TextField } from "@/components/ui/field";
-import { cn } from "@/lib/cn";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { PAYMENT_CONTROL_LABELS } from "@/lib/contract-rules";
@@ -15,35 +15,22 @@ import type { BookingRules, PaymentControlMode, SchoolRules } from "@/lib/types"
 import { INITIAL_RULES_STATE } from "./regles-action-state";
 import { saveRulesAction } from "./regles-actions";
 import { FinancedHoursCalculator } from "./regles-payment-calculator";
+import { UnitField } from "./unit-field";
 
-function Group({
-  title,
-  icon,
-  description,
-  children,
-  columns = 2,
-  className,
-}: {
-  title: string;
-  icon: ReactNode;
-  description: string;
-  children: ReactNode;
-  columns?: 2 | 4;
-  className?: string;
-}) {
+function Group({ title, icon, description, children }: { title: string; icon: ReactNode; description: string; children: ReactNode }) {
   return (
-    <fieldset className={cn("min-w-0 border-0 p-0 sm:rounded-2xl sm:border sm:border-line sm:p-4", className)}>
+    <fieldset className="min-w-0 border-0 p-0 sm:rounded-2xl sm:border sm:border-line sm:p-4">
       <legend className="mb-1 flex items-center gap-2 text-base font-bold text-ink sm:mb-0 sm:px-1 sm:text-sm">
         <span className="text-brand">{icon}</span>
         {title}
       </legend>
       <p className="-mt-1 mb-3 text-sm text-ink-muted">{description}</p>
-      <div className={cn("grid gap-3", columns === 4 ? "sm:grid-cols-2 xl:grid-cols-4" : "sm:grid-cols-2")}>{children}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
     </fieldset>
   );
 }
 
-/** One yes/no rule: a large clickable card, its help text read with the checkbox. */
+/** One yes/no rule: the whole row turns the switch, its help text read with it. */
 function RuleToggle({
   name,
   label,
@@ -51,7 +38,6 @@ function RuleToggle({
   checked,
   onChange,
   error,
-  className,
 }: {
   name: string;
   label: string;
@@ -59,32 +45,33 @@ function RuleToggle({
   checked: boolean;
   onChange: (checked: boolean) => void;
   error?: string;
-  className?: string;
 }) {
   const id = useId();
   return (
-    <div className={cn("sm:col-span-2", className)}>
-      <label
-        htmlFor={id}
-        className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-3 has-checked:border-brand has-checked:bg-brand-soft"
-      >
+    <div className="sm:col-span-2">
+      <label htmlFor={id} className="flex min-h-12 cursor-pointer items-center gap-4 rounded-xl border border-line px-3.5 py-2.5 transition-colors hover:border-line-strong">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-ink">{label}</span>
+          <span id={`${id}-hint`} className="mt-0.5 block text-[13px] text-ink-muted">
+            {hint}
+          </span>
+        </span>
         <input
           id={id}
           type="checkbox"
+          role="switch"
           name={name}
           value="oui"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
           aria-invalid={error ? true : undefined}
-          className="mt-0.5 size-5 shrink-0 accent-brand"
+          className="peer sr-only"
         />
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">{label}</span>
-          <span id={`${id}-hint`} className="mt-0.5 block text-sm text-ink-muted">
-            {hint}
-          </span>
-        </span>
+        <span
+          aria-hidden
+          className="relative h-6 w-11 shrink-0 rounded-full bg-[#7f8d8a] transition-colors after:absolute after:top-[3px] after:left-[3px] after:size-[18px] after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-brand peer-checked:after:translate-x-5 peer-focus-visible:ring-3 peer-focus-visible:ring-brand/30"
+        />
       </label>
       {error && (
         <p id={`${id}-error`} className="mt-1.5 text-sm font-medium text-danger">
@@ -111,12 +98,12 @@ const LATE_POLICIES: Array<{ value: BookingRules["lateCancellationPolicy"]; labe
 const CONTROL_MODES: Array<{ value: PaymentControlMode; hint: string; recommended?: boolean }> = [
   {
     value: "controle_paiements",
-    hint: "Les heures réservables sont celles que les paiements de l'élève financent, calculées automatiquement.",
+    hint: "L'élève réserve les heures que ses paiements financent. Le calcul est automatique.",
     recommended: true,
   },
   {
     value: "sans_blocage",
-    hint: "L'élève réserve quel que soit son solde d'heures ou son reste à payer. Les alertes restent.",
+    hint: "Aucun verrou financier, quel que soit le solde. Les alertes et les autres contrôles restent.",
   },
 ];
 
@@ -155,24 +142,22 @@ function behaviourOf(values: Values): string[] {
   const threshold = Number(values.lowBalanceThresholdHours.replace(",", "."));
   const sentences = [
     values.lowBalanceThresholdHours.trim() !== "" && Number.isFinite(threshold)
-      ? `Le solde passe en alerte, pour l'équipe et pour l'élève, à ${formatHours(threshold)} restante${threshold >= 2 ? "s" : ""} ou moins.`
-      : "Le solde passe en alerte au seuil indiqué ci-dessus.",
+      ? `L'équipe et l'élève sont alertés à ${formatHours(threshold)} restante${threshold >= 2 ? "s" : ""} ou moins.`
+      : "L'équipe et l'élève sont alertés au seuil indiqué ci-dessus.",
   ];
   if (values.controlMode === "sans_blocage") {
-    sentences.push("La réservation n'est jamais bloquée : l'élève réserve quel que soit son solde ou son reste à payer.");
+    sentences.push("Le solde et le reste à payer ne bloquent jamais une réservation, en ligne comme au Planning. Disponibilités, délais et habilitations restent contrôlés.");
     return sentences;
   }
   if (!values.blockAtZeroWhenPaymentDue) {
-    sentences.push("La réservation n'est jamais bloquée : les heures réservées au-delà du crédit apparaissent « à couvrir ».");
+    sentences.push("Aucun blocage à zéro : les heures réservées au-delà du crédit apparaissent « à couvrir ».");
     return sentences;
   }
-  sentences.push(
-    "La réservation en ligne est bloquée quand le crédit ne couvre plus une heure de conduite, uniquement si un paiement reste dû. Un forfait soldé ne bloque jamais.",
-  );
+  sentences.push("À zéro heure, la réservation est bloquée en ligne et au Planning si un paiement reste dû. Un forfait soldé ne bloque jamais.");
   sentences.push(
     values.allowManualUnblock
-      ? "Le gérant peut débloquer un élève à tout moment, depuis sa fiche."
-      : "Pas de déblocage manuel : l'élève règle ce qu'il doit, ou le secrétariat réserve pour lui.",
+      ? "Le gérant peut autoriser une exception, sur la fiche de l'élève ou sur le rendez-vous : son nom est inscrit au journal."
+      : "Aucune exception possible : l'élève règle ce qu'il doit avant de réserver.",
   );
   return sentences;
 }
@@ -228,6 +213,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
   const controlModeErrorId = useId();
   const controlModeError = errors?.["paymentControl.mode"];
   const behaviour = behaviourOf(values);
+  const blocking = values.controlMode === "controle_paiements" && values.blockAtZeroWhenPaymentDue;
   const policyError = errors?.["booking.lateCancellationPolicy"];
   const freeHours = Number(values.freeCancellationHours);
   const deadline = Number.isInteger(freeHours) && values.freeCancellationHours !== "" ? formatHours(freeHours) : "… h";
@@ -241,6 +227,109 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
         </Alert>
       )}
 
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><WalletCards className="size-5" aria-hidden /></span>
+            <div className="min-w-0">
+              <h2 id="regles-titre" className="text-lg! leading-6 font-extrabold tracking-[-0.02em] text-ink">Seuil, alertes et blocage</h2>
+              <p className="text-[13px] text-ink-muted">Ce que l&apos;élève peut réserver selon ce qu&apos;il a payé.</p>
+            </div>
+          </div>
+          <Badge tone={blocking ? "success" : "neutral"} icon={blocking ? LockKeyhole : LockKeyholeOpen}>{blocking ? "Blocage activé" : "Blocage désactivé"}</Badge>
+        </div>
+
+        <div className="space-y-3 p-4 sm:px-5">
+          <fieldset aria-describedby={controlModeError ? controlModeErrorId : undefined}>
+            <legend className="sr-only">Réservations de conduite</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {CONTROL_MODES.map((mode) => (
+                <label
+                  key={mode.value}
+                  className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3.5 py-3 transition-colors hover:border-brand/50 has-checked:border-brand has-checked:bg-brand-soft/60 has-checked:shadow-[inset_0_0_0_1px_var(--color-brand)] has-focus-visible:ring-3 has-focus-visible:ring-brand/30"
+                >
+                  <input
+                    type="radio"
+                    name="paymentControl.mode"
+                    value={mode.value}
+                    checked={values.controlMode === mode.value}
+                    onChange={() => setValues((v) => ({ ...v, controlMode: mode.value }))}
+                    className="mt-0.5 size-[18px] shrink-0 accent-brand focus-visible:outline-none"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink">
+                      {PAYMENT_CONTROL_LABELS[mode.value]}
+                      {mode.recommended && <Badge tone="brand" className="px-2! py-0.5!">Recommandé</Badge>}
+                    </span>
+                    <span className="mt-0.5 block text-[13px] text-ink-muted">{mode.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {controlModeError && (
+              <p id={controlModeErrorId} className="mt-1.5 text-sm font-medium text-danger">
+                {controlModeError}
+              </p>
+            )}
+          </fieldset>
+
+          <FinancedHoursCalculator />
+
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-2 rounded-xl border border-line px-3.5 py-2.5">
+            <BellRing className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+            <p className="min-w-0 flex-1 basis-56 text-[13px] text-ink-muted">
+              <span className="block text-sm font-semibold text-ink">Seuil d&apos;alerte</span>
+              L&apos;équipe et l&apos;élève sont alertés quand le solde atteint ce seuil ou passe dessous. Entre 0 et 10 h.
+            </p>
+            <UnitField
+              label="Seuil d'alerte (heures)"
+              unit="h"
+              required
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={4}
+              className="w-full sm:w-32 [&>div:first-child]:sr-only"
+              {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
+            />
+          </div>
+
+          <div className="grid gap-3 xl:grid-cols-2 [&>div]:col-span-1! [&_label]:h-full">
+            <RuleToggle
+              label="Bloquer à zéro si un paiement reste dû"
+              hint="Un forfait entièrement payé n'est jamais bloqué."
+              {...controlToggle("blockAtZeroWhenPaymentDue")}
+            />
+            <RuleToggle
+              label="Autoriser le déblocage manuel par le gérant"
+              hint="Le gérant peut faire une exception, inscrite au journal à son nom."
+              {...controlToggle("allowManualUnblock")}
+            />
+          </div>
+          {values.controlMode === "sans_blocage" && (
+            <p className="text-[13px] text-ink-muted">Ces deux options s&apos;appliquent seulement avec le « Contrôle selon les paiements ». Elles restent enregistrées.</p>
+          )}
+
+          <section aria-labelledby={`${controlModeErrorId}-comportement`} className="flex gap-3 rounded-xl border border-info/25 bg-info-soft px-3.5 py-3">
+            <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
+            <div className="min-w-0">
+              <h3 id={`${controlModeErrorId}-comportement`} className="text-sm font-bold text-ink">Comportement actuel</h3>
+              <p aria-live="polite" className="mt-0.5 text-[13px] leading-5 text-ink-muted">{behaviour.join(" ")}</p>
+            </div>
+          </section>
+          <p className="text-[13px] text-ink-muted">
+            Les relances des élèves se règlent dans{" "}
+            <Link href="/gestion/automatisations?vue=reglages" className="font-semibold text-brand underline underline-offset-2">Automatisations</Link>.
+          </p>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Réservation en ligne et annulations"
+          description="Les règles que l'élève suit quand il réserve ou annule. L'agence peut toujours réserver pour lui."
+          icon={<SlidersHorizontal className="size-5" aria-hidden />}
+        />
+        <CardBody>
       <div className="grid items-start gap-3 xl:grid-cols-2">
         <div className="space-y-3">
           <Group
@@ -273,6 +362,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
               autoComplete="off"
               maxLength={4}
               hint="Par demi-heure, par exemple 4 ou 4,5. Entre 1 et 40 h."
+              className="sm:col-span-2"
               {...text("maxHoursPerWeek", "booking.maxHoursPerWeek")}
             />
             <RuleToggle
@@ -321,7 +411,7 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
                   *
                 </span>
               </legend>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2">
                 {LATE_POLICIES.map((policy) => (
                   <label
                     key={policy.value}
@@ -387,107 +477,12 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
           </Group>
         </div>
       </div>
+        </CardBody>
+      </Card>
 
-      <Group
-        title="Contrôle selon les paiements"
-        icon={<WalletCards className="size-4" aria-hidden />}
-        description="Adaptez les heures de conduite que l'élève peut réserver à ce qu'il a réellement payé. L'agence garde la décision finale."
-        columns={4}
-      >
-        <fieldset className="sm:col-span-2 xl:col-span-4" aria-describedby={controlModeError ? controlModeErrorId : undefined}>
-          <legend className="mb-1.5 text-sm font-semibold text-ink">
-            Réservations de conduite en ligne{" "}
-            <span className="text-danger" aria-hidden>
-              *
-            </span>
-          </legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {CONTROL_MODES.map((mode) => (
-              <label
-                key={mode.value}
-                className="flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-line-strong px-3 py-2.5 has-checked:border-brand has-checked:bg-brand-soft"
-              >
-                <input
-                  type="radio"
-                  name="paymentControl.mode"
-                  value={mode.value}
-                  checked={values.controlMode === mode.value}
-                  onChange={() => setValues((v) => ({ ...v, controlMode: mode.value }))}
-                  className="mt-1 size-4 shrink-0 accent-brand"
-                />
-                <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
-                    {PAYMENT_CONTROL_LABELS[mode.value]}
-                    {mode.recommended && (
-                      <Badge tone="brand" icon={Sparkles}>
-                        Recommandé
-                      </Badge>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block text-xs text-ink-muted">{mode.hint}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-          {controlModeError && (
-            <p id={controlModeErrorId} className="mt-1.5 text-sm font-medium text-danger">
-              {controlModeError}
-            </p>
-          )}
-        </fieldset>
-
-        <FinancedHoursCalculator className="sm:col-span-2 xl:col-span-3" />
-
-        <TextField
-          label="Seuil d'alerte (heures)"
-          required
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={4}
-          hint="L'équipe et l'élève sont alertés (solde en orange) quand le solde est inférieur ou égal à ce seuil. Entre 0 et 10 h."
-          className="sm:col-span-2 xl:col-span-1"
-          {...text("lowBalanceThresholdHours", "lowBalanceThresholdHours")}
-        />
-        <p className="text-sm text-ink-muted sm:col-span-2 xl:col-span-4">
-          Les relances des élèves se règlent dans{" "}
-          <Link href="/gestion/automatisations?vue=reglages" className="font-semibold text-brand underline underline-offset-2">Automatisations</Link>.
-        </p>
-        <RuleToggle
-          label="Bloquer à zéro si un paiement reste dû"
-          hint="Quand le crédit ne couvre plus une heure de conduite et qu'une échéance ou une partie du forfait reste à payer, l'élève ne peut plus demander de leçon en ligne. Forfait soldé : jamais bloqué, les heures en plus apparaissent « à couvrir »."
-          className="sm:col-span-2 xl:col-span-2"
-          {...controlToggle("blockAtZeroWhenPaymentDue")}
-        />
-        <RuleToggle
-          label="Autoriser le déblocage manuel par le gérant"
-          hint="Depuis la fiche de l'élève, le gérant peut lui permettre de réserver malgré le blocage, même avec un solde négatif."
-          className="sm:col-span-2 xl:col-span-2"
-          {...controlToggle("allowManualUnblock")}
-        />
-        {values.controlMode === "sans_blocage" && (
-          <p className="text-sm text-ink-muted sm:col-span-2 xl:col-span-4">
-            Ces deux options s&apos;appliquent seulement avec le « Contrôle selon les paiements ». Elles restent enregistrées pour le jour où vous le
-            choisirez.
-          </p>
-        )}
-
-        <section aria-labelledby={`${controlModeErrorId}-comportement`} className="flex gap-3 rounded-2xl border border-info/25 bg-info-soft p-3 sm:col-span-2 xl:col-span-4">
-          <Info className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
-          <div className="min-w-0">
-            <h4 id={`${controlModeErrorId}-comportement`} className="text-sm font-semibold text-ink">
-              Comportement actuel{" "}
-              <span className="font-normal text-ink-muted">· {PAYMENT_CONTROL_LABELS[values.controlMode]}</span>
-            </h4>
-            <p className="mt-1 text-sm text-ink-muted">
-              {behaviour.join(" ")}
-            </p>
-          </div>
-        </section>
-      </Group>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-ink-subtle">Chaque modification est inscrite au journal, avec son auteur et sa date.</p>
-        <SubmitButton size="lg" pendingLabel="Enregistrement…" className="shrink-0">
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface/95 px-4 py-2.5 shadow-card backdrop-blur lg:bottom-3">
+        <p className="text-[13px] text-ink-muted max-sm:sr-only">Chaque modification est inscrite au journal, avec son auteur et sa date.</p>
+        <SubmitButton pendingLabel="Enregistrement…" className="shrink-0 max-sm:w-full">
           Enregistrer les règles
         </SubmitButton>
       </div>

@@ -34,22 +34,28 @@ function toPdf(node: ReactNode, colors: Record<string, string>): ReactNode {
   return <Tag {...attributes}>{toPdf(children, colors)}</Tag>;
 }
 
+/** A handwritten signature, as drawn. */
+export function DrawingPdf({ drawing }: { drawing: FieldSignature }) {
+  if (drawing.format === "png") {
+    // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the name is above it
+    return <Image src={drawing.dataUrl} style={{ width: 150, height: 50, objectFit: "contain", marginTop: 6 }} />;
+  }
+  return (
+    <Svg viewBox="0 0 300 100" style={{ width: 150, height: 50, marginTop: 6 }}>
+      {drawing.strokes.map((stroke, i) => stroke.length === 1
+        ? <Circle key={i} cx={stroke[0][0] * 300} cy={stroke[0][1] * 100} r={1.5} fill={INK} />
+        : <Polyline key={i} points={stroke.map(([x, y]) => `${x * 300},${y * 100}`).join(" ")} fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />)}
+    </Svg>
+  );
+}
+
 function Signature({ who, signature, drawing }: { who: string; signature: LessonSignature; drawing: FieldSignature | null }) {
   return (
     <View style={[s.box, s.half, { borderColor: STRONG }]}>
       <Text style={s.caption}>{who}</Text>
       <Text style={s.bold}>{signature.name}</Text>
       <Text style={{ marginTop: 2, color: SUCCESS }}>Signé le {stamp(signature.at)}, {SOURCES[signature.source]}</Text>
-      {drawing?.format === "strokes" ? (
-        <Svg viewBox="0 0 300 100" style={{ width: 150, height: 50, marginTop: 6 }}>
-          {drawing.strokes.map((stroke, i) => stroke.length === 1
-            ? <Circle key={i} cx={stroke[0][0] * 300} cy={stroke[0][1] * 100} r={1.5} fill={INK} />
-            : <Polyline key={i} points={stroke.map(([x, y]) => `${x * 300},${y * 100}`).join(" ")} fill="none" stroke={INK} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />)}
-        </Svg>
-      ) : drawing?.format === "png" ? (
-        // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the name is above it
-        <Image src={drawing.dataUrl} style={{ width: 150, height: 50, objectFit: "contain", marginTop: 6 }} />
-      ) : null}
+      {drawing ? <DrawingPdf drawing={drawing} /> : null}
     </View>
   );
 }

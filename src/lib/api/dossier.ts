@@ -91,9 +91,9 @@ export async function setAntsStatus(studentId: string, status: AntsStatus): Prom
 export async function saveEphotoCode(studentId: string, code: string): Promise<ActionResult> {
   return write("eleves.gerer", [studentId], ({ tenant, actor, now }) => dossier.writeEphotoCode(tenant, actor, studentId, code, now));
 }
-export async function setPieceStatus(studentId: string, pieceId: string, status: DocumentStatus, reason = ""): Promise<ActionResult> {
+export async function setPieceStatus(studentId: string, pieceId: string, status: DocumentStatus, reason = "", paper = false): Promise<ActionResult> {
   return write("documents.valider", [studentId, pieceId], ({ tenant, actor, now }): ActionResult => {
-    const result = dossier.writePieceStatus(tenant, actor, studentId, pieceId, status, reason, now);
+    const result = dossier.writePieceStatus(tenant, actor, studentId, pieceId, status, reason, now, paper);
     return result.ok ? { ok: true } : result;
   });
 }

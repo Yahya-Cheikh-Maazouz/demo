@@ -18,8 +18,10 @@ import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as instructorSpace from "@/lib/mock/instructor-space";
 import * as instructorSync from "@/lib/mock/instructor-sync";
 import * as lessonFile from "@/lib/mock/lesson-file";
+import { readAccess } from "@/lib/mock/lesson-transfer";
 import * as parcours from "@/lib/mock/parcours";
 import type { LessonReportInput, LessonSheet } from "@/lib/lesson-file";
+import type { OpenedAccess } from "@/lib/lesson-transfer";
 import * as store from "@/lib/mock/store";
 import { dayKey } from "@/lib/format";
 import { mondayOf } from "@/lib/paris-time";
@@ -208,6 +210,14 @@ export async function signAndCompleteLesson(
   if (blocked) return blocked;
   await settle();
   return instructorSpace.writeSignAndComplete(tenant, instructorId, lessonId, signatureDataUrl, now);
+}
+
+/** The lesson took place; the instructor and the student sign its report later, each on their side. Same codes. */
+export async function completeMyLesson(lessonId: string): Promise<ActionResult> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorSpace.writeLessonDone(tenant, instructorId, lessonId, now);
 }
 
 /** The student did not come (charged like a no-show recorded at the agency). Same codes as above. */
@@ -480,6 +490,18 @@ export async function bookLessonForStudent(
 export async function getReportsToSign(): Promise<LessonSheet[]> {
   const { tenant, instructorId, now } = await officeReadContext();
   return lessonFile.readInstructorReports(tenant, instructorId, now);
+}
+
+/** Personal link of a replacement: refused, expired or withdrawn, it gives no lesson. */
+export async function openTransferAccess(token: string): Promise<{ access: OpenedAccess; toSign: LessonSheet[]; published: string[] }> {
+  const { tenant, instructorId, now } = await officeReadContext();
+  const access = readAccess(tenant, token, "moniteur", instructorId, now);
+  const ids = access.state === "valide" ? access.lessons.map((l) => l.id) : [];
+  return {
+    access,
+    toSign: ids.length ? lessonFile.readInstructorReports(tenant, instructorId, now).filter((s) => ids.includes(s.id)) : [],
+    published: lessonFile.publishedAmong(tenant, ids, now),
+  };
 }
 
 export async function saveMyLessonReport(lessonId: string, input: LessonReportInput): Promise<ActionResult> {

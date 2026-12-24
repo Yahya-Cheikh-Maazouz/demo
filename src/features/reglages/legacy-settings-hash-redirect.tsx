@@ -8,8 +8,8 @@ const SECTION_BY_HASH: Record<string, string> = {
   lieux: "lieux",
   identite: "identite",
   conformite: "conformite",
-  "tarifs-hors-forfait": "tarifs",
-  formules: "formules",
+  "tarifs-hors-forfait": "facturation",
+  formules: "facturation",
   droits: "droits",
 };
 

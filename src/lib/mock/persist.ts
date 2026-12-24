@@ -43,6 +43,11 @@ function restore(): void {
   }
 }
 
+/** Saves at once, for what is only announced once kept (a file received). False: nothing was written. */
+export function saveDemoState(): boolean {
+  return (globals.__demoSave as (() => boolean) | undefined)?.() ?? true;
+}
+
 export function keepDemoState(): void {
   if (!FILE) return;
   restore();
@@ -50,15 +55,18 @@ export function keepDemoState(): void {
   const save = () => {
     try {
       const next = snapshot();
-      if (next.equals(last)) return;
+      if (next.equals(last)) return true;
       mkdirSync(dirname(FILE), { recursive: true });
       writeFileSync(`${FILE}.tmp`, next, { mode: 0o600 });
       renameSync(`${FILE}.tmp`, FILE);
       last = next;
+      return true;
     } catch (error) {
       console.error("Données de démo non enregistrées :", error);
+      return false;
     }
   };
+  globals.__demoSave = save;
   setInterval(save, SAVE_EVERY_MS).unref();
   process.on("exit", save);
 }

@@ -13,7 +13,7 @@
 // Import cycle: this file imports store.ts and modules that import it; store.ts never imports this
 // file (its seed goes through dashboard-seed.ts and exam-results.ts).
 
-import { dayKey, formatCurrency, formatDate, formatHours, formatMonthLong, formatMonthShort } from "@/lib/format";
+import { dayKey, formatCurrency, formatDate, formatDuration, formatHours, formatMonthLong, formatMonthShort } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime } from "@/lib/paris-time";
 import { isDriving, motifsOf } from "@/lib/planning-motifs";
 import type {
@@ -50,6 +50,7 @@ import { occupancyOf } from "./planning-board";
 import { readExams } from "./rdvpermis";
 import { derivedGlobalPercent } from "./remc";
 import {
+  computeBalance,
   findTenantBySlug,
   fullName,
   isActive,
@@ -541,6 +542,27 @@ export function readDashboardAlerts(tenantSlug: string, now: Date, can: Dashboar
         id: s.profile.id,
         label: fullName(s.profile),
         detail: lastLesson ? `Dernière leçon le ${formatDate(lastLesson.start)}` : "Aucune leçon effectuée",
+        href: studentHref(s.profile.id),
+      })),
+    });
+  }
+  if (can("eleves.voir")) {
+    // « Seuil d'alerte » (Réglages): the hours left, as in the message the student receives.
+    const low = [...t.students.values()]
+      .filter((s) => !s.profile.archived && !s.inactive)
+      .map((s) => ({ s, balance: computeBalance(t, s.profile.id, now) }))
+      .filter(({ balance }) => balance.paidHours > 0 && balance.availableHours <= balance.lowThresholdHours)
+      .sort((a, b) => a.balance.availableHours - b.balance.availableHours);
+    push({
+      kind: "soldes",
+      chip: "Élèves",
+      count: low.length,
+      label: `${low.length} ${plural(low.length, "élève au seuil d'alerte d'heures", "élèves au seuil d'alerte d'heures")}`,
+      href: "/gestion/eleves",
+      details: low.map(({ s, balance }) => ({
+        id: s.profile.id,
+        label: fullName(s.profile),
+        detail: balance.availableHours < 0 ? `${formatDuration(-balance.availableHours)} à couvrir` : `${formatDuration(balance.availableHours)} sur le solde`,
         href: studentHref(s.profile.id),
       })),
     });

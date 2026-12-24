@@ -23,7 +23,7 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
   const settingsLinks: AccountLink[] = [
     { label: "Bureaux", href: "/gestion/reglages?section=lieux", icon: Building2, visible: can(user, "regles.gerer") },
     { label: "Équipe", href: "/gestion/reglages?section=droits", icon: UsersRound, visible: can(user, "equipe.gerer") },
-    { label: "Offres & tarifs", href: "/gestion/reglages?section=formules", icon: Tags, visible: can(user, "tarifs.gerer") },
+    { label: "Offres & tarifs", href: "/gestion/reglages?section=facturation#formules", icon: Tags, visible: can(user, "tarifs.gerer") },
     {
       label: "Réglages",
       href: "/gestion/reglages",

@@ -415,6 +415,16 @@ export const USERS: MockUser[] = [
     grantedPermissions: ["eleves.gerer"],
   },
   {
+    id: "i-karim",
+    tenantSlug: "dupont",
+    role: "moniteur",
+    firstName: "Karim",
+    lastName: "Benali",
+    email: "karim.benali@ecole-dupont.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+  },
+  {
     id: "i-lucas",
     tenantSlug: "conduite-plus",
     role: "moniteur",

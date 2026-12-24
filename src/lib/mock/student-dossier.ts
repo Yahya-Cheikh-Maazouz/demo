@@ -21,6 +21,7 @@ import { fileReferenceOf, readStudentContractSummary } from "./contracts";
 import { pipelineStatusOf } from "./dashboard";
 import { readEvaluationStatus } from "./evaluation";
 import { ageAt, fullName, logAudit, nextId, tenantState, type StudentRecord, type TenantState } from "./store";
+import { versionsOf } from "./student-files";
 import { writeUpdateStudent } from "./students-admin";
 
 const NOT_FOUND = { ok: false as const, code: "introuvable", error: "Élève introuvable." };
@@ -53,11 +54,14 @@ export function readDossier(tenantSlug: string, studentId: string, now: Date, ca
     status: antsStatusOf(s),
     nephMasked: s.profile.neph ? maskNeph(s.profile.neph) : null,
     ephotoCode: s.ants?.ephotoCode ?? null,
-    pieces: s.requiredDocuments.map((d): DossierPiece => ({
-      id: d.id, label: d.label, description: d.description, status: d.status, rejectionReason: d.rejectionReason ?? null,
-      fileName: d.sensitive && !canSeeIdentity ? null : (d.fileName ?? null),
-      receivedAt: d.uploadedAt ?? null, checkedAt: d.checkedAt ?? null, checkedBy: d.checkedBy ?? null, sensitive: d.sensitive,
-    })),
+    pieces: s.requiredDocuments.map((d): DossierPiece => {
+      const files = d.sensitive && !canSeeIdentity ? [] : versionsOf(s, d.id);
+      return {
+        id: d.id, label: d.label, description: d.description, status: d.status, rejectionReason: d.rejectionReason ?? null,
+        file: files.find((v) => v.id === d.fileId) ?? null, formerFiles: files.filter((v) => v.id !== d.fileId).reverse(),
+        receivedAt: d.uploadedAt ?? null, checkedAt: d.checkedAt ?? null, checkedBy: d.checkedBy ?? null, sensitive: d.sensitive,
+      };
+    }),
     conditional: conditionalPieces.map(({ id, label, hint }) => ({
       id, label, hint, applies: age === null ? null : pieceAppliesAt(id, age), required: s.requiredDocuments.some((d) => d.id === id),
     })),
@@ -119,8 +123,9 @@ export function writeEphotoCode(tenantSlug: string, actor: string, studentId: st
   return { ok: true };
 }
 
+/** `paper`: « Marquer reçue », the copy handed in at the office. No file is created, and one sent before is no longer the one in force. */
 export function writePieceStatus(
-  tenantSlug: string, actor: string, studentId: string, pieceId: string, status: DocumentStatus, reason: string, now: Date,
+  tenantSlug: string, actor: string, studentId: string, pieceId: string, status: DocumentStatus, reason: string, now: Date, paper = false,
 ): ActionResult<{ document: RequiredDocument }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
@@ -130,15 +135,18 @@ export function writePieceStatus(
   if (status === piece.status) return { ok: true, data: { document: piece } };
   if (status === "valide" && piece.status !== "en_verification") return { ok: false, code: "etat", error: "Marquez d’abord la pièce comme reçue, puis contrôlez-la." };
   if (status === "refuse" && reason.trim().length < 5) return { ok: false, code: "motif", error: "Indiquez ce qui ne va pas : l’élève le verra." };
+  // Listed among the versions before its name leaves the document: nothing received is ever lost.
+  versionsOf(s, pieceId);
   piece.status = status;
   piece.rejectionReason = status === "refuse" ? reason.trim().slice(0, 300) : undefined;
   if (status === "en_verification") piece.uploadedAt = now.toISOString();
-  if (status === "manquant") Object.assign(piece, { uploadedAt: undefined, fileName: undefined });
+  if (status === "manquant") piece.uploadedAt = undefined;
+  if (status === "manquant" || paper) Object.assign(piece, { fileName: undefined, fileId: undefined });
   piece.checkedAt = now.toISOString();
   piece.checkedBy = actor;
   // A document that is no longer valid takes the validation of the whole file away.
   if (status !== "valide" && s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
-  traceStudent(t, s, actor, now, { category: "Dossier", label: piece.label, result: PIECE_STATUS_LABELS[status], message: piece.rejectionReason ?? "" });
+  traceStudent(t, s, actor, now, { category: "Dossier", label: paper ? `${piece.label} · remise en main propre` : piece.label, result: PIECE_STATUS_LABELS[status], message: piece.rejectionReason ?? "" });
   return { ok: true, data: { document: piece } };
 }
 

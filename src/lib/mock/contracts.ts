@@ -1073,6 +1073,17 @@ export function readStudentContractSummary(t: TenantState, studentId: string, no
   };
 }
 
+/** A contract or an amendment of this student, by its id (files joined to it). Null: another student's, or unknown. */
+export function studentPaperOf(t: TenantState, studentId: string, id: string): { label: string; status: ContractStatus; contractId: string } | null {
+  for (const c of stateOf(t).contracts) {
+    if (c.studentId !== studentId) continue;
+    if (c.id === id) return { label: `Contrat ${c.reference}`, status: c.status, contractId: c.id };
+    const amendment = c.amendments.find((a) => a.id === id);
+    if (amendment) return { label: `Avenant ${amendment.reference}`, status: amendment.status, contractId: c.id };
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Reads (student, parent): never a draft
 

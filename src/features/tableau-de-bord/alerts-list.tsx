@@ -14,6 +14,7 @@ const CHIP_CLASS: Record<DashboardAlertKind, string> = {
   finance: "bg-danger-soft text-danger",
   eleves: "bg-warning-soft text-warning",
   absences: "bg-warning-soft text-warning",
+  soldes: "bg-warning-soft text-warning",
   vehicules: "bg-motif-administration-soft text-motif-administration",
   planning: "bg-subtle text-ink-muted",
   annulations_tardives: "bg-subtle text-ink-muted",
@@ -33,6 +34,11 @@ const DETAILS: Partial<Record<DashboardAlertKind, { description: string; srActio
   },
   eleves: {
     description: "Élèves inscrits depuis plus de 4 semaines, sans leçon effectuée ces 28 derniers jours ni leçon prévue.",
+    srAction: "ouvrir le dossier de l'élève",
+    more: () => "Liste des élèves",
+  },
+  soldes: {
+    description: "Heures restantes au seuil d'alerte des Réglages, ou en dessous. L'élève en est prévenu dans son espace.",
     srAction: "ouvrir le dossier de l'élève",
     more: () => "Liste des élèves",
   },

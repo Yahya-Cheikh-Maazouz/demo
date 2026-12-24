@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import type { PlanningInstructor } from "@/lib/types";
@@ -23,12 +23,14 @@ type AgendaToolbarProps = {
   onInstructorChange: (instructorId: string) => void;
   canUnavailability: boolean;
   canCreate: boolean;
+  canTransfer: boolean;
+  onTransfer: () => void;
   onNewUnavailability: () => void;
   onNewLesson: () => void;
 };
 
 /**
- * Date navigation (A01), instructor filter (A02) and the two creation buttons. Changing the view or
+ * Date navigation (A01), instructor filter (A02) and the action buttons. Changing the view or
  * the period keeps the instructor and the legend filter (they are part of every link).
  */
 export function AgendaToolbar({
@@ -40,6 +42,8 @@ export function AgendaToolbar({
   onInstructorChange,
   canUnavailability,
   canCreate,
+  canTransfer,
+  onTransfer,
   onNewUnavailability,
   onNewLesson,
 }: AgendaToolbarProps) {
@@ -91,6 +95,11 @@ export function AgendaToolbar({
         </select>
         <ChevronDown className="pointer-events-none absolute right-2.5 size-4 text-ink-muted" aria-hidden />
       </label>
+      {canTransfer && (
+        <Button variant="secondary" size="sm" className={control} onClick={onTransfer} aria-haspopup="dialog" icon={<ArrowLeftRight className="size-4" aria-hidden />}>
+          Transférer des élèves
+        </Button>
+      )}
       {canUnavailability && (
         <Button
           variant="secondary"

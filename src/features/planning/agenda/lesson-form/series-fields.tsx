@@ -44,7 +44,7 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
   const ids = { weekdays: useId(), weeks: useId() };
   const errorId = `${ids.weekdays}-error`;
   return (
-    <div className={cn("rounded-2xl border p-3.5", repeat ? "border-brand/30 bg-brand-soft/40" : "border-line bg-surface")}>
+    <div className={cn("rounded-2xl border px-3.5 py-2.5", repeat ? "border-brand/30 bg-brand-soft/40" : "border-line bg-surface")}>
       <label className="flex min-h-8 cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
         <input
           type="checkbox"
@@ -57,62 +57,69 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
       </label>
 
       {repeat && (
-        <div className="mt-3 space-y-3 pl-8">
-          {/* The group carries the error (toggle buttons cannot): useFocusAfterError lands on its first chip. */}
-          <fieldset aria-describedby={error ? errorId : undefined} data-invalid={error ? true : undefined}>
-            <legend className="text-sm font-semibold text-ink">Jours de la semaine</legend>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {WEEKDAY_CHIPS.map(({ day, short }) => {
-                const on = weekdays.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={ISO_WEEKDAY_LABELS[day]}
-                    title={ISO_WEEKDAY_LABELS[day]}
-                    onClick={() => onToggleWeekday(day)}
-                    className={cn(
-                      "inline-flex h-10 min-w-12 items-center justify-center rounded-full border px-3 text-sm font-semibold transition-colors",
-                      on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
-                    )}
-                  >
-                    {short}
-                  </button>
-                );
-              })}
-            </div>
-            {error && (
-              <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-danger">
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                {error}
-              </p>
-            )}
-          </fieldset>
+        <div className="mt-3 space-y-3">
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+            {/* The group carries the error (toggle buttons cannot): useFocusAfterError lands on its first chip. */}
+            <fieldset aria-describedby={error ? errorId : undefined} data-invalid={error ? true : undefined}>
+              <legend className="text-sm font-semibold text-ink">Jours de la semaine</legend>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {WEEKDAY_CHIPS.map(({ day, short }) => {
+                  const on = weekdays.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={ISO_WEEKDAY_LABELS[day]}
+                      title={ISO_WEEKDAY_LABELS[day]}
+                      onClick={() => onToggleWeekday(day)}
+                      className={cn(
+                        "inline-flex h-10 min-w-12 items-center justify-center rounded-full border px-3 text-sm font-semibold transition-colors lg:h-9",
+                        on ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink-muted hover:bg-subtle hover:text-ink",
+                      )}
+                    >
+                      {short}
+                    </button>
+                  );
+                })}
+              </div>
+              {error && (
+                <p id={errorId} className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-danger">
+                  <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  {error}
+                </p>
+              )}
+            </fieldset>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor={ids.weeks} className="text-sm font-semibold text-ink">
-              Durée du rythme
-            </label>
-            <select
-              id={ids.weeks}
-              className={cn(inputStyles, "h-10 w-auto")}
-              value={weeks}
-              onChange={(event) => onWeeksChange(Number(event.target.value))}
-            >
-              {SERIES_WEEKS.map((n) => (
-                <option key={n} value={n}>
-                  {n} semaines
-                </option>
-              ))}
-              {!SERIES_WEEKS.includes(weeks) && <option value={weeks}>{weeks} semaine{weeks > 1 ? "s" : ""}</option>}
-            </select>
+            <div>
+              <label htmlFor={ids.weeks} className="block text-sm font-semibold text-ink">
+                Durée du rythme
+              </label>
+              <select
+                id={ids.weeks}
+                className={cn(inputStyles, "mt-1.5 w-auto lg:h-9")}
+                value={weeks}
+                onChange={(event) => onWeeksChange(Number(event.target.value))}
+              >
+                {SERIES_WEEKS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} semaines
+                  </option>
+                ))}
+                {!SERIES_WEEKS.includes(weeks) && <option value={weeks}>{weeks} semaine{weeks > 1 ? "s" : ""}</option>}
+              </select>
+            </div>
+
+            <div>
+              <p className="text-sm font-semibold text-ink">Nombre de séances</p>
+              <p className="mt-1.5 flex h-11 items-center text-base font-bold text-ink tabular-nums lg:h-9">{occurrences ? occurrences.length : "…"}</p>
+            </div>
           </div>
 
           {occurrences && occurrences.length > 0 && (
             <div>
               <p className="text-sm font-semibold text-ink">
-                {occurrences.length} séance{occurrences.length > 1 ? "s" : ""} prévue{occurrences.length > 1 ? "s" : ""}
+                Aperçu des séances
                 {blocked > 0 && (
                   <span className="font-medium text-danger">
                     {" "}
@@ -120,7 +127,7 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
                   </span>
                 )}
               </p>
-              <ol className="mt-1.5 max-h-48 space-y-1 overflow-y-auto rounded-xl border border-line bg-surface p-2 text-sm">
+              <ol className="mt-1.5 grid gap-x-4 rounded-xl border border-line bg-surface p-2 text-sm sm:grid-cols-2">
                 {occurrences.map((occurrence) => {
                   const blocking = occurrence.issues.filter((i) => i.blocking);
                   const warnings = occurrence.issues.filter((i) => !i.blocking);
@@ -133,10 +140,10 @@ export function SeriesFields({ repeat, weekdays, weeks, onRepeatChange, onToggle
                         aria-hidden
                       />
                       <span className="min-w-0">
-                        <span className="font-semibold text-ink tabular-nums">
+                        <span className="mr-2 font-semibold text-ink tabular-nums">
                           {shortDay(occurrence.date)} · {formatTime(occurrence.start)}–{formatTime(occurrence.end)}
                         </span>
-                        <span className={cn("block", tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink-muted")}>
+                        <span className={cn(tone !== "success" && "block", tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink-muted")}>
                           {blocking.length > 0
                             ? `Bloquée : ${blocking.map((i) => i.message).join(" ")}`
                             : warnings.length > 0

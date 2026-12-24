@@ -55,14 +55,6 @@ function ResolutionAction({
 
   switch (issue.resolution) {
     case "exception":
-      if (issue.blocking && canException) {
-        return (
-          <button type="button" className={cn(action, "text-brand")} onClick={() => onResolve("exception")}>
-            Autoriser malgré l&apos;alerte
-          </button>
-        );
-      }
-      return collect;
     case "encaisser":
       return (
         <>

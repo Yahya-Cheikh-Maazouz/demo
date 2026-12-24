@@ -53,6 +53,9 @@ const schemasOf = (state: OfficeState, lessonId: string) => state.schemas.filter
 /** A template of the library, not a drawing. */
 const fromLibrary = (schema: FieldSchema) => schema.source === "bureau" && schema.strokes.length === 0;
 
+/** Someone already signed for this lesson, on the tablet or in their space. */
+export const hasSignature = (state: OfficeState, lessonId: string) => isLocked(state, lessonId);
+
 function signaturesOf(t: TenantState, state: OfficeState, lesson: Lesson): LessonSheet["signatures"] {
   const drawn = state.lessonFiles?.get(lesson.id)?.signatures;
   const tablet = state.proofs.get(lesson.id);
@@ -95,6 +98,8 @@ export function sealLesson(t: TenantState, state: OfficeState, lesson: Lesson, n
     author: lesson.report?.author ?? null,
     schemas: schemasOf(state, lesson.id),
   });
+  // Signed from both spaces rather than on the tablet: « Effectué · signé » on the planning too.
+  lesson.presence ??= { kind: "signee", declaredBy: instructor.name, declaredAt: file.sealed.at };
   if (announce && (file.sealed.comment || file.sealed.skills.length > 0)) {
     notifyStudent(t, lesson.studentId, "Votre bilan de leçon est disponible", `Bonjour, le bilan de votre ${label(lesson)} est signé. Retrouvez-le avec ses schémas dans « Suivi pédagogique ».`, now);
   }
@@ -158,6 +163,12 @@ export function readStudentReports(slug: string, studentId: string, now: Date): 
     toSign: done.filter((s) => !s.signatures.student && (s.requestedAt || s.signatures.instructor)),
     published: done.filter((s) => s.publishedAt && (s.comment || s.skills.length > 0 || s.schemas.length > 0)),
   };
+}
+
+/** Among these lessons, those whose report was published after both signatures. */
+export function publishedAmong(slug: string, lessonIds: string[], now: Date): string[] {
+  const { state } = officeContext(slug, now);
+  return lessonIds.filter((id) => state.lessonFiles?.get(id)?.sealed);
 }
 
 /** Days during which a lesson nobody wrote about stays in the instructor's list. */

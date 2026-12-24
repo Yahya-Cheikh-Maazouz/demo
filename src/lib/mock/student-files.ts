@@ -1,0 +1,143 @@
+// Mock of the file storage of a student's administrative file: every version received for a document,
+// a contract or an amendment. The bytes are files next to the demo state, named by their id; what
+// they are is in the student's record. Rights are checked by src/lib/api/student-files.ts.
+
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
+import { PIECE_STATUS_LABELS } from "@/lib/student-dossier";
+import type { ActionResult, PieceVersion, RequiredDocument } from "@/lib/types";
+import { studentPaperOf } from "./contracts";
+import { saveDemoState } from "./persist";
+import { fullName, logAudit, nextId, tenantState, type StudentRecord } from "./store";
+
+const STATE = process.env.DEMO_STATE_FILE ?? ".data/demo-state.bin";
+/** Empty: nothing is kept on disk (tests), the bytes stay in memory. */
+const DIR = STATE && join(dirname(STATE), "pieces");
+const memory = new Map<string, Uint8Array>();
+export const VERSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function storeBytes(id: string, bytes: Uint8Array): void {
+  if (!DIR) return void memory.set(id, bytes);
+  const path = join(/* turbopackIgnore: true */ DIR, id);
+  mkdirSync(/* turbopackIgnore: true */ DIR, { recursive: true, mode: 0o700 });
+  writeFileSync(/* turbopackIgnore: true */ `${path}.tmp`, bytes, { mode: 0o600 });
+  renameSync(/* turbopackIgnore: true */ `${path}.tmp`, path);
+}
+
+function dropBytes(id: string): void {
+  if (DIR) rmSync(join(/* turbopackIgnore: true */ DIR, id), { force: true });
+  else memory.delete(id);
+}
+
+function readBytes(id: string): Uint8Array | null {
+  if (!VERSION_ID.test(id)) return null;
+  if (!DIR) return memory.get(id) ?? null;
+  try {
+    return readFileSync(join(/* turbopackIgnore: true */ DIR, id));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+const kindOfName = (name: string): PieceVersion["kind"] => (/\.jpe?g$/i.test(name) ? "jpg" : /\.png$/i.test(name) ? "png" : "pdf");
+
+/** Every version of a document, oldest first. A deposit older than the storage only has its name: it is listed too. */
+export function versionsOf(s: StudentRecord, key: string): PieceVersion[] {
+  const doc = s.requiredDocuments.find((d) => d.id === key);
+  if (doc?.fileName && !doc.fileId) {
+    doc.fileId = `depot-${key}`;
+    ((s.files ??= {})[key] ??= []).push({ id: doc.fileId, fileName: doc.fileName, kind: kindOfName(doc.fileName), size: 0, at: doc.uploadedAt ?? "", by: fullName(s.profile), origin: "eleve" });
+  }
+  return s.files?.[key] ?? [];
+}
+
+export type FileInput = {
+  /** Chosen by the browser: the same one for a retry, which is then not stored twice. */
+  version: string;
+  /** The version on screen (null: none), so that a deposit made meanwhile is not replaced unseen. Undefined: not checked. */
+  replaces?: string | null;
+  fileName: string;
+  kind: PieceVersion["kind"];
+  bytes: Uint8Array;
+};
+
+type Failure = { ok: false; code: string; error: string };
+const refused = (code: string, error: string): Failure => ({ ok: false, code, error });
+
+function whyLocked(s: StudentRecord, doc: RequiredDocument | undefined, paper: ReturnType<typeof studentPaperOf>): Failure | null {
+  if (s.profile.archived) return refused("archive", "Ce dossier est archivé : il se consulte, il ne change plus.");
+  if (doc) return doc.status === "valide" ? refused("deja_valide", "Cette pièce est contrôlée. Passez-la « À remplacer » pour recevoir une nouvelle version.") : null;
+  if (!paper) return refused("introuvable", "Document introuvable dans ce dossier.");
+  if (paper.status === "a_signer") return null;
+  return refused("verrouille", paper.status === "signe_verrouille"
+    ? "Ce document est signé et verrouillé. Toute modification passe par un avenant."
+    : `Ce document est au statut « ${CONTRACT_STATUS_LABELS[paper.status]} » : un exemplaire signé se joint une fois le document à signer.`);
+}
+
+/** Stores one file for one document. The success is only returned once the file and its record are on disk. */
+export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "origin">, studentId: string, key: string, input: FileInput, now: Date): ActionResult<{ version: PieceVersion }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return refused("introuvable", "Élève introuvable.");
+  if (!VERSION_ID.test(input.version)) return refused("invalide", "Envoi illisible. Rechargez la page.");
+  const doc = s.requiredDocuments.find((d) => d.id === key);
+  const paper = doc ? null : studentPaperOf(t, studentId, key);
+  const known = versionsOf(s, key);
+  const same = known.find((v) => v.id === input.version);
+  if (same) return { ok: true, data: { version: same } };
+  const locked = whyLocked(s, doc, paper);
+  if (locked) return locked;
+  const current = doc ? (doc.fileId ?? null) : (known.at(-1)?.id ?? null);
+  if (input.replaces !== undefined && input.replaces !== current) return refused("modifie", "Un autre fichier est arrivé entre-temps pour ce document. Vérifiez-le, puis recommencez si besoin.");
+
+  const version: PieceVersion = { id: input.version, fileName: input.fileName, kind: input.kind, size: input.bytes.length, at: now.toISOString(), ...by };
+  const before = { doc: doc && { ...doc }, ants: s.ants, journal: s.journal };
+  try {
+    storeBytes(version.id, input.bytes);
+  } catch (error) {
+    console.error("Fichier non enregistré :", error);
+    return refused("stockage", "Le fichier n'a pas pu être enregistré. Rien n'a changé : réessayez.");
+  }
+  (s.files ??= {})[key] = [...known, version];
+  if (doc) {
+    Object.assign(doc, { status: "en_verification", fileId: version.id, fileName: version.fileName, uploadedAt: version.at, rejectionReason: undefined, checkedAt: undefined, checkedBy: undefined });
+    // As for any document no longer checked: the validation of the whole file falls.
+    if (s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
+  }
+  const label = `${doc?.label ?? paper!.label} · ${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
+  const result = doc ? PIECE_STATUS_LABELS.en_verification : "Exemplaire joint";
+  s.journal = [{ id: nextId(t, "journal"), date: version.at, category: "Dossier", label, channel: by.origin === "eleve" ? "Espace élève" : "Bureau", author: by.by, result, message: version.fileName }, ...(s.journal ?? [])];
+  if (!saveDemoState()) {
+    s.files[key] = known;
+    if (doc) Object.assign(doc, { fileId: undefined, fileName: undefined, uploadedAt: undefined }, before.doc);
+    s.ants = before.ants;
+    s.journal = before.journal;
+    dropBytes(version.id);
+    return refused("stockage", "Le fichier n'a pas pu être enregistré. Rien n'a changé : réessayez.");
+  }
+  logAudit(t, by.by, "eleves", `${fullName(s.profile)} · ${label} · ${version.fileName}`, now);
+  return { ok: true, data: { version } };
+}
+
+/** A version of a document of this student; the one in force when none is named. Null: nothing to give. */
+export function readFile(tenantSlug: string, studentId: string, key: string, versionId: string | null, now: Date): { label: string; version: PieceVersion; bytes: Uint8Array | null } | null {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s) return null;
+  const doc = s.requiredDocuments.find((d) => d.id === key);
+  const label = doc?.label ?? studentPaperOf(t, studentId, key)?.label;
+  const versions = versionsOf(s, key);
+  const version = versions.find((v) => v.id === (versionId ?? doc?.fileId));
+  if (!label || !version) return null;
+  const bytes = readBytes(version.id);
+  // Only the deposits of the demo data may lack their content; anything else is a loss to report.
+  if (!bytes && version.size > 0) throw new Error(`Contenu absent pour la version ${version.id}`);
+  return { label, version, bytes };
+}
+
+/** Identity documents: the label tells the API which right to ask for. */
+export function isSensitiveFile(tenantSlug: string, studentId: string, key: string, now: Date): boolean {
+  return tenantState(tenantSlug, now).students.get(studentId)?.requiredDocuments.find((d) => d.id === key)?.sensitive ?? false;
+}

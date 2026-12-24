@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { BookOpen, CalendarRange, Printer, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, CalendarRange, Printer, Search, SearchX, TriangleAlert, Users, X } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import type {
 } from "@/lib/types";
 import { rdvPermisHref } from "../rdvpermis/href";
 import { instructorAvatarTone, UnavailabilityConflictContext } from "./lesson-card";
+import { TransferDialog } from "../transfer/transfer-dialog";
 import { UnavailabilityDialog } from "../unavailability/unavailability-dialog";
 import { UnavailabilityRuleDialog } from "../unavailability/unavailability-rule-dialog";
 import { findStudentLessonAction, moveLessonAction, resizeLessonAction } from "./actions";
@@ -150,6 +151,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const [formOpen, setFormOpen] = useState(Boolean(actionLesson && permissions.canEdit));
   const [unavailabilityForm, setUnavailabilityForm] = useState<UnavailabilityFormState | null>(null);
   const [unavailabilityOpen, setUnavailabilityOpen] = useState(false);
+  const [transfer, setTransfer] = useState<{ fromId: string | null } | null>(null);
   const [ruleDialog, setRuleDialog] = useState<{ occurrence: PlanningUnavailability; open: boolean } | null>(null);
   const [moveRefusal, setMoveRefusal] = useState<{ lessonId: string; start: string; reasons: string[] } | null>(null);
   const [studentQuery, setStudentQuery] = useState(() => searchParams.get("recherche") ?? "");
@@ -353,7 +355,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       key: instructor.id,
       dayKey: day,
       instructorId: instructor.id,
-      header: <InstructorHeader instructor={instructor} vehicleLabel={vehicleOf(instructor)?.label ?? null} />,
+      header: <InstructorHeader instructor={instructor} vehicleLabel={vehicleOf(instructor)?.label ?? null} onTransfer={permissions.canTransfer ? () => setTransfer({ fromId: instructor.id }) : undefined} />,
       label: `${instructor.firstName} ${instructor.lastName}`,
       namesInstructor: true,
       isToday: day === todayKey,
@@ -607,6 +609,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         onInstructorChange={(id) => navigate(href({ instructor: id }))}
         canUnavailability={permissions.canUnavailability}
         canCreate={permissions.canCreate}
+        canTransfer={permissions.canTransfer}
+        onTransfer={() => setTransfer({ fromId: selectedInstructor?.id ?? null })}
         onNewUnavailability={() => openUnavailability()}
         onNewLesson={() => openCreate()}
       />
@@ -822,6 +826,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
         />
       )}
 
+      {transfer && <TransferDialog instructors={instructors} todayKey={todayKey} defaultFromId={transfer.fromId} onClose={() => setTransfer(null)} />}
+
       {unavailabilityForm && (
         <UnavailabilityDialog
           key={`indisponibilite-${unavailabilityForm.key}`}
@@ -930,7 +936,7 @@ function DayHeader({ day, isToday, href }: { day: string; isToday: boolean; href
   );
 }
 
-function InstructorHeader({ instructor, vehicleLabel }: { instructor: PlanningInstructor; vehicleLabel: string | null }) {
+function InstructorHeader({ instructor, vehicleLabel, onTransfer }: { instructor: PlanningInstructor; vehicleLabel: string | null; onTransfer?: () => void }) {
   const details = [
     vehicleLabel,
     instructor.categories.length > 0 ? `Permis ${instructor.categories.join(" / ")}` : null,
@@ -947,6 +953,11 @@ function InstructorHeader({ instructor, vehicleLabel }: { instructor: PlanningIn
         </p>
         {details && <p className="text-xs text-ink-muted">{details}</p>}
       </div>
+      {onTransfer && (
+        <button type="button" onClick={onTransfer} aria-haspopup="dialog" aria-label={`Transférer les élèves de ${instructor.firstName} ${instructor.lastName}`} title="Transférer ses élèves" className="ml-auto flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-brand lg:size-8 print:hidden">
+          <ArrowLeftRight className="size-4" aria-hidden />
+        </button>
+      )}
     </div>
   );
 }

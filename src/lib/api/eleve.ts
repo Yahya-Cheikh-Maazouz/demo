@@ -15,7 +15,10 @@ import * as codeSessions from "@/lib/mock/code-sessions";
 import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as contracts from "@/lib/mock/contracts";
 import * as lessonFile from "@/lib/mock/lesson-file";
+import { readAccess } from "@/lib/mock/lesson-transfer";
+import { writeFile, type FileInput } from "@/lib/mock/student-files";
 import type { LessonSheet } from "@/lib/lesson-file";
+import type { OpenedAccess } from "@/lib/lesson-transfer";
 import { lessonReportDocument, type LessonReportDocument } from "./lecons";
 import type { ClientContract, ContractRemoteSignatureInput } from "@/lib/types";
 import type { BookingFilters, BookingRequestInput, BookingSearch, ClientBillingDocument, StudentFieldFollowUp } from "@/lib/types";
@@ -205,15 +208,16 @@ export async function payInstallment(
 }
 
 /** Validate type and size in the Server Action before calling this (PDF, JPG, PNG; 10 Mo max). */
-export async function uploadRequiredDocument(
-  documentId: string,
-  fileName: string,
-): Promise<ActionResult<{ document: RequiredDocument }>> {
+export async function uploadRequiredDocument(documentId: string, file: Pick<FileInput, "fileName" | "kind" | "bytes">): Promise<ActionResult> {
   const { userId, tenant, now } = await context();
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return store.writeUploadDocument(userId, documentId, fileName, now);
+  const student = store.findUserById(userId);
+  if (!student || !documentId.startsWith("doc-")) return { ok: false, code: "introuvable", error: "Pièce inconnue." };
+  const saved = writeFile(tenant, { by: store.fullName(student), origin: "eleve" }, userId, documentId, { ...file, version: crypto.randomUUID() }, now);
+  if (saved.ok) return { ok: true };
+  return saved.code === "deja_valide" ? { ...saved, error: "Cette pièce est déjà validée par l'auto-école." } : saved;
 }
 
 export async function updateContactDetails(
@@ -402,6 +406,18 @@ export async function getFieldFollowUp(): Promise<StudentFieldFollowUp> {
 export async function getLessonReports(): Promise<{ toSign: LessonSheet[]; published: LessonSheet[] }> {
   const { userId, tenant, now } = await context();
   return lessonFile.readStudentReports(tenant, userId, now);
+}
+
+/** Personal link after a change of instructor: refused, expired or withdrawn, it gives no lesson. */
+export async function openTransferAccess(token: string): Promise<{ access: OpenedAccess; toSign: LessonSheet[]; published: string[] }> {
+  const { userId, tenant, now } = await context();
+  const access = readAccess(tenant, token, "eleve", userId, now);
+  const ids = access.state === "valide" ? access.lessons.map((l) => l.id) : [];
+  return {
+    access,
+    toSign: ids.length ? lessonFile.readStudentReports(tenant, userId, now).toSign.filter((s) => ids.includes(s.id)) : [],
+    published: lessonFile.publishedAmong(tenant, ids, now),
+  };
 }
 
 /** The student's own signed report, for its PDF; null when it is not theirs or not published. */

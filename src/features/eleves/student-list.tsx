@@ -13,6 +13,7 @@ import type { Instructor, StudentDirectoryRow } from "@/lib/types";
 import { ExportLink, FiltersPopover, NephCell, RememberList, ReminderMode } from "./list-controls";
 import { RowActions, type RowRights } from "./row-actions";
 import { countStudents, selectStudents, STUDENT_FILTERS, studentsHref, trainingLabelOf, type StudentQuery, type StudentSort } from "./student-filters";
+import { SelectionBar } from "./selection-bar";
 import { StudentPageCheckbox, StudentRowCheckbox, StudentSelectionProvider } from "./student-selection";
 
 const PER_PAGE = 20;
@@ -286,7 +287,8 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           })}
         </nav>
 
-        <section aria-label="Liste des élèves" className="mt-3 overflow-clip rounded-2xl border border-line bg-surface shadow-card">
+        <section aria-label="Liste des élèves" className="mt-3 overflow-clip rounded-2xl border border-line bg-surface shadow-card has-data-selection-bar:[--selection-bar:52px]">
+          <SelectionBar names={Object.fromEntries(rows.map((row) => [row.id, nameOf(row)]))} canManage={rights.manage} canSeeDebts={rights.debts} />
           {visible.length === 0 ? (
             <div className="p-4">
               <EmptyState icon={CircleAlert} title="Aucun élève trouvé" description="Modifiez la recherche ou les filtres." action={<ButtonLink href="/gestion/eleves" variant="secondary">Tout réinitialiser</ButtonLink>} />
@@ -297,7 +299,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
               <div className="overflow-x-auto max-md:hidden xl:overflow-visible">
                 <table className="w-full min-w-[1240px] table-fixed border-collapse text-left lg:min-w-[960px]">
                   <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
-                  <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[1400px]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-(--staff-bar-height)">
+                  <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[1400px]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-[calc(var(--staff-bar-height)+var(--selection-bar,0px))]">
                     <tr className="h-11 [&>th]:font-bold">
                       <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[18%]")}><span className="flex items-center gap-2.5"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
                       <th scope="col" className={cn(CELL, "w-[10.3%]")}>Parcours</th>

@@ -30,8 +30,9 @@ export async function uploadDocumentAction(prev: UploadState, formData: FormData
   const problem = checkFile(file);
   if (problem) return { status: "error", code: "fichier", message: problem, attempt };
 
-  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
-  if (!sniffFileKind(head)) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = sniffFileKind(bytes);
+  if (!kind) {
     return {
       status: "error",
       code: "fichier",
@@ -42,7 +43,7 @@ export async function uploadDocumentAction(prev: UploadState, formData: FormData
 
   let result: Awaited<ReturnType<typeof uploadRequiredDocument>>;
   try {
-    result = await uploadRequiredDocument(documentId, cleanFileName(file.name));
+    result = await uploadRequiredDocument(documentId, { fileName: cleanFileName(file.name), kind, bytes });
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };

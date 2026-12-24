@@ -14,8 +14,9 @@ import { ReminderButton } from "@/features/relances/reminder-button";
 import { CompactButton, ErrorNote, Tag, useRun } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
-import { ANTS_STATUS_LABELS, antsStatuses, PIECE_STATUS_LABELS, type AntsStatus, type DossierPiece, type StudentDossier } from "@/lib/student-dossier";
+import { ANTS_STATUS_LABELS, antsStatuses, PIECE_STATUS_LABELS, studentFileHref, type AntsStatus, type DossierPiece, type StudentDossier } from "@/lib/student-dossier";
 import type { DocumentStatus } from "@/lib/types";
+import { FileActions, FormerFiles } from "./file-actions";
 import { NephCell } from "./list-controls";
 import type { HistoryEvent } from "./student-history";
 
@@ -96,10 +97,14 @@ function Identity({ dossier: d, name, rights }: { dossier: StudentDossier; name:
   );
 }
 
-function PieceRow({ studentId, piece: p, canCheck }: { studentId: string; piece: DossierPiece; canCheck: boolean }) {
+const RESERVED = "Pièce d’identité : réservée au gérant et au secrétariat habilités.";
+const ORIGINS = { eleve: "Espace élève", bureau: "Agence" };
+
+function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck } }: { studentId: string; piece: DossierPiece; rights: Rights }) {
   const [reason, setReason] = useState<string | null>(null);
   const { pending, error, setError, run } = useRun();
-  const set = (status: DocumentStatus, why = "") => run(() => pieceStatusAction(studentId, p.id, status, why), () => setReason(null));
+  const set = (status: DocumentStatus, why = "", paper = false) => run(() => pieceStatusAction(studentId, p.id, status, why, paper), () => setReason(null));
+  const hidden = p.sensitive && !canCheck && !p.file;
   const received = p.status === "en_verification" || p.status === "valide";
   const trace = p.checkedAt ? `${PIECE_STATUS_LABELS[p.status]} le ${stamp(p.checkedAt)} · ${p.checkedBy}` : p.receivedAt ? `Déposée le ${stamp(p.receivedAt)}` : null;
   return (
@@ -110,11 +115,11 @@ function PieceRow({ studentId, piece: p, canCheck }: { studentId: string; piece:
         <Tag tone={TONES[p.status]}>{PIECE_STATUS_LABELS[p.status]}</Tag>
         {p.sensitive && <LockKeyhole className="size-3.5 text-ink-subtle" role="img" aria-label="Visible du gérant et du secrétariat uniquement" />}
       </div>
-      {(p.fileName || trace) && <p className="mt-1 text-xs break-words text-ink-muted">{[p.fileName, trace].filter(Boolean).join(" · ")}</p>}
+      <p className="mt-1 text-xs break-words text-ink-muted">{[p.file ? `${p.file.fileName} (${ORIGINS[p.file.origin]})` : hidden ? "Fichier réservé" : "Aucun fichier", trace].filter(Boolean).join(" · ")}</p>
       {p.status === "refuse" && p.rejectionReason && <p className="mt-1 text-xs text-danger">Motif : {p.rejectionReason}</p>}
-      {canCheck && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <CompactButton small disabled={pending || received} aria-label={`Marquer reçue : ${p.label}`} onClick={() => set("en_verification")}>Marquer reçue</CompactButton>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {canCheck && <>
+          <CompactButton small disabled={pending || received} title="Copie papier remise à l’agence : aucun fichier n’est créé" aria-label={`Marquer reçue : ${p.label}`} onClick={() => set("en_verification", "", true)}>Marquer reçue</CompactButton>
           <select aria-label={`État : ${p.label}`} value={reason === null ? p.status : "refuse"} disabled={pending} className={SELECT} onChange={(e) => {
             const next = e.target.value as DocumentStatus;
             setError(null);
@@ -124,8 +129,14 @@ function PieceRow({ studentId, piece: p, canCheck }: { studentId: string; piece:
           }}>
             {STATUSES.map((key) => <option key={key} value={key}>{PIECE_STATUS_LABELS[key]}</option>)}
           </select>
-        </div>
-      )}
+        </>}
+        <FileActions
+          studentId={studentId} documentId={p.id} label={p.label} current={p.file?.id ?? null} why={hidden ? RESERVED : "Aucun fichier"}
+          download={p.file && { href: studentFileHref(studentId, p.id, p.file.id), name: p.file.fileName }}
+          locked={!edit ? undefined : hidden ? RESERVED : p.status === "valide" ? "Pièce contrôlée : passez-la « À remplacer » pour déposer une nouvelle version." : null}
+        />
+      </div>
+      <FormerFiles studentId={studentId} documentId={p.id} files={p.formerFiles} title="Versions précédentes" />
       {reason !== null && (
         <form className="mt-2" noValidate onSubmit={(e) => { e.preventDefault(); set("refuse", reason); }}>
           <label className="block text-[13px] text-ink">Ce qui ne va pas <span className="text-ink-muted">(l’élève le verra)</span>
@@ -163,7 +174,7 @@ function Activity({ dossier: d, events, canCheck }: { dossier: StudentDossier; e
   return (
     <Column title="Activité et actions du dossier">
       <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
-        <a href={`/gestion/eleves/${d.studentId}/dossier-ants`} download className={compact("white", false, "w-full whitespace-normal")}><Download className="size-4 shrink-0" aria-hidden />Télécharger le récapitulatif</a>
+        <a href={`/gestion/eleves/${d.studentId}/dossier-ants`} download className={compact("white", false, "h-auto! w-full px-2! whitespace-normal!")}><Download className="size-4 shrink-0" aria-hidden />Télécharger le récapitulatif</a>
         {canCheck && (d.validated
           ? <p className="text-[13px] text-ink-muted">Dossier validé le {formatDate(d.validated.at)} par {d.validated.by}.</p>
           : <CompactButton tone="outline" className="w-full" disabled={pending} onClick={() => run(() => validateDossierAction(d.studentId))}>Valider le dossier</CompactButton>)}
@@ -186,16 +197,19 @@ export function DossierWorkspace({ dossier: d, name, events, prepared, rights }:
   const checked = count("valide");
   const missing = count("manquant", "refuse");
   const percent = d.pieces.length ? Math.round((checked / d.pieces.length) * 100) : 0;
-  const deposited = d.pieces.filter((p) => p.status === "en_verification" && p.fileName);
+  const deposited = d.pieces.filter((p) => p.file?.origin === "eleve");
+  const waiting = deposited.filter((p) => p.status !== "valide");
+  const settled = deposited.filter((p) => p.status === "valide");
+  const deposits = (pieces: DossierPiece[]) => <ul className="mt-0.5 space-y-0.5 text-[13px] text-ink-muted">{pieces.map((p) => <li key={p.id}><strong className="font-semibold text-ink">{p.label}</strong> · <a href={studentFileHref(d.studentId, p.id, p.file!.id)} download className="text-brand underline underline-offset-2">{p.file!.fileName}</a>{p.file!.at && ` · ${stamp(p.file!.at)}`} · {ORIGINS.eleve} · {p.status === "en_verification" ? "à contrôler" : PIECE_STATUS_LABELS[p.status].toLowerCase()}</li>)}</ul>;
   return (
     <div className="space-y-3">
       <section aria-labelledby="depots-titre" className={cn(CARD, "px-[17px] py-3")}>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
-            <h2 id="depots-titre" className="text-base! font-bold text-ink">Documents transmis par l’élève</h2>
-            {deposited.length === 0 ? <p className="mt-0.5 text-[13px] text-ink-muted">Aucune pièce déposée depuis l’espace élève n’attend un contrôle.</p> : (
-              <ul className="mt-0.5 text-[13px] text-ink-muted">{deposited.map((p) => <li key={p.id}><strong className="font-semibold text-ink">{p.label}</strong> · {p.fileName}{p.receivedAt && ` · ${stamp(p.receivedAt)}`} · à contrôler</li>)}</ul>
-            )}
+            <h2 id="depots-titre" className="text-base! font-bold text-ink">Pièces envoyées par l’élève {deposited.length > 0 && <Tag tone={waiting.length > 0 ? "warning" : "success"} className="ml-1 align-middle">{deposited.length} pièce{deposited.length > 1 ? "s" : ""}</Tag>}</h2>
+            {deposited.length === 0 && <p className="mt-0.5 text-[13px] text-ink-muted">Aucune pièce déposée depuis l’application pour cet élève.</p>}
+            {waiting.length > 0 && deposits(waiting)}
+            {settled.length > 0 && <details className="mt-0.5 text-[13px]"><summary className="cursor-pointer font-medium text-brand">Déjà contrôlées ({settled.length})</summary>{deposits(settled)}</details>}
           </div>
           <div className="w-60 max-w-full">
             <p className="flex justify-between text-[13px]"><span className="text-ink-muted">Complétude</span><strong className="font-bold text-ink tabular-nums">{percent} %</strong></p>
@@ -216,7 +230,7 @@ export function DossierWorkspace({ dossier: d, name, events, prepared, rights }:
         <Column title="Pièces justificatives requises">
           <Tag tone="success">{d.pieces.length - missing} / {d.pieces.length} reçues</Tag>
           {rights.edit && <div className="mt-1 mb-2.5 flex justify-end"><ReminderButton studentId={d.studentId} prepared={prepared} piecesOnly small disabled={missing === 0}><Mail className="size-3.5" aria-hidden />Relancer pour les pièces manquantes</ReminderButton></div>}
-          <ul className={rights.edit ? undefined : "mt-2.5"}>{d.pieces.map((p) => <PieceRow key={p.id} studentId={d.studentId} piece={p} canCheck={rights.check} />)}</ul>
+          <ul className={rights.edit ? undefined : "mt-2.5"}>{d.pieces.map((p) => <PieceRow key={p.id} studentId={d.studentId} piece={p} rights={rights} />)}</ul>
           <ConditionalPieces dossier={d} canEdit={rights.edit} />
         </Column>
         <Activity dossier={d} events={events} canCheck={rights.check} />

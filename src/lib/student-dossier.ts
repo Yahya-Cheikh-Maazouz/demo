@@ -1,7 +1,7 @@
 // Administrative file of a student (ANTS registration, supporting documents): wording and shapes
 // shared by the server and the browser. The data lives in src/lib/mock/student-dossier.ts.
 
-import type { DocumentStatus, RequiredDocument } from "@/lib/types";
+import type { DocumentStatus, PieceVersion, RequiredDocument } from "@/lib/types";
 
 export const antsStatuses = ["a_constituer", "en_instruction", "incomplet", "valide"] as const;
 export type AntsStatus = (typeof antsStatuses)[number];
@@ -45,14 +45,19 @@ export function askedAtEnrolment(documentId: string, age: number): boolean {
   return !piece || pieceAppliesAt(piece.id, age) !== false;
 }
 
+/** Address of the file of a document, a contract or an amendment: sent there (POST) and read there (GET). */
+export const studentFileHref = (studentId: string, key: string, version?: string) => `/gestion/eleves/${studentId}/pieces/${key}${version ? `?version=${version}` : ""}`;
+
 export type DossierPiece = {
   id: string;
   label: string;
   description: string;
   status: DocumentStatus;
   rejectionReason: string | null;
-  /** Null for an identity document the reader may not open. */
-  fileName: string | null;
+  /** The file in force. Null: none (a paper copy leaves none), or an identity document the reader may not open. */
+  file: PieceVersion | null;
+  /** The versions it replaced, latest first. */
+  formerFiles: PieceVersion[];
   receivedAt: string | null;
   checkedAt: string | null;
   checkedBy: string | null;

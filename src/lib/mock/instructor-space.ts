@@ -465,6 +465,20 @@ export function writeSignAndComplete(
   return { ok: true, data: { lesson: view(t, lesson) } };
 }
 
+/** The lesson took place, without the student's signature yet: the report is signed by each one from their own space. */
+export function writeLessonDone(tenantSlug: string, instructorId: string, lessonId: string, now: Date): ActionResult {
+  const t = instructorState(tenantSlug, instructorId, now);
+  const lesson = ownLesson(t, instructorId, lessonId);
+  if (!lesson) return NOT_FOUND;
+  const blocked = startedAndConfirmed(lesson, now);
+  if (blocked) return blocked;
+  const result = writeLessonStatus(tenantSlug, lessonId, "effectue", now);
+  if (!result.ok) return result;
+  const by = lesson.instructor ? fullName(lesson.instructor) : "Moniteur";
+  (lesson.history ??= []).push({ at: now.toISOString(), by, action: "presence", detail: "Séance réalisée, signatures en attente." });
+  return { ok: true };
+}
+
 /** The student did not come: cancelled and charged like a no-show recorded at the agency. */
 export function writeNoShow(
   tenantSlug: string,

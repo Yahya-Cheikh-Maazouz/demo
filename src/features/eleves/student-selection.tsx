@@ -6,6 +6,8 @@ type Selection = {
   selectedIds: string[];
   toggle: (id: string, selected: boolean) => void;
   togglePage: (selected: boolean) => void;
+  /** Keeps these ones only; nothing: empties the selection. */
+  keep: (ids?: string[]) => void;
   pageIds: string[];
 };
 
@@ -13,6 +15,7 @@ const SelectionContext = createContext<Selection>({
   selectedIds: [],
   toggle: () => {},
   togglePage: () => {},
+  keep: () => {},
   pageIds: [],
 });
 
@@ -23,6 +26,7 @@ export function StudentSelectionProvider({ pageIds, children }: { pageIds: strin
     pageIds,
     toggle: (id, checked) => setSelectedIds((current) => checked ? [...new Set([...current, id])] : current.filter((item) => item !== id)),
     togglePage: (checked) => setSelectedIds((current) => checked ? [...new Set([...current, ...pageIds])] : current.filter((id) => !pageIds.includes(id))),
+    keep: (ids = []) => setSelectedIds(ids),
   }), [selectedIds, pageIds]);
 
   return <SelectionContext.Provider value={selection}>{children}</SelectionContext.Provider>;
@@ -45,22 +49,21 @@ export function StudentRowCheckbox({ id, name }: { id: string; name: string }) {
   );
 }
 
+/** Ticked when the whole page is, half ticked when a part of it is. */
 export function StudentPageCheckbox() {
   const { selectedIds, pageIds, togglePage } = useStudentSelection();
-  const checked = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const count = pageIds.filter((id) => selectedIds.includes(id)).length;
+  const all = count > 0 && count === pageIds.length;
   return (
     <input
+      ref={(input) => {
+        if (input) input.indeterminate = count > 0 && !all;
+      }}
       type="checkbox"
       className="size-4 accent-brand"
-      checked={checked}
-      onChange={(event) => togglePage(event.currentTarget.checked)}
+      checked={all}
+      onChange={() => togglePage(!all)}
       aria-label="Sélectionner les élèves de cette page"
     />
   );
-}
-
-export function StudentSelectionCount() {
-  const { selectedIds } = useStudentSelection();
-  if (selectedIds.length === 0) return null;
-  return <span className="text-xs font-medium text-brand">{selectedIds.length} sélectionné{selectedIds.length > 1 ? "s" : ""}</span>;
 }

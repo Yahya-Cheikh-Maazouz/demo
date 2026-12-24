@@ -5,7 +5,7 @@
 
 import { answer } from "@/features/relances/answer";
 import { signLessonReport } from "@/lib/api/eleve";
-import { saveMyLessonReport, signMyLessonReport } from "@/lib/api/moniteur";
+import { completeMyLesson, saveMyLessonReport, signMyLessonReport } from "@/lib/api/moniteur";
 import type { LessonReportInput } from "@/lib/lesson-file";
 
 export async function signAsStudentAction(lessonId: string, drawing: unknown) {
@@ -13,6 +13,9 @@ export async function signAsStudentAction(lessonId: string, drawing: unknown) {
 }
 export async function signAsInstructorAction(lessonId: string, drawing: unknown) {
   return answer(() => signMyLessonReport(String(lessonId), drawing));
+}
+export async function completeAsInstructorAction(lessonId: string) {
+  return answer(() => completeMyLesson(String(lessonId)));
 }
 export async function saveAsInstructorAction(lessonId: string, input: LessonReportInput) {
   return answer(() => saveMyLessonReport(String(lessonId), input));

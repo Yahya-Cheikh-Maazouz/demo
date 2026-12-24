@@ -1,4 +1,4 @@
-import { ScrollText, SlidersHorizontal } from "lucide-react";
+import { ScrollText } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getAuditLog, getRules, getStaffUser } from "@/lib/api/gestion";
 import { formatDate, formatTime } from "@/lib/format";
@@ -20,16 +20,7 @@ export async function RulesSection() {
 
   return (
       <section id="regles" aria-labelledby="regles-titre" className="scroll-mt-24 space-y-3">
-        <Card>
-          <CardHeader
-            title={<span id="regles-titre">Réservations et annulations</span>}
-            description="Les règles que l'élève suit quand il réserve ou annule en ligne, et le contrôle selon ses paiements. L'agence peut toujours réserver pour lui."
-            icon={<SlidersHorizontal className="size-5" aria-hidden />}
-          />
-          <CardBody>
-            <RulesForm rules={rules} />
-          </CardBody>
-        </Card>
+        <RulesForm rules={rules} />
 
         <Card>
           <CardHeader

@@ -19,7 +19,7 @@ async function StudentsContent({ searchParams }: { searchParams: PageProps<"/ges
       {...directory}
       query={parseStudentQuery(params)}
       canManageMode={can(user, "regles.gerer")}
-      rights={{ manage: can(user, "eleves.gerer"), validate: can(user, "documents.valider"), quotes: can(user, "administratif.gerer") }}
+      rights={{ manage: can(user, "eleves.gerer"), validate: can(user, "documents.valider"), quotes: can(user, "administratif.gerer"), debts: can(user, "impayes.voir") }}
       // From 80 % of the plan's active students: the gérant is warned where he enrols them.
       notice={<Suspense fallback={null}><QuotaNotice keys={["students"]} /></Suspense>}
     />

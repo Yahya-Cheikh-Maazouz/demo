@@ -55,7 +55,7 @@ function recipients(t: TenantState, s: StudentRecord): Mailbox["recipients"] {
 }
 
 /** A message from the school in the student's mailbox: the bell shows it until it is read (planning changes). */
-export function notifyStudent(t: TenantState, studentId: string, subject: string, body: string, now: Date): void {
+export function notifyStudent(t: TenantState, studentId: string, subject: string, body: string, now: Date, link?: Message["link"]): void {
   const s = t.students.get(studentId);
   if (!s) return;
   ensureMailbox(t, s, now).push({
@@ -64,6 +64,7 @@ export function notifyStudent(t: TenantState, studentId: string, subject: string
     correspondent: recipients(t, s)[1],
     subject,
     body,
+    ...(link && { link }),
     sentAt: now.toISOString(),
     readAt: null,
   });

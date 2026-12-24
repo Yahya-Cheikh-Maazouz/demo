@@ -733,6 +733,8 @@ export type LessonDraftCheck = {
    * « Autoriser la réservation malgré une alerte financière » (with "planning.exception").
    */
   financialAlert: boolean;
+  /** The school lets the gérant book despite it (« Autoriser le déblocage manuel par le gérant »). */
+  exceptionAllowed: boolean;
   balance: BalancePill | null;
   /** What would be saved once resolved (instructor defaulted to the referent, vehicle chosen, place, office, category). */
   resolved: {
@@ -1081,6 +1083,20 @@ export type RequiredDocument = {
   /** Last decision of the office (received, checked, to replace) and its author. */
   checkedAt?: string;
   checkedBy?: string;
+  /** The version in force among those kept (PieceVersion); none for a paper copy. */
+  fileId?: string;
+};
+
+/** A file received for a document of the student's file. A new one never replaces the former: both are kept. */
+export type PieceVersion = {
+  id: string;
+  fileName: string;
+  kind: "pdf" | "jpg" | "png";
+  /** Bytes; 0 for a deposit of the demo data, whose content does not exist. */
+  size: number;
+  at: string;
+  by: string;
+  origin: "eleve" | "bureau";
 };
 
 export type DownloadableDocument = {
@@ -1482,6 +1498,8 @@ export type Message = {
   correspondent: { kind: MessageParty; name: string };
   subject: string;
   body: string;
+  /** A page of the student's space the message is about. */
+  link?: { href: string; label: string };
   sentAt: string;
   /** Received messages only: null while unread. */
   readAt: string | null;
@@ -4654,6 +4672,7 @@ export type DashboardOverdueInvoice = {
 export type DashboardAlertKind =
   | "finance"
   | "eleves"
+  | "soldes"
   | "vehicules"
   | "planning"
   | "examens"

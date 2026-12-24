@@ -109,8 +109,8 @@ export async function antsStatusAction(studentId: string, status: AntsStatus) {
 export async function ephotoAction(studentId: string, code: string) {
   return answer(() => dossier.saveEphotoCode(studentId, String(code)));
 }
-export async function pieceStatusAction(studentId: string, pieceId: string, status: DocumentStatus, reason = "") {
-  return answer(() => dossier.setPieceStatus(studentId, pieceId, status, String(reason)));
+export async function pieceStatusAction(studentId: string, pieceId: string, status: DocumentStatus, reason = "", paper = false) {
+  return answer(() => dossier.setPieceStatus(studentId, pieceId, status, String(reason), paper === true));
 }
 export async function requirePieceAction(studentId: string, pieceId: ConditionalPieceId) {
   return answer(() => dossier.requirePiece(studentId, pieceId));

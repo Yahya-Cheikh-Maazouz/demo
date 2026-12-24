@@ -31,184 +31,183 @@ function Facts({ title, rows }: { title: string; rows: Array<[string, string]> }
   );
 }
 
-function BilanPdf({ bilan, schoolName, initials, brand, logo, labels }: FileProps) {
+/** The pages alone: the sheet is also the annex of the training contract. */
+export function BilanPages({ bilan, schoolName, initials, brand, logo, labels }: FileProps) {
   const { school, student, result, studentSignature, validation } = bilan;
   const studentName = `${student.firstName} ${student.lastName}`;
   return (
-    <Document title={`Fiche d'évaluation de départ - ${studentName}`} author={schoolName} language="fr">
-      <Page size="A4" style={s.page}>
-        <View style={[s.row, { justifyContent: "space-between", gap: 16 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.caption}>Évaluation de départ</Text>
-            <Text style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>Fiche d&apos;évaluation de départ</Text>
-            <Text style={[s.bold, s.muted, { marginTop: 4 }]}>{bilan.templateLabel}</Text>
-            <Text style={[s.bold, { marginTop: 4, color: validation ? SUCCESS : INFO }]}>
-              {validation ? "Signée et validée" : "Signée · validation de l'auto-école en attente"}
-            </Text>
-          </View>
-          <View style={{ width: 170, textAlign: "right" }}>
-            <Text style={[s.bold, { fontSize: 11 }]}>{schoolName}</Text>
-            <Text style={s.muted}>{school.address.line1}</Text>
-            <Text style={s.muted}>
-              {school.address.postalCode} {school.address.city}
-            </Text>
-            <Text style={s.muted}>{school.email}</Text>
-            <Text style={s.muted}>{school.phone}</Text>
-            {school.approvalNumber ? <Text style={s.muted}>Agrément n° {school.approvalNumber}</Text> : null}
-          </View>
-          {logo ? (
-            // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the school's name is beside it
-            <Image src={logo} style={{ maxWidth: 90, height: 44, objectFit: "contain" }} />
-          ) : (
-            <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: brand, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: 700 }}>{initials}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={[s.section, s.row, { gap: 20 }]}>
-          <Facts
-            title="Élève"
-            rows={[
-              ["Nom", studentName],
-              ["Date de naissance", formatDateShort(student.birthDate)],
-              ["Formation", `Permis ${student.licence}`],
-              ["Agence", student.office],
-              ["Inscription", formatDateShort(student.enrolledAt)],
-            ]}
-          />
-          <Facts
-            title="Évaluation"
-            rows={[
-              ["Questionnaire", `${bilan.criteriaCount} critères en ${result.dimensions.length} dimensions${bilan.withAccompaniment ? ", plus le volet accompagnement" : ""}`],
-              ["Passée le", at(result.submittedAt)],
-              ["Signée le", at(studentSignature.signedAt)],
-              ["Validée le", validation ? at(validation.validatedAt) : "En attente du bilan pratique"],
-              ["Profil global", `${formatPercent(result.percent)} · ${result.points} / ${result.maxPoints}`],
-            ]}
-          />
-        </View>
-
-        <View style={s.section} wrap={false}>
-          <Text style={s.h2}>Synthèse des aptitudes</Text>
-          <View style={[s.line, s.bold, { marginTop: 6, backgroundColor: brand, color: "#ffffff", borderRadius: 5 }]}>
-            <Text style={{ flex: 1 }}>Dimension</Text>
-            <Text style={{ width: 70, textAlign: "right" }}>Points</Text>
-            <Text style={{ width: 70, textAlign: "right" }}>Résultat</Text>
-          </View>
-          {[
-            ...result.dimensions,
-            ...(result.accompaniment ? [{ ...result.accompaniment, id: "accompagnement", label: "Cadre de l'accompagnement (informatif, hors calcul des heures)" }] : []),
-            { id: "total", label: "Profil global", points: result.points, maxPoints: result.maxPoints, percent: result.percent },
-          ].map((d) => (
-            <View key={d.id} style={[s.line, d.id === "total" ? { borderTop: `1.5pt solid ${STRONG}`, borderBottomWidth: 0 } : {}]}>
-              <Text style={[s.bold, { flex: 1 }]}>{d.label}</Text>
-              <Text style={{ width: 70, textAlign: "right" }}>
-                {d.points} / {d.maxPoints}
-              </Text>
-              <Text style={[s.bold, { width: 70, textAlign: "right" }]}>{formatPercent(d.percent)}</Text>
-            </View>
-          ))}
-          {result.accompaniment ? <Text style={[s.muted, { marginTop: 4 }]}>{result.accompaniment.summary}</Text> : null}
-        </View>
-
-        <View style={s.section} wrap={false}>
-          <Text style={s.h2}>Volume de formation</Text>
-          <View style={s.columns}>
-            <View style={[s.box, s.half]}>
-              <Text style={s.caption}>Volume prévisionnel</Text>
-              <Text style={s.big}>{rangeLabel(result.range)}</Text>
-              <Text>Forfait {formatHours(result.packageHours)} pré-sélectionné pour le devis.</Text>
-              <Text style={s.small}>
-                Plan suggéré : {result.plan.rhythm} · {result.plan.duration}.
-                {result.legalMinimumHours !== null ? ` Minimum légal : ${formatHours(result.legalMinimumHours)}.` : ""}
-              </Text>
-            </View>
-            <View style={[s.box, s.half, { borderColor: validation ? brand : STRONG }]}>
-              <Text style={s.caption}>Volume retenu par l&apos;auto-école</Text>
-              {validation ? <Text style={s.big}>{formatHours(validation.finalHours)}</Text> : null}
-              <Text style={s.small}>
-                {validation ? "Heures de conduite, base du devis et du contrat de formation." : "Fixé par l'auto-école après le bilan pratique (mise en situation au volant)."}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {result.attentionPoints.length > 0 ? (
-          <View style={s.section} wrap={false}>
-            <Text style={s.h2}>Points d&apos;attention pédagogiques</Text>
-            {result.attentionPoints.map((point) => (
-              <Text key={point} style={{ marginTop: 3 }}>
-                • {point}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-
-        {validation ? (
-          <SchoolGrid validation={validation} brand={brand} />
-        ) : (
-          <View style={s.section} wrap={false}>
-            <Text style={s.h2}>Grille d&apos;évaluation de l&apos;auto-école</Text>
-            <Text style={[s.muted, { marginTop: 4 }]}>
-              En attente : un enseignant remplit avec l&apos;élève la grille de l&apos;auto-école (huit domaines, sept notes sur 4, total sur 28) et fixe le volume
-              retenu.
-            </Text>
-          </View>
-        )}
-
-        <View style={[s.section, s.row, { gap: 12 }]} wrap={false}>
-          <View style={[s.box, s.half, { borderColor: STRONG }]}>
-            <Text style={s.bold}>L&apos;élève</Text>
-            <Text style={[s.bold, { color: SUCCESS, marginTop: 3 }]}>
-              Signée électroniquement par {studentSignature.name} le {longAt(studentSignature.signedAt)}
-            </Text>
-            <Text style={[s.muted, { marginTop: 3 }]}>« {studentSignature.acknowledgement} »</Text>
-          </View>
-          <View style={[s.box, s.half, { borderColor: STRONG }]}>
-            <Text style={s.bold}>Pour l&apos;auto-école</Text>
-            <Text style={[s.bold, { color: validation ? SUCCESS : INFO, marginTop: 3 }]}>
-              {validation ? `Validée et signée par ${validation.validatedBy} le ${longAt(validation.validatedAt)}` : "Validation en attente du bilan pratique"}
-            </Text>
-            <Text style={[s.muted, { marginTop: 3 }]}>{schoolName}</Text>
-          </View>
-        </View>
-
-        <View style={s.section} wrap={false}>
-          <Text style={s.bold}>Document établi conformément à l&apos;article R. 213-3 du Code de la route.</Text>
-          <Text style={[s.small, { marginTop: 2 }]}>
-            L&apos;évaluation de départ, réalisée avant la conclusion du contrat, permet d&apos;estimer le volume de formation nécessaire. Le volume conseillé
-            n&apos;oblige pas à souscrire le forfait correspondant : le contrat mentionne le volume évalué et le choix finalement retenu.
+    <Page size="A4" style={s.page}>
+      <View style={[s.row, { justifyContent: "space-between", gap: 16 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.caption}>Évaluation de départ</Text>
+          <Text style={{ fontSize: 18, fontWeight: 700, marginTop: 2 }}>Fiche d&apos;évaluation de départ</Text>
+          <Text style={[s.bold, s.muted, { marginTop: 4 }]}>{bilan.templateLabel}</Text>
+          <Text style={[s.bold, { marginTop: 4, color: validation ? SUCCESS : INFO }]}>
+            {validation ? "Signée et validée" : "Signée · validation de l'auto-école en attente"}
           </Text>
         </View>
+        <View style={{ width: 170, textAlign: "right" }}>
+          <Text style={[s.bold, { fontSize: 11 }]}>{schoolName}</Text>
+          <Text style={s.muted}>{school.address.line1}</Text>
+          <Text style={s.muted}>
+            {school.address.postalCode} {school.address.city}
+          </Text>
+          <Text style={s.muted}>{school.email}</Text>
+          <Text style={s.muted}>{school.phone}</Text>
+          {school.approvalNumber ? <Text style={s.muted}>Agrément n° {school.approvalNumber}</Text> : null}
+        </View>
+        {logo ? (
+          // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the school's name is beside it
+          <Image src={logo} style={{ maxWidth: 90, height: 44, objectFit: "contain" }} />
+        ) : (
+          <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: brand, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: 700 }}>{initials}</Text>
+          </View>
+        )}
+      </View>
 
-        {validation ? <GridAnnex validation={validation} /> : null}
-        {bilan.answers.length > 0 ? <AnswersAnnex bilan={bilan} /> : null}
+      <View style={[s.section, s.row, { gap: 20 }]}>
+        <Facts
+          title="Élève"
+          rows={[
+            ["Nom", studentName],
+            ["Date de naissance", formatDateShort(student.birthDate)],
+            ["Formation", `Permis ${student.licence}`],
+            ["Agence", student.office],
+            ["Inscription", formatDateShort(student.enrolledAt)],
+          ]}
+        />
+        <Facts
+          title="Évaluation"
+          rows={[
+            ["Questionnaire", `${bilan.criteriaCount} critères en ${result.dimensions.length} dimensions${bilan.withAccompaniment ? ", plus le volet accompagnement" : ""}`],
+            ["Passée le", at(result.submittedAt)],
+            ["Signée le", at(studentSignature.signedAt)],
+            ["Validée le", validation ? at(validation.validatedAt) : "En attente du bilan pratique"],
+            ["Profil global", `${formatPercent(result.percent)} · ${result.points} / ${result.maxPoints}`],
+          ]}
+        />
+      </View>
 
-        <View style={{ marginTop: 20, paddingTop: 8, borderTop: `0.75pt solid ${LINE}`, textAlign: "center", fontSize: 7, color: SUBTLE }} wrap={false}>
-          {school.certifications.length > 0 ? (
-            <View style={[s.row, { justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 5 }]}>
-              {school.certifications.map((c) => {
-                const picture = labels.get(c.id);
-                return picture ? (
-                  // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt
-                  <Image key={c.id} src={picture} style={{ height: 26, maxWidth: 80, objectFit: "contain" }} />
-                ) : (
-                  <Text key={c.id} style={{ border: `0.75pt solid ${STRONG}`, borderRadius: 7, paddingVertical: 2, paddingHorizontal: 6, color: MUTED }}>
-                    {c.label}
-                  </Text>
-                );
-              })}
-            </View>
-          ) : null}
-          {[...legalFooter(school), `${school.email} · ${school.phone}`].map((line) => (
-            <Text key={line}>{line}</Text>
+      <View style={s.section} wrap={false}>
+        <Text style={s.h2}>Synthèse des aptitudes</Text>
+        <View style={[s.line, s.bold, { marginTop: 6, backgroundColor: brand, color: "#ffffff", borderRadius: 5 }]}>
+          <Text style={{ flex: 1 }}>Dimension</Text>
+          <Text style={{ width: 70, textAlign: "right" }}>Points</Text>
+          <Text style={{ width: 70, textAlign: "right" }}>Résultat</Text>
+        </View>
+        {[
+          ...result.dimensions,
+          ...(result.accompaniment ? [{ ...result.accompaniment, id: "accompagnement", label: "Cadre de l'accompagnement (informatif, hors calcul des heures)" }] : []),
+          { id: "total", label: "Profil global", points: result.points, maxPoints: result.maxPoints, percent: result.percent },
+        ].map((d) => (
+          <View key={d.id} style={[s.line, d.id === "total" ? { borderTop: `1.5pt solid ${STRONG}`, borderBottomWidth: 0 } : {}]}>
+            <Text style={[s.bold, { flex: 1 }]}>{d.label}</Text>
+            <Text style={{ width: 70, textAlign: "right" }}>
+              {d.points} / {d.maxPoints}
+            </Text>
+            <Text style={[s.bold, { width: 70, textAlign: "right" }]}>{formatPercent(d.percent)}</Text>
+          </View>
+        ))}
+        {result.accompaniment ? <Text style={[s.muted, { marginTop: 4 }]}>{result.accompaniment.summary}</Text> : null}
+      </View>
+
+      <View style={s.section} wrap={false}>
+        <Text style={s.h2}>Volume de formation</Text>
+        <View style={s.columns}>
+          <View style={[s.box, s.half]}>
+            <Text style={s.caption}>Volume prévisionnel</Text>
+            <Text style={s.big}>{rangeLabel(result.range)}</Text>
+            <Text>Forfait {formatHours(result.packageHours)} pré-sélectionné pour le devis.</Text>
+            <Text style={s.small}>
+              Plan suggéré : {result.plan.rhythm} · {result.plan.duration}.
+              {result.legalMinimumHours !== null ? ` Minimum légal : ${formatHours(result.legalMinimumHours)}.` : ""}
+            </Text>
+          </View>
+          <View style={[s.box, s.half, { borderColor: validation ? brand : STRONG }]}>
+            <Text style={s.caption}>Volume retenu par l&apos;auto-école</Text>
+            {validation ? <Text style={s.big}>{formatHours(validation.finalHours)}</Text> : null}
+            <Text style={s.small}>
+              {validation ? "Heures de conduite, base du devis et du contrat de formation." : "Fixé par l'auto-école après le bilan pratique (mise en situation au volant)."}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {result.attentionPoints.length > 0 ? (
+        <View style={s.section} wrap={false}>
+          <Text style={s.h2}>Points d&apos;attention pédagogiques</Text>
+          {result.attentionPoints.map((point) => (
+            <Text key={point} style={{ marginTop: 3 }}>
+              • {point}
+            </Text>
           ))}
         </View>
+      ) : null}
 
-        <Text style={s.pageNumber} fixed render={({ pageNumber, totalPages }) => `Fiche d'évaluation de départ · ${studentName} · page ${pageNumber} / ${totalPages}`} />
-      </Page>
-    </Document>
+      {validation ? (
+        <SchoolGrid validation={validation} brand={brand} />
+      ) : (
+        <View style={s.section} wrap={false}>
+          <Text style={s.h2}>Grille d&apos;évaluation de l&apos;auto-école</Text>
+          <Text style={[s.muted, { marginTop: 4 }]}>
+            En attente : un enseignant remplit avec l&apos;élève la grille de l&apos;auto-école (huit domaines, sept notes sur 4, total sur 28) et fixe le volume
+            retenu.
+          </Text>
+        </View>
+      )}
+
+      <View style={[s.section, s.row, { gap: 12 }]} wrap={false}>
+        <View style={[s.box, s.half, { borderColor: STRONG }]}>
+          <Text style={s.bold}>L&apos;élève</Text>
+          <Text style={[s.bold, { color: SUCCESS, marginTop: 3 }]}>
+            Signée électroniquement par {studentSignature.name} le {longAt(studentSignature.signedAt)}
+          </Text>
+          <Text style={[s.muted, { marginTop: 3 }]}>« {studentSignature.acknowledgement} »</Text>
+        </View>
+        <View style={[s.box, s.half, { borderColor: STRONG }]}>
+          <Text style={s.bold}>Pour l&apos;auto-école</Text>
+          <Text style={[s.bold, { color: validation ? SUCCESS : INFO, marginTop: 3 }]}>
+            {validation ? `Validée et signée par ${validation.validatedBy} le ${longAt(validation.validatedAt)}` : "Validation en attente du bilan pratique"}
+          </Text>
+          <Text style={[s.muted, { marginTop: 3 }]}>{schoolName}</Text>
+        </View>
+      </View>
+
+      <View style={s.section} wrap={false}>
+        <Text style={s.bold}>Document établi conformément à l&apos;article R. 213-3 du Code de la route.</Text>
+        <Text style={[s.small, { marginTop: 2 }]}>
+          L&apos;évaluation de départ, réalisée avant la conclusion du contrat, permet d&apos;estimer le volume de formation nécessaire. Le volume conseillé
+          n&apos;oblige pas à souscrire le forfait correspondant : le contrat mentionne le volume évalué et le choix finalement retenu.
+        </Text>
+      </View>
+
+      {validation ? <GridAnnex validation={validation} /> : null}
+      {bilan.answers.length > 0 ? <AnswersAnnex bilan={bilan} /> : null}
+
+      <View style={{ marginTop: 20, paddingTop: 8, borderTop: `0.75pt solid ${LINE}`, textAlign: "center", fontSize: 7, color: SUBTLE }} wrap={false}>
+        {school.certifications.length > 0 ? (
+          <View style={[s.row, { justifyContent: "center", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 5 }]}>
+            {school.certifications.map((c) => {
+              const picture = labels.get(c.id);
+              return picture ? (
+                // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt
+                <Image key={c.id} src={picture} style={{ height: 26, maxWidth: 80, objectFit: "contain" }} />
+              ) : (
+                <Text key={c.id} style={{ border: `0.75pt solid ${STRONG}`, borderRadius: 7, paddingVertical: 2, paddingHorizontal: 6, color: MUTED }}>
+                  {c.label}
+                </Text>
+              );
+            })}
+          </View>
+        ) : null}
+        {[...legalFooter(school), `${school.email} · ${school.phone}`].map((line) => (
+          <Text key={line}>{line}</Text>
+        ))}
+      </View>
+
+      <Text style={s.pageNumber} fixed render={({ pageNumber, totalPages }) => `Fiche d'évaluation de départ · ${studentName} · page ${pageNumber} / ${totalPages}`} />
+    </Page>
   );
 }
 
@@ -393,23 +392,32 @@ function AnswersAnnex({ bilan }: { bilan: EvaluationBilan }) {
   );
 }
 
-/** The file of a sheet the caller may read (both routes get it from the API); 404 before the student's signature. */
-export async function bilanPdfResponse(bilan: EvaluationBilan | null): Promise<Response> {
-  if (!bilan) return new Response("Fiche d'évaluation introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
+/** The sheet with the identity of the current school. */
+export async function bilanFileProps(bilan: EvaluationBilan): Promise<FileProps> {
   const [tenant, logo, labels] = await Promise.all([
     getTenant(),
     getSchoolLogo(),
     Promise.all(bilan.school.certifications.filter((c) => c.imageUrl).map(async (c) => [c.id, pictureOf(await getCertificationImage(c.id))] as const)),
   ]);
+  return {
+    bilan,
+    schoolName: tenant?.name ?? bilan.school.legalName,
+    initials: tenant?.logoInitials ?? "",
+    brand: (tenant && safeBrandColor(tenant.brandColor)) ?? "#0f766e",
+    logo: pictureOf(logo),
+    labels: new Map(labels.filter((entry): entry is readonly [string, Picture] => entry[1] !== null)),
+  };
+}
+
+/** The file of a sheet the caller may read (both routes get it from the API); 404 before the student's signature. */
+export async function bilanPdfResponse(bilan: EvaluationBilan | null): Promise<Response> {
+  if (!bilan) return new Response("Fiche d'évaluation introuvable.", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "private, no-store" } });
+  const props = await bilanFileProps(bilan);
+  const name = `${bilan.student.firstName} ${bilan.student.lastName}`;
   const file = await renderToBuffer(
-    <BilanPdf
-      bilan={bilan}
-      schoolName={tenant?.name ?? bilan.school.legalName}
-      initials={tenant?.logoInitials ?? ""}
-      brand={(tenant && safeBrandColor(tenant.brandColor)) ?? "#0f766e"}
-      logo={pictureOf(logo)}
-      labels={new Map(labels.filter((entry): entry is readonly [string, Picture] => entry[1] !== null))}
-    />,
+    <Document title={`Fiche d'évaluation de départ - ${name}`} author={props.schoolName} language="fr">
+      <BilanPages {...props} />
+    </Document>,
   );
-  return pdfFile(file, `Fiche-evaluation-depart-${bilan.student.firstName}-${bilan.student.lastName}`);
+  return pdfFile(file, `Fiche-evaluation-depart-${name}`);
 }

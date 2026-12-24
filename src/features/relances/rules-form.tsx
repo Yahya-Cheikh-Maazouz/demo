@@ -8,7 +8,8 @@ import {
   EXAMPLE_VARIABLES, MIN_GAP_DAYS, reminderGroupOf, reminderLabels, reminderRhythms, reminderRulesErrors, reminderSequence, reminderTones, renderReminder,
   RHYTHMS, stepLabel, type ReminderReason, type ReminderRhythm, type ReminderRule, type ReminderRules, type ReminderSimulation,
 } from "@/lib/student-reminders";
-import { saveMailAddressAction, saveRulesAction, testRulesAction } from "./actions";
+import { saveRulesAction, testRulesAction } from "./actions";
+import { MailboxForm } from "./mailbox-form";
 import { CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, useRun } from "./ui";
 
 const GROUPS: Array<{ title: string; reasons: ReminderReason[]; note?: string }> = [
@@ -415,23 +416,10 @@ function SimulationDialog({ simulation, onClose }: { simulation: ReminderSimulat
   );
 }
 
-function MailboxDialog({ address, directSend, canEdit, onClose }: { address: string | null; directSend: boolean; canEdit: boolean; onClose: () => void }) {
-  const [value, setValue] = useState(address ?? "");
-  const { pending, error, run } = useRun();
+function MailboxDialog(props: { address: string | null; directSend: boolean; canEdit: boolean; onClose: () => void }) {
   return (
-    <ModuleDialog title="Régler ma messagerie" description="AutoZen ouvre le message dans le compte Gmail de l’école. Vous l’envoyez, puis vous le confirmez." onClose={onClose}>
-      <p className={cn("rounded-lg px-3 py-2 text-[13px]", directSend ? "bg-success-soft text-brand" : "bg-info-soft text-ink-muted")}>
-        {directSend ? "Envoi direct connecté : chaque message part après votre clic sur « Envoyer »." : "Envoi direct non connecté : il demande une configuration technique du serveur. Gmail reste utilisable tout de suite."}
-      </p>
-      <label className="mt-3 block text-[13px] font-semibold text-ink">Adresse Gmail de l’école
-        <input data-autofocus type="email" autoComplete="email" value={value} disabled={!canEdit} onChange={(e) => setValue(e.target.value)} placeholder="contact@votre-ecole.fr" className={cn(inputStyles, "mt-1 font-normal")} />
-      </label>
-      {!canEdit && <p className="mt-2 text-[13px] text-ink-muted">Seul le gérant peut modifier cette adresse.</p>}
-      <ErrorNote>{error}</ErrorNote>
-      <DialogFooter>
-        <CompactButton onClick={onClose}>{canEdit ? "Annuler" : "Fermer"}</CompactButton>
-        {canEdit && <CompactButton tone="green" disabled={pending} onClick={() => run(() => saveMailAddressAction(value), onClose)}>Enregistrer</CompactButton>}
-      </DialogFooter>
+    <ModuleDialog title="Régler ma messagerie" description="AutoZen ouvre le message dans le compte Gmail de l’école. Vous l’envoyez, puis vous le confirmez." onClose={props.onClose}>
+      <MailboxForm {...props} />
     </ModuleDialog>
   );
 }

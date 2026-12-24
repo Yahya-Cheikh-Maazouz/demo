@@ -8,14 +8,14 @@ import { IdentityForm } from "./identite-form";
 import { LabelsForm, LogoForm } from "./identite-images";
 
 /**
- * "Identité de l'auto-école": raison sociale, numbers, contacts, logo and labels, entered once by
+ * "Identité de l'auto-école": raison sociale, numbers and contacts, entered once by
  * the gérant and printed on every quote, invoice and contract. Nothing for the people without the
  * right (the API refuses them anyway). Render inside <Suspense>.
  */
 export async function IdentitySection() {
   const user = await getStaffUser();
   if (!can(user, "identite.gerer")) return null;
-  const [identity, compliance, tenant] = await Promise.all([getSchoolIdentity(), getSchoolCompliance(), getTenant()]);
+  const [identity, compliance] = await Promise.all([getSchoolIdentity(), getSchoolCompliance()]);
 
   return (
       <section id="identite" aria-labelledby="identite-titre" className="scroll-mt-24 space-y-6">
@@ -43,8 +43,16 @@ export async function IdentitySection() {
             />
           </CardBody>
         </Card>
+      </section>
+  );
+}
 
-        <div className="grid gap-6 xl:grid-cols-2">
+/** « Image & labels »: what the documents show around the identity. */
+export async function ImageSection() {
+  const [identity, tenant] = await Promise.all([getSchoolIdentity(), getTenant()]);
+  return (
+      <section id="image" aria-label="Image et labels" className="scroll-mt-24">
+        <div className="grid items-start gap-4 xl:grid-cols-2">
           <Card>
             <CardHeader
               as="h3"

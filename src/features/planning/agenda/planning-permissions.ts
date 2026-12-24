@@ -13,6 +13,8 @@ export type PlanningPermissions = {
   canCreate: boolean;
   /** « Modifier, déplacer, replanifier et remplacer un moniteur ». */
   canEdit: boolean;
+  /** « Transférer des élèves » to another instructor: the gérant (same rule in src/lib/api/transfers.ts). */
+  canTransfer: boolean;
   /** « Annuler une séance ». */
   canCancel: boolean;
   /** « Supprimer une séance créée par erreur ». */
@@ -43,6 +45,7 @@ export function planningPermissions(user: Pick<User, "permissions">): PlanningPe
     canView: can(user, "planning.voir"),
     canCreate: can(user, "planning.gerer") && canSeeStudents,
     canEdit: can(user, "planning.modifier"),
+    canTransfer: can(user, "planning.modifier") && can(user, "equipe.gerer"),
     canCancel: can(user, "planning.annuler"),
     canDelete: can(user, "planning.supprimer"),
     canPresence: can(user, "planning.presence"),

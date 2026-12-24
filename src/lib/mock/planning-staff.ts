@@ -52,6 +52,7 @@ import {
   applyMove,
   balancePillOf,
   computeBalance,
+  creditLimits,
   countsHours,
   findTenantBySlug,
   fullName,
@@ -281,10 +282,11 @@ function reservedHoursOf(lesson: Lesson, now: Date): number {
  * Financial findings of the draft (student known), P9 / V-1. What the draft changes is measured
  * against the balance (afterReservationsHours, from the API): `delta` = hours it would reserve
  * minus the hours the edited lesson already reserves, same rule as computeBalance. Only a draft
- * that books more driving hours (`delta` > 0) can be blocked, by an overdue instalment or by hours
- * not covered, unless the exception applies; an edit or a move that adds no hours never is (the
- * findings stay, as warnings). `alert`: something would block without the exception (the form
- * then offers « Autoriser la réservation malgré une alerte financière »).
+ * that books more driving hours (`delta` > 0) can be blocked, by hours not covered while the school's
+ * rules limit the student to their credit (creditLimits, as online), unless the exception applies.
+ * Everything else is a warning: an overdue instalment while the credit covers the draft, a school
+ * « sans blocage », an edit or a move that adds no hours. `alert`: something would block without the
+ * exception (the form then offers « Autoriser la réservation malgré une alerte financière »).
  */
 function financialIssues(
   t: TenantState,
@@ -306,10 +308,9 @@ function financialIssues(
 
   const due = amountDueOf(s, now);
   if (due.amount > 0) {
-    alert ||= booksMore;
     issues.push({
       kind: "financiere",
-      blocking: booksMore && !options.exception,
+      blocking: false,
       message: `Échéance en retard : ${formatCurrency(due.amount, { round: true })} à payer${due.oldestDueAt ? ` (échéance du ${formatDate(due.oldestDueAt)})` : ""}.`,
       resource: { kind: "eleve", id: s.profile.id },
       resolution: "encaisser",
@@ -318,10 +319,10 @@ function financialIssues(
   const after = balance.afterReservationsHours - delta;
   if (booksMore && after < 0) {
     // The draft makes the uncovered hours worse.
-    alert = true;
+    alert = creditLimits(t, s, balance);
     issues.push({
       kind: "financiere",
-      blocking: !options.exception,
+      blocking: alert && !options.exception,
       message: `Heures non couvertes : le solde de l'élève passerait à ${formatDuration(after)}.`,
       resource: { kind: "eleve", id: s.profile.id },
       resolution: "exception",
@@ -338,6 +339,10 @@ function financialIssues(
   }
   return { issues, alert };
 }
+
+/** The box ticked by someone who may, in a school that allows it (« Autoriser le déblocage manuel par le gérant »). */
+const exceptionGranted = (t: TenantState, draft: LessonDraft, options: { allowException: boolean }): boolean =>
+  Boolean(draft.financialException) && options.allowException && t.settings.rules.paymentControl.allowManualUnblock;
 
 type Checked = {
   r: Resolved;
@@ -436,12 +441,13 @@ function runChecks(
   };
 }
 
-function checkView(c: Checked): LessonDraftCheck {
+function checkView(t: TenantState, c: Checked): LessonDraftCheck {
   return {
     occurrences: c.occurrences.map(({ date, start, end, instructorId, vehicleId, issues }) => ({ date, start, end, instructorId, vehicleId, issues })),
     issues: c.issues,
     blocking: c.blocking,
     financialAlert: c.financialAlert,
+    exceptionAllowed: t.settings.rules.paymentControl.allowManualUnblock,
     balance: c.balance,
     resolved: {
       motifs: c.r.motifs,
@@ -483,8 +489,8 @@ export function checkLessonDraft(
   if (!resolved.ok) return resolved;
   // An exception granted earlier covered the hours booked then, not new ones: a draft that books
   // more hours needs the box ticked again by someone with "planning.exception".
-  const exception = draft.financialException && options.allowException;
-  return { ok: true, data: checkView(runChecks(t, resolved.r, now, { exception, lesson })) };
+  const exception = exceptionGranted(t, draft, options);
+  return { ok: true, data: checkView(t, runChecks(t, resolved.r, now, { exception, lesson })) };
 }
 
 function savedView(lessons: Lesson[], message: string): SavedLessons {
@@ -545,7 +551,7 @@ export function createLessonsIn(
   if (r.needs.instructor && !r.instructor) {
     return { ok: false, code: "invalide", error: "Vérifiez les champs signalés.", fieldErrors: { instructorId: "Choisissez un moniteur." } };
   }
-  const exception = draft.financialException && options.allowException;
+  const exception = exceptionGranted(t, draft, options);
   const checked = runChecks(t, r, now, { exception });
   if (checked.blocking) return blockedFailure(checked);
 
@@ -631,7 +637,7 @@ export function writeUpdateLesson(
   }
   // The exception granted at the booking does not carry over: an edit that books more hours than
   // the lesson held needs it again (financialIssues: an edit that adds none is never blocked).
-  const exception = draft.financialException && options.allowException;
+  const exception = exceptionGranted(t, draft, options);
   const checked = runChecks(t, r, now, { exception, lesson });
   if (checked.blocking) return blockedFailure(checked);
 
