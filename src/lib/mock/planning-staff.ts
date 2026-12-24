@@ -10,6 +10,7 @@
 // granted). The real API runs the checks and the inserts in one transaction.
 
 import { buildIcs } from "@/features/planning/reservations/ics";
+import { lessonPreference } from "@/lib/availability";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatTime } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime } from "@/lib/paris-time";
 import { EXAM_BLOCKED, examBlockersOf } from "@/lib/student-dossier";
@@ -412,6 +413,7 @@ function runChecks(
       instructorId: r.instructor?.id ?? null,
       vehicleId: vehicle?.id ?? null,
       issues: tagged,
+      preference: r.student && r.needs.driving ? lessonPreference(r.student.profile.availabilities, o.date, startIso, r.durationMinutes) : null,
       startMs: o.start,
       endMs: o.end,
       vehicle,
@@ -443,7 +445,7 @@ function runChecks(
 
 function checkView(t: TenantState, c: Checked): LessonDraftCheck {
   return {
-    occurrences: c.occurrences.map(({ date, start, end, instructorId, vehicleId, issues }) => ({ date, start, end, instructorId, vehicleId, issues })),
+    occurrences: c.occurrences.map(({ date, start, end, instructorId, vehicleId, issues, preference }) => ({ date, start, end, instructorId, vehicleId, issues, preference })),
     issues: c.issues,
     blocking: c.blocking,
     financialAlert: c.financialAlert,

@@ -1,6 +1,7 @@
 // Mock of the backend for the enrolment and the edition of a student's file by the staff.
 // Rights are checked by src/lib/api/gestion.ts; this file validates the data like the API will.
 
+import { DAYS, MAX_RANGES } from "@/lib/availability";
 import { GUARDIAN_QUALITIES } from "@/lib/contract-rules";
 import type {
   ActionResult,
@@ -32,8 +33,6 @@ import { cleanText, isValidTime, normalizeDate, normalizeEmail, normalizeNeph, n
 const GENDERS: StudentProfile["gender"][] = ["Femme", "Homme", "Autre"];
 const PENDING_NEPH: Array<Exclude<NephStatus, "attribue">> = ["demande_en_cours", "a_demander"];
 const STUDENT_TYPES: StudentProfile["studentType"][] = ["Particulier", "Entreprise"];
-const DAYS: Availability["day"][] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-const MAX_AVAILABILITIES = 12;
 /** Plausible ages at enrolment: the AAC starts at 15; anything outside is a typo. */
 const MIN_AGE = 14;
 const MAX_AGE = 99;
@@ -210,12 +209,12 @@ function validateStudent(
 
   const availabilities: Availability[] = [];
   const slots = Array.isArray(input.availabilities) ? input.availabilities : [];
-  if (slots.length > MAX_AVAILABILITIES) errors.availabilities = `${MAX_AVAILABILITIES} créneaux au maximum.`;
-  slots.slice(0, MAX_AVAILABILITIES).forEach((slot, index) => {
+  if (slots.length > MAX_RANGES) errors.availabilities = `${MAX_RANGES} plages au maximum.`;
+  slots.slice(0, MAX_RANGES).forEach((slot, index) => {
     const key = `availabilities.${index}`;
     const from = text(slot?.from);
     const to = text(slot?.to);
-    if (!DAYS.includes(slot?.day)) errors[`${key}.day`] = "Choisissez un jour du lundi au samedi.";
+    if (!DAYS.includes(slot?.day)) errors[`${key}.day`] = "Choisissez un jour de la semaine.";
     if (!isValidTime(from)) errors[`${key}.from`] = "Heure de début invalide (HH:MM).";
     if (!isValidTime(to)) errors[`${key}.to`] = "Heure de fin invalide (HH:MM).";
     else if (isValidTime(from) && from >= to) errors[`${key}.to`] = "La fin doit être après le début.";

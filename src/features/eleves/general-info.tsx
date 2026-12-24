@@ -6,6 +6,7 @@ import { Check, Pencil } from "lucide-react";
 import { TrainingEditButton } from "@/features/parcours/training-form";
 import { GEARBOX_META, TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
 import { compact } from "@/features/relances/compact";
+import { rangeCount, rangesByDay } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { GUARDIAN_QUALITY_LABELS } from "@/lib/contract-rules";
 import { ageAt, dayKey, formatDate, formatDuration, formatRelativeDay, formatTime, initials, maskEmail, maskPhone } from "@/lib/format";
@@ -124,10 +125,10 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
           {file.bookingControl.blocked && <p className="mt-1.5 rounded-md bg-danger-soft px-2 py-1.5 text-xs font-medium text-danger">Réservation bloquée : {file.bookingControl.reason}</p>}
         </Section>
 
-        <Section title="Disponibilités">
+        <Section title="Disponibilités" action={profile.availabilities.length > 0 && <span className="text-xs text-ink-muted">{rangeCount(profile.availabilities.length)}</span>}>
           {profile.availabilities.length === 0 ? <p className="text-[13px] text-ink-muted">À renseigner</p> : (
             <ul className="space-y-1 text-[13px]">
-              {profile.availabilities.map((a) => <li key={`${a.day}-${a.from}`} className="flex justify-between gap-2"><span className="font-semibold text-ink">{a.day}</span><span className="text-ink-muted tabular-nums">{a.from} – {a.to}</span></li>)}
+              {rangesByDay(profile.availabilities).map(({ day, labels }) => <li key={day} className="flex justify-between gap-2"><span className="font-semibold text-ink">{day}</span><span className="text-right text-ink-muted tabular-nums">{labels.join(" · ")}</span></li>)}
             </ul>
           )}
         </Section>

@@ -720,6 +720,8 @@ export type DraftOccurrence = {
   instructorId: string | null;
   vehicleId: string | null;
   issues: PlanningIssue[];
+  /** Null: no student chosen, or not a driving lesson. */
+  preference: LessonPreference | null;
 };
 
 /** Answer of checkLessonDraft: nothing is written. */
@@ -1107,10 +1109,19 @@ export type DownloadableDocument = {
   signed?: boolean;
 };
 
+/** One range of the student's usual week (local time, "HH:MM"). Rules: lib/availability.ts. */
 export type Availability = {
-  day: "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi";
+  day: "Lundi" | "Mardi" | "Mercredi" | "Jeudi" | "Vendredi" | "Samedi" | "Dimanche";
   from: string;
   to: string;
+};
+
+/** A driving lesson compared with the student's usual week: indicative, it never blocks a booking. */
+export type LessonPreference = {
+  status: "couvert" | "hors_plage" | "non_renseigne";
+  day: Availability["day"];
+  /** The student's ranges that day: « 8h – 12h ». */
+  ranges: string[];
 };
 
 /**

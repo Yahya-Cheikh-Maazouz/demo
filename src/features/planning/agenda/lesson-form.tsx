@@ -18,6 +18,7 @@ import { saveLessonFormAction } from "./actions";
 import { INITIAL_LESSON_FORM_STATE, type LessonFormState } from "./agenda-state";
 import { BalancePill } from "./balance-pill";
 import { AvailabilityFeedback, type IssueResolver } from "./lesson-form/availability";
+import { StudentPreference } from "./lesson-form/student-preference";
 import { MotifPicker } from "./lesson-form/motif-picker";
 import { SeriesFields } from "./lesson-form/series-fields";
 import { homonymIds, StudentCombobox, studentLabel } from "./lesson-form/student-combobox";
@@ -888,6 +889,7 @@ export function LessonFormDialog({ open, onClose, mode, planning, students, perm
             canCollect={permissions.canCollect}
             onResolve={resolve}
           />
+          {check && !checking && <StudentPreference occurrences={check.occurrences} />}
           {financialBlockedWithoutRight && (
             <p className="mt-1.5 text-sm text-ink-muted">
               {permissions.canException

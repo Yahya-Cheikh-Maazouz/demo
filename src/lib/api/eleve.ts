@@ -376,13 +376,16 @@ export async function markMessageRead(messageId: string): Promise<ActionResult> 
 // ---------------------------------------------------------------------------
 // Availabilities, skills record
 
-/** Indicative weekly availabilities; the agency plans the lessons with them. */
-export async function updateAvailabilities(availabilities: Availability[]): Promise<ActionResult<{ availabilities: Availability[] }>> {
+/**
+ * The student's usual week, saved as a whole; indicative, the agency plans the lessons with it.
+ * `replaces`: the week they were editing (code "modifie" when another session changed it meanwhile).
+ */
+export async function updateAvailabilities(availabilities: Availability[], replaces: Availability[]): Promise<ActionResult> {
   const { userId, tenant, now } = await context();
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return studentSpace.writeAvailabilities(userId, availabilities, now);
+  return studentSpace.writeAvailabilities(userId, availabilities, replaces, now);
 }
 
 // The starting evaluation (getStartingEvaluation, submitStartingEvaluation) is in ./evaluation.ts.

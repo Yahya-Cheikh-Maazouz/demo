@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Clock3 } from "lucide-react";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,9 +61,14 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
         title="Votre prochaine leçon commence ici."
         description="Réservez une leçon, inscrivez-vous aux cours de code et suivez tous vos rendez-vous."
         actions={
-          <Suspense fallback={<Skeleton className="h-15 w-52 rounded-2xl" />}>
-            <SecretariatPill />
-          </Suspense>
+          <>
+            <ButtonLink href="/eleve/disponibilites" variant="secondary" icon={<Clock3 className="size-4" aria-hidden />} className="self-center">
+              Mes disponibilités
+            </ButtonLink>
+            <Suspense fallback={<Skeleton className="h-15 w-52 rounded-2xl" />}>
+              <SecretariatPill />
+            </Suspense>
+          </>
         }
       />
 

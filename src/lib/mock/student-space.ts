@@ -2,6 +2,7 @@
 // Pages go through src/lib/api/eleve.ts, never this file. The starting evaluation lives in
 // evaluation.ts (src/lib/api/evaluation.ts).
 
+import { sameRanges, sortRanges, weekError } from "@/lib/availability";
 import { formatDateLong, formatTime } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
 import type { JournalEntry } from "@/lib/student-reminders";
@@ -42,7 +43,7 @@ import {
   seedRemcSkills,
   type RemcSkillsRecord,
 } from "./remc";
-import { cleanText, isValidTime } from "./validators";
+import { cleanText } from "./validators";
 
 // ---------------------------------------------------------------------------
 // Messaging
@@ -240,19 +241,22 @@ export function writeMarkMessageRead(userId: string, messageId: string, now: Dat
 // ---------------------------------------------------------------------------
 // Availabilities
 
-const DAYS: Availability["day"][] = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-
-/** Replaces the student's weekly availabilities (indicative: the agency plans with them). */
-export function writeAvailabilities(userId: string, availabilities: Availability[], now: Date): ActionResult<{ availabilities: Availability[] }> {
+/**
+ * Replaces the student's whole usual week, or nothing (indicative: the agency plans with it, no
+ * lesson, hour or invoice changes). `replaces`: the week the student was editing; code "modifie"
+ * when another session saved a different one meanwhile. Sending the recorded week again is a success.
+ */
+export function writeAvailabilities(userId: string, availabilities: Availability[], replaces: Availability[], now: Date): ActionResult {
   const { s } = studentContext(userId, now);
-  const valid =
-    availabilities.length <= 18 &&
-    availabilities.every((a) => DAYS.includes(a.day) && isValidTime(a.from) && isValidTime(a.to) && a.from < a.to) &&
-    new Set(availabilities.map((a) => `${a.day}-${a.from}`)).size === availabilities.length;
-  if (!valid) return { ok: false, code: "invalide", error: "Ces disponibilités ne sont pas valides." };
-  const sorted = [...availabilities].sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.from.localeCompare(b.from));
-  s.profile = { ...s.profile, availabilities: sorted };
-  return { ok: true, data: { availabilities: sorted } };
+  const recorded = s.profile.availabilities;
+  const error = weekError(availabilities, recorded);
+  if (error) return { ok: false, code: "invalide", error };
+  if (sameRanges(availabilities, recorded)) return { ok: true };
+  if (!sameRanges(replaces, recorded)) {
+    return { ok: false, code: "modifie", error: "Vos disponibilités ont été modifiées entre-temps depuis un autre appareil ou un autre onglet." };
+  }
+  s.profile = { ...s.profile, availabilities: sortRanges(availabilities) };
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------

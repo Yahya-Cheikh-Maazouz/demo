@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarOff } from "lucide-react";
 import { CardBody } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { cellsOf, periodsByDay, slotCount } from "@/features/disponibilites/periods";
+import { rangeCount, rangesByDay } from "@/lib/availability";
 import { getPageProfile } from "./data";
 
 function EditLink() {
@@ -18,20 +18,19 @@ function EditLink() {
 }
 
 /**
- * Summary of the weekly availabilities ("Lundi : soir"), edited on /eleve/disponibilites.
+ * Summary of the usual week ("Lundi : 8h – 12h · 17h – 19h"), edited on /eleve/disponibilites.
  * Render inside a <Card> and <Suspense>.
  */
 export async function Availabilities() {
   const { availabilities } = await getPageProfile();
-  const cells = cellsOf(availabilities);
-  const days = periodsByDay(cells);
+  const days = rangesByDay(availabilities);
 
   if (days.length === 0) {
     return (
       <CardBody className="space-y-2">
         <p className="flex items-start gap-2 text-sm text-ink-muted">
           <CalendarOff className="mt-0.5 size-4 shrink-0 text-ink-subtle" aria-hidden />
-          Aucune disponibilité enregistrée. Indiquez vos créneaux préférés pour faciliter la planification.
+          Aucune disponibilité enregistrée. Indiquez les horaires qui vous conviennent pour faciliter la planification.
         </p>
         <EditLink />
       </CardBody>
@@ -41,13 +40,13 @@ export async function Availabilities() {
   return (
     <CardBody className="space-y-3">
       <p className="text-sm font-semibold text-ink-muted">
-        {slotCount(cells.length)} par semaine
+        {rangeCount(availabilities.length)} par semaine
       </p>
       <dl className="divide-y divide-line">
-        {days.map(({ day, periods }) => (
+        {days.map(({ day, labels }) => (
           <div key={day} className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
             <dt className="font-semibold text-ink">{day}</dt>
-            <dd className="text-right text-ink-muted">{periods.map((p) => p.label).join(", ")}</dd>
+            <dd className="text-right text-ink-muted tabular-nums">{labels.join(" · ")}</dd>
           </div>
         ))}
       </dl>

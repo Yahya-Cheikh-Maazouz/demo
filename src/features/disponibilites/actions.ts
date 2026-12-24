@@ -3,35 +3,31 @@
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { getStudentProfile, updateAvailabilities } from "@/lib/api/eleve";
-import type { AvailabilityFormState } from "./action-state";
-import { cellsOf, isCellKey, rangesFor } from "./periods";
+import type { Availability } from "@/lib/types";
+import type { SaveResult } from "./week-saver";
 
-const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
+/** The arguments come from the browser: only the three texts of each range are kept, checked by the API. */
+function readWeek(value: unknown): Availability[] | null {
+  if (!Array.isArray(value)) return null;
+  const week = value.map((r) => ({ day: r?.day, from: r?.from, to: r?.to }));
+  return week.every((r) => [r.day, r.from, r.to].every((x) => typeof x === "string")) ? week : null;
+}
 
-/** Saves the checked cells of the weekly grid as time ranges (see periods.ts). */
-export async function saveAvailabilitiesAction(
-  prev: AvailabilityFormState,
-  formData: FormData,
-): Promise<AvailabilityFormState> {
-  const attempt = (prev.attempt ?? 0) + 1;
-  const cells = formData.getAll("creneau").filter(isCellKey);
-
-  let result: Awaited<ReturnType<typeof updateAvailabilities>>;
+/** Saves the signed-in student's whole usual week. `replaces`: the last week this page knows is recorded. */
+export async function saveWeekAction(week: Availability[], replaces: Availability[]): Promise<SaveResult> {
+  const next = readWeek(week);
+  const previous = readWeek(replaces);
+  if (!next || !previous) return { ok: false, message: "Ces disponibilités ne sont pas valides." };
   try {
-    // The ranges recorded until now: those the student did not touch are kept with their exact hours.
-    const { availabilities } = await getStudentProfile();
-    result = await updateAvailabilities(rangesFor(cells, availabilities));
+    const result = await updateAvailabilities(next, previous);
+    if (!result.ok) {
+      const recorded = result.code === "modifie" ? (await getStudentProfile()).availabilities : undefined;
+      return { ok: false, message: result.error, recorded };
+    }
   } catch (error) {
     unstable_rethrow(error);
-    return { status: "error", message: NETWORK_ERROR, attempt };
+    return { ok: false, message: "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez." };
   }
-  if (!result.ok) return { status: "error", message: result.error, attempt };
-
   refresh();
-  return {
-    status: "success",
-    message: "Vos disponibilités ont été enregistrées. Votre auto-école en tiendra compte pour vos prochaines leçons.",
-    cells: cellsOf(result.data.availabilities),
-    attempt,
-  };
+  return { ok: true };
 }
