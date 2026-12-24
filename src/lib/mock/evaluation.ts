@@ -999,6 +999,11 @@ export function readEvaluationStatus(tenantSlug: string, studentId: string, now:
   return statusOf(recordsOf(t, now).get(studentId)?.current ?? null);
 }
 
+/** The school locked its grid before the student's questionnaire or signature. */
+export function hasLockedGrid(tenantSlug: string, studentId: string, now: Date): boolean {
+  return recordsOf(tenantState(tenantSlug, now), now).get(studentId)?.lockedGrid !== undefined;
+}
+
 /** The signed-in student's evaluation: the questionnaire while "a_realiser", then the locked result. */
 export function readStartingEvaluation(userId: string, now: Date): StartingEvaluation {
   const { t, s } = studentContext(userId, now);

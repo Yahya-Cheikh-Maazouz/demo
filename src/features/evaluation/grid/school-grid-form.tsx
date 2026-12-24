@@ -41,6 +41,7 @@ import {
   gridResult,
   hoursRangeLabel,
   qcmFor,
+  suggestedHours,
   type GridOption,
 } from "@/lib/school-grid";
 import type { SchoolGrid, SchoolGridForm as SchoolGridFormData, TrainingGearbox } from "@/lib/types";
@@ -120,7 +121,11 @@ export function SchoolGridForm({ studentId, form, description, tablet }: SchoolG
   );
   const percent = Math.round((Math.min(step + 1, GRID_DOMAINS.length) / GRID_DOMAINS.length) * 100);
 
-  function update(next: SchoolGrid) {
+  function update(typed: SchoolGrid) {
+    // The proposed volume follows the notes and the gearbox until another one is typed.
+    const { hours } = grid.decision;
+    const follows = hours === typed.decision.hours && hours === suggestedHours(grid, automatic);
+    const next = follows ? { ...typed, decision: { ...typed.decision, hours: suggestedHours(typed, automatic) } } : typed;
     if (tablet) return tablet.onDraftChange(next);
     setOwn(next);
     if (timer.current) clearTimeout(timer.current);
@@ -135,6 +140,7 @@ export function SchoolGridForm({ studentId, form, description, tablet }: SchoolG
 
   function goTo(next: number) {
     moved.current = true;
+    if (STEPS[next] === "decision" && !grid.decision.hours) setDecision({ hours: suggestedHours(grid, automatic) });
     setCheck({ status: "idle", attempt: check.attempt });
     setStep(next);
   }
@@ -608,7 +614,6 @@ function DecisionStep({ grid, instructors, automatic, errors, set, children }: D
       <NotesField
         label="Motif obligatoire de l'exception"
         required={d.exception}
-        disabled={!d.exception}
         placeholder="Préciser la catégorie de permis, l'annulation, le permis étranger ou les heures antérieures prises en compte."
         value={d.reason}
         error={errors["decision.reason"]}
@@ -658,7 +663,7 @@ function SelectField({
           onChange={(e) => onChange(e.target.value)}
           className={inputStyles}
         >
-          <option value="">Choisir</option>
+          {(required || !value) && <option value="">Choisir</option>}
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -676,7 +681,6 @@ function NotesField({
   value,
   onChange,
   required,
-  disabled,
   error,
 }: {
   label: string;
@@ -684,7 +688,6 @@ function NotesField({
   value: string;
   onChange: (value: string) => void;
   required?: boolean;
-  disabled?: boolean;
   error?: string;
 }) {
   return (
@@ -697,7 +700,6 @@ function NotesField({
           placeholder={placeholder}
           value={value}
           required={required}
-          disabled={disabled}
           aria-describedby={describedBy}
           aria-invalid={invalid || undefined}
           onChange={(e) => onChange(e.target.value)}

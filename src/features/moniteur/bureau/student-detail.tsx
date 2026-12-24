@@ -222,7 +222,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
                 {detail.schemas.map((schema) => (
                   <li key={schema.id}>
                     <figure>
-                      <SchemaPreview schema={schema} />
+                      <SchemaPreview schema={schema} banner />
                       <figcaption className="mt-1.5 text-sm">
                         <span className="block font-semibold text-ink">{schema.title}</span>
                         {schema.caption && <span className="block text-ink-muted">{schema.caption}</span>}

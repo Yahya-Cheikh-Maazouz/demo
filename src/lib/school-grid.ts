@@ -255,7 +255,8 @@ export function emptyGrid(): SchoolGrid {
       accommodation: false,
       observations: "",
     },
-    experience: { licence: "", practice: "", vehicle: "", context: "", zone: "" },
+    // As in the client's video: « no experience » until the instructor says otherwise.
+    experience: { licence: "aucun", practice: "aucune", vehicle: "aucun", context: "aucun", zone: "non_concerne" },
     qcm: {},
     scores: {},
     notes: {},
@@ -296,6 +297,14 @@ export function gridResult(grid: SchoolGrid, automatic: boolean): SchoolGridResu
     strengths: domains.filter((d) => d.score >= 3).sort((a, b) => b.score - a.score).slice(0, 2).map((d) => d.label),
     hours: { manuelle: { ...LEVEL_HOURS[level].manuelle }, automatique: { ...LEVEL_HOURS[level].automatique } },
   };
+}
+
+/** « Volume retenu » proposed: the middle of the range, rounded down (25 à 30 h gives 27 in the client's video); "" without a gearbox. */
+export function suggestedHours(grid: SchoolGrid, automatic: boolean): string {
+  const { gearbox } = grid.decision;
+  if (gearbox !== "manuelle" && gearbox !== "automatique") return "";
+  const { min, max } = gridResult(grid, automatic).hours[gearbox];
+  return String(Math.floor((min + (max ?? min)) / 2));
 }
 
 const REQUIRED = "Champ obligatoire.";

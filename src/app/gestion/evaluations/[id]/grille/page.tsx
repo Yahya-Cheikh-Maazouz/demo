@@ -67,7 +67,7 @@ async function GridContent({ params }: { params: Params }) {
               </>
             }
           >
-            {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}, par {validation.validatedBy}. La fiche n&apos;est plus modifiable.
+            {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}, par {validation.grid.decision.validator}. La fiche n&apos;est plus modifiable.
             {evaluation.lockedGrid && ` ${student.firstName} doit encore ${evaluation.result ? "signer sa fiche" : "passer son questionnaire et signer sa fiche"} : le contrat reste verrouillé jusque-là.`}
           </Alert>
           <SchoolGridReport result={validation.result} planned={validation.grid.general.plannedGearbox} className="rounded-2xl border border-line bg-surface p-4 sm:p-6 print:border-0 print:p-0" />

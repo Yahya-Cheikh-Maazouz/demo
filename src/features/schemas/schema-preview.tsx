@@ -89,12 +89,14 @@ type SchemaPreviewProps = {
   schema: Pick<FieldSchema, "templateId" | "title" | "strokes">;
   /** Shows the legend of the tools under the drawing. */
   legend?: boolean;
+  /** A wide strip of fixed height, the drawing centred in it (Bureau, as in the client's video). */
+  banner?: boolean;
   /** Classes of the wrapper (width, margins); the drawing keeps its 8:5 ratio. */
   className?: string;
 };
 
 /** A schema with its background, strokes and an accessible name; optional legend. */
-export function SchemaPreview({ schema, legend = false, className }: SchemaPreviewProps) {
+export function SchemaPreview({ schema, legend = false, banner = false, className }: SchemaPreviewProps) {
   const described = describeStrokes(schema.strokes);
   const label = described ? `${schema.title} : ${described}` : `${schema.title} : aucun tracé`;
   return (
@@ -103,7 +105,7 @@ export function SchemaPreview({ schema, legend = false, className }: SchemaPrevi
         viewBox={SCHEMA_VIEWBOX}
         role="img"
         aria-label={label}
-        className="block aspect-[8/5] h-auto w-full overflow-hidden rounded-xl border border-line bg-subtle"
+        className={cn("block w-full overflow-hidden rounded-xl border border-line bg-subtle", banner ? "h-32" : "aspect-[8/5] h-auto")}
       >
         <title>{label}</title>
         <SchemaBackground templateId={schema.templateId} />

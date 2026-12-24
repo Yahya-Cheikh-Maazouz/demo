@@ -37,7 +37,7 @@ import type { ActionResult, DocumentStatus, Permission, RequiredDocument, User }
 import { readAllBillingDocuments } from "./administratif";
 import { fileReferenceOf, readStudentContractSummary } from "./contracts";
 import { pipelineStatusOf } from "./dashboard";
-import { readEvaluationStatus } from "./evaluation";
+import { hasLockedGrid, readEvaluationStatus } from "./evaluation";
 import { linkedParentId } from "./parent-space";
 import { pendingRequestOf, recipientsOf } from "./relances";
 import { ageOf, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, requirePiece, syncPieces, tenantState, type StudentRecord, type TenantState } from "./store";
@@ -107,6 +107,9 @@ function evaluationStep(t: TenantState, s: StudentRecord, now: Date, may: May): 
   if (status === "validee") return { ...base, detail: "Bilan final dans le livret", status: "Validée", tone: "success", done: true, actions: [{ label: "Voir le bilan", href: sheet }] };
   if (status === "signee") return { ...base, detail: "Signée par l’élève", status: "À valider", tone: "warning", actions: [{ label: "Ouvrir", href: sheet }] };
   if (status === "terminee") return { ...base, detail: "Signature de l’élève attendue", status: "À signer", tone: "warning", actions: [{ label: "Ouvrir", href: sheet }] };
+  if (hasLockedGrid(t.slug, id, now)) {
+    return { ...base, detail: "Validée et archivée · questionnaire et signature de l’élève attendus", status: "Grille validée", tone: "success", actions: [{ label: "Voir la fiche", href: may("eleves.gerer") ? grid.href : sheet }] };
+  }
 
   const booked = t.lessons.filter((l) => l.studentId === id && l.status !== "annule" && motifsOf(l).includes("evaluation")).sort((a, b) => a.start.localeCompare(b.start));
   const next = booked.find((l) => isActive(l) && l.end > now.toISOString());
@@ -244,7 +247,7 @@ export function readDossier(tenantSlug: string, studentId: string, now: Date, vi
       ? { allowed: true, reason: "Évaluation initiale validée et archivée" }
       : driven
         ? { allowed: true, reason: "Formation à la conduite déjà commencée" }
-        : { allowed: false, reason: "Évaluation initiale à valider" },
+        : { allowed: false, reason: hasLockedGrid(tenantSlug, studentId, now) ? "Évaluation validée, signature de l’élève attendue" : "Évaluation initiale à valider" },
     examBlockers: examBlockersOf(s),
   };
 }

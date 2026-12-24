@@ -1,6 +1,6 @@
 // Side panel of « Planning & préparation » (M5): the student of the lesson (filière, meeting point,
-// hours réalisées / évaluées), the preparation the tablet shows (its main action, in sight), then
-// the REMC C1–C4 levels and the last field schema to prepare it.
+// hours réalisées / évaluées), the last field schema (in sight without scrolling), the preparation
+// the tablet shows, then the REMC C1–C4 levels.
 
 import Link from "next/link";
 import { CalendarX2, ChevronRight, Clock3, MapPin, Shapes, TabletSmartphone } from "lucide-react";
@@ -109,7 +109,34 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
           )}
         </dl>
 
-        {/* The panel's main action first, in sight without scrolling: the goal shown on the tablet and the notes. */}
+        <section aria-labelledby="preparation-schema" className="mt-5 border-t border-line pt-4">
+          <PanelHeading id="preparation-schema">
+            Dernier schéma terrain{lastSchema ? ` (${formatDate(lastSchema.createdAt)})` : ""}
+          </PanelHeading>
+          {lastSchema ? (
+            <figure className="mt-2.5">
+              <SchemaPreview schema={lastSchema} legend banner />
+              <figcaption className="mt-1.5 text-sm">
+                <span className="font-semibold text-ink">{lastSchema.title}</span>
+                {lastSchema.caption && <span className="block text-ink-muted">{lastSchema.caption}</span>}
+              </figcaption>
+            </figure>
+          ) : (
+            <p className="mt-2 flex items-center gap-2 text-sm text-ink-muted">
+              <Shapes className="size-4 text-ink-subtle" aria-hidden />
+              Aucun schéma pour cet élève pour l&apos;instant.
+            </p>
+          )}
+          <Link
+            href={studentsHref({ studentId: student.id })}
+            className="az-btn -mx-3 mt-2 text-brand hover:bg-brand-soft"
+          >
+            Dossier pédagogique {deName(name)}
+            <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        </section>
+
+        {/* The goal shown on the tablet and the notes. */}
         <section aria-labelledby="preparation-form" className="mt-5 border-t border-line pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <PanelHeading id="preparation-form">Préparation de la séance</PanelHeading>
@@ -141,34 +168,6 @@ export async function PreparationPanel({ lessonId, focus, backHref }: { lessonId
           </PanelHeading>
           <RemcBars remc={student.remc} className="mt-2.5" />
         </section>
-
-        <section aria-labelledby="preparation-schema" className="mt-5 border-t border-line pt-4">
-          <PanelHeading id="preparation-schema">
-            Dernier schéma terrain{lastSchema ? ` (${formatDate(lastSchema.createdAt)})` : ""}
-          </PanelHeading>
-          {lastSchema ? (
-            <figure className="mt-2.5">
-              <SchemaPreview schema={lastSchema} legend />
-              <figcaption className="mt-1.5 text-sm">
-                <span className="font-semibold text-ink">{lastSchema.title}</span>
-                {lastSchema.caption && <span className="block text-ink-muted">{lastSchema.caption}</span>}
-              </figcaption>
-            </figure>
-          ) : (
-            <p className="mt-2 flex items-center gap-2 text-sm text-ink-muted">
-              <Shapes className="size-4 text-ink-subtle" aria-hidden />
-              Aucun schéma pour cet élève pour l&apos;instant.
-            </p>
-          )}
-          <Link
-            href={studentsHref({ studentId: student.id })}
-            className="az-btn -mx-3 mt-2 text-brand hover:bg-brand-soft"
-          >
-            Dossier pédagogique {deName(name)}
-            <ChevronRight className="size-4" aria-hidden />
-          </Link>
-        </section>
-
       </Card>
     </DetailPanel>
   );
@@ -216,7 +215,7 @@ export function PreparationPanelSkeleton() {
           <Skeleton key={i} className="h-20 rounded-2xl" />
         ))}
       </div>
-      <Skeleton className="mt-5 aspect-[8/5] w-full rounded-xl" />
+      <Skeleton className="mt-5 h-32 w-full rounded-xl" />
       <Skeleton className="mt-5 h-28 w-full rounded-xl" />
       <Skeleton className="mt-3 h-28 w-full rounded-xl" />
       <Skeleton className="mt-3 h-(--button-height) w-full rounded-xl" />
