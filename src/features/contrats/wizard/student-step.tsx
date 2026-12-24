@@ -1,6 +1,6 @@
 "use client";
 
-// Step 1 « Élève »: the candidate as the contract prints it (taken from the file, read-only, the
+// Step 1 « Dossier & Éval. », first screen: the candidate as the contract prints it (taken from the file, read-only, the
 // sensitive values masked), then what the contract still needs, completed here and saved into the
 // student's file (lieu de naissance, NEPH or its status, address, legal guardian of a minor).
 
@@ -176,11 +176,11 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
   ];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Outside the form: « Modifier la formation » opens a dialog with its own form. */}
       <SubSection
         title="Formation"
-        description="Reprise du profil de formation de l'élève : elle décide des formules proposées à l'étape 3."
+        description="Reprise du profil de formation de l'élève : elle décide des formules proposées à l'étape 2."
         aside={trainingEdit}
       >
         <ValueList
@@ -197,10 +197,10 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
             },
             { label: "Boîte de vitesses", value: contract.training.gearbox === "automatique" ? "Automatique (B78)" : "Manuelle" },
           ]}
-          className="sm:grid-cols-3"
+          className="@md:grid-cols-3"
         />
       </SubSection>
-      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-8" noValidate>
+      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
         <input type="hidden" name="contractId" value={contract.id} />
         <ActionMessage state={state} alertRef={alertRef} />
 
@@ -213,7 +213,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
           <ValueList items={identity} />
 
           {canChange ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 @lg:grid-cols-2">
               <TextInput
                 name="birthPlace"
                 label="Lieu de naissance"
@@ -270,7 +270,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
             <fieldset className="space-y-3">
               <legend className="text-sm font-semibold text-ink">Adresse de l&apos;élève</legend>
               <input type="hidden" name="addressShown" value="1" />
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)]">
+              <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)]">
                 <TextInput
                   name="address.line1"
                   label="Adresse"
@@ -359,7 +359,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
                     Même adresse que l&apos;élève
                   </label>
                   {!gSame && (
-                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)]">
+                    <div className="grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)]">
                       <TextInput
                         name="legalGuardian.address.line1"
                         label="Adresse du représentant"
@@ -420,7 +420,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
                     ]}
                   />
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3 @lg:grid-cols-2">
                     <TextInput
                       name="legalGuardian.phone"
                       label="Téléphone"

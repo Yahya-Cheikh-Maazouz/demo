@@ -37,6 +37,8 @@ import {
   type ReminderSimulation,
   type StudentFollowUp,
 } from "@/lib/student-reminders";
+import { acceptsChannel } from "@/lib/student-contact";
+import { CLAIM_CHANNEL_LABELS, publicPieceLabel, type ClaimChannel } from "@/lib/student-dossier";
 import type { ActionResult, Balance, BillingDocument } from "@/lib/types";
 import { readAllBillingDocuments } from "./administratif";
 import { readStudentContractSummary } from "./contracts";
@@ -44,8 +46,9 @@ import { DEFAULT_TENANT_SLUG } from "./data";
 import { readDashboardOverdueInvoices } from "./dashboard";
 import { readEvaluationStatus, readQuotableEvaluationAttempt } from "./evaluation";
 import { linkedParentId, pushGuardianMessage } from "./parent-space";
-import { ageAt, computeBalance, findTenantBySlug, fullName, isActive, logAudit, nextId, tenantState, type StudentRecord, type TenantState } from "./store";
+import { ageAt, computeBalance, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, tenantState, type StudentRecord, type TenantState } from "./store";
 import { writeStaffMessageToStudent } from "./student-space";
+import { normalizePhone } from "./validators";
 
 // ---------------------------------------------------------------------------
 // State
@@ -122,6 +125,8 @@ type Motive = {
   triggerAt: Date;
   /** What the message lists. */
   elements: string[];
+  /** The documents it asks for, by id. */
+  pieces?: string[];
   amount?: number;
   date?: string;
   hours?: number;
@@ -192,7 +197,7 @@ function motivesOf({ t, now, overdue, quotes }: Facts, s: StudentRecord, rules: 
     const since = documents.map((d) => d.checkedAt ?? d.requestedAt ?? enrolledAt).sort()[0];
     found.push({
       reason: "pieces", label: plural(documents.length, "pièce manquante", "pièces manquantes"),
-      elements: documents.map((d) => (d.status === "refuse" ? `${d.label} (à remplacer)` : d.label)), triggerAt: later(since, days("pieces"), fromHour),
+      elements: documents.map((d) => (d.status === "refuse" ? `${publicPieceLabel(d)} (à corriger)` : publicPieceLabel(d))), pieces: documents.map((d) => d.id), triggerAt: later(since, days("pieces"), fromHour),
     });
   }
   if (!s.profile.neph) found.push({ reason: "neph", label: "NEPH manquant", elements: ["Numéro NEPH"], triggerAt: later(enrolledAt, days("neph"), fromHour) });
@@ -231,27 +236,35 @@ function emailProblem(email: string | null | undefined): string | null {
   return FICTITIOUS.test(email) ? "Adresse e-mail fictive" : null;
 }
 
+const phoneProblem = (phone: string | null | undefined): string | null =>
+  !phone?.trim() ? "Numéro de téléphone manquant" : normalizePhone(phone) ? null : "Numéro de téléphone invalide";
+
 /**
  * Who receives the message. A minor's reminders go to the student and the legal guardian; what only
  * the guardian may sign (contract, avenant, quote) goes to the guardian alone. Someone who cannot
  * be reached stays in the list with the reason: never replaced silently, never counted as sent.
  */
-export function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | "email", now: Date): { recipients: ReminderRecipient[]; problem: string | null } {
+export function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | ClaimChannel, now: Date): { recipients: ReminderRecipient[]; problem: string | null } {
   const { profile: p } = s;
+  const refused = (c: ClaimChannel, label: string) => (acceptsChannel(p, c) ? null : `${label} par l’élève : canal à modifier dans sa fiche`);
+  const reach = (x: { email: string; phone: string }): Pick<ReminderRecipient, "address" | "problem"> =>
+    channel === "sms" ? { address: x.phone || null, problem: phoneProblem(x.phone) } : { address: x.email || null, problem: emailProblem(x.email) };
   const student: ReminderRecipient = {
-    role: "eleve", name: fullName(p), address: channel === "email" ? p.email : null,
-    problem: channel === "email" ? emailProblem(p.email) : p.email ? null : "Compte élève non relié : adresse e-mail manquante",
+    role: "eleve", name: fullName(p),
+    ...(channel === "interne" ? { address: null, problem: p.email ? null : "Compte élève non relié : adresse e-mail manquante" } : reach(p)),
   };
+  // Their own choice, not their guardian's. A message inside the student's space is not a push notification: never refused.
+  if (channel !== "interne") student.problem ??= channel === "sms" ? refused("sms", "SMS refusé") : refused("email", "E-mail refusé");
   if (!/^\d{4}-\d{2}-\d{2}/.test(p.birthDate ?? "")) return { recipients: [], problem: "Date de naissance à renseigner : elle détermine les destinataires." };
   let recipients = [student];
   if (ageAt(p.birthDate, now) < 18) {
     const g = p.legalGuardian;
     const guardian: ReminderRecipient = {
-      role: "representant_legal", name: g?.name || "Représentant légal", address: channel === "email" ? (g?.email ?? null) : null,
-      problem: !g ? "Représentant légal à renseigner" : channel === "email" ? emailProblem(g.email) : linkedParentId(t.slug, s, now) ? null : "Compte parent non relié",
+      role: "representant_legal", name: g?.name || "Représentant légal",
+      ...(!g ? { address: null, problem: "Représentant légal à renseigner" } : channel === "interne" ? { address: null, problem: linkedParentId(t.slug, s, now) ? null : "Compte parent non relié" } : reach(g)),
     };
     const guardianOnly = reasons.length > 0 && reasons.every((r) => r === "contrat" || r === "avenant" || r === "devis");
-    const sameAddress = channel === "email" && guardian.address && guardian.address.toLowerCase() === p.email.toLowerCase();
+    const sameAddress = guardian.address !== null && guardian.address.toLowerCase() === student.address?.toLowerCase();
     recipients = guardianOnly || sameAddress ? [guardian] : [student, guardian];
   }
   return { recipients, problem: recipients.every((r) => r.problem) ? recipients.map((r) => r.problem).join(" · ") : null };
@@ -310,6 +323,8 @@ function scenariosOf(facts: Facts, s: StudentRecord, rules: ReminderRules, slot:
     if (!step) return { ...base, state: "terminee" };
     if (step.at >= endOfDay) return { ...base, state: postponedUntil && step.at <= nextDaySlot(rules, slot) ? "reportee" : "plus_tard" };
     if (group === "evaluation") return { ...base, state: "decision", problem: "Évaluation" };
+    // A minor's call goes to the guardian.
+    if (step.kind === "appel" && !acceptsChannel(s.profile, "telephone") && ageAt(s.profile.birthDate, now) >= 18) return { ...base, state: "decision", problem: "Appel refusé par l’élève" };
     if (step.kind === "appel") return { ...base, state: "appel" };
     if (emailToday) return { ...base, state: "reportee" };
     emailToday = true;
@@ -689,6 +704,8 @@ export function writeDraft(
     id, date: now.toISOString(), category: "Relance", reason: motives[0].reason, origin: "automatique", label: summaryOf(scenario), channel: "E-mail", author: actor,
     result: DELIVERY_LABELS[delivery], delivery, message: `${subject}\n\n${body}`, recipients: recipients.map((r) => ({ ...r, result: r.problem ?? "À transmettre" })),
   };
+  const pieces = motives.flatMap((m) => m.pieces ?? []);
+  if (pieces.length > 0) entry.request = { pieces, channel: entry.channel, external: "a_confirmer", published: false, remindAt: null };
   const known = journal.findIndex((e) => e.id === id);
   if (known >= 0) journal[known] = entry;
   else journal.unshift(entry);
@@ -705,12 +722,20 @@ export function writeTransmitted(tenantSlug: string, studentId: string, draftId:
   const s = t.students.get(studentId);
   const entry = s?.journal?.find((e) => e.id === draftId);
   if (!s || !entry) return OUTDATED;
-  if (isEffectiveContact(entry)) return { ok: true };
-  if (entry.delivery !== "ouvert") return { ok: false, code: "non_ouvert", error: "Ouvrez d'abord le message dans votre messagerie." };
+  const { request } = entry;
+  // Already in the student's space: the same request, which keeps its date and counts once.
+  const alsoPublished = request?.published === true && request.external === "a_confirmer";
+  if (isEffectiveContact(entry) && !alsoPublished) return { ok: true };
+  if (entry.delivery !== "ouvert" && !alsoPublished) return { ok: false, code: "non_ouvert", error: "Ouvrez d'abord le message dans votre messagerie." };
   const missed = entry.recipients?.some((r) => r.problem) ?? false;
   entry.delivery = missed ? "partiel" : "transmis";
   entry.result = DELIVERY_LABELS[entry.delivery];
-  entry.date = now.toISOString();
+  if (!alsoPublished) entry.date = now.toISOString();
+  if (request) {
+    request.external = "transmis";
+    entry.channel = request.channel;
+    if (request.remindAt && !alsoPublished) request.remindAt = reminderDay(now);
+  }
   entry.author = actor;
   entry.comment = via;
   entry.recipients = entry.recipients?.map((r) => ({ ...r, result: r.problem ? `Non transmis · ${r.problem}` : "Transmis" }));
@@ -720,7 +745,7 @@ export function writeTransmitted(tenantSlug: string, studentId: string, draftId:
     delete record.draft;
     delete record.postponedUntil;
   }
-  logAudit(t, actor, "eleves", `Relance transmise à ${fullName(s.profile)} · ${entry.label} · E-mail`, now);
+  logAudit(t, actor, "eleves", `Relance transmise à ${fullName(s.profile)} · ${entry.label} · ${entry.channel}`, now);
   return { ok: true };
 }
 
@@ -729,6 +754,13 @@ export function writeNotTransmitted(tenantSlug: string, studentId: string, draft
   const t = tenantState(tenantSlug, now);
   const entry = t.students.get(studentId)?.journal?.find((e) => e.id === draftId);
   const record = Object.values(stateOf(t).cases).find((c) => c.draft?.id === draftId);
+  if (entry && isPendingRequest(entry)) {
+    entry.request!.external = "non_transmis";
+    entry.comment = error ?? undefined;
+    if (entry.request!.published) entry.result = `Publiée dans l'espace · ${entry.request!.channel} non envoyé`;
+    else Object.assign(entry, { delivery: "echec", result: error ? DELIVERY_LABELS.echec : "Non envoyée" });
+    return { ok: true };
+  }
   if (!entry || !record?.draft || isEffectiveContact(entry)) return OUTDATED;
   record.draft.delivery = entry.delivery = error ? "echec" : "a_transmettre";
   record.draft.error = entry.comment = error ?? undefined;
@@ -867,9 +899,63 @@ export function writeManualReminder(tenantSlug: string, studentId: string, actor
     id, date: now.toISOString(), category: "Relance", reason: draft.reasons[0], origin: "manuelle", label: "Relance manuelle", channel: "Messagerie interne", author: actor,
     result: DELIVERY_LABELS[delivery], delivery, message, recipients: draft.recipients.map((r) => ({ ...r, result: r.problem ? `Non transmis · ${r.problem}` : "Transmis" })),
   };
+  if (draft.reasons.includes("pieces")) {
+    const pieces = s.requiredDocuments.filter((d) => d.status === "manquant" || d.status === "refuse").map((d) => d.id);
+    entry.request = { pieces, channel: entry.channel, external: "transmis", published: true, remindAt: null };
+  }
   journalOf(s).unshift(entry);
   logAudit(t, actor, "eleves", `Relance manuelle transmise à ${fullName(s.profile)} · Messagerie interne`, now);
   return { ok: true, data: { entry } };
+}
+
+// ---------------------------------------------------------------------------
+// « Réclamer » from the administrative file
+
+/** « J+3 », in the morning. */
+const reminderDay = (now: Date) => parisTime(now, 3, 9).toISOString();
+const isPendingRequest = (e: JournalEntry) => e.id.startsWith("demande-") && e.request?.external === "a_confirmer";
+export const pendingRequestOf = (s: StudentRecord): JournalEntry | null => s.journal?.find(isPendingRequest) ?? null;
+
+export type PieceRequestInput = { requestId: string; channel: ClaimChannel; pieces: string[]; subject: string; message: string; portal: boolean; remind: boolean };
+
+/**
+ * « Envoyer la demande »: writes the request, puts it in the student's space when they have one, and
+ * leaves the SMS or the e-mail to be confirmed by whoever sends it. The documents are checked again
+ * here: only what is still awaited can be asked for. The same `requestId` never writes twice.
+ */
+export function writePieceRequest(tenantSlug: string, studentId: string, actor: string, input: PieceRequestInput, now: Date): ActionResult<{ entryId: string; created: boolean; to: string[] }> {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s || s.profile.archived) return NOT_FOUND;
+  if (!/^[\w-]{8,64}$/.test(input.requestId) || !(input.channel in CLAIM_CHANNEL_LABELS) || !Array.isArray(input.pieces)) return { ok: false, code: "invalide", error: "Rechargez la page avant d'envoyer." };
+  const id = `demande-${input.requestId}`;
+  if (s.journal?.some((e) => e.id === id)) return { ok: true, data: { entryId: id, created: false, to: [] } };
+  if (pendingRequestOf(s)) return { ok: false, code: "en_attente", error: "Une demande attend votre réponse : indiquez d'abord si elle est partie." };
+  const asked = s.requiredDocuments.filter((d) => input.pieces.includes(d.id) && (d.status === "manquant" || d.status === "refuse"));
+  if (asked.length === 0 || asked.length !== new Set(input.pieces).size) return { ok: false, code: "perimee", error: "La liste des pièces a changé. Vérifiez le message, puis recommencez." };
+  const message = input.message.trim().replace(/\r\n?/g, "\n");
+  const subject = input.subject.trim();
+  if (!message || message.length > 2000) return { ok: false, code: "invalide", error: "Le message doit contenir de 1 à 2 000 caractères." };
+  if (!subject || subject.length > 120 || /[\r\n]/.test(subject)) return { ok: false, code: "invalide", error: "L'objet doit contenir de 1 à 120 caractères." };
+  const { recipients, problem } = recipientsOf(t, s, ["pieces"], input.channel, now);
+  if (problem) return { ok: false, code: "destinataire", error: problem };
+
+  let published = false;
+  if (input.portal && findUserById(studentId)) published = writeStaffMessageToStudent(tenantSlug, studentId, { subject, body: message }, now).ok;
+  if (input.portal && linkedParentId(tenantSlug, s, now)) {
+    pushGuardianMessage(t, s, { subject, body: message, direction: "recu" }, now);
+    published = true;
+  }
+  const channel = CLAIM_CHANNEL_LABELS[input.channel];
+  journalOf(s).unshift({
+    id, date: now.toISOString(), category: "Relance", reason: "pieces", origin: "manuelle", author: actor, message: input.channel === "email" ? `${subject}\n\n${message}` : message,
+    label: asked.length === 1 ? `Pièce réclamée · ${publicPieceLabel(asked[0])}` : `${asked.length} pièces réclamées`,
+    channel: published ? "Espace élève" : channel, delivery: published ? "partiel" : "ouvert", result: published ? `Publiée dans l'espace · ${channel} à confirmer` : `${channel} préparé · À confirmer`,
+    recipients: recipients.map((r) => ({ ...r, result: r.problem ?? "À transmettre" })),
+    request: { pieces: asked.map((d) => d.id), channel, external: "a_confirmer", published, remindAt: input.remind ? reminderDay(now) : null },
+  });
+  logAudit(t, actor, "eleves", `${fullName(s.profile)} · Demande de pièces préparée · ${channel}`, now);
+  return { ok: true, data: { entryId: id, created: true, to: recipients.flatMap((r) => (r.problem || !r.address ? [] : [r.address])) } };
 }
 
 export function writeReplyHandled(tenantSlug: string, replyId: string, actor: string, now: Date): ActionResult {

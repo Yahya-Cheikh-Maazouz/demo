@@ -1,13 +1,12 @@
 "use client";
 
-// Step 5 « Contrôle »: the school's mentions taken from the Réglages (a missing one blocks the
+// Step 4 « Conformité »: the school's mentions taken from the Réglages (a missing one blocks the
 // « Auto-école » rubric, with a link to complete it), the reminder of an hours gap kept, the mode
-// of conclusion (decides the 14-day withdrawal clause) and the special conditions. Then « Passer à
-// la signature » (only at 100 %: the content is frozen) or, once frozen, « Revenir au brouillon ».
+// of conclusion (decides the 14-day withdrawal clause) and the special conditions.
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Building2, CircleAlert, CircleCheck, Home, Laptop, Lock, TriangleAlert, Undo2 } from "lucide-react";
+import { Building2, CircleAlert, CircleCheck, Home, Laptop, TriangleAlert, Undo2 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,10 +16,10 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { CONCLUSION_MODE_LABELS, CONCLUSION_MODES, withdrawalApplies } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
-import type { ContractConclusionMode, ContractDetail, ContractMention, TrainingContract } from "@/lib/types";
+import type { ContractConclusionMode, ContractMention, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
-import { revertToDraftAction, saveControlStepAction, submitForSignatureAction } from "../actions";
-import { contractHref, rubricAnchor } from "../meta";
+import { revertToDraftAction, saveControlStepAction } from "../actions";
+import { rubricAnchor } from "../meta";
 import { ActionMessage, ChoiceCards, StepActions, useFocusOnError } from "./form-bits";
 import { SubSection } from "./step-frame";
 
@@ -37,7 +36,6 @@ const MAX_CONDITIONS = 2000;
 type ControlStepProps = {
   contract: TrainingContract;
   mentions: ContractMention[];
-  can: ContractDetail["can"];
   editable: boolean;
   previousHref: string | null;
 };
@@ -46,8 +44,8 @@ function MentionList({ mentions }: { mentions: ContractMention[] }) {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
       {mentions.map((m) => (
-        <li key={m.key} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
-          <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink sm:w-60">
+        <li key={m.key} id={`mention-${m.key}`} className="flex scroll-mt-24 flex-col gap-0.5 px-3.5 py-2.5 target:bg-warning-soft @lg:flex-row @lg:items-start @lg:gap-4">
+          <p className="flex shrink-0 items-center gap-2 text-sm font-semibold text-ink @lg:w-60">
             {m.ok ? (
               <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
             ) : m.required ? (
@@ -58,7 +56,7 @@ function MentionList({ mentions }: { mentions: ContractMention[] }) {
             {m.label}
             {!m.required && <span className="text-xs font-medium text-ink-subtle">(facultatif)</span>}
           </p>
-          <div className="min-w-0 flex-1 pl-6 sm:pl-0">
+          <div className="min-w-0 flex-1 pl-6 @lg:pl-0">
             {m.ok ? (
               <p className="text-sm break-words text-ink-muted">
                 <span className="sr-only">Renseigné : </span>
@@ -79,7 +77,7 @@ function MentionList({ mentions }: { mentions: ContractMention[] }) {
   );
 }
 
-export function ControlStep({ contract, mentions, can, editable, previousHref }: ControlStepProps) {
+export function ControlStep({ contract, mentions, editable, previousHref }: ControlStepProps) {
   const [state, formAction] = useActionState(saveControlStepAction, INITIAL_CONTRACT_STATE);
   const { formRef, alertRef } = useFocusOnError(state);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
@@ -89,7 +87,7 @@ export function ControlStep({ contract, mentions, can, editable, previousHref }:
   const gap = contract.hoursGap;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <SubSection
         id={rubricAnchor("auto_ecole")}
         title="Mentions de l'auto-école"
@@ -115,7 +113,7 @@ export function ControlStep({ contract, mentions, can, editable, previousHref }:
         </Alert>
       )}
 
-      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-8" noValidate>
+      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
         <input type="hidden" name="contractId" value={contract.id} />
         <ActionMessage state={state} alertRef={alertRef} />
         <SubSection id={rubricAnchor("controle")} title="Conditions du contrat">
@@ -162,76 +160,9 @@ export function ControlStep({ contract, mentions, can, editable, previousHref }:
             )}
           </Field>
         </SubSection>
-        {editable && <StepActions previousHref={previousHref} next="signatures" />}
+        {editable && <StepActions previousHref={previousHref} next="validation" />}
       </form>
-
-      <SignatureGate contract={contract} can={can} />
     </div>
-  );
-}
-
-/** « Passer à la signature » (100 % only), or the frozen state with « Revenir au brouillon ». */
-export function SignatureGate({ contract, can }: { contract: TrainingContract; can: ContractDetail["can"] }) {
-  const [state, formAction] = useActionState(submitForSignatureAction, INITIAL_CONTRACT_STATE);
-  const incomplete = contract.completeness.rubrics.filter((r) => r.applicable && !r.complete);
-
-  if (contract.status === "a_signer") {
-    return (
-      <section aria-labelledby="contrat-fige-titre" className="rounded-2xl border border-info/25 bg-info-soft p-4 sm:p-5">
-        <div className="flex gap-3">
-          <Lock className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <h3 id="contrat-fige-titre" className="font-bold text-ink">
-              Contenu figé pour la signature
-            </h3>
-            <p className="mt-0.5 text-sm text-ink-muted">
-              {contract.submittedAt ? `Depuis le ${formatDate(contract.submittedAt)} à ${formatTime(contract.submittedAt)}. ` : ""}
-              Pour corriger le contrat, revenez au brouillon : les signatures déjà recueillies seront effacées.
-            </p>
-            {can.revert && <RevertButton contractId={contract.id} signed={contract.signers.filter((s) => s.signature).length} className="mt-3" />}
-          </div>
-        </div>
-      </section>
-    );
-  }
-  if (contract.status !== "brouillon") return null;
-
-  return (
-    <section aria-labelledby="passer-signature-titre" className="rounded-2xl border border-line bg-subtle/50 p-4 sm:p-5">
-      <h3 id="passer-signature-titre" className="text-lg font-bold text-ink">
-        Passer à la signature
-      </h3>
-      {contract.completeness.complete ? (
-        <p className="mt-1 text-sm text-ink-muted">
-          Le contrat est complet. Le passer à la signature fige son contenu (élève, représentant, évaluation, mentions) et ouvre les signatures. Enregistrez
-          d&apos;abord vos derniers changements.
-        </p>
-      ) : (
-        <div className="mt-1 space-y-2 text-sm text-ink-muted">
-          <p>La signature s&apos;ouvre quand le contrat est complet à 100 % (aujourd&apos;hui {contract.completeness.percent} %). Reste à compléter :</p>
-          <ul className="flex flex-wrap gap-2">
-            {incomplete.map((r) => (
-              <li key={r.id}>
-                <Link
-                  href={contractHref(contract.id, r.step, rubricAnchor(r.id))}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-warning/30 bg-warning-soft px-3 text-sm font-semibold text-warning hover:underline"
-                >
-                  <CircleAlert className="size-4" aria-hidden />
-                  {r.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <form action={formAction} className="mt-4 space-y-3">
-        <input type="hidden" name="contractId" value={contract.id} />
-        <ActionMessage state={state} />
-        <SubmitButton disabled={!can.submit} icon={<ArrowRight className="size-4" aria-hidden />}>
-          Passer à la signature
-        </SubmitButton>
-      </form>
-    </section>
   );
 }
 

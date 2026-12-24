@@ -16,7 +16,7 @@ import type { PieceVersion } from "@/lib/types";
 
 type Sending = { file: File; version: string; percent: number | null; error: string | null };
 
-export function FileActions({ studentId, documentId, label, current, download, locked, why, className }: {
+export function FileActions({ studentId, documentId, label, current, download, locked, why, depositOnly = false, className }: {
   studentId: string;
   documentId: string;
   label: string;
@@ -27,6 +27,8 @@ export function FileActions({ studentId, documentId, label, current, download, l
   /** Why no file can be sent; null: it can. Undefined: the reader may not send any. */
   locked: string | null | undefined;
   why: string;
+  /** « Déposer » alone, as on the lines of the administrative file. */
+  depositOnly?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -71,6 +73,7 @@ export function FileActions({ studentId, documentId, label, current, download, l
     router.refresh();
   }
 
+  const verb = depositOnly ? "Déposer" : "Téléverser";
   const busy = sending !== null && sending.error === null;
   return (
     <>
@@ -83,12 +86,12 @@ export function FileActions({ studentId, documentId, label, current, download, l
               e.target.value = "";
               if (file) send(file, crypto.randomUUID());
             }} />
-            <CompactButton small disabled={busy} aria-disabled={locked !== null || undefined} title={locked ?? `Téléverser : ${label}`} aria-label={`Téléverser : ${label}`} className={cn(locked !== null && "opacity-50")} onClick={() => (locked !== null ? setNote(locked) : input.current?.click())}>
-              <Upload className="size-3.5" aria-hidden />Téléverser
+            <CompactButton small disabled={busy} aria-disabled={locked !== null || undefined} title={locked ?? `${verb} : ${label}`} aria-label={`${verb} : ${label}`} className={cn(locked !== null && "opacity-50")} onClick={() => (locked !== null ? setNote(locked) : input.current?.click())}>
+              {!depositOnly && <Upload className="size-3.5" aria-hidden />}{verb}
             </CompactButton>
           </>
         )}
-        {download
+        {depositOnly ? null : download
           ? <a href={download.href} download title={`Télécharger : ${download.name}`} aria-label={`Télécharger : ${label} (${download.name})`} className={compact("white", true)}><Download className="size-3.5" aria-hidden />Télécharger</a>
           : <CompactButton small aria-disabled title={why} aria-label={`Télécharger : ${label}. ${why}`} className="opacity-50" onClick={() => setNote(why)}><Download className="size-3.5" aria-hidden />Télécharger</CompactButton>}
       </span>

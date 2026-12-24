@@ -27,7 +27,7 @@ import { contractDocumentHref, contractHref, CONTRACT_STATUS_META } from "../met
 import { SealSummary } from "../signature/seal-summary";
 import { SignedSignature } from "../signature/signed-signature";
 import { SignerCard } from "../signature/signer-card";
-import { InPersonSignatureForm, RemoteRequestForm } from "../wizard/signer-forms";
+import { ClientSignatureForms, InPersonSignatureForm } from "../wizard/signer-forms";
 import { CancelAmendmentButton, RevertAmendmentButton } from "./amendment-controls";
 import { AmendmentForm } from "./amendment-form";
 import { DeltaPreview } from "./delta-preview";
@@ -76,7 +76,8 @@ function frozenPreview(amendment: ContractAmendment, base: AmendmentBase) {
 }
 
 /** The signers of an avenant to sign: the school's card needs « contrats.signer ». */
-function AmendmentSigners({ contractId, amendment, manage, signSchool }: { contractId: string; amendment: ContractAmendment; manage: boolean; signSchool: boolean }) {
+function AmendmentSigners({ contract, amendment, manage, signSchool }: { contract: TrainingContract; amendment: ContractAmendment; manage: boolean; signSchool: boolean }) {
+  const last = amendment.signers.filter((s) => !s.signature).length === 1;
   return (
     <div className="space-y-4">
       {amendment.signers.map((signer) => {
@@ -90,7 +91,7 @@ function AmendmentSigners({ contractId, amendment, manage, signSchool }: { contr
         if (signer.role === "etablissement") {
           return signSchool ? (
             <SignerCard key={signer.role} signer={signer}>
-              <InPersonSignatureForm contractId={contractId} signer={signer} amendmentId={amendment.id} />
+              <InPersonSignatureForm contractId={contract.id} signer={signer} last={last} amendmentId={amendment.id} />
             </SignerCard>
           ) : (
             <SignerCard key={signer.role} signer={signer} muted>
@@ -107,10 +108,7 @@ function AmendmentSigners({ contractId, amendment, manage, signSchool }: { contr
         return (
           <SignerCard key={signer.role} signer={signer} muted={!manage}>
             {manage ? (
-              <div className="space-y-4">
-                <InPersonSignatureForm contractId={contractId} signer={signer} amendmentId={amendment.id} />
-                <RemoteRequestForm contractId={contractId} signer={signer} amendmentId={amendment.id} />
-              </div>
+              <ClientSignatureForms contract={contract} signer={signer} last={last} amendment={amendment} />
             ) : (
               <p className="text-sm text-ink-muted">Signature en attente.</p>
             )}
@@ -207,7 +205,7 @@ function CurrentAmendment({
           <h3 id="avenant-signataires" className="text-lg font-bold tracking-[-0.01em] text-ink">
             Signataires ({amendment.signers.length})
           </h3>
-          <AmendmentSigners contractId={contract.id} amendment={amendment} manage={manage} signSchool={signSchool} />
+          <AmendmentSigners contract={contract} amendment={amendment} manage={manage} signSchool={signSchool} />
         </section>
         {manage && (
           <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -275,7 +273,7 @@ function ContractRecap({ contract, base, currentId }: { contract: TrainingContra
     { label: "Formule", value: contract.formula?.name ?? "—" },
     { label: "Heures de conduite", value: formatHours(base.hours) },
     { label: "Total TTC", value: euros(base.total) },
-    { label: "Reste à payer", value: base.remaining.count > 0 ? `${euros(base.remaining.amount)} · ${base.remaining.count} échéance${base.remaining.count > 1 ? "s" : ""}` : "Tout est réglé" },
+    { label: contract.reschedulable?.depositInvoiced ? "Reste à payer, hors acompte facturé" : "Reste à payer", value: base.remaining.count > 0 ? `${euros(base.remaining.amount)} · ${base.remaining.count} échéance${base.remaining.count > 1 ? "s" : ""}` : "Tout est réglé" },
   ];
   return (
     <aside aria-label="Contrat et avenants" className="space-y-4 lg:sticky lg:top-24">

@@ -1,3 +1,4 @@
+import { publicPieceLabel } from "@/lib/student-dossier";
 import type { Balance, DashboardPendingCollection, StudentDirectoryRow } from "@/lib/types";
 import { readProspects } from "./administratif";
 import { fileReferenceOf } from "./contracts";
@@ -20,7 +21,7 @@ function prospectRow(p: ReturnType<typeof readProspects>[number], showFinances: 
     documents: { total: 0, validated: 0, toReview: 0, missing: 0, refused: 0 },
     nextLesson: null, archived: false, isNew: false,
     contract: { state: "a_creer", contractId: null, reference: p.quote, completeness: null, submittedAt: null, pendingAmendment: null },
-    prospect: true, inactive: false, fileReference: null, pipeline: "prospect", lastLessonAt: null, readyForExam: false,
+    prospect: true, inactive: false, markedActive: false, fileReference: null, pipeline: "prospect", lastLessonAt: null, readyForExam: false,
     completedHours: 0, packageHours: null, amountDue: showFinances ? 0 : null, overdue: false, financer: "Personnel",
     blockers: ["NEPH manquant"],
     followUp: { motives: [], paused: false, last: null, next: null }, actionCount: 0,
@@ -29,8 +30,9 @@ function prospectRow(p: ReturnType<typeof readProspects>[number], showFinances: 
 
 /** Left to pay, in euros: the « Solde » of the list. `overdue`: the part past its due date. */
 function dueOf(student: StudentRecord, balance: Balance, collection: DashboardPendingCollection | undefined) {
-  // Without a schedule the package itself carries the outstanding amount.
-  const unscheduled = student.installments.length ? 0 : remainingPackageAmount(student, balance);
+  // Without a schedule the package itself carries the outstanding amount, once something was paid on
+  // it: a student just enrolled, with no contract, owes nothing.
+  const unscheduled = student.installments.length || balance.paidAmount === 0 ? 0 : remainingPackageAmount(student, balance);
   return { left: (collection?.left ?? 0) + unscheduled, overdue: collection?.overdue ?? 0 };
 }
 
@@ -64,6 +66,7 @@ export function readStudentDirectory(tenant: string, now: Date, showFinances: bo
       ...row,
       prospect: false,
       inactive: Boolean(student.inactive),
+      markedActive: Boolean(student.markedActive),
       fileReference: fileReferenceOf(t, row.id),
       gearbox: profile.gearbox,
       pipeline: pipelineStatusOf(t, student, studentLessons, now),
@@ -76,7 +79,7 @@ export function readStudentDirectory(tenant: string, now: Date, showFinances: bo
       financer: profile.financer || "Personnel",
       blockers: [
         ...(row.neph ? [] : ["NEPH manquant"]),
-        ...student.requiredDocuments.filter((d) => d.status === "en_verification").map((d) => `${d.label} à contrôler`),
+        ...student.requiredDocuments.filter((d) => d.status === "en_verification").map((d) => `${publicPieceLabel(d)} à contrôler`),
         ...(bookingControlOf(t, student, now, balance).blocked ? ["Réservation bloquée · crédit épuisé"] : []),
       ],
       // Amounts need the right to see them: the reason stays, the figure goes.

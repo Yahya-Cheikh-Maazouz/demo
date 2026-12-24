@@ -22,12 +22,14 @@ import {
 } from "@/lib/contract-rules";
 import { formatCurrency, formatDateShort, formatHours, formatTime } from "@/lib/format";
 import { parisDateTime } from "@/lib/paris-time";
+import { addressLines } from "@/lib/student-contact";
 import type {
   BillingTotals,
   ContractAmendment,
   ContractInstalment,
   ContractLine,
   ContractPayment,
+  ContractRubric,
   ContractSeal,
   ContractSigner,
   FieldSignature,
@@ -40,8 +42,13 @@ import type {
 /** What the document needs: a contract as the staff reads it, or as the student / parent does (ClientContract). */
 export type ContractDocumentSource = Omit<TrainingContract, "completeness" | "steps" | "createdBy" | "evaluationMode">;
 
-/** A row of a two-column table: label, then one or more lines. */
-export type DocumentRow = { label: string; lines: string[]; emphasis?: boolean };
+/** Written in a draft wherever the contract still lacks something. */
+export const TO_COMPLETE = "À compléter";
+
+/** A row of a two-column table: label, then one or more lines. `rubric`: where it is completed. */
+export type DocumentRow = { label: string; lines: string[]; emphasis?: boolean; rubric?: ContractRubric["id"] };
+
+export type DocumentBox = { title: string; lines: string[]; rubric?: ContractRubric["id"] };
 
 export type DocumentLineRow = {
   code: string;
@@ -116,7 +123,7 @@ export type ContractDocumentModel = {
   /** Identity lines under the summary (address, approval, SIRET, guarantee, mediator). */
   schoolLines: string[];
   article1: { title: string; school: { title: string; rows: DocumentRow[] }; candidate: { title: string; rows: DocumentRow[] } };
-  article2: { title: string; paragraph: string; boxes: Array<{ title: string; lines: string[] }>; forecast: string };
+  article2: { title: string; paragraph: string; boxes: DocumentBox[]; forecast: string };
   article3: { title: string; rows: DocumentLineRow[]; unitPrices: string; totals: DocumentTotalRow[] };
   article4: { title: string; rows: DocumentInstalmentRow[]; note: string };
   article5: { title: string; cancellation: { title: string; text: string }; validity: { title: string; text: string } };
@@ -134,7 +141,7 @@ export type ContractDocumentModel = {
 
 const day = (key: string) => formatDateShort(parisDateTime(key, 12).toISOString());
 const euros = (cents: number) => formatCurrency(cents / 100);
-const address = (a: PostalAddress) => [a.line1, `${a.postalCode} ${a.city}`];
+const address = addressLines;
 const at = (iso: string) => `${formatDateShort(iso)} à ${formatTime(iso)}`;
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
@@ -248,45 +255,52 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
   const signed = contract.status === "signe_verrouille";
   const minor = student.isMinor;
   const female = student.gender === "Femme";
+  const draft = contract.status === "brouillon";
+  const or = (value: string | null | undefined, otherwise = "") => value?.trim() || (draft ? TO_COMPLETE : otherwise);
+  const whole = (a: PostalAddress) => Boolean(a.line1.trim() && a.postalCode.trim() && a.city.trim());
 
   // Summary and identity lines
   const validity = [`${training.durationMonths} mois`];
   if (training.startDate && training.endDate) validity.push(`du ${day(training.startDate)} au ${day(training.endDate)}`);
+  else if (draft) validity.push(`début : ${TO_COMPLETE}`);
   const capital = school.shareCapital !== null && school.legalForm ? ` au capital de ${formatCurrency(school.shareCapital, { round: true })}` : "";
   const schoolLines = [
-    `${school.legalName}${school.legalForm ? ` (${school.legalForm}${capital})` : ""}${school.tradeName && school.tradeName !== school.legalName ? ` — ${school.tradeName}` : ""} — ${school.address.line1}, ${school.address.postalCode} ${school.address.city}`,
-    `Agrément préfectoral : ${school.approvalNumber}${school.approvalValidUntil ? ` (valable jusqu'au ${day(school.approvalValidUntil)})` : ""} — SIRET : ${school.siret} (${school.registration})`,
-    `Garantie financière : ${school.financialGuarantee.organisation} — contrat n° ${school.financialGuarantee.contractNumber}`,
-    `Assurance responsabilité civile : ${school.insurance.company} — police n° ${school.insurance.policyNumber}`,
-    `Médiateur de la consommation : ${[school.mediator.name, school.mediator.address, school.mediator.website].filter((v) => v.trim()).join(" — ")}`,
+    `${or(school.legalName)}${school.legalForm ? ` (${school.legalForm}${capital})` : ""}${school.tradeName && school.tradeName !== school.legalName ? ` — ${school.tradeName}` : ""} — ${draft && !whole(school.address) ? TO_COMPLETE : `${school.address.line1}, ${school.address.postalCode} ${school.address.city}`}`,
+    `Agrément préfectoral : ${or(school.approvalNumber)}${school.approvalValidUntil ? ` (valable jusqu'au ${day(school.approvalValidUntil)})` : ""} — SIRET : ${or(school.siret)} (${or(school.registration)})`,
+    `Garantie financière : ${or(school.financialGuarantee.organisation)} — contrat n° ${or(school.financialGuarantee.contractNumber)}`,
+    `Assurance responsabilité civile : ${or(school.insurance.company)} — police n° ${or(school.insurance.policyNumber)}`,
+    `Médiateur de la consommation : ${or([school.mediator.name, school.mediator.address, school.mediator.website].filter((v) => v.trim()).join(" — "))}`,
   ];
 
   // Article 1
   const candidateName = `${student.civility ? `${student.civility} ` : ""}${student.firstName} ${student.lastName}`;
+  const rubric = "eleve";
   const candidateRows: DocumentRow[] = [
     { label: female ? "Candidate" : "Candidat", lines: [candidateName], emphasis: true },
     {
       label: "Naissance",
+      rubric,
       lines: [
-        `${day(student.birthDate)}${student.birthPlace ? ` à ${student.birthPlace}` : ""}`,
+        `${day(student.birthDate)}${or(student.birthPlace) && ` à ${or(student.birthPlace)}`}`,
         `${student.age} ans${minor ? (female ? " — mineure" : " — mineur") : ""}`,
       ],
     },
     { label: "NEPH (ANTS)", lines: [student.neph ?? NEPH_STATUS_LABELS[student.nephStatus]], emphasis: student.neph !== null },
-    { label: "Adresse", lines: address(student.address) },
-    { label: "Contact", lines: [student.phone, student.email] },
+    { label: "Adresse", rubric, lines: draft && !whole(student.address) ? [TO_COMPLETE] : address(student.address) },
+    { label: "Contact", rubric, lines: [or(student.phone), or(student.email)] },
   ];
   if (minor) {
     candidateRows.push(
-      { label: "Représentant légal", lines: [guardian?.name ?? "À renseigner"] },
+      { label: "Représentant légal", rubric: "representant_legal", lines: [or(guardian?.name, "À renseigner")] },
       {
         label: "Qualité / Tél.",
+        rubric: "representant_legal",
         lines: [
-          guardian?.quality ? `${GUARDIAN_QUALITY_LABELS[guardian.quality]}, représentant légal${training.profile === "AAC" ? " et accompagnateur" : ""}` : "Qualité à renseigner",
-          guardian?.phone ?? "",
+          guardian?.quality ? `${GUARDIAN_QUALITY_LABELS[guardian.quality]}, représentant légal${training.profile === "AAC" ? " et accompagnateur" : ""}` : or(null, "Qualité à renseigner"),
+          or(guardian?.phone),
         ].filter(Boolean),
       },
-      { label: "Adresse du représentant", lines: guardian?.address ? address(guardian.address) : ["À renseigner"] },
+      { label: "Adresse du représentant", rubric: "representant_legal", lines: guardian?.address ? address(guardian.address) : [or(null, "À renseigner")] },
     );
   }
 
@@ -298,9 +312,10 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
         ? "filière CS — conduite supervisée"
         : "filière traditionnelle";
   const affi = affiConditions(training.profile, training.gearbox);
-  const boxes: Array<{ title: string; lines: string[] }> = [
+  const boxes: DocumentBox[] = [
     {
       title: "Évaluation préalable",
+      rubric: "evaluation",
       lines: evaluation
         ? [
             `${formatHours(evaluation.hours)} évaluées`,
@@ -308,7 +323,7 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
             evaluation.estimated ? "Estimation, à confirmer au bilan pratique" : evaluation.sourceLabel,
             ...(contract.evaluationSheet ? ["Fiche d'évaluation jointe en annexe"] : []),
           ]
-        : ["À reporter"],
+        : [or(null, "À reporter")],
     },
     {
       title: "Volume minimal réglementaire",
@@ -348,7 +363,9 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
   const validityText = [
     `Le contrat est conclu pour une durée de ${training.durationMonths} mois${training.startDate && training.endDate ? `, du ${day(training.startDate)} au ${day(training.endDate)}` : ""}.`,
     "Chaque partie peut le résilier à tout moment par lettre recommandée avec avis de réception ; les prestations payées et non consommées sont remboursées sous 30 jours.",
-    withdrawal
+    draft && contract.conclusionMode === null
+      ? `Mode de conclusion : ${TO_COMPLETE} (il décide du délai légal de rétractation de 14 jours).`
+      : withdrawal
       ? `Le contrat étant conclu ${conclusion}, le signataire bénéficie d'un délai légal de rétractation de 14 jours (art. L. 221-18 du Code de la consommation).`
       : "Le contrat étant conclu dans les locaux de l'auto-école, il n'ouvre pas de délai légal de rétractation.",
   ].join(" ");
@@ -376,10 +393,10 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
       school: {
         title: "1.1 L'établissement d'enseignement (ci-après « l'École »)",
         rows: [
-          { label: "Raison sociale", lines: [`${school.legalName}${school.legalForm ? ` (${school.legalForm})` : ""}`], emphasis: true },
-          { label: "Représentant", lines: [school.representative.name || "À renseigner", school.representative.role].filter(Boolean) },
-          { label: "Adresse", lines: address(school.address) },
-          { label: "Agrément / Tél.", lines: [school.approvalNumber, school.phone].filter(Boolean), emphasis: true },
+          { label: "Raison sociale", rubric: "auto_ecole", lines: [`${or(school.legalName)}${school.legalForm ? ` (${school.legalForm})` : ""}`], emphasis: true },
+          { label: "Représentant", rubric: "auto_ecole", lines: [or(school.representative.name, "À renseigner"), school.representative.role].filter(Boolean) },
+          { label: "Adresse", rubric: "auto_ecole", lines: draft && !whole(school.address) ? [TO_COMPLETE] : address(school.address) },
+          { label: "Agrément / Tél.", rubric: "auto_ecole", lines: [or(school.approvalNumber), school.phone].filter(Boolean), emphasis: true },
         ],
       },
       candidate: {

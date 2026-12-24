@@ -15,7 +15,7 @@ import { addLabelAction, logoAction, removeLabelAction } from "./identite-action
 import { LABEL_IMAGE_MAX_BYTES, LOGO_MAX_BYTES, LOGO_TYPES } from "./identite-meta";
 
 /** Checks a chosen image before sending it (the API checks its real content again). */
-function checkFile(file: File | undefined, maxBytes: number): string | null {
+export function checkFile(file: File | undefined, maxBytes: number): string | null {
   if (!file) return null;
   if (!LOGO_TYPES.includes(file.type)) return "Choisissez une image PNG, JPG ou WebP.";
   if (file.size > maxBytes) return `Cette image fait ${formatFileSize(file.size)} : ${formatFileSize(maxBytes)} au plus.`;

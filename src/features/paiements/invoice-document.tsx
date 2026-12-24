@@ -1,11 +1,12 @@
 import { CircleCheck, Clock } from "lucide-react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { Badge } from "@/components/ui/badge";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
-import { getStudentProfile } from "@/lib/api/eleve";
+import { getBillingDocument, getStudentProfile } from "@/lib/api/eleve";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatHours } from "@/lib/format";
+import { addressLines } from "@/lib/student-contact";
 import { getTenant } from "@/lib/tenant";
 import { getPageInvoices, getPagePayments } from "./data";
 import { INVOICE_NUMBER_PATTERN, INVOICE_STATUS_META, PAYMENT_METHOD_META } from "./payment-meta";
@@ -15,8 +16,10 @@ import { PrintButton } from "@/components/ui/print-button";
 const loadInvoice = cache(async (number: string) => {
   if (!INVOICE_NUMBER_PATTERN.test(number)) notFound();
   const invoice = (await getPageInvoices()).find((i) => i.number === number);
-  if (!invoice) notFound();
-  return invoice;
+  if (invoice) return invoice;
+  // A payment can settle an invoice the school made out (« facture d'acompte »): it has its own page.
+  if (await getBillingDocument(number)) redirect(`/eleve/paiements/devis-factures/${encodeURIComponent(number)}`);
+  notFound();
 });
 
 /** "Télécharger en PDF", once the invoice is known to exist. Render inside <Suspense>. */
@@ -88,11 +91,7 @@ export async function InvoiceDocument({ number }: { number: Promise<string> }) {
             <span className="font-semibold">
               {profile.firstName} {profile.lastName}
             </span>
-            <br />
-            {profile.address.line1}
-            <br />
-            {profile.address.postalCode} {profile.address.city}
-            <br />
+            {addressLines(profile.address).map((line) => <span key={line} className="block">{line}</span>)}
             <span className="break-all text-ink-muted">{profile.email}</span>
           </address>
         </section>

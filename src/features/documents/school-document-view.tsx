@@ -6,6 +6,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { PrintButton } from "@/components/ui/print-button";
 import { getStudentProfile } from "@/lib/api/eleve";
 import { formatDate } from "@/lib/format";
+import { addressLines } from "@/lib/student-contact";
 import { getTenant } from "@/lib/tenant";
 import type { DownloadableDocument, StudentProfile, Tenant } from "@/lib/types";
 import { getPageDownloadables } from "./data";
@@ -141,11 +142,7 @@ export async function SchoolDocumentView({ id }: { id: Promise<string> }) {
             <span className="font-semibold">
               {profile.firstName} {profile.lastName}
             </span>
-            <br />
-            {profile.address.line1}
-            <br />
-            {profile.address.postalCode} {profile.address.city}
-            <br />
+            {addressLines(profile.address).map((line) => <span key={line} className="block">{line}</span>)}
             <span className="break-all text-ink-muted">{profile.email}</span>
           </address>
         </section>

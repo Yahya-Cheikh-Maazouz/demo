@@ -175,6 +175,24 @@ export async function sendManualReminder(studentId: string, input: { message: st
     return result.ok ? { ok: true } : result;
   });
 }
+/**
+ * « Envoyer la demande » (Dossier). An e-mail leaves at once when the direct sending is configured;
+ * otherwise, as for every SMS, the message is prepared and the person confirms once it is sent.
+ */
+export async function requestPieces(studentId: string, input: relances.PieceRequestInput): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId], async ({ tenant, actor, now }): Promise<ActionResult> => {
+    const saved = relances.writePieceRequest(tenant, studentId, actor, input, now);
+    if (!saved.ok) return saved;
+    const { entryId, created, to } = saved.data;
+    if (!created || input.channel !== "email" || !process.env.MAIL_RELAY_URL) return { ok: true };
+    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.message.trim(), replyTo: relances.readMailAddress(tenant, now) });
+    if (error) {
+      relances.writeNotTransmitted(tenant, studentId, entryId, error, new Date());
+      return { ok: false, code: "echec", error };
+    }
+    return relances.writeTransmitted(tenant, studentId, entryId, actor, new Date(), "Accepté par la messagerie");
+  });
+}
 export async function markReplyHandled(replyId: string): Promise<ActionResult> {
   return write("eleves.gerer", [replyId], ({ tenant, actor, now }) => relances.writeReplyHandled(tenant, replyId, actor, now));
 }

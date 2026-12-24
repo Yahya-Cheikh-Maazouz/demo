@@ -7,7 +7,8 @@
 import * as dossier from "@/lib/api/dossier";
 import { setStudentArchived } from "@/lib/api/gestion";
 import * as relances from "@/lib/api/relances";
-import type { AntsStatus, ConditionalPieceId, StudentDossier } from "@/lib/student-dossier";
+import type { PieceRequestInput } from "@/lib/mock/relances";
+import type { AntsStatus, ConditionalPieceId, StudentDossier, StudentSituation } from "@/lib/student-dossier";
 import type { ReminderRules } from "@/lib/student-reminders";
 import type { ActionResult, DocumentStatus } from "@/lib/types";
 import { answer } from "./answer";
@@ -114,6 +115,21 @@ export async function pieceStatusAction(studentId: string, pieceId: string, stat
 }
 export async function requirePieceAction(studentId: string, pieceId: ConditionalPieceId) {
   return answer(() => dossier.requirePiece(studentId, pieceId));
+}
+export async function situationAction(studentId: string, key: keyof StudentSituation, value: boolean) {
+  return answer(() => dossier.setSituation(studentId, key, value === true));
+}
+export async function birthDateAction(studentId: string, birthDate: string) {
+  return answer(() => dossier.saveBirthDate(studentId, String(birthDate)));
+}
+export async function activateLivretAction(studentId: string) {
+  return answer(() => dossier.activateLivret(studentId));
+}
+export async function requestPiecesAction(studentId: string, input: PieceRequestInput) {
+  return answer(() => relances.requestPieces(studentId, {
+    requestId: String(input.requestId), channel: input.channel, pieces: Array.isArray(input.pieces) ? input.pieces.map(String) : [],
+    subject: String(input.subject), message: String(input.message), portal: input.portal === true, remind: input.remind === true,
+  }));
 }
 export async function validateDossierAction(studentId: string) {
   return answer(() => dossier.validateDossier(studentId));

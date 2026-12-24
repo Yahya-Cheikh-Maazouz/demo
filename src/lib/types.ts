@@ -864,6 +864,8 @@ export type StudentDirectoryRow = StudentRow & {
   prospect: boolean;
   /** « Passer en inactif »: enrolled, neither archived nor followed up. */
   inactive: boolean;
+  /** « Actif » chosen at the enrolment: not shown « À compléter », its blocks stay visible. */
+  markedActive: boolean;
   fileReference: string | null;
   gearbox: TrainingGearbox;
   pipeline: DashboardPipelineStatus;
@@ -1057,6 +1059,8 @@ export type Installment = {
   invoiceNumber?: string;
   /** Instalment of a training contract (or of one of its avenants): its reference ("CTR-2026-0003", "CTR-2026-0003-A1"). */
   contractReference?: string;
+  /** « Facture d'acompte » issued for this instalment: the same debt, so one payment settles both. */
+  depositInvoice?: string;
 };
 
 export type HourPack = {
@@ -1087,6 +1091,8 @@ export type RequiredDocument = {
   checkedBy?: string;
   /** The version in force among those kept (PieceVersion); none for a paper copy. */
   fileId?: string;
+  /** Last time the school asked for it; computed for the student's and the parent's space. */
+  claimedAt?: string;
 };
 
 /** A file received for a document of the student's file. A new one never replaces the former: both are kept. */
@@ -1153,6 +1159,11 @@ export type LegalGuardian = {
 export type LegalGuardianInput = Pick<LegalGuardian, "name" | "phone" | "email"> &
   Partial<Pick<LegalGuardian, "quality" | "address" | "sameAddressAsStudent">>;
 
+/** A parent or a companion as a contact. No right of the legal guardian comes with it. */
+export type ContactPerson = { name: string; phone: string | null; email: string | null };
+export type ContactPersonInput = { name: string; phone: string; email: string };
+export type ContactChannel = "telephone" | "email" | "sms" | "notification";
+
 export type StudentProfile = {
   id: string;
   firstName: string;
@@ -1168,7 +1179,16 @@ export type StudentProfile = {
   email: string;
   phone: string;
   phoneSecondary: string | null;
-  address: { line1: string; postalCode: string; city: string };
+  emailSecondary?: string | null;
+  nationality?: string | null;
+  address: PostalAddress;
+  /** « Masquer l'adresse »: the API then sends it to « eleves.gerer » only. */
+  addressHidden?: boolean;
+  /** Parent 1 and parent 2. The one who is the legal guardian is not copied here: see `guardianParent`. */
+  parents?: [ContactPerson | null, ContactPerson | null];
+  guardianParent?: 1 | 2 | null;
+  /** Channels the student accepted, and when. Absent while the question was never asked: nothing is refused. */
+  contact?: { channels: ContactChannel[]; consentAt: string | null };
   office: string;
   /** Training profile chosen by the school (B, AAC, CS). */
   training: TrainingProfile;
@@ -1210,14 +1230,25 @@ export type StudentInput = {
   /** 12 digits, or null while the ANTS registration is pending. */
   neph: string | null;
   /**
-   * Without a NEPH: "demande_en_cours" (default) or "a_demander". Ignored (and stored as
-   * "attribue") when `neph` is set; omitted: unchanged on an edition, "demande_en_cours" at enrolment.
+   * Without a NEPH: "demande_en_cours" or "a_demander". Ignored (and stored as
+   * "attribue") when `neph` is set; omitted: unchanged on an edition, "a_demander" at enrolment.
    */
   nephStatus?: Exclude<NephStatus, "attribue">;
   email: string;
   phone: string;
   phoneSecondary: string | null;
   address: StudentProfile["address"];
+  /** Omitted: unchanged on an edition, empty at enrolment. */
+  emailSecondary?: string | null;
+  nationality?: string | null;
+  addressHidden?: boolean;
+  parents?: [ContactPersonInput | null, ContactPersonInput | null];
+  /** Which parent `legalGuardian` is, if any. */
+  guardianParent?: 1 | 2 | null;
+  contactChannels?: ContactChannel[];
+  contactConsent?: boolean;
+  /** First accompagnateur of the student; null removes them. */
+  companion?: ContactPersonInput | null;
   office: string;
   training: TrainingProfile;
   gearbox: TrainingGearbox;
@@ -1233,11 +1264,17 @@ export type StudentInput = {
   referentInstructorId: string;
   restrictedToReferent: boolean;
   availabilities: Availability[];
+  /** Profile photo (PNG, JPG or WebP), not the ANTS e-photo. Omitted: unchanged; null: removed. */
+  photo?: Uint8Array | null;
 };
 
 export type NewStudentInput = StudentInput & {
   /** Package (formule) chosen at enrolment; the student keeps its price if the offer changes later. */
   packageId: string;
+  /** « Date d'inscription » ("YYYY-MM-DD"), today by default. */
+  enrolledOn?: string;
+  /** « État initial du dossier », « À compléter » by default. */
+  initialState?: "a_completer" | "actif" | "inactif";
 };
 
 /** Choices offered by the enrolment and edition forms. */
@@ -2451,7 +2488,7 @@ export type TrainingGearbox = Vehicle["gearbox"];
 export type TrainingPhase = "formation_initiale" | "accompagnement";
 
 /** A person the student drives with in phase 2 (the parent of a minor is usually the first one). */
-export type Accompagnateur = { id: string; name: string; relationship: string; phone: string };
+export type Accompagnateur = { id: string; name: string; relationship: string; phone: string; email?: string | null };
 
 /**
  * Driving hours of the formation initiale: done lessons ("effectue") of type conduite and examen
@@ -2626,7 +2663,15 @@ export type SchoolCertification = {
   imageUrl: string | null;
 };
 
-export type PostalAddress = { line1: string; postalCode: string; city: string };
+export type PostalAddress = {
+  line1: string;
+  /** « Bâtiment, étage, résidence… » */
+  line2?: string | null;
+  postalCode: string;
+  city: string;
+  /** Absent: France. */
+  country?: string;
+};
 
 /** What the school prints on every document. Entered once by the gérant (Réglages). */
 export type SchoolIdentity = {
@@ -2690,7 +2735,8 @@ export type BillingTotals = {
 };
 
 /** Unit of a formula or contract line (« 1 forfait », « 30 heures », « 1 pack », « 1 prestation »). */
-export type LineUnit = "forfait" | "heure" | "pack" | "prestation";
+/** "remise": the manager's discount on a contract only, never typed by hand. */
+export type LineUnit = "forfait" | "heure" | "pack" | "prestation" | "remise";
 
 /**
  * A line of the catalogue: `driving` (« Conduite ») marks the driving lessons, counted in the
@@ -2838,6 +2884,8 @@ export type BillingDocument = {
   payments?: BillingPayment[];
   /** Invoices: what is still to pay, in cents (computed by the API). */
   left?: number;
+  /** « Facture d'acompte »: the instalment it asks for (Installment.depositInvoice is the way back). */
+  installmentId?: string;
   /**
    * Invoices of the Administratif module: last instant of the payment due day (« paiement à 30
    * jours »: the issue day + 30 days, unless set otherwise). An invoice "a_payer" is overdue (Impayés)
@@ -2906,6 +2954,9 @@ export type BillingDocumentInput = {
    */
   fromEvaluation?: boolean;
 };
+
+/** « Facture d'acompte »: the first open instalment of the student's signed contract. `max` in cents. */
+export type DepositOffer = { studentId: string; studentName: string; contractReference: string; label: string; dueAt: string; max: number };
 
 /** What the new quote / invoice form needs. */
 export type BillingFormOptions = {
@@ -3970,14 +4021,14 @@ export type StaffFieldRecord = {
 export type ContractStatus = "brouillon" | "a_signer" | "signe_verrouille" | "annule";
 
 /** The 6 steps of the wizard, in order: 1 Élève · 2 Évaluation · 3 Formule & prix · 4 Paiement · 5 Contrôle · 6 Signatures. */
-export type ContractStepId = "eleve" | "evaluation" | "formule" | "paiement" | "controle" | "signatures";
+export type ContractStepId = "eleve" | "evaluation" | "formule" | "paiement" | "controle" | "validation" | "signatures";
 
 /** The 7 rubriques of the completeness panel, in order (« representant_legal » only for a minor). */
 export type ContractRubricId = "eleve" | "representant_legal" | "evaluation" | "formule" | "echeancier" | "auto_ecole" | "controle";
 
 export type ContractRubric = {
   id: ContractRubricId;
-  /** « Élève », « Représentant légal », « Évaluation préalable », « Formule et tarifs », « Échéancier », « Auto-école », « Contrôle et rétractation ». */
+  /** « Élève », « Représentant légal », « Évaluation préalable », « Formule et tarifs », « Échéancier », « Auto-école », « Conclusion et rétractation ». */
   label: string;
   /** Step of the wizard where it is completed (« Compléter »). */
   step: ContractStepId;
@@ -4101,6 +4152,8 @@ export type ContractLineInput = {
   driving: boolean;
 };
 
+export type ContractDiscountKind = "dossier" | "parrainage";
+
 export type ContractLine = ContractLineInput & {
   /** « Article 3.1 », « Article 3.2 »… */
   code: string;
@@ -4146,7 +4199,7 @@ export type ContractCancellationRule = {
 /**
  * « La formule couvre 20 h, l'évaluation en prévoit 30 h »: driving hours of the contract below the
  * evaluated hours. Two ways out: add a complement line (resolveContractHoursGap "complement"), or
- * keep the formula with an acknowledgement (who, when), recalled at step 5.
+ * keep the formula with an acknowledgement (who, when), recalled at step 4.
  */
 export type ContractHoursGap = {
   evaluatedHours: number;
@@ -4206,7 +4259,7 @@ export type ContractPayment = {
 };
 
 /**
- * Step 4. `instalments` omitted (« Recalculer »): computed by the API, first at the signature
+ * Step 3. `instalments` omitted (« Recalculer »): computed by the API, first at the signature
  * (today until then), then J+30, J+60, J+90, amounts in cents with the rest on the last one.
  * Given: they must add up to the total TTC, in date order.
  */
@@ -4256,7 +4309,7 @@ export type ContractMentionKey =
   | "garantie_financiere"
   | "mediateur";
 
-/** One line of the « Mentions de l'auto-école » checklist (step 5). */
+/** One line of the « Mentions de l'auto-école » checklist (step 4). */
 export type ContractMention = {
   key: ContractMentionKey;
   label: string;
@@ -4299,8 +4352,8 @@ export type ContractSigner = {
   /** « Gérante et directrice pédagogique », « Élève », « Père, représentant légal ». */
   title: string;
   signature: ContractSignature | null;
-  /** Remote signature requested (student / parent space, SMS code): when and to whom (masked). */
-  remoteRequest: { sentAt: string; sentTo: string } | null;
+  /** Remote signature requested (student / parent space, SMS code): when, to whom (masked) and until when the link signs. */
+  remoteRequest: { sentAt: string; sentTo: string; expiresAt: string; expired: boolean } | null;
 };
 
 /** « Certification numérique et scellement d'intégrité ». */
@@ -4381,7 +4434,10 @@ export type TrainingContract = {
   evaluationSheet: EvaluationBilan | null;
   /** The evaluation is attached automatically ("auto") or typed at the office ("bureau"). */
   evaluationMode: "auto" | "bureau";
+  /** Its last line is the discount, when there is one. */
   formula: ContractFormula | null;
+  /** « Privilège gérant »: who granted it, and when. */
+  discount: { kind: ContractDiscountKind; by: string; at: string } | null;
   unitPrices: ContractUnitPrice[];
   cancellationRule: ContractCancellationRule;
   hoursGap: ContractHoursGap | null;
@@ -4394,11 +4450,13 @@ export type TrainingContract = {
   signers: ContractSigner[];
   seal: ContractSeal | null;
   amendments: ContractAmendment[];
+  /** Signed contract: what an avenant can reschedule (cents); `depositInvoiced`: less the « facture d'acompte » still to pay. */
+  reschedulable: { amount: number; hours: number; count: number; depositInvoiced: boolean } | null;
   completeness: ContractCompleteness;
   steps: ContractStepState[];
 };
 
-/** A catalogue formula offered at step 3: compatible ones can be retained, the others show why not. */
+/** A catalogue formula offered at step 2: compatible ones can be retained, the others show why not. */
 export type ContractFormulaChoice = {
   formula: CatalogueFormula;
   compatible: boolean;
@@ -4414,6 +4472,10 @@ export type ContractFormulaChoice = {
 export type ContractDetail = {
   now: string;
   contract: TrainingContract;
+  /** Fingerprint of the contract as shown, live file and settings included: what « J'ai relu » vouches for. */
+  version: string;
+  /** Why the contract cannot be signed through a link (somebody has no space); null: it can. */
+  remoteRefusal: string | null;
   /** The student's live file (step 1 form, « Modifier la formation »). */
   profile: StudentProfile;
   /** Status of the student's starting evaluation (step 2 message). */
@@ -4421,7 +4483,7 @@ export type ContractDetail = {
   /** An office entry is allowed: the student has no signed sheet. */
   evaluationManualAllowed: boolean;
   formulaChoices: ContractFormulaChoice[];
-  /** Step 5 checklist. */
+  /** Step 4 checklist. */
   mentions: ContractMention[];
   /** Extra driving hour of the school (default of the complement), cents TTC. */
   defaults: { unitPrices: ContractUnitPrice[]; cancellationRule: ContractCancellationRule; durationMonths: number };
@@ -4511,6 +4573,18 @@ export type ContractRemoteSignatureInput = {
   acknowledged: boolean;
   code: string;
   device?: string;
+  /** Contract or avenant: its `submittedAt` as read. Refused once the content was reopened since ("version"). */
+  version?: string;
+};
+
+/** « Valider le contrat & lancer la signature ». */
+export type ContractSubmitInput = {
+  /** « J'ai relu le contrat et ses annexes ». */
+  reread: boolean;
+  /** `ContractDetail.version` of the screen that was reread. */
+  version: string;
+  /** "distance": the links of the student and of the guardian are created at once. */
+  channel: ContractSignatureChannel;
 };
 
 /** The contract as the student or their parent reads it: never a draft. */
@@ -4518,8 +4592,12 @@ export type ClientContract = Omit<TrainingContract, "completeness" | "steps" | "
   /** The signature the reader may give (the student: "eleve"; the parent: "representant_legal"), when requested. */
   mySignature: {
     role: Extract<ContractSignerRole, "eleve" | "representant_legal">;
-    /** Requested and not given yet. */
+    /** Requested, not given yet, and the link is still valid. */
     canSign: boolean;
+    /** Requested and not given, but the link has expired: the school sends a new one. */
+    expired: boolean;
+    /** Until when the link signs. */
+    expiresAt: string | null;
     /** The SMS code was sent (mock): when and to which masked number. */
     code: { sentAt: string; sentTo: string } | null;
     /** An avenant waiting for this signature (its id), else null: the contract itself. */
@@ -4683,6 +4761,7 @@ export type DashboardOverdueInvoice = {
 export type DashboardAlertKind =
   | "finance"
   | "eleves"
+  | "pieces"
   | "soldes"
   | "vehicules"
   | "planning"

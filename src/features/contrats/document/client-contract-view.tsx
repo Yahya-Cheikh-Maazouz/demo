@@ -3,7 +3,7 @@
 // remote signature panel. The API only returns the reader's own contracts (never a draft) and
 // tells which signature they may give (`mySignature`). Server component.
 
-import { ArrowDown, CircleCheck, FilePen, Lock } from "lucide-react";
+import { ArrowDown, CircleCheck, Clock, FilePen, Lock } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
@@ -48,6 +48,14 @@ function Notice({ contract, child }: { contract: ClientContract; child: ClientCo
         {child
           ? `En qualité de représentant légal de ${child.firstName}, lisez-le jusqu'au bout, puis signez en bas de la page avec le code reçu par SMS.`
           : "Lisez-le jusqu'au bout, puis signez en bas de la page avec le code reçu par SMS."}
+        {mine.expiresAt && ` Vous pouvez signer jusqu'au ${at(mine.expiresAt)}.`}
+      </Alert>
+    );
+  }
+  if (mine?.expired && mine.expiresAt) {
+    return (
+      <Alert tone="warning" icon={Clock} title="Le lien de signature a expiré">
+        {target} pouvait être signé jusqu&apos;au {at(mine.expiresAt)}. Demandez un nouveau lien à l&apos;auto-école : rien n&apos;est perdu.
       </Alert>
     );
   }
@@ -108,6 +116,7 @@ export function ClientContractView({ contract, nowIso, child, print }: ClientCon
           signerName={signer.name}
           signerTitle={signer.title}
           child={child}
+          version={(amendment ?? contract).submittedAt ?? undefined}
           code={mine.code}
           demoCode={demoCode}
         />

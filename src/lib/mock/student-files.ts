@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
-import { PIECE_STATUS_LABELS } from "@/lib/student-dossier";
+import { PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
 import type { ActionResult, PieceVersion, RequiredDocument } from "@/lib/types";
 import { studentPaperOf } from "./contracts";
 import { saveDemoState } from "./persist";
@@ -43,9 +43,12 @@ function readBytes(id: string): Uint8Array | null {
 
 const kindOfName = (name: string): PieceVersion["kind"] => (/\.jpe?g$/i.test(name) ? "jpg" : /\.png$/i.test(name) ? "png" : "pdf");
 
+/** To read only: a document that no longer applies takes no new file, but keeps its own. */
+const anyDocumentOf = (s: StudentRecord, key: string) => [...s.requiredDocuments, ...(s.formerPieces ?? [])].find((d) => d.id === key);
+
 /** Every version of a document, oldest first. A deposit older than the storage only has its name: it is listed too. */
 export function versionsOf(s: StudentRecord, key: string): PieceVersion[] {
-  const doc = s.requiredDocuments.find((d) => d.id === key);
+  const doc = anyDocumentOf(s, key);
   if (doc?.fileName && !doc.fileId) {
     doc.fileId = `depot-${key}`;
     ((s.files ??= {})[key] ??= []).push({ id: doc.fileId, fileName: doc.fileName, kind: kindOfName(doc.fileName), size: 0, at: doc.uploadedAt ?? "", by: fullName(s.profile), origin: "eleve" });
@@ -68,7 +71,7 @@ const refused = (code: string, error: string): Failure => ({ ok: false, code, er
 
 function whyLocked(s: StudentRecord, doc: RequiredDocument | undefined, paper: ReturnType<typeof studentPaperOf>): Failure | null {
   if (s.profile.archived) return refused("archive", "Ce dossier est archivé : il se consulte, il ne change plus.");
-  if (doc) return doc.status === "valide" ? refused("deja_valide", "Cette pièce est contrôlée. Passez-la « À remplacer » pour recevoir une nouvelle version.") : null;
+  if (doc) return doc.status === "valide" ? refused("deja_valide", "Cette pièce est validée. Passez-la « À corriger » pour recevoir une nouvelle version.") : null;
   if (!paper) return refused("introuvable", "Document introuvable dans ce dossier.");
   if (paper.status === "a_signer") return null;
   return refused("verrouille", paper.status === "signe_verrouille"
@@ -106,7 +109,7 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
     // As for any document no longer checked: the validation of the whole file falls.
     if (s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
   }
-  const label = `${doc?.label ?? paper!.label} · ${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
+  const label = `${doc ? publicPieceLabel(doc) : paper!.label} ·${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
   const result = doc ? PIECE_STATUS_LABELS.en_verification : "Exemplaire joint";
   s.journal = [{ id: nextId(t, "journal"), date: version.at, category: "Dossier", label, channel: by.origin === "eleve" ? "Espace élève" : "Bureau", author: by.by, result, message: version.fileName }, ...(s.journal ?? [])];
   if (!saveDemoState()) {
@@ -126,7 +129,7 @@ export function readFile(tenantSlug: string, studentId: string, key: string, ver
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s) return null;
-  const doc = s.requiredDocuments.find((d) => d.id === key);
+  const doc = anyDocumentOf(s, key);
   const label = doc?.label ?? studentPaperOf(t, studentId, key)?.label;
   const versions = versionsOf(s, key);
   const version = versions.find((v) => v.id === (versionId ?? doc?.fileId));
@@ -137,7 +140,26 @@ export function readFile(tenantSlug: string, studentId: string, key: string, ver
   return { label, version, bytes };
 }
 
+/** Keeps a profile photo already checked. A new photo has a new id, so a new address. */
+export function storePhoto(bytes: Uint8Array, contentType: string): NonNullable<StudentRecord["photo"]> {
+  const id = crypto.randomUUID();
+  storeBytes(id, bytes);
+  return { id, contentType };
+}
+
+export function replacePhoto(s: StudentRecord, photo: StudentRecord["photo"]): void {
+  if (s.photo) dropBytes(s.photo.id);
+  s.photo = photo;
+}
+
+export function readPhoto(tenantSlug: string, studentId: string, now: Date): { bytes: Uint8Array; contentType: string } | null {
+  const photo = tenantState(tenantSlug, now).students.get(studentId)?.photo;
+  const bytes = photo && readBytes(photo.id);
+  return bytes ? { bytes, contentType: photo.contentType } : null;
+}
+
 /** Identity documents: the label tells the API which right to ask for. */
 export function isSensitiveFile(tenantSlug: string, studentId: string, key: string, now: Date): boolean {
-  return tenantState(tenantSlug, now).students.get(studentId)?.requiredDocuments.find((d) => d.id === key)?.sensitive ?? false;
+  const s = tenantState(tenantSlug, now).students.get(studentId);
+  return (s && anyDocumentOf(s, key)?.sensitive) ?? false;
 }

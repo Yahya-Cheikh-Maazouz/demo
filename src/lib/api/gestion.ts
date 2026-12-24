@@ -72,6 +72,7 @@ import type {
 import type {
   BillingDocument,
   BillingDocumentInput,
+  DepositOffer,
   BillingFormOptions,
   BillingList,
   BillingListQuery,
@@ -235,7 +236,10 @@ export const getStudentDirectory = cache(async () => {
 export async function getStudentFile(studentId: string): Promise<StudentFile | null> {
   const { user, tenant, now } = await readContext("eleves.voir");
   const file = store.readStudentFile(tenant, studentId, now);
-  if (file && !can(user, "eleves.gerer")) file.internalNotes = [];
+  if (file && !can(user, "eleves.gerer")) {
+    file.internalNotes = [];
+    if (file.profile.addressHidden) file.profile = { ...file.profile, address: { line1: "Adresse masquée", postalCode: "", city: "" } };
+  }
   return file;
 }
 
@@ -1201,6 +1205,22 @@ export async function createBillingDocument(input: BillingDocumentInput): Promis
   if (blocked) return blocked;
   await settle();
   return administratif.writeCreateBillingDocument(tenant, user, input, now);
+}
+
+/** « Facture d'acompte »: the instalment it would ask for, or why none can be issued. Codes "introuvable", "deja_emise", "deja_regle", "contrat", "avenant". */
+export async function getDepositOffer(studentId: string): Promise<ActionResult<DepositOffer>> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readDepositOffer(tenant, studentId, now);
+}
+
+/** `amount` in cents, TTC. Codes of getDepositOffer, "invalide", "identite_incomplete". */
+export async function issueDepositInvoice(studentId: string, amount: number): Promise<ActionResult<{ document: BillingDocument }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeIssueDeposit(tenant, user, studentId, amount, now);
 }
 
 /**

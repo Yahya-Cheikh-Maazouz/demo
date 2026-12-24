@@ -3,9 +3,13 @@
 
 import { DAYS, MAX_RANGES } from "@/lib/availability";
 import { GUARDIAN_QUALITIES } from "@/lib/contract-rules";
+import { dayKey } from "@/lib/format";
+import { CONTACT_CHANNELS, isFrance, mergeAddress } from "@/lib/student-contact";
+import { PHOTO_MAX_BYTES } from "@/lib/student-dossier";
 import type {
   ActionResult,
   Availability,
+  ContactPersonInput,
   LegalGuardian,
   NephStatus,
   NewStudentInput,
@@ -15,19 +19,24 @@ import type {
   User,
 } from "@/lib/types";
 import { FINANCERS, PLATFORM_PLANS } from "./data";
-import { GEARBOXES, MINIMUM_AGE, TRAINING_PROFILES, licenceLabel, welcomeGuardianAsAccompagnateur } from "./parcours-seed";
+import { ensureTrack, GEARBOXES, MINIMUM_AGE, nextAccompagnateurId, TRAINING_PROFILES, licenceLabel, trackOf, welcomeGuardianAsAccompagnateur } from "./parcours-seed";
 import {
   ageAt,
+  detailsOf,
   findDuplicateStudent,
   fullName,
   insertStudent,
   logAudit,
   planOf,
   readQuotas,
+  syncPieces,
   tenantState,
+  type StudentDetails,
   type StudentRecord,
   type TenantState,
 } from "./store";
+import { checkImage } from "./school-identity";
+import { replacePhoto, storePhoto } from "./student-files";
 import { cleanText, isValidTime, normalizeDate, normalizeEmail, normalizeNeph, normalizePhone, normalizePostalCode } from "./validators";
 
 const GENDERS: StudentProfile["gender"][] = ["Femme", "Homme", "Autre"];
@@ -78,14 +87,30 @@ export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFo
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** The input once validated: the guardian complete (quality and address normalized), the NEPH status decided. */
-type ValidStudent = Omit<StudentInput, "legalGuardian" | "nephStatus"> & { legalGuardian: LegalGuardian | null; nephStatus: NephStatus };
+const PHONE_ERROR = "Numéro invalide : 10 chiffres commençant par 0, ou +33.";
+const EMAIL_ERROR = "Adresse e-mail invalide, par exemple prenom.nom@exemple.fr.";
 
-/** Validates a complete input; returns the normalized input, or one message per invalid field. */
+/** A parent or the companion: null when nothing is typed, a name as soon as something is. */
+function contactPerson(input: ContactPersonInput | null | undefined, key: string, errors: FieldErrors, phoneRequired = false): { name: string; phone: string | null; email: string | null } | null {
+  const raw = { name: text(input?.name).trim(), phone: text(input?.phone).trim(), email: text(input?.email).trim() };
+  if (!raw.name && !raw.phone && !raw.email) return null;
+  const person = { name: cleanText(raw.name, 120), phone: normalizePhone(raw.phone), email: normalizeEmail(raw.email) };
+  if (!person.name) errors[`${key}.name`] = raw.name ? "120 caractères au maximum." : "Indiquez le nom et le prénom.";
+  if (!person.phone && (raw.phone || phoneRequired)) errors[`${key}.phone`] = raw.phone ? PHONE_ERROR : "Indiquez le numéro de téléphone.";
+  if (!person.email && raw.email) errors[`${key}.email`] = EMAIL_ERROR;
+  return { ...person, name: person.name ?? "" };
+}
+
+/** The input once validated: the guardian complete (quality and address normalized), the NEPH status decided. */
+type ValidStudent = Omit<StudentInput, "legalGuardian" | "nephStatus" | "contactChannels" | "contactConsent" | keyof StudentDetails> &
+  StudentDetails & { legalGuardian: LegalGuardian | null; nephStatus: NephStatus };
+
+/** Validates a complete input; returns the normalized input, or one message per invalid field. `contact`: what is recorded today. */
 function validateStudent(
   t: TenantState,
   input: StudentInput,
   now: Date,
+  contact?: StudentProfile["contact"],
 ): { ok: true; value: ValidStudent } | { ok: false; fieldErrors: FieldErrors } {
   const errors: FieldErrors = {};
 
@@ -137,11 +162,22 @@ function validateStudent(
   const phoneSecondary = phoneSecondaryRaw ? normalizePhone(phoneSecondaryRaw) : null;
   if (phoneSecondaryRaw && !phoneSecondary) errors.phoneSecondary = "Numéro invalide : 10 chiffres commençant par 0, ou +33.";
 
+  const emailSecondaryRaw = text(input.emailSecondary).trim();
+  const emailSecondary = emailSecondaryRaw ? normalizeEmail(emailSecondaryRaw) : null;
+  if (emailSecondaryRaw && !emailSecondary) errors.emailSecondary = EMAIL_ERROR;
+  const nationality = cleanText(text(input.nationality), 60);
+  if (text(input.nationality).trim() && !nationality) errors.nationality = "60 caractères au maximum.";
+
   const address = input.address ?? { line1: "", postalCode: "", city: "" };
   const line1 = cleanText(text(address.line1), 120);
   if (!line1) errors["address.line1"] = text(address.line1).trim() ? "120 caractères au maximum." : "Indiquez l'adresse.";
-  const postalCode = normalizePostalCode(text(address.postalCode));
-  if (!postalCode) errors["address.postalCode"] = text(address.postalCode).trim() ? "Le code postal compte 5 chiffres." : "Indiquez le code postal.";
+  const line2 = cleanText(text(address.line2), 120);
+  if (text(address.line2).trim() && !line2) errors["address.line2"] = "120 caractères au maximum.";
+  const abroad = !isFrance(address.country);
+  const country = abroad ? cleanText(address.country, 60) : null;
+  if (abroad && !country) errors["address.country"] = "60 caractères au maximum.";
+  const postalCode = abroad ? cleanText(text(address.postalCode), 12) : normalizePostalCode(text(address.postalCode));
+  if (!postalCode) errors["address.postalCode"] = text(address.postalCode).trim() ? (abroad ? "12 caractères au maximum." : "Le code postal compte 5 chiffres.") : "Indiquez le code postal.";
   const city = cleanText(text(address.city), 80);
   if (!city) errors["address.city"] = text(address.city).trim() ? "80 caractères au maximum." : "Indiquez la ville.";
 
@@ -160,7 +196,7 @@ function validateStudent(
   let legalGuardian: LegalGuardian | null = null;
   const guardian = input.legalGuardian;
   const guardianGiven = Boolean(guardian && (text(guardian.name).trim() || text(guardian.phone).trim() || text(guardian.email).trim()));
-  if (minor || guardianGiven) {
+  if (minor || guardianGiven || input.guardianParent) {
     const required = minor ? " : obligatoire pour un élève mineur." : ".";
     const name = cleanText(text(guardian?.name), 120);
     const guardianPhone = normalizePhone(text(guardian?.phone));
@@ -203,6 +239,21 @@ function validateStudent(
     }
   }
 
+  const guardianParent = legalGuardian && (input.guardianParent === 1 || input.guardianParent === 2) ? input.guardianParent : null;
+  const parents: StudentProfile["parents"] = [
+    input.guardianParent === 1 ? null : contactPerson(input.parents?.[0], "parents.0", errors),
+    input.guardianParent === 2 ? null : contactPerson(input.parents?.[1], "parents.1", errors),
+  ];
+  const companion = input.companion && contactPerson(input.companion, "companion", errors, true);
+
+  let accepted = contact;
+  if (input.contactConsent) {
+    const channels = CONTACT_CHANNELS.map((c) => c.key).filter((key) => input.contactChannels?.includes(key));
+    if (channels.length === 0) errors.contactChannels = "Choisissez au moins un canal, ou retirez le consentement.";
+    const same = contact?.consentAt && contact.channels.join() === channels.join();
+    accepted = same ? contact : { channels, consentAt: now.toISOString() };
+  } else if (input.contactConsent === false && contact) accepted = { channels: [], consentAt: null };
+
   if (!t.staff.instructors.some((i) => i.id === input.referentInstructorId)) {
     errors.referentInstructorId = "Choisissez le moniteur référent.";
   }
@@ -239,7 +290,14 @@ function validateStudent(
       email: email!,
       phone: phone!,
       phoneSecondary,
-      address: { line1: line1!, postalCode: postalCode!, city: city! },
+      emailSecondary,
+      nationality,
+      address: { line1: line1!, ...(line2 && { line2 }), postalCode: postalCode!, city: city!, ...(country && { country }) },
+      addressHidden: input.addressHidden === true,
+      parents,
+      guardianParent,
+      contact: accepted,
+      companion: input.companion === undefined ? undefined : companion ? { name: companion.name, phone: companion.phone ?? "", email: companion.email ?? "" } : null,
       office: input.office,
       training: input.training,
       gearbox: input.gearbox,
@@ -293,7 +351,12 @@ function inputOf(profile: StudentProfile): StudentInput {
     email: profile.email,
     phone: profile.phone,
     phoneSecondary: profile.phoneSecondary,
+    emailSecondary: profile.emailSecondary,
+    nationality: profile.nationality,
     address: profile.address,
+    addressHidden: profile.addressHidden,
+    parents: profile.parents?.map((p) => p && { name: p.name, phone: p.phone ?? "", email: p.email ?? "" }) as StudentInput["parents"],
+    guardianParent: profile.guardianParent,
     office: profile.office,
     training: profile.training,
     gearbox: profile.gearbox,
@@ -307,14 +370,32 @@ function inputOf(profile: StudentProfile): StudentInput {
   };
 }
 
+/**
+ * First accompagnateur, as typed on the student's file. They are a contact: nothing of the legal
+ * guardian's rights. The list itself is kept in « Livret ».
+ */
+function setCompanion(s: StudentRecord, companion: ContactPersonInput | null): boolean {
+  const first = trackOf(s).accompagnateurs[0];
+  if (!companion) {
+    if (first) ensureTrack(s).accompagnateurs.shift();
+    return Boolean(first);
+  }
+  const { name, phone, email } = companion;
+  if (first && first.name === name && first.phone === phone && (first.email ?? "") === email) return false;
+  const relationship = first?.name === name ? first.relationship : s.profile.legalGuardian?.name === name ? "Représentant légal" : "Autre proche";
+  const next = { id: first?.id ?? nextAccompagnateurId(s), name, relationship, phone, email: email || null };
+  ensureTrack(s).accompagnateurs.splice(0, 1, next);
+  return true;
+}
+
 /** Groups of fields named in the audit log (never the values: they are personal data). */
-const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput> }> = [
-  { label: "identité", fields: ["firstName", "lastName", "birthDate", "birthPlace", "gender", "neph", "nephStatus"] },
-  { label: "adresse", fields: ["address"] },
+const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput & keyof ValidStudent> }> = [
+  { label: "identité", fields: ["firstName", "lastName", "birthDate", "birthPlace", "nationality", "gender", "neph", "nephStatus"] },
+  { label: "adresse", fields: ["address", "addressHidden"] },
   { label: "inscription", fields: ["office", "studentType", "financer", "accelerated"] },
   { label: "formation", fields: ["training", "gearbox"] },
-  { label: "contact", fields: ["email", "phone", "phoneSecondary"] },
-  { label: "représentant légal", fields: ["legalGuardian"] },
+  { label: "contact", fields: ["email", "phone", "phoneSecondary", "emailSecondary"] },
+  { label: "représentant légal", fields: ["legalGuardian", "guardianParent"] },
   { label: "moniteur référent", fields: ["referentInstructorId", "restrictedToReferent"] },
   { label: "disponibilités", fields: ["availabilities"] },
 ];
@@ -356,21 +437,42 @@ export function writeCreateStudent(
     };
   }
 
-  const checked = validateStudent(t, input, now);
+  // Nothing was filed with the ANTS yet, unless told otherwise.
+  const checked = validateStudent(t, { ...input, nephStatus: input.nephStatus ?? "a_demander" }, now);
   const offer = t.settings.pricing.packages.find((p) => p.id === input.packageId && p.active);
-  if (!checked.ok || !offer) {
-    const fieldErrors = checked.ok ? {} : checked.fieldErrors;
-    if (!offer) fieldErrors.packageId = "Choisissez une formule proposée actuellement.";
-    return invalid(fieldErrors);
-  }
+  const fieldErrors: FieldErrors = checked.ok ? {} : checked.fieldErrors;
+  if (!offer) fieldErrors.packageId = "Choisissez une formule proposée actuellement.";
+  // Asked for a new file only: the files enrolled before can still be edited without them.
+  if (!text(input.birthPlace).trim()) fieldErrors.birthPlace = "Indiquez le lieu de naissance.";
+  if (!input.contactConsent) fieldErrors.contactConsent = "Le consentement est nécessaire pour contacter l'élève.";
+  const photo = checkPhoto(input.photo);
+  if (photo && "error" in photo) fieldErrors.photo = photo.error;
+  const today = dayKey(now.toISOString());
+  const enrolledOn = input.enrolledOn ? normalizeDate(input.enrolledOn) : today;
+  if (!enrolledOn) fieldErrors.enrolledOn = "Date invalide. Saisissez-la au format JJ/MM/AAAA.";
+  else if (enrolledOn > today) fieldErrors.enrolledOn = "La date d'inscription ne peut pas être dans le futur.";
+  else if (Number(enrolledOn.slice(0, 4)) < Number(today.slice(0, 4)) - 10) fieldErrors.enrolledOn = "Vérifiez l'année.";
+  if (!checked.ok || !offer || !enrolledOn || Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
 
   const duplicates = duplicateErrors(t, checked.value);
   if (Object.keys(duplicates).length > 0) return duplicate(duplicates);
 
-  const record = insertStudent(t, { ...checked.value, packageId: offer.id }, now);
+  // First: a photo the disk refuses must not leave a student behind.
+  const stored = photo && "bytes" in photo ? storePhoto(photo.bytes, photo.contentType) : undefined;
+  const record = insertStudent(t, { ...checked.value, packageId: offer.id, enrolledOn }, now);
+  record.photo = stored;
+  if (input.initialState === "inactif") record.inactive = { by: fullName(actor), at: now.toISOString() };
+  if (input.initialState === "actif") record.markedActive = true;
+  if (checked.value.companion) setCompanion(record, checked.value.companion);
   welcomeGuardianAsAccompagnateur(record);
   logAudit(t, fullName(actor), "eleves", `Inscription de ${fullName(record.profile)} (${offer.name})`, now);
   return { ok: true, data: { studentId: record.profile.id } };
+}
+
+function checkPhoto(bytes: Uint8Array | null | undefined): { bytes: Uint8Array; contentType: string } | { error: string } | null {
+  if (!bytes) return null;
+  const checked = checkImage(bytes, PHOTO_MAX_BYTES, "600 Ko");
+  return "error" in checked ? checked : { bytes, contentType: checked.contentType };
 }
 
 /**
@@ -391,10 +493,12 @@ export function writeUpdateStudent(
 
   const current = inputOf(record.profile);
   const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as Partial<StudentInput>;
+  if (defined.address) defined.address = mergeAddress(record.profile.address, defined.address);
   // The guardian's quality and address left out of the patch keep their value (the enrolment
-  // form only knows the name, the phone and the e-mail).
-  if (defined.legalGuardian && current.legalGuardian) {
-    const kept = current.legalGuardian;
+  // form only knows the name, the phone and the e-mail), unless it is somebody else now.
+  const kept = current.legalGuardian;
+  const same = (a: string, b: string) => a.replace(/\s/g, "").toLowerCase() === b.replace(/\s/g, "").toLowerCase();
+  if (defined.legalGuardian && kept && (["name", "phone", "email"] as const).some((key) => same(text(defined.legalGuardian![key]), kept[key]))) {
     defined.legalGuardian = {
       quality: kept.quality,
       address: kept.address,
@@ -402,18 +506,27 @@ export function writeUpdateStudent(
       ...Object.fromEntries(Object.entries(defined.legalGuardian).filter(([, v]) => v !== undefined)),
     } as StudentInput["legalGuardian"];
   }
-  const checked = validateStudent(t, { ...current, ...defined }, now);
-  if (!checked.ok) return invalid(checked.fieldErrors);
+  const checked = validateStudent(t, { ...current, ...defined }, now, record.profile.contact);
+  const photo = checkPhoto(patch.photo);
+  const photoError: FieldErrors = photo && "error" in photo ? { photo: photo.error } : {};
+  if (!checked.ok) return invalid({ ...checked.fieldErrors, ...photoError });
+  if (photoError.photo) return invalid(photoError);
 
   const value = checked.value;
   const duplicates = duplicateErrors(t, value, studentId);
   if (Object.keys(duplicates).length > 0) return duplicate(duplicates);
 
-  // The NEPH status is compared with the file's (the input leaves "attribue" out).
+  // The NEPH status is compared with the file's (the input leaves "attribue" out); a field never asked before is empty.
   const before = (field: keyof StudentInput) => (field === "nephStatus" ? record.profile.nephStatus : current[field]);
   const changed = CHANGE_GROUPS.filter(({ fields }) =>
-    fields.some((field) => JSON.stringify(value[field]) !== JSON.stringify(before(field))),
+    fields.some((field) => JSON.stringify(value[field] || null) !== JSON.stringify(before(field) || null)),
   ).map((g) => g.label);
+  if (JSON.stringify(value.parents) !== JSON.stringify(record.profile.parents ?? [null, null])) changed.push("parents");
+  if (value.contact !== record.profile.contact) changed.push("canaux de contact");
+
+  if (photo && "bytes" in photo) replacePhoto(record, storePhoto(photo.bytes, photo.contentType));
+  else if (patch.photo === null && record.photo) replacePhoto(record, undefined);
+  if (patch.photo !== undefined) changed.push("photo");
 
   const referent = t.staff.instructors.find((i) => i.id === value.referentInstructorId) ?? record.profile.referentInstructor;
   record.profile = {
@@ -429,6 +542,7 @@ export function writeUpdateStudent(
     phone: value.phone,
     phoneSecondary: value.phoneSecondary,
     address: value.address,
+    ...detailsOf(value),
     office: value.office,
     training: value.training,
     gearbox: value.gearbox,
@@ -443,7 +557,10 @@ export function writeUpdateStudent(
     availabilities: value.availabilities,
   };
 
+  if (value.companion !== undefined && setCompanion(record, value.companion)) changed.push("accompagnateur");
   welcomeGuardianAsAccompagnateur(record);
+  // The age decides several documents.
+  if (!record.profile.archived) syncPieces(record, now);
   if (changed.length > 0) {
     logAudit(t, fullName(actor), "eleves", `Fiche de ${fullName(record.profile)} modifiée : ${changed.join(", ")}`, now);
   }

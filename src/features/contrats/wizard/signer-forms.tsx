@@ -1,16 +1,21 @@
 "use client";
 
 // Step 6, on the school's device: the face-to-face signature of one signer (pad + « Lu et
-// approuvé », the time comes from the server), and the remote request to the student or the
-// legal guardian (they sign from their own space with an SMS code).
+// approuvé », the time comes from the server), and the remote link of the student or the legal
+// guardian: valid 7 days, passed on by the school itself, signed from their own space with an SMS code.
 
-import { useActionState } from "react";
-import { PenLine, Send } from "lucide-react";
+import { useActionState, useSyncExternalStore } from "react";
+import { Link2, Mail, MessageSquareText, PenLine, TriangleAlert } from "lucide-react";
+import { buttonStyles } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { smsHref } from "@/features/moniteur/terrain/model";
+import { CopyLinkField } from "@/features/planning/copy-link-field";
+import { REMOTE_SIGNATURE_DAYS } from "@/lib/contract-rules";
 import { formatDate, formatTime } from "@/lib/format";
-import type { ContractSigner } from "@/lib/types";
+import type { ContractSigner, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { sendRemoteSignatureAction, signInPersonAction } from "../actions";
+import { parentContractHref, SIGNATURE_ANCHOR, studentContractHref } from "../document/meta";
 import { SignatureFields, useSignatureDraft } from "../signature/signature-fields";
 import { ActionMessage } from "./form-bits";
 
@@ -20,14 +25,22 @@ const SIGN_LABELS: Record<ContractSigner["role"], string> = {
   representant_legal: "Valider la signature du représentant légal",
 };
 
-export function InPersonSignatureForm({ contractId, signer, amendmentId = null }: { contractId: string; signer: ContractSigner; amendmentId?: string | null }) {
+type SignerFormProps = {
+  contractId: string;
+  signer: ContractSigner;
+  /** Only this signature is missing: it seals the document. */
+  last: boolean;
+  amendmentId?: string | null;
+};
+
+export function InPersonSignatureForm({ contractId, signer, last, amendmentId = null }: SignerFormProps) {
   // Above the keyed <form>: the drawing survives an error of the API.
   const draft = useSignatureDraft();
   const [state, formAction] = useActionState(signInPersonAction, INITIAL_CONTRACT_STATE);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
   const hintId = `signature-${signer.role}-aide`;
   return (
-    <form key={state.attempt ?? 0} action={formAction} className="space-y-4">
+    <form key={state.attempt ?? 0} action={formAction} className="space-y-3">
       <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="role" value={signer.role} />
       {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
@@ -39,46 +52,94 @@ export function InPersonSignatureForm({ contractId, signer, amendmentId = null }
         errors={{ signature: errors.signature, acknowledged: errors.acknowledged }}
         hideLabel
       />
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p id={hintId} className="text-sm text-ink-subtle">
-          {draft.ready ? "Signature prête : l'heure est donnée par le serveur." : "Tracez la signature et cochez « Lu et approuvé » pour valider."}
-        </p>
-        <SubmitButton disabled={!draft.ready} aria-describedby={hintId} icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
-          {SIGN_LABELS[signer.role]}
-        </SubmitButton>
-      </div>
+      <p id={hintId} className="text-[13px] text-ink-subtle">
+        {draft.ready ? "Signature prête : l'heure est donnée par le serveur." : "Tracez la signature et cochez « Lu et approuvé » pour valider."}
+      </p>
+      <SubmitButton fullWidth disabled={!draft.ready} aria-describedby={hintId} icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+        {last ? "Signer, horodater et sceller" : SIGN_LABELS[signer.role]}
+      </SubmitButton>
     </form>
   );
 }
 
-export function RemoteRequestForm({ contractId, signer, amendmentId = null }: { contractId: string; signer: ContractSigner; amendmentId?: string | null }) {
+const never = () => () => {};
+
+function RemoteLink({ contract, signer, reference, amendmentId }: { contract: TrainingContract; signer: ContractSigner; reference: string; amendmentId: string | null }) {
   const [state, formAction] = useActionState(sendRemoteSignatureAction, INITIAL_CONTRACT_STATE);
+  const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
   const request = signer.remoteRequest;
-  const where = signer.role === "eleve" ? "son espace élève" : "l'espace parent";
+  const student = signer.role === "eleve";
+  const contact = student ? contract.student : contract.guardian;
+  const url = `${origin}${student ? studentContractHref(contract.id, { anchor: SIGNATURE_ANCHOR }) : parentContractHref(contract.id, contract.student.id, { anchor: SIGNATURE_ANCHOR })}`;
+  const until = request ? `${formatDate(request.expiresAt)} à ${formatTime(request.expiresAt)}` : "";
+  const what = amendmentId ? `l'avenant ${reference}` : `le contrat ${reference}`;
+  const message = `Bonjour,\n\nVoici le lien pour lire et signer ${what}${student ? "" : ` de ${contract.student.firstName}`} : ${url}\n\nConnectez-vous à votre espace, puis signez avec le code reçu par SMS. Le lien est valable jusqu'au ${until}.\n\n${contract.school.tradeName || contract.school.legalName}`;
+  const share = buttonStyles({ variant: "secondary", size: "sm" });
+
   return (
-    <form action={formAction} className="space-y-3 rounded-xl border border-line bg-subtle/50 p-3.5">
-      <input type="hidden" name="contractId" value={contractId} />
-      <input type="hidden" name="role" value={signer.role} />
-      {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-ink-muted">
-          {request ? (
-            <>
-              Demande envoyée le{" "}
-              <time dateTime={request.sentAt} className="font-semibold text-ink">
-                {formatDate(request.sentAt)} à {formatTime(request.sentAt)}
-              </time>{" "}
-              au <span className="font-semibold whitespace-nowrap text-ink tabular-nums">{request.sentTo}</span> : signature depuis {where} avec le code reçu par SMS.
-            </>
-          ) : (
-            <>Pas sur place ? La personne signe depuis {where}, avec un code reçu par SMS.</>
-          )}
+    <div className="space-y-3 rounded-xl border border-line bg-subtle/50 p-3 text-[13px]">
+      {request?.expired ? (
+        <p className="flex items-start gap-2 font-semibold text-warning">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Le lien a expiré le {until} : il ne signe plus.
         </p>
-        <SubmitButton variant="secondary" icon={<Send className="size-4" aria-hidden />} className="shrink-0">
-          {request ? "Renvoyer la demande" : "Envoyer pour signature à distance"}
+      ) : request ? (
+        <>
+          <p className="text-ink-muted">
+            Lien créé le {formatDate(request.sentAt)} à {formatTime(request.sentAt)}, valable jusqu&apos;au <strong className="font-semibold text-ink">{until}</strong>. Transmettez-le vous-même :
+            la personne se connecte à {student ? "son espace élève" : "l'espace parent"} et signe avec un code reçu par SMS.
+          </p>
+          <CopyLinkField url={url} label={`Lien de signature de ${signer.name}`} />
+          <div className="flex flex-wrap gap-2">
+            {contact?.email && (
+              <a href={`mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent(`À signer : ${what}`)}&body=${encodeURIComponent(message)}`} className={share}>
+                <Mail className="size-4" aria-hidden />
+                Préparer l&apos;e-mail
+              </a>
+            )}
+            {contact?.phone && (
+              <a href={smsHref(contact.phone, message)} className={share}>
+                <MessageSquareText className="size-4" aria-hidden />
+                Préparer le SMS
+              </a>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="text-ink-muted">Pas sur place ? Créez un lien valable {REMOTE_SIGNATURE_DAYS} jours, à transmettre par e-mail ou SMS.</p>
+      )}
+      <form action={formAction} className="space-y-3">
+        <input type="hidden" name="contractId" value={contract.id} />
+        <input type="hidden" name="role" value={signer.role} />
+        {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
+        <ActionMessage state={state} />
+        <SubmitButton size="sm" variant={request && !request.expired ? "ghost" : "secondary"} icon={<Link2 className="size-4" aria-hidden />}>
+          {request ? `Créer un nouveau lien (${REMOTE_SIGNATURE_DAYS} jours)` : "Créer un lien de signature"}
         </SubmitButton>
+      </form>
+    </div>
+  );
+}
+
+/** The student or the guardian: on this device, or through their link. The way already chosen comes first. */
+export function ClientSignatureForms({ contract, signer, last, amendment = null }: { contract: TrainingContract; signer: ContractSigner; last: boolean; amendment?: { id: string; reference: string } | null }) {
+  const pad = <InPersonSignatureForm contractId={contract.id} signer={signer} last={last} amendmentId={amendment?.id} />;
+  const link = <RemoteLink contract={contract} signer={signer} reference={amendment?.reference ?? contract.reference} amendmentId={amendment?.id ?? null} />;
+  if (!signer.remoteRequest) {
+    return (
+      <div className="space-y-3">
+        {pad}
+        {link}
       </div>
-      <ActionMessage state={state} />
-    </form>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {link}
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-semibold text-brand lg:min-h-8">Signer finalement sur cet appareil</summary>
+        <div className="mt-2">{pad}</div>
+      </details>
+    </div>
   );
 }

@@ -1,7 +1,8 @@
 "use server";
 
 // Server Actions of the training contract (staff): « Créer le contrat », each step of the wizard
-// saved as a draft, the hours alert, « Passer à la signature » / « Revenir au brouillon », the
+// saved as a draft, the hours alert, « Valider le contrat & lancer la signature » /
+// « Revenir au brouillon », the
 // face-to-face signatures and the remote requests. Every action calls @/lib/api/contrats, which
 // checks the rights again (contrats.gerer, contrats.signer, eleves.gerer) and the subscription.
 // « Enregistrer et continuer » (intent=continuer, next=<step>) opens the next step once saved.
@@ -21,6 +22,7 @@ import {
   saveContractPayment,
   saveContractStudent,
   sendContractForRemoteSignature,
+  setContractDiscount,
   signContractInPerson,
   submitContractForSignature,
 } from "@/lib/api/contrats";
@@ -37,9 +39,11 @@ import {
 } from "@/lib/contract-rules";
 import type {
   ContractConclusionMode,
+  ContractDiscountKind,
   ContractFollowUp,
   ContractLineInput,
   ContractPaymentMethod,
+  ContractSignatureChannel,
   ContractSignerRole,
   ContractSplit,
   FieldSignature,
@@ -91,6 +95,8 @@ async function run(
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
   }
   if (!result.ok) {
+    // Reread on a page that is out of date: show the contract as it is now.
+    if (result.code === "version") refresh();
     return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
   }
   const next = read(formData, "next");
@@ -216,7 +222,7 @@ export async function saveEvaluationStepAction(prev: ContractActionState, formDa
   );
 }
 
-/** Step 3: retains a catalogue formula (its lines are copied) or the custom formula. */
+/** Step 2: retains a catalogue formula (its lines are copied) or the custom formula. */
 export async function chooseFormulaAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return run(
     prev,
@@ -242,7 +248,7 @@ type FormulaPayload = {
 
 const asText = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** Step 3: lines, unit prices outside the package, cancellation rule (and the custom formula's name). */
+/** Step 2: lines, unit prices outside the package, cancellation rule (and the custom formula's name). */
 export async function saveFormulaStepAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return run(
     prev,
@@ -311,7 +317,13 @@ export async function resolveHoursGapAction(prev: ContractActionState, formData:
   );
 }
 
-/** Step 4: fractionnement, moyen, règle de suivi, and the schedule (typed, or « Recalculer »). */
+/** « Privilège gérant »: grants a discount, or removes it (« Aucune remise »). */
+export async function setDiscountAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
+  const kind = read(formData, "discount");
+  return run(prev, formData, (id) => setContractDiscount(id, kind === "aucune" ? null : (kind as ContractDiscountKind)), kind === "aucune" ? "Aucune remise sur ce contrat." : "Remise ajoutée à l'article 3.");
+}
+
+/** Step 3: fractionnement, moyen, règle de suivi, and the schedule (typed, or « Recalculer »). */
 export async function savePaymentStepAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   const recalculate = read(formData, "intent") === "recalculer";
   return run(
@@ -349,7 +361,7 @@ export async function savePaymentStepAction(prev: ContractActionState, formData:
   );
 }
 
-/** Step 5: mode of conclusion (decides the 14-day withdrawal) and special conditions. */
+/** Step 4: mode of conclusion (decides the 14-day withdrawal) and special conditions. */
 export async function saveControlStepAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return run(
     prev,
@@ -359,21 +371,31 @@ export async function saveControlStepAction(prev: ContractActionState, formData:
       if (!CONCLUSION_MODES.includes(mode)) return invalid({ conclusionMode: "Choisissez le mode de conclusion du contrat." });
       return saveContractControl(id, { conclusionMode: mode, specialConditions: read(formData, "specialConditions") });
     },
-    "Contrôle enregistré.",
+    "Conformité enregistrée.",
   );
 }
 
-/** « Passer à la signature »: the content is frozen, then the signatures step opens. */
+/** « Valider le contrat & lancer la signature »: the content is frozen, then the signatures step opens. */
 export async function submitForSignatureAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   formData.set("intent", "continuer");
   formData.set("next", "signatures");
-  return run(prev, formData, (id) => submitContractForSignature(id), "Le contrat est prêt à être signé.");
+  return run(
+    prev,
+    formData,
+    (id) =>
+      submitContractForSignature(id, {
+        reread: read(formData, "reread") === "1",
+        version: read(formData, "version"),
+        channel: read(formData, "channel") as ContractSignatureChannel,
+      }),
+    "Le contrat est prêt à être signé.",
+  );
 }
 
 /** « Revenir au brouillon »: the signatures already given are cleared. */
 export async function revertToDraftAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   formData.set("intent", "continuer");
-  formData.set("next", "controle");
+  formData.set("next", "validation");
   return run(prev, formData, (id) => revertContractToDraft(id), "Le contrat est revenu au brouillon.");
 }
 
@@ -450,7 +472,7 @@ export async function signInPersonAction(prev: ContractActionState, formData: Fo
   };
 }
 
-/** « Envoyer pour signature à distance » to the student (their space) and / or the legal guardian (parent space). */
+/** « Créer le lien de signature » of the student (their space) and / or the legal guardian (parent space). Nothing is sent from here. */
 export async function sendRemoteSignatureAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   const roles = formData
     .getAll("role")
@@ -459,14 +481,10 @@ export async function sendRemoteSignatureAction(prev: ContractActionState, formD
     prev,
     formData,
     async (id) => {
-      if (roles.length === 0) return { ok: false, code: "invalide", error: "Choisissez à qui envoyer la demande de signature." };
+      if (roles.length === 0) return { ok: false, code: "invalide", error: "Choisissez pour qui créer le lien de signature." };
       const amendmentId = read(formData, "amendmentId") || null;
       return sendContractForRemoteSignature(id, roles, amendmentId);
     },
-    roles.length > 1
-      ? "Demandes envoyées : l'élève et le représentant légal signent depuis leur espace avec le code reçu par SMS."
-      : roles[0] === "representant_legal"
-        ? "Demande envoyée : le représentant légal signe depuis l'espace parent avec le code reçu par SMS."
-        : "Demande envoyée : l'élève signe depuis son espace avec le code reçu par SMS.",
+    roles.length > 1 ? "Liens créés : transmettez à chacun le sien, par e-mail ou SMS." : "Lien créé : transmettez-le par e-mail ou SMS.",
   );
 }

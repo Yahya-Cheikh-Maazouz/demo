@@ -40,6 +40,7 @@ import {
   FOLLOW_UP_LABELS,
   LINE_UNITS,
   MOCK_SIGNATURE_CODE,
+  REMOTE_SIGNATURE_DAYS,
   SIGNATURE_ACKNOWLEDGEMENT,
   SIGNATURE_MENTION,
   SIGNER_HEADINGS,
@@ -51,6 +52,7 @@ import {
   civilityOf,
   contractEndDate,
   contractLines,
+  discountLine,
   drivingHoursOf,
   guardianTitle,
   legalMinimumOf,
@@ -73,6 +75,7 @@ import type {
   ContractCompleteness,
   ContractConclusionMode,
   ContractDetail,
+  ContractDiscountKind,
   ContractEvaluation,
   ContractEvaluationInput,
   ContractEvent,
@@ -96,6 +99,7 @@ import type {
   ContractSignature,
   ContractSignatureChannel,
   ContractSignatureInput,
+  ContractSubmitInput,
   ContractSigner,
   ContractSignerRole,
   ContractSplit,
@@ -199,6 +203,8 @@ type ContractRecord = {
   durationMonths: number;
   formula: FormulaRef | null;
   lines: ContractLineInput[];
+  /** Kept apart from the lines the office edits; its own line is stored, so a signed contract never moves. */
+  discount?: { kind: ContractDiscountKind; line: ContractLineInput; by: string; at: string } | null;
   unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number; vatRate: number }>;
   cancellationRule: ContractCancellationRule;
   gapAck: { by: string; at: string; evaluatedHours: number; drivingHours: number } | null;
@@ -420,6 +426,9 @@ function trainingOf(profile: TrainingProfile, gearbox: TrainingGearbox, c: { sta
   };
 }
 
+/** The lines of Article 3: the office's, then the manager's discount. */
+const billedLines = (c: Pick<ContractRecord, "lines" | "discount">) => (c.discount ? [...c.lines, c.discount.line] : c.lines);
+
 function unitPricesOf(c: { unitPrices: ContractRecord["unitPrices"] }): ContractUnitPrice[] {
   return c.unitPrices.map((u) => ({ kind: u.kind, label: UNIT_PRICE_LABELS[u.kind], priceTtc: u.priceTtc, vatRate: u.vatRate, priceHt: priceHtOf(u.priceTtc, u.vatRate) }));
 }
@@ -504,14 +513,18 @@ function rolesFor(isMinor: boolean): ContractSignerRole[] {
   return isMinor ? ["etablissement", "eleve", "representant_legal"] : ["etablissement", "eleve"];
 }
 
-function signersOf(records: SignerRecord[], names: Partial<Record<ContractSignerRole, SignerName>>): ContractSigner[] {
+/** Counted from the request, so the requests saved before this rule expire too. */
+const remoteExpiry = (r: RemoteRecord) => new Date(Date.parse(r.sentAt) + REMOTE_SIGNATURE_DAYS * 86_400_000).toISOString();
+const remoteExpired = (r: RemoteRecord, now: Date) => remoteExpiry(r) <= now.toISOString();
+
+function signersOf(records: SignerRecord[], names: Partial<Record<ContractSignerRole, SignerName>>, now: Date): ContractSigner[] {
   return records.map((r) => ({
     role: r.role,
     heading: SIGNER_HEADINGS[r.role],
     name: names[r.role]?.name ?? "",
     title: names[r.role]?.title ?? "",
     signature: r.signature ? structuredClone(r.signature) : null,
-    remoteRequest: r.remote ? { sentAt: r.remote.sentAt, sentTo: r.remote.sentTo } : null,
+    remoteRequest: r.remote ? { sentAt: r.remote.sentAt, sentTo: r.remote.sentTo, expiresAt: remoteExpiry(r.remote), expired: remoteExpired(r.remote, now) } : null,
   }));
 }
 
@@ -607,7 +620,7 @@ type Pieces = {
 
 function scheduleMissing(p: ContractPayment, totalTtc: number, hasFormula: boolean): string[] {
   const missing: string[] = [];
-  if (!hasFormula || totalTtc <= 0) missing.push("Formule et prix (étape 3)");
+  if (!hasFormula || totalTtc <= 0) missing.push("Formule et prix (étape 2)");
   if (p.split === null) missing.push("Fractionnement");
   if (p.method === null) missing.push("Moyen de paiement");
   if (p.followUp === null) missing.push("Règle de suivi");
@@ -690,7 +703,8 @@ function completenessOf(c: ContractRecord, x: Pieces): ContractCompleteness {
 function stepsOf(status: ContractStatus, completeness: ContractCompleteness): ContractStepState[] {
   return CONTRACT_STEPS.map((step) => {
     const rubrics = completeness.rubrics.filter((r) => r.step === step.id && r.applicable);
-    const complete = step.id === "signatures" ? status === "signe_verrouille" : rubrics.every((r) => r.complete);
+    const complete =
+      step.id === "signatures" ? status === "signe_verrouille" : step.id === "validation" ? status === "a_signer" || status === "signe_verrouille" : rubrics.every((r) => r.complete);
     return { id: step.id, label: step.label, complete };
   });
 }
@@ -797,6 +811,8 @@ function amendmentSealText(contract: { reference: string; seal: SealRecord | nul
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
+const contentVersion = (contract: TrainingContract) => sha256(contractSealText(contract));
+
 function sealView(stored: SealRecord | null, text: () => string): ContractSeal | null {
   return stored ? { ...stored, verified: sha256(text()) === stored.sha256 } : null;
 }
@@ -834,7 +850,7 @@ function amendmentView(c: ContractRecord, a: AmendmentRecord, s: StudentRecord |
     totals,
     drivingHours,
     payment,
-    signers: signersOf(signerRecords, names),
+    signers: signersOf(signerRecords, names, now),
     seal: null,
     cancellation: a.cancellation ? { ...a.cancellation } : null,
     completeness: { percent: 0, complete: false, missing: [] },
@@ -861,7 +877,7 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
   const profile = c.frozen?.profile ?? s.profile.training;
   const gearbox = c.frozen?.gearbox ?? s.profile.gearbox;
   const evaluation = c.frozen ? c.frozen.evaluation : liveEvaluation(t, c, now);
-  const { lines, totals } = contractLines(c.lines);
+  const { lines, totals } = contractLines(billedLines(c));
   const drivingHours = drivingHoursOf(c.lines);
   const formula = c.formula ? { formulaId: c.formula.formulaId, name: c.formula.name, code: c.formula.code, lines, totals, drivingHours } : null;
   const hoursGap = hoursGapOf(c, evaluation, drivingHours);
@@ -869,7 +885,7 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
   const mentions = mentionsOf(school);
   const names = signerNamesOf(c, school, student, guardian);
   const signerRecords: SignerRecord[] = c.signers.length > 0 ? c.signers : rolesFor(student.isMinor).map((role) => ({ role, signature: null, remote: null }));
-  const signers = signersOf(signerRecords, names);
+  const signers = signersOf(signerRecords, names, now);
   const training = trainingOf(profile, gearbox, c);
   const unitPrices = unitPricesOf(c);
   const pieces: Pieces = { student, guardian, profile, gearbox, school, evaluation, drivingHours, totalTtc: totals.totalTtc, hoursGap, payment, mentions };
@@ -892,6 +908,7 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
     evaluationSheet: c.frozen ? structuredClone(c.frozen.evaluationSheet) : liveEvaluationSheet(t, c, now),
     evaluationMode: c.evaluationMode,
     formula,
+    discount: c.discount ? { kind: c.discount.kind, by: c.discount.by, at: c.discount.at } : null,
     unitPrices,
     cancellationRule: { ...c.cancellationRule },
     hoursGap,
@@ -902,6 +919,7 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
     signers,
     seal: null,
     amendments: c.amendments.map((a) => amendmentView(c, a, s, names, now)),
+    reschedulable: c.status === "signe_verrouille" ? reschedulableOf(c, s) : null,
     completeness,
     steps: stepsOf(c.status, completeness),
   };
@@ -909,15 +927,25 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
   return { contract, pieces };
 }
 
-/** What is left to pay on a signed contract and its avenants: the unpaid instalments of the student's plan. */
+/** A schedule avenant is out for signature: what it replaces is fixed, so no deposit invoice can be taken on it meanwhile. */
+export function isBeingRescheduled(t: TenantState, installmentId: string): boolean {
+  return stateOf(t).contracts.some((c) => c.amendments.some((a) => a.status === "a_signer" && a.remaining?.instalmentIds.includes(installmentId)));
+}
+
+/** What an avenant can reschedule: the unpaid instalments of the contract, less the one already asked for by a « facture d'acompte ». */
 function remainingOf(c: ContractRecord, s: StudentRecord | undefined): { amount: number; hours: number; instalmentIds: string[] } {
   const refs = new Set([c.reference, ...c.amendments.filter((a) => a.status === "signe_verrouille").map((a) => a.reference)]);
-  const unpaid = (s?.installments ?? []).filter((i) => i.status !== "payee" && i.contractReference !== undefined && refs.has(i.contractReference));
+  const unpaid = (s?.installments ?? []).filter((i) => i.status !== "payee" && !i.depositInvoice && i.contractReference !== undefined && refs.has(i.contractReference));
   return {
     amount: unpaid.reduce((sum, i) => sum + Math.round(i.amount * 100), 0),
     hours: Math.round(unpaid.reduce((sum, i) => sum + i.hours, 0) * 100) / 100,
     instalmentIds: unpaid.map((i) => i.id),
   };
+}
+
+function reschedulableOf(c: ContractRecord, s: StudentRecord): TrainingContract["reschedulable"] {
+  const { amount, hours, instalmentIds } = remainingOf(c, s);
+  return { amount, hours, count: instalmentIds.length, depositInvoiced: s.installments.some((i) => i.depositInvoice && i.status !== "payee") };
 }
 
 // ---------------------------------------------------------------------------
@@ -1039,6 +1067,8 @@ export function readContractDetail(tenantSlug: string, permissions: Permission[]
   return {
     now: now.toISOString(),
     contract,
+    version: contentVersion(contract),
+    remoteRefusal: rolesFor(contract.student.isMinor).flatMap((r) => (r === "etablissement" ? [] : [remoteRefusal(t, s, r, now)])).find((r) => r !== null)?.error ?? null,
     profile: structuredClone(s.profile),
     evaluationStatus,
     evaluationManualAllowed: evaluationStatus !== "signee" && evaluationStatus !== "validee",
@@ -1125,7 +1155,9 @@ function clientView(t: TenantState, c: ContractRecord, reader: Reader, now: Date
     if (signer) {
       mySignature = {
         role: reader.role,
-        canSign: signer.remote !== null && signer.signature === null,
+        canSign: signer.remote !== null && signer.signature === null && !remoteExpired(signer.remote, now),
+        expired: signer.remote !== null && signer.signature === null && remoteExpired(signer.remote, now),
+        expiresAt: signer.remote ? remoteExpiry(signer.remote) : null,
         code: signer.remote?.codeSentAt ? { sentAt: signer.remote.codeSentAt, sentTo: signer.remote.sentTo } : null,
         amendmentId: target.amendmentId,
       };
@@ -1175,8 +1207,11 @@ export function readChildContract(parentId: string, childId: string | null, id: 
 // ---------------------------------------------------------------------------
 // Draft (staff): creation and the steps
 
+/** Going with the candidate to the exam costs one driving hour at most, whatever the Réglages say. */
 function defaultUnitPrices(t: TenantState, now: Date): ContractRecord["unitPrices"] {
-  return readContractDefaults(t.slug, now).unitPrices.map((u) => ({ kind: u.kind, priceTtc: u.priceTtc, vatRate: u.vatRate }));
+  const prices = readContractDefaults(t.slug, now).unitPrices;
+  const hour = prices.find((u) => u.kind === "heure_conduite")?.priceTtc ?? Infinity;
+  return prices.map((u) => ({ kind: u.kind, priceTtc: u.kind === "accompagnement_examen" ? Math.min(u.priceTtc, hour) : u.priceTtc, vatRate: u.vatRate }));
 }
 
 function newRecord(t: TenantState, studentId: string, createdAt: Date, createdBy: string, now: Date): ContractRecord {
@@ -1371,11 +1406,19 @@ export function writeSaveContractEvaluation(
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
-/** The schedule follows the total while its dates were not typed by hand (« Recalculer » otherwise). */
+/**
+ * After a change of the lines: the discount follows them (none left without a file fee to give
+ * back), then the schedule follows the total while its dates were not typed by hand (« Recalculer »
+ * otherwise).
+ */
 function refreshSchedule(c: ContractRecord, now: Date): void {
+  if (c.discount) {
+    const line = discountLine(c.discount.kind, c.lines);
+    c.discount = line && { ...c.discount, line };
+  }
   const p = c.payment;
   if (p.split === null || p.customDates) return;
-  const { totals } = contractLines(c.lines);
+  const { totals } = contractLines(billedLines(c));
   if (totals.totalTtc <= 0) {
     p.instalments = [];
     return;
@@ -1384,7 +1427,7 @@ function refreshSchedule(c: ContractRecord, now: Date): void {
 }
 
 /**
- * Step 3: retains a formula of the catalogue (its lines are copied into the contract: a frozen
+ * Step 2: retains a formula of the catalogue (its lines are copied into the contract: a frozen
  * copy) or the « Formule personnalisée » (`formulaId` null: the current lines are kept to edit).
  * Code "incompatible" (the reason: track, gearbox, inactive, not a training formula), "introuvable".
  */
@@ -1411,13 +1454,13 @@ export function writeChooseContractFormula(
     c.lines = formula.lines.map((l) => ({ label: l.label, quantity: l.quantity, unit: l.unit, unitPriceHt: l.unitPriceHt, vatRate: l.vatRate, driving: l.driving }));
   }
   refreshSchedule(c, now);
-  const { totals } = contractLines(c.lines);
+  const { totals } = contractLines(billedLines(c));
   addEvent(t, c, fullName(actor), `Formule retenue : ${c.formula.name} (${formatCurrency(totals.totalTtc / 100)} TTC, ${formatHours(drivingHoursOf(c.lines))} de conduite)`, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
 /**
- * Step 3: the lines (« Ajouter / Retirer une prestation », edited quantities and prices), the
+ * Step 2: the lines (« Ajouter / Retirer une prestation », edited quantities and prices), the
  * unit prices outside the package, the cancellation rule, and the formula's name (custom formula).
  * Each line: label, quantity (2 decimals), unit, unit price HT (cents), VAT rate, « Conduite »
  * (a driving line is counted in hours). Code "formule_requise" before a formula is chosen;
@@ -1463,6 +1506,10 @@ export function writeSaveContractFormula(
     if (!Number.isInteger(item.priceTtc) || item.priceTtc < 0 || item.priceTtc > 100_000) fieldErrors[`unitPrices.${item.kind}`] = "Prix TTC entre 0 et 1 000 €, au centime près.";
     else target.priceTtc = item.priceTtc;
   }
+  const priceOf = (kind: UnitPriceKind) => prices.find((u) => u.kind === kind)?.priceTtc ?? 0;
+  if (priceOf("accompagnement_examen") > priceOf("heure_conduite")) {
+    fieldErrors["unitPrices.accompagnement_examen"] ??= "Au plus le prix d'une heure de conduite.";
+  }
   const notice = input?.cancellationRule?.noticeHours;
   if (!Number.isInteger(notice) || notice < 0 || notice > 168) fieldErrors["cancellationRule.noticeHours"] = "Délai entre 0 et 168 h.";
   const text = String(input?.cancellationRule?.text ?? "").replace(/\r\n/g, "\n").trim();
@@ -1475,15 +1522,44 @@ export function writeSaveContractFormula(
   c.unitPrices = prices;
   c.cancellationRule = { noticeHours: notice, text };
   refreshSchedule(c, now);
-  const { totals } = contractLines(lines);
+  const { totals } = contractLines(billedLines(c));
   addEvent(t, c, fullName(actor), `Prestations et tarifs enregistrés : ${formatCurrency(totals.totalTtc / 100)} TTC, ${formatHours(drivingHoursOf(lines))} de conduite`, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
 /**
- * The hours alert of step 3: "complement" adds a line « Heures de conduite complémentaires » of the
+ * « Privilège gérant — remise commerciale tracée » (null: « Aucune remise »): a line of Article 3,
+ * with who granted it and when. Codes "interdit" (the manager only), "formule_requise", "invalide".
+ */
+export function writeSetContractDiscount(
+  tenantSlug: string,
+  actor: User,
+  id: string,
+  kind: ContractDiscountKind | null,
+  now: Date,
+): ActionResult<{ contract: TrainingContract }> {
+  const t = tenantState(tenantSlug, now);
+  const found = draftOf(t, id);
+  if ("ok" in found) return found;
+  const { c } = found;
+  if (actor.role !== "gerant") return { ok: false, code: "interdit", error: "Seul le gérant accorde ou retire une remise." };
+  if (!c.formula) return { ok: false, code: "formule_requise", error: "Choisissez d'abord une formule." };
+  if ((c.discount?.kind ?? null) !== kind) {
+    const line = kind && discountLine(kind, c.lines);
+    if (kind && !line) return { ok: false, code: "invalide", error: "Ce contrat ne facture pas de frais de dossier." };
+    const { lines, totals } = contractLines(line ? [...c.lines, line] : c.lines);
+    if (line && totals.totalTtc <= 0) return { ok: false, code: "invalide", error: "La remise dépasse le montant du contrat." };
+    c.discount = kind && line ? { kind, line, by: fullName(actor), at: now.toISOString() } : null;
+    refreshSchedule(c, now);
+    addEvent(t, c, fullName(actor), line ? `${line.label} : ${formatCurrency(lines.at(-1)!.totalTtc / 100)} TTC` : "Remise commerciale retirée", now);
+  }
+  return { ok: true, data: { contract: build(t, c, now).contract } };
+}
+
+/**
+ * The hours alert of step 2: "complement" adds a line « Heures de conduite complémentaires » of the
  * missing hours at the extra hour's price (Tarifs hors forfait); "garder" keeps the formula and
- * records the acknowledgement (who, when), recalled at step 5. Code "sans_ecart" without a gap.
+ * records the acknowledgement (who, when), recalled at step 4. Code "sans_ecart" without a gap.
  */
 export function writeResolveContractHoursGap(
   tenantSlug: string,
@@ -1565,7 +1641,7 @@ function checkSchedule(
 }
 
 /**
- * Step 4: fractionnement, moyen, règle de suivi and the schedule (computed when `instalments` is
+ * Step 3: fractionnement, moyen, règle de suivi and the schedule (computed when `instalments` is
  * omitted: « Recalculer »). Code "formule_requise" before a priced formula; "invalide" with
  * fieldErrors "payment.split", "payment.method", "payment.followUp", "payment.instalments",
  * "payment.instalments.<i>.dueDate|amount".
@@ -1581,8 +1657,8 @@ export function writeSaveContractPayment(
   const found = draftOf(t, id);
   if ("ok" in found) return found;
   const { c } = found;
-  const { totals } = contractLines(c.lines);
-  if (!c.formula || totals.totalTtc <= 0) return { ok: false, code: "formule_requise", error: "Choisissez d'abord la formule et ses prix (étape 3)." };
+  const { totals } = contractLines(billedLines(c));
+  if (!c.formula || totals.totalTtc <= 0) return { ok: false, code: "formule_requise", error: "Choisissez d'abord la formule et ses prix (étape 2)." };
   const fieldErrors: Record<string, string> = {};
   const payment = checkSchedule(input, totals.totalTtc, drivingHoursOf(c.lines), today(now), fieldErrors);
   if (!payment) return invalid(fieldErrors);
@@ -1598,7 +1674,7 @@ export function writeSaveContractPayment(
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
-/** Step 5: mode of conclusion (decides the 14-day withdrawal) and special conditions (2 000 characters at most). */
+/** Step 4: mode of conclusion (decides the 14-day withdrawal) and special conditions (2 000 characters at most). */
 export function writeSaveContractControl(
   tenantSlug: string,
   actor: User,
@@ -1628,11 +1704,13 @@ export function writeSaveContractControl(
 }
 
 /**
- * « Passer à la signature »: refused until the completeness is 100 % (code "incomplet", the rubrics
- * to complete in `error`). Freezes the student, the guardian, the school's mentions and the
+ * « Valider le contrat & lancer la signature »: refused until the completeness is 100 % (code
+ * "incomplet", the rubrics to complete in `error`), without the « J'ai relu » box ("relecture"),
+ * when the contract changed since the screen reread ("version"), or for a remote signature by
+ * somebody without a space ("sans_compte"): nothing is frozen then. Freezes the student, the guardian, the school's mentions and the
  * evaluation, sets the contract date (today) and the signers (2, or 3 for a minor at that date).
  */
-export function writeSubmitContract(tenantSlug: string, actor: User, id: string, now: Date): ActionResult<{ contract: TrainingContract }> {
+export function writeSubmitContract(tenantSlug: string, actor: User, id: string, input: ContractSubmitInput, now: Date): ActionResult<{ contract: TrainingContract }> {
   const t = tenantState(tenantSlug, now);
   const found = draftOf(t, id);
   if ("ok" in found) return found;
@@ -1644,10 +1722,20 @@ export function writeSubmitContract(tenantSlug: string, actor: User, id: string,
     const todo = contract.completeness.rubrics.filter((r) => r.applicable && !r.complete).map((r) => r.label);
     return { ok: false, code: "incomplet", error: `Le contrat est complet à ${contract.completeness.percent} % : complétez ${todo.join(", ")} avant de passer à la signature.` };
   }
+  if (input?.reread !== true) return { ok: false, code: "relecture", error: "Relisez le contrat et ses annexes, puis cochez la case avant de lancer la signature." };
+  if (input.version !== contentVersion(contract)) return { ok: false, code: "version", error: "Le contrat a changé depuis votre relecture : relisez l'aperçu à jour, puis validez." };
+  if (input.channel !== "face_a_face" && input.channel !== "distance") return { ok: false, code: "canal", error: "Choisissez comment recueillir les signatures." };
+  const remote = input.channel === "distance";
+  const remoteRoles = remote ? rolesFor(contract.student.isMinor).filter((r) => r !== "etablissement") : [];
+  for (const role of remoteRoles) {
+    const refusal = remoteRefusal(t, s, role, now);
+    if (refusal) return refusal;
+  }
   freeze(t, c, s, now);
   c.status = "a_signer";
   c.submittedAt = now.toISOString();
-  addEvent(t, c, fullName(actor), `Passé à la signature (${c.signers.length} signataires) : contenu figé`, now);
+  addEvent(t, c, fullName(actor), `Contrat et annexes relus, passé à la signature (${c.signers.length} signataires, ${remote ? "lien à distance" : "sur place"}) : contenu figé`, now);
+  for (const signer of c.signers) if (remoteRoles.some((r) => r === signer.role)) openRemote(s, signer, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
@@ -1918,9 +2006,25 @@ export function writeSignContractInPerson(
   return sign(t, target, input?.role, input?.signature, input?.acknowledged, "face_a_face", fullName(actor), input?.device, now);
 }
 
+/** Why this person cannot sign from their own space (null: they can). */
+function remoteRefusal(t: TenantState, s: StudentRecord, role: Reader["role"], now: Date): Failure | null {
+  if (role === "eleve") {
+    if (findUserById(s.profile.id)?.role === "eleve") return null;
+    return { ok: false, code: "sans_compte", error: `${fullName(s.profile)} n'a pas encore d'espace élève : faites-le signer sur cet appareil.` };
+  }
+  if (s.profile.legalGuardian && linkedParentId(t.slug, s, now) !== null) return null;
+  return { ok: false, code: "sans_compte", error: "Le représentant légal n'a pas d'espace parent rattaché à cet élève : faites-le signer sur cet appareil." };
+}
+
+/** A new request replaces the last one: 7 days again, and the code already sent no longer signs. */
+function openRemote(s: StudentRecord, signer: SignerRecord, now: Date): void {
+  const phone = signer.role === "eleve" ? s.profile.phone : (s.profile.legalGuardian?.phone ?? "");
+  signer.remote = { sentAt: now.toISOString(), sentTo: maskPhone(phone), codeSentAt: null, attempts: 0 };
+}
+
 /**
- * « Envoyer pour signature à distance »: the student signs from their space, the legal guardian
- * from the parent space (e-mail + SMS code, mock). Code "sans_compte" when the person has no
+ * « Créer le lien de signature »: the student signs from their space, the legal guardian from the
+ * parent space (SMS code, mock), for 7 days. The school passes the link on itself. Code "sans_compte" when the person has no
  * account to sign from (sign face to face then), "non_requis", "deja_signe", "statut".
  */
 export function writeSendContractForRemoteSignature(
@@ -1943,36 +2047,28 @@ export function writeSendContractForRemoteSignature(
     const signer = target.signers.find((r) => r.role === role);
     if (!signer) return { ok: false, code: "non_requis", error: "Le représentant légal ne signe que pour un élève mineur." };
     if (signer.signature) continue;
-    if (role === "eleve") {
-      if (findUserById(s.profile.id)?.role !== "eleve") {
-        return { ok: false, code: "sans_compte", error: `${fullName(s.profile)} n'a pas encore d'espace élève : faites-le signer sur cet appareil.` };
-      }
-      signer.remote = { sentAt: now.toISOString(), sentTo: maskPhone(s.profile.phone), codeSentAt: null, attempts: 0 };
-    } else {
-      const guardian = s.profile.legalGuardian;
-      if (!guardian || linkedParentId(t.slug, s, now) === null) {
-        return { ok: false, code: "sans_compte", error: "Le représentant légal n'a pas d'espace parent rattaché à cet élève : faites-le signer sur cet appareil." };
-      }
-      signer.remote = { sentAt: now.toISOString(), sentTo: maskPhone(guardian.phone), codeSentAt: null, attempts: 0 };
-    }
+    const refusal = remoteRefusal(t, s, role, now);
+    if (refusal) return refusal;
+    openRemote(s, signer, now);
     sent.push(role === "eleve" ? "l'élève" : "le représentant légal");
   }
-  if (sent.length > 0) addEvent(t, c, fullName(actor), `${target.a?.reference ?? c.reference} : demande de signature à distance envoyée à ${sent.join(" et ")}`, now);
+  if (sent.length > 0) addEvent(t, c, fullName(actor), `${target.a?.reference ?? c.reference} : lien de signature à distance (${REMOTE_SIGNATURE_DAYS} jours) créé pour ${sent.join(" et ")}`, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
 /** The reader's target: the contract waiting for their signature, or its avenant. */
-function remoteTargetOf(t: TenantState, c: ContractRecord, role: Reader["role"], amendmentId: string | null): { target: Target; signer: SignerRecord } | Failure {
+function remoteTargetOf(t: TenantState, c: ContractRecord, role: Reader["role"], amendmentId: string | null, now: Date): { target: Target; signer: SignerRecord } | Failure {
   const target = targetOf(t, c.id, amendmentId);
   if ("ok" in target) return target;
   const signer = target.signers.find((r) => r.role === role);
   if (!signer?.remote) return { ok: false, code: "non_demande", error: "Votre auto-école ne vous a pas demandé de signer ce document à distance." };
   if (signer.signature) return { ok: false, code: "deja_signe", error: "Vous avez déjà signé ce document." };
+  if (remoteExpired(signer.remote, now)) return { ok: false, code: "expire", error: `Ce lien de signature a expiré (${REMOTE_SIGNATURE_DAYS} jours). Demandez-en un nouveau à votre auto-école.` };
   return { target, signer };
 }
 
 function requestCode(t: TenantState, c: ContractRecord, role: Reader["role"], amendmentId: string | null, now: Date): ActionResult<{ sentTo: string; sentAt: string }> {
-  const found = remoteTargetOf(t, c, role, amendmentId);
+  const found = remoteTargetOf(t, c, role, amendmentId, now);
   if ("ok" in found) return found;
   found.signer.remote!.codeSentAt = now.toISOString();
   found.signer.remote!.attempts = 0;
@@ -1988,8 +2084,9 @@ function signRemote(
   input: ContractRemoteSignatureInput,
   now: Date,
 ): ActionResult<{ contract: ClientContract; sealed: boolean }> {
-  const found = remoteTargetOf(t, c, role, amendmentId);
+  const found = remoteTargetOf(t, c, role, amendmentId, now);
   if ("ok" in found) return found;
+  if (input?.version !== (found.target.a ?? c).submittedAt) return { ok: false, code: "version", error: "Ce document a été modifié depuis que vous l'avez ouvert. Rechargez la page et relisez-le avant de signer." };
   const wrongCode = checkSmsCode(found.signer.remote!, input?.code);
   if (wrongCode) return wrongCode;
   const result = sign(t, found.target, role, input?.signature, input?.acknowledged, "distance", signerName, input?.device, now);
@@ -2090,7 +2187,7 @@ function amendmentContent(
   }
   const s = t.students.get(c.studentId);
   const remaining = a.kind === "echeancier" ? remainingOf(c, s) : null;
-  if (remaining && remaining.amount <= 0) return { ok: false, code: "rien_a_payer", error: "Toutes les échéances de ce contrat sont réglées : il n'y a pas d'échéancier à modifier." };
+  if (remaining && remaining.amount <= 0) return { ok: false, code: "rien_a_payer", error: "Toutes les échéances de ce contrat sont réglées ou facturées : il n'y a pas d'échéancier à modifier." };
   const { totals } = contractLines(lines);
   const total = remaining ? remaining.amount : totals.totalTtc;
   const hours = remaining ? remaining.hours : drivingHoursOf(lines);

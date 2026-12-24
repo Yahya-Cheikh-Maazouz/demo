@@ -1,6 +1,6 @@
 "use client";
 
-// Pieces shared by the forms of the wizard: the footer (« Étape précédente », « Enregistrer le
+// Pieces shared by the forms of the wizard: the footer (« Retour », « Enregistrer le
 // brouillon », « Enregistrer et continuer »), the result of the last action, radio cards, and the
 // focus moved to the first invalid field after an error.
 
@@ -13,11 +13,21 @@ import { cn } from "@/lib/cn";
 import type { ContractStepId } from "@/lib/types";
 import type { ContractActionState } from "../action-state";
 
+/** « ← Retour », the same in every step. */
+export function StepLink({ href }: { href: string | null }) {
+  if (!href) return null;
+  return (
+    <ButtonLink href={href} variant="secondary" icon={<ChevronLeft className="size-4" aria-hidden />}>
+      Retour
+    </ButtonLink>
+  );
+}
+
 export function StepActions({
   previousHref,
   next,
   disabled = false,
-  saveLabel = "Enregistrer le brouillon",
+  saveLabel = next ? "Enregistrer" : "Enregistrer le brouillon",
 }: {
   previousHref: string | null;
   /** Step opened by « Enregistrer et continuer »; null on the last editable step. */
@@ -26,21 +36,16 @@ export function StepActions({
   saveLabel?: string;
 }) {
   return (
-    <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-      {previousHref ? (
-        <ButtonLink href={previousHref} variant="ghost" icon={<ChevronLeft className="size-4" aria-hidden />}>
-          Étape précédente
-        </ButtonLink>
-      ) : (
-        <span className="hidden sm:block" />
-      )}
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+      <StepLink href={previousHref} />
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
         <SubmitButton name="intent" value="enregistrer" variant="secondary" disabled={disabled}>
           {saveLabel}
         </SubmitButton>
         {next && (
           <SubmitButton name="intent" value="continuer" disabled={disabled}>
-            Enregistrer et continuer
+            Continuer
+            <span className="sr-only"> : enregistrer et passer à l&apos;étape suivante</span>
           </SubmitButton>
         )}
       </div>
@@ -138,12 +143,13 @@ export function ChoiceCards<T extends string>({
           {description}
         </p>
       )}
+      <div className="@container mt-2">
       <div
         className={cn(
-          "mt-2 grid gap-2",
-          columns === 2 && "sm:grid-cols-2",
-          columns === 3 && "sm:grid-cols-3",
-          columns === 4 && "sm:grid-cols-2 xl:grid-cols-4",
+          "grid gap-2",
+          columns === 2 && "@md:grid-cols-2",
+          columns === 3 && "@lg:grid-cols-3",
+          columns === 4 && "@xs:grid-cols-2 @2xl:grid-cols-4",
         )}
       >
         {options.map((option, index) => {
@@ -153,7 +159,7 @@ export function ChoiceCards<T extends string>({
             <label
               key={option.value}
               className={cn(
-                "relative flex min-h-14 items-start gap-3 rounded-2xl border px-4 py-3 transition-colors",
+                "relative flex min-h-14 items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition-colors",
                 checked ? "border-brand bg-brand-soft/60 ring-1 ring-brand" : "border-line-strong bg-surface",
                 off ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-subtle",
                 error && !value && "border-danger/60",
@@ -177,12 +183,13 @@ export function ChoiceCards<T extends string>({
                     {option.badge && <span className="ml-2 inline-flex align-middle">{option.badge}</span>}
                   </span>
                 </span>
-                {option.hint && <span className="mt-0.5 block text-sm text-ink-muted">{option.hint}</span>}
+                {option.hint && <span className="mt-0.5 block text-[13px] text-ink-muted">{option.hint}</span>}
                 {option.disabled && option.disabledReason && <span className="mt-0.5 block text-sm font-medium text-ink-subtle">{option.disabledReason}</span>}
               </span>
             </label>
           );
         })}
+      </div>
       </div>
       {error && (
         <p id={errorId} className="mt-1.5 text-sm font-semibold text-danger">

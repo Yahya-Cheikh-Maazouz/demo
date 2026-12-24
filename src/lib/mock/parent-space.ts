@@ -5,6 +5,7 @@
 // demo data is seeded with the school's state (guardian.ts), decisions are written by mutations.
 
 import { parisTime } from "@/lib/paris-time";
+import { claimsOf } from "@/lib/student-dossier";
 import type {
   ActionResult,
   ChildAuthorisations,
@@ -35,7 +36,7 @@ import {
   fullName,
   logAudit,
   nextId,
-  recordPayment,
+  settleInstallment,
   tenantState,
   type StudentRecord,
   type TenantState,
@@ -156,9 +157,10 @@ function lessonsOf(t: TenantState, s: StudentRecord, now: Date) {
 /** Identity pieces are only seen by the school: the parent gets their status, not the file. */
 function documentsOf(s: StudentRecord): RequiredDocument[] {
   return s.requiredDocuments.map((d) => {
-    if (!d.sensitive) return { ...d };
+    const claimedAt = claimsOf(s.journal, d.id).at(-1)?.at ?? undefined;
+    if (!d.sensitive) return { ...d, claimedAt };
     const { id, label, description, status, rejectionReason, sensitive } = d;
-    return { id, label, description, status, rejectionReason, sensitive };
+    return { id, label, description, status, rejectionReason, sensitive, claimedAt };
   });
 }
 
@@ -421,12 +423,9 @@ export function writePayChildInstallment(
   if (next.id !== installment.id) {
     return { ok: false, code: "ordre", error: "Réglez d'abord l'échéance la plus ancienne." };
   }
-  installment.status = "payee";
   // Plan labels name what is paid ("Forfait B — 20 h · 2ᵉ versement", "Pack 10 heures · …").
   const label = installment.label.includes(" · ") ? installment.label : `${s.package.name} · ${installment.label}`;
-  const invoice = recordPayment(t, s.profile.id, now, label, installment.amount, installment.hours, method);
-  Object.assign(installment, { paidAt: now.toISOString(), paidMethod: method, invoiceNumber: invoice.number });
-  return { ok: true, data: { invoice, hours: installment.hours } };
+  return { ok: true, data: { invoice: settleInstallment(t, s, installment, now, method, { label }), hours: installment.hours } };
 }
 
 export function writeParentDeletionRequest(parentId: string, now: Date): ActionResult<{ requestedAt: string }> {

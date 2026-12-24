@@ -37,6 +37,9 @@ function stateOf(contract: ClientContract): EntryState {
       detail: `${amendment ? `Avenant ${amendment.reference} : votre signature est attendue` : "Votre signature est attendue"}${sentAt ? ` depuis le ${day(sentAt)}` : ""}.`,
     };
   }
+  if (mine?.expired) {
+    return { label: "Lien expiré", tone: "warning", icon: Clock, detail: "Votre signature est attendue : demandez un nouveau lien à l'auto-école." };
+  }
   if (contract.status === "a_signer") {
     const given = contract.signers.filter((s) => s.signature).length;
     return {

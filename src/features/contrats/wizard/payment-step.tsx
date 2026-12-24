@@ -1,6 +1,6 @@
 "use client";
 
-// Step 4 « Paiement »: fractionnement (comptant to 4×), moyen (carte via Stripe Connect, virement,
+// Step 3 « Échéancier »: fractionnement (comptant to 4×), moyen (carte via Stripe Connect, virement,
 // chèque, espèces), règle de suivi (payment link + reminders by default, automatic debit of the
 // card as an option), then the schedule: first instalment at the signature, then J+30, J+60, J+90,
 // amounts in cents with the rest of the rounding on the last one. Dates and amounts can be edited;
@@ -88,7 +88,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
         title="Choisissez d'abord la formule et ses prix"
         action={
           <Link href={contractHref(contract.id, "formule")} className="inline-flex h-11 items-center rounded-xl px-1 text-sm font-semibold text-brand underline-offset-2 hover:underline">
-            Aller à l&apos;étape 3, Formule & prix
+            Aller à l&apos;étape 2, Formule & Tarifs
           </Link>
         }
       >
@@ -120,7 +120,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
   }
 
   return (
-    <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-8" noValidate>
+    <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
       <input type="hidden" name="contractId" value={contract.id} />
       <input type="hidden" name="edited" value={edited ? "1" : ""} />
       <input type="hidden" name="instalments" value={JSON.stringify(rows.map((r) => ({ dueDate: r.dueDate, amount: r.amount })))} />
@@ -234,8 +234,8 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
                 const amountError = errors[`payment.instalments.${i}.amount`];
                 const when = offsetLabel(row.offsetDays) ?? "Date modifiée";
                 return (
-                  <li key={i} className="grid grid-cols-2 items-start gap-3 rounded-2xl border border-line bg-subtle/40 p-3.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_7rem] sm:items-end">
-                    <p className="col-span-2 sm:col-span-1 sm:self-center">
+                  <li key={i} className="grid grid-cols-2 items-start gap-3 rounded-2xl border border-line bg-subtle/40 p-3 @2xl:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_7rem] @2xl:items-end">
+                    <p className="col-span-2 @2xl:col-span-1 @2xl:self-center">
                       <span className="block font-bold text-ink">
                         Échéance {i + 1}/{rows.length}
                       </span>
@@ -281,7 +281,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
                         </p>
                       )}
                     </div>
-                    <p className="col-span-2 text-sm text-ink-muted sm:col-span-1 sm:pb-3 sm:text-right">
+                    <p className="col-span-2 text-sm text-ink-muted @2xl:col-span-1 @2xl:pb-3 @2xl:text-right">
                       {rowHours ? <>finance {formatHours(rowHours[i])}</> : "—"}
                     </p>
                   </li>

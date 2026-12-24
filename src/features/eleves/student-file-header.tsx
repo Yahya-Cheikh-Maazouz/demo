@@ -5,10 +5,12 @@ import { BookOpen, Calendar, Clock, FileText, Folder, Landmark, Mail, MapPin, Pe
 import { compact } from "@/features/relances/compact";
 import { cn } from "@/lib/cn";
 import { initials, maskEmail, maskPhone } from "@/lib/format";
+import { acceptsChannel } from "@/lib/student-contact";
 import { STAGE_LABELS, type StudentDossier } from "@/lib/student-dossier";
 import type { StudentProfile } from "@/lib/types";
 import { MaskedContact } from "./masked-contact";
 import { StudentMessageDialog } from "./student-message-dialog";
+import { StudentPhoto } from "./student-photo";
 
 export const STUDENT_TABS = [
   { key: "bilan", label: "Bilan", icon: Sparkles },
@@ -22,22 +24,24 @@ export type StudentTab = (typeof STUDENT_TABS)[number]["key"];
 export const licenceName = (p: Pick<StudentProfile, "gearbox">) => `Permis B ${p.gearbox === "manuelle" ? "manuel" : p.gearbox}`;
 const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
-export function StudentFileHeader({ profile, stage, rights }: { profile: StudentProfile; stage: StudentDossier["stage"]; rights: { edit: boolean; plan: boolean; invoice: boolean } }) {
+export function StudentFileHeader({ profile, photo, stage, toComplete, rights }: { profile: StudentProfile; photo: string | null; stage: StudentDossier["stage"]; toComplete: boolean; rights: { edit: boolean; plan: boolean; invoice: boolean } }) {
   const name = `${profile.firstName} ${profile.lastName}`;
   const id = encodeURIComponent(profile.id);
   const separator = <span aria-hidden className="text-ink-subtle max-sm:hidden">---</span>;
   return (
     <section aria-labelledby="fiche-nom" className="flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-line bg-surface px-[18px] py-5 shadow-[0_6px_14px_-6px_rgb(20_50_45/0.28)] max-sm:px-3 max-sm:py-3">
-      <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[15px] font-bold text-brand">{initials(profile.firstName, profile.lastName)}</span>
+      <StudentPhoto src={photo} initials={initials(profile.firstName, profile.lastName)} className="size-12 bg-brand-soft text-[15px] font-bold text-brand" />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1 id="fiche-nom" className="text-2xl! leading-tight font-bold tracking-tight text-ink">{name}</h1>
-            <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", stage === "archive" || stage === "inactif" ? "bg-subtle text-ink-muted" : "bg-brand-soft text-brand")}>{STAGE_LABELS[stage]}</span>
+            <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", toComplete ? "bg-warning-soft text-warning" : stage === "archive" || stage === "inactif" ? "bg-subtle text-ink-muted" : "bg-brand-soft text-brand")}>{toComplete ? "À compléter" : STAGE_LABELS[stage]}</span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {rights.edit && <StudentMessageDialog studentId={profile.id} firstName={profile.firstName} />}
-            {profile.phone && <a href={tel(profile.phone)} aria-label={`Appeler ${name}`} className={compact()}><Phone className="size-4" aria-hidden />Appeler</a>}
+            {profile.phone && (acceptsChannel(profile, "telephone")
+              ? <a href={tel(profile.phone)} aria-label={`Appeler ${name}`} className={compact()}><Phone className="size-4" aria-hidden />Appeler</a>
+              : <button type="button" disabled title="Appels refusés par l’élève : canal à modifier dans sa fiche" className={compact()}><Phone className="size-4" aria-hidden />Appeler</button>)}
             {rights.edit && <Link href={`/gestion/eleves/${id}/modifier`} className={compact()}><Pencil className="size-3.5" aria-hidden />Modifier</Link>}
             {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${id}`} className={compact()}><Calendar className="size-4" aria-hidden />Planifier</Link>}
             {rights.invoice && <Link href={`/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${id}`} className={compact()}><FileText className="size-4" aria-hidden />Facturer</Link>}

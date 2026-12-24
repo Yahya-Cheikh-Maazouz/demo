@@ -26,6 +26,8 @@ export type RemoteSignaturePanelProps = {
   quote?: boolean;
   /** The avenant to sign, or null: the contract itself. */
   amendmentId: string | null;
+  /** `submittedAt` of what is read here: the API refuses the signature once the content was reopened. */
+  version?: string;
   /** Reference of what is signed: « CTR-2026-0007 » or « CTR-2026-0001-A2 ». */
   reference: string;
   signerName: string;
@@ -55,7 +57,7 @@ function StepNumber({ n, done }: { n: number; done: boolean }) {
 
 const QUOTE_ACKNOWLEDGEMENT = "Bon pour accord — je confirme avoir lu le devis et en accepter les conditions.";
 
-export function RemoteSignaturePanel({ space, contractId, quote = false, amendmentId, reference, signerName, signerTitle, child, code, demoCode }: RemoteSignaturePanelProps) {
+export function RemoteSignaturePanel({ space, contractId, quote = false, amendmentId, version, reference, signerName, signerTitle, child, code, demoCode }: RemoteSignaturePanelProps) {
   const [codeState, codeAction] = useActionState(space === "parent" ? requestGuardianCodeAction : requestStudentCodeAction, INITIAL_CONTRACT_STATE);
   const [state, signAction] = useActionState(space === "parent" ? signAsGuardianAction : signAsStudentAction, INITIAL_CONTRACT_STATE);
   // Above the keyed <form>: the drawing, the box and the code survive an error of the API.
@@ -77,6 +79,7 @@ export function RemoteSignaturePanel({ space, contractId, quote = false, amendme
       <input type="hidden" name="contractId" value={contractId} />
       {quote && <input type="hidden" name="quote" value="1" />}
       {amendmentId && <input type="hidden" name="amendmentId" value={amendmentId} />}
+      {version && <input type="hidden" name="version" value={version} />}
       {child && <input type="hidden" name="childId" value={child.id} />}
     </>
   );

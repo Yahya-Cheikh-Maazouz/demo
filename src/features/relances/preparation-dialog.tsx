@@ -14,7 +14,7 @@ import { compact, CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, use
 type Opened = { draftId: string; href: string | null };
 type Loaded = { preparation: ReminderPreparation; mailAddress: string | null; directSend: boolean };
 
-const gmailHref = (to: string[], subject: string, body: string, account: string | null) =>
+export const gmailHref = (to: string[], subject: string, body: string, account: string | null) =>
   `https://mail.google.com/mail/?${new URLSearchParams({ view: "cm", fs: "1", to: to.join(","), su: subject, body, ...(account ? { authuser: account } : {}) })}`;
 
 /**

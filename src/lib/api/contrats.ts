@@ -23,12 +23,14 @@ import type {
   ContractCancellationRule,
   ContractConclusionMode,
   ContractDetail,
+  ContractDiscountKind,
   ContractEvaluationInput,
   ContractLineInput,
   ContractList,
   ContractListQuery,
   ContractPaymentInput,
   ContractSignatureInput,
+  ContractSubmitInput,
   Permission,
   StudentInput,
   StudentProfile,
@@ -178,7 +180,7 @@ export async function saveContractEvaluation(id: string, input: ContractEvaluati
 }
 
 /**
- * Step 3: retains a catalogue formula (its lines are copied: a frozen copy) or the « Formule
+ * Step 2: retains a catalogue formula (its lines are copied: a frozen copy) or the « Formule
  * personnalisée » (null). Code "incompatible" with the reason (track, gearbox, inactive…).
  */
 export async function chooseContractFormula(id: string, formulaId: string | null): Promise<ActionResult<{ contract: TrainingContract }>> {
@@ -190,7 +192,7 @@ export async function chooseContractFormula(id: string, formulaId: string | null
 }
 
 /**
- * Step 3: lines (label, quantity, unit, unit price HT in cents, VAT in basis points, « Conduite »),
+ * Step 2: lines (label, quantity, unit, unit price HT in cents, VAT in basis points, « Conduite »),
  * unit prices outside the package (cents TTC per kind), cancellation rule, name of a custom formula.
  * Codes "formule_requise", "invalide" (fieldErrors "lines.<i>.<field>", "unitPrices.<kind>",
  * "cancellationRule.noticeHours|text", "name").
@@ -224,8 +226,18 @@ export async function resolveContractHoursGap(id: string, decision: "complement"
   return contracts.writeResolveContractHoursGap(tenant, user, id, decision, now);
 }
 
+/** « Privilège gérant »: a discount, or null for none. Codes "interdit" (the manager only), "formule_requise", "invalide". */
+export async function setContractDiscount(id: string, kind: ContractDiscountKind | null): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  if (kind !== null && kind !== "dossier" && kind !== "parrainage") return { ok: false, code: "invalide", error: "Choisissez une remise de la liste." };
+  return contracts.writeSetContractDiscount(tenant, user, id, kind, now);
+}
+
 /**
- * Step 4: split, method, follow-up rule and the schedule (`instalments` omitted: « Recalculer »,
+ * Step 3: split, method, follow-up rule and the schedule (`instalments` omitted: « Recalculer »,
  * first at the signature then J+30, J+60, J+90, the rest of the rounding on the last one).
  * Codes "formule_requise", "invalide" (fieldErrors "payment.*").
  */
@@ -237,7 +249,7 @@ export async function saveContractPayment(id: string, input: ContractPaymentInpu
   return contracts.writeSaveContractPayment(tenant, user, id, input, now);
 }
 
-/** Step 5: mode of conclusion (decides the 14-day withdrawal clause) and special conditions. Code "invalide". */
+/** Step 4: mode of conclusion (decides the 14-day withdrawal clause) and special conditions. Code "invalide". */
 export async function saveContractControl(
   id: string,
   input: { conclusionMode: ContractConclusionMode; specialConditions: string },
@@ -249,13 +261,17 @@ export async function saveContractControl(
   return contracts.writeSaveContractControl(tenant, user, id, input, now);
 }
 
-/** « Passer à la signature »: code "incomplet" until 100 %; freezes the content and sets the signers (2 or 3). */
-export async function submitContractForSignature(id: string): Promise<ActionResult<{ contract: TrainingContract }>> {
+/**
+ * « Valider le contrat & lancer la signature »: freezes the content and sets the signers (2 or 3).
+ * Codes "incomplet" until 100 %, "relecture" (box not ticked), "version" (changed since it was
+ * reread), "canal", "sans_compte" (remote signature by somebody without a space).
+ */
+export async function submitContractForSignature(id: string, input: ContractSubmitInput): Promise<ActionResult<{ contract: TrainingContract }>> {
   const w = await writeContext();
   if ("error" in w) return w.error;
   const { user, tenant, now } = w.ctx;
   if (!ID_PATTERN.test(id)) return NOT_FOUND;
-  return contracts.writeSubmitContract(tenant, user, id, now);
+  return contracts.writeSubmitContract(tenant, user, id, input, now);
 }
 
 /** « Revenir au brouillon »: the signatures already given and the remote requests are cleared. Code "statut". */

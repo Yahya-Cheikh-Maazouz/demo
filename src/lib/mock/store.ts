@@ -10,7 +10,9 @@
 
 import { CASH_LIMIT, CASH_LIMIT_ERROR } from "@/lib/billing-amounts";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
-import { askedAtEnrolment } from "@/lib/student-dossier";
+import { allPieces, antsPieces, claimsOf, conditionalPieces, extraPieceApplies, pieceNeed, pieceOf, type StudentSituation } from "@/lib/student-dossier";
+import { mergeAddress } from "@/lib/student-contact";
+import { isEffectiveContact } from "@/lib/student-reminders";
 import type {
   BookingDayState,
   BookingMonth,
@@ -95,7 +97,7 @@ import {
   OFFICES,
   PLATFORM_PLANS,
   REFUSAL_REASON_EXAMPLE,
-  REQUIRED_DOCUMENTS,
+  DOCUMENT_FILE_NAMES,
   ROLE_PERMISSIONS,
   STAFF,
   STUDENTS,
@@ -335,6 +337,12 @@ export type StudentRecord = {
   lowBalanceNotified?: boolean;
   installments: Installment[];
   requiredDocuments: RequiredDocument[];
+  /** Documents that no longer apply (age, situation), kept with their files and history. */
+  formerPieces?: RequiredDocument[];
+  /** What the office declared about the student: with the age, it decides the documents to give. */
+  situation?: StudentSituation;
+  /** « Activer » on the livret of the administrative file. */
+  livretActivated?: { by: string; at: string };
   /** Files received, oldest first, by document id (contracts and amendments included). */
   files?: Record<string, import("@/lib/types").PieceVersion[]>;
   downloadables: DownloadableDocument[];
@@ -350,6 +358,10 @@ export type StudentRecord = {
   remindersPaused?: { by: string; at: string };
   /** « Passer en inactif »: still enrolled, nothing is deleted. */
   inactive?: { by: string; at: string };
+  /** « Actif » chosen at the enrolment, before the file is complete. */
+  markedActive?: boolean;
+  /** Profile photo: its bytes are kept with the files (student-files.ts). */
+  photo?: { id: string; contentType: string };
   /** Administrative file (student-dossier.ts). `status`: as set by the office, ignored once the NEPH is known. */
   ants?: { status?: import("@/lib/student-dossier").AntsStatus; ephotoCode?: string; validated?: { by: string; at: string } };
   /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
@@ -471,20 +483,76 @@ export function tenantState(slug: string, now: Date): TenantState {
     state = seedTenant(slug, now);
     tenantStates.set(slug, state);
   }
-  if (!renamedStates.has(state)) renamePieces(state);
+  if (syncedStates.get(state) !== hourOf(now)) syncAllPieces(state, now);
   return state;
 }
 
-const renamedStates = new WeakSet<TenantState>();
+/** Hour of the last pass: an age changes at midnight, so once an hour is enough. */
+const syncedStates = new WeakMap<TenantState, number>();
+const hourOf = (now: Date) => Math.floor(now.getTime() / 3_600_000);
 
-/** Data saved before 24 Dec 2026 keeps the pieces' first names and order: brought in line once. */
-function renamePieces(state: TenantState): void {
-  renamedStates.add(state);
-  const rank = (d: RequiredDocument) => (REQUIRED_DOCUMENTS.findIndex((x) => x.id === d.id) + 1) || REQUIRED_DOCUMENTS.length + 1;
-  for (const { requiredDocuments } of state.students.values()) {
-    for (const d of requiredDocuments) d.label = REQUIRED_DOCUMENTS.find((x) => x.id === d.id)?.label ?? d.label;
-    requiredDocuments.sort((a, b) => rank(a) - rank(b));
+/** Brings every file in line with the current names, order and rules, whatever the age of the saved data. */
+function syncAllPieces(state: TenantState, now: Date): void {
+  const first = !syncedStates.has(state);
+  syncedStates.set(state, hourOf(now));
+  for (const s of state.students.values()) {
+    if (first) {
+      for (const d of [...s.requiredDocuments, ...(s.formerPieces ?? [])]) d.label = pieceOf(d.id)?.label ?? d.label;
+      datePieceRequests(s);
+    }
+    if (!s.profile.archived) syncPieces(s, now);
   }
+}
+
+/**
+ * Reminders sent before requests were followed document by document: what is still missing today was
+ * in them. Written once on the entry itself, so a later pass finds it done.
+ */
+function datePieceRequests(s: StudentRecord): void {
+  for (const e of s.journal ?? []) {
+    if (e.request || e.reason !== "pieces" || !isEffectiveContact(e)) continue;
+    const pieces = s.requiredDocuments.filter((d) => (d.status === "manquant" || d.status === "refuse") && (d.requestedAt ?? "") <= e.date).map((d) => d.id);
+    e.request = { pieces, channel: e.channel, external: "transmis", published: false, remindAt: null, legacy: true };
+  }
+}
+
+/** Null when the birth date is missing (old files): nothing is guessed from it. */
+export const ageOf = (s: StudentRecord, now: Date) => (/^\d{4}-\d{2}-\d{2}/.test(s.profile.birthDate ?? "") ? ageAt(s.profile.birthDate, now) : null);
+
+/** Adds a document to the file, with everything already known about it if it was asked for before. */
+export function requirePiece(s: StudentRecord, id: string, now: Date): void {
+  const piece = pieceOf(id);
+  if (!piece || s.requiredDocuments.some((d) => d.id === id)) return;
+  const kept = s.formerPieces?.find((d) => d.id === id);
+  if (kept) s.formerPieces = s.formerPieces!.filter((d) => d !== kept);
+  const { label, description, sensitive } = piece;
+  const added = kept ?? { id, label, description, sensitive, status: "manquant" as const, requestedAt: now.toISOString() };
+  s.requiredDocuments.push(added);
+  s.requiredDocuments.sort((a, b) => allPieces.findIndex((x) => x.id === a.id) - allPieces.findIndex((x) => x.id === b.id));
+  // One more document to give: the file is no longer complete.
+  if (added.status !== "valide" && s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
+}
+
+/**
+ * The documents this student has to give, from their age and situation. One that no longer applies is
+ * set aside with its files and its history, never deleted; an undecided one stays as it is.
+ */
+export function syncPieces(s: StudentRecord, now: Date): void {
+  // « Exiger » on the lodging certificate was the only way to say it before the situation existed.
+  s.situation ??= s.requiredDocuments.some((d) => d.id === "doc-hebergement") ? { lodged: true } : {};
+  const age = ageOf(s, now);
+  const setAside = (id: string) => {
+    const piece = s.requiredDocuments.find((d) => d.id === id);
+    if (!piece) return;
+    s.requiredDocuments = s.requiredDocuments.filter((d) => d !== piece);
+    s.formerPieces = [...(s.formerPieces ?? []), piece];
+  };
+  for (const { id } of antsPieces) {
+    const { need } = pieceNeed(id, age, s.situation);
+    if (need === "requis") requirePiece(s, id, now);
+    else if (need === "non_requis") setAside(id);
+  }
+  for (const { id } of conditionalPieces) if (extraPieceApplies(id, age, s.situation) === false) setAside(id);
 }
 
 /** Tenant and record of a student who has a login. */
@@ -558,8 +626,10 @@ function buildProfile(f: StudentFixture, staff: Staff, now: Date): StudentProfil
 }
 
 function buildDocuments(f: StudentFixture, now: Date): RequiredDocument[] {
-  return REQUIRED_DOCUMENTS.map((d) => {
-    const status: DocumentStatus = f.documents[d.id] ?? "manquant";
+  return antsPieces.flatMap((d) => {
+    if (!(d.id in DOCUMENT_FILE_NAMES)) return [];
+    const id = d.id as keyof typeof DOCUMENT_FILE_NAMES;
+    const status: DocumentStatus = f.documents[id] ?? "manquant";
     const uploadedAt =
       status === "manquant"
         ? undefined
@@ -571,7 +641,7 @@ function buildDocuments(f: StudentFixture, now: Date): RequiredDocument[] {
       status,
       rejectionReason: status === "refuse" ? REFUSAL_REASON_EXAMPLE : undefined,
       uploadedAt,
-      fileName: uploadedAt ? d.fileName : undefined,
+      fileName: uploadedAt ? DOCUMENT_FILE_NAMES[id] : undefined,
       sensitive: d.sensitive,
     };
   });
@@ -1737,7 +1807,8 @@ export function readHourPacks(userId: string, now: Date): HourPack[] {
 }
 
 export function readRequiredDocuments(userId: string, now: Date): RequiredDocument[] {
-  return studentContext(userId, now).s.requiredDocuments;
+  const { s } = studentContext(userId, now);
+  return s.requiredDocuments.map((d) => ({ ...d, claimedAt: claimsOf(s.journal, d.id).at(-1)?.at ?? undefined }));
 }
 
 export function readDownloadables(userId: string, now: Date): DownloadableDocument[] {
@@ -2490,6 +2561,7 @@ export function allocateInvoiceNumber(t: TenantState, issuedAt: string): string 
   return invoiceNumber(issuedAt, t.invoiceSeq++);
 }
 
+/** `issued`: the invoice already asking for this money (« facture d'acompte »); without it, the payment gets its own. */
 export function recordPayment(
   t: TenantState,
   studentId: string,
@@ -2498,14 +2570,16 @@ export function recordPayment(
   amount: number,
   hours: number,
   method: PaymentMethod,
+  issued?: string,
 ): Invoice {
   const s = t.students.get(studentId)!;
   const issuedAt = now.toISOString();
-  const seq = t.invoiceSeq++;
-  const invoice = { id: `inv-${t.slug}-${seq}`, studentId, number: invoiceNumber(issuedAt, seq), label, amount, issuedAt, status: "payee" as const };
-  t.invoices.push(invoice);
+  const number = issued ?? allocateInvoiceNumber(t, issuedAt);
+  const key = issued ? `${issued}-${s.payments.length + 1}` : t.invoiceSeq - 1;
+  const invoice = { id: `inv-${t.slug}-${key}`, studentId, number, label, amount, issuedAt, status: "payee" as const };
+  if (!issued) t.invoices.push(invoice);
   withHourBalanceChange(t, studentId, now, () => {
-    s.payments.push({ id: `pay-${t.slug}-${seq}`, date: issuedAt, amount, method, hours, invoiceNumber: invoice.number });
+    s.payments.push({ id: `pay-${t.slug}-${key}`, date: issuedAt, amount, method, hours, invoiceNumber: number });
   });
   // Booked lessons that were waiting for payment become confirmed once covered.
   let covered = computeBalance(t, studentId, now).availableHours;
@@ -2516,6 +2590,41 @@ export function recordPayment(
     if (l.status === "attente_paiement" && covered >= 0) l.status = "confirme";
   }
   return publicInvoice(invoice);
+}
+
+/**
+ * Money received for an instalment, whoever takes it: payment, hours, and the invoice it settles (the
+ * « facture d'acompte » when one was issued for it). After a part payment, what is left keeps its id
+ * and its due date.
+ */
+export function settleInstallment(
+  t: TenantState,
+  s: StudentRecord,
+  installment: Installment,
+  now: Date,
+  method: PaymentMethod,
+  {
+    label = `${s.package.name} · ${installment.label}`,
+    amount = installment.amount,
+    hours = shareOfHours(installment, amount),
+  }: { label?: string; amount?: number; hours?: number } = {},
+): Invoice {
+  const left = Math.round((installment.amount - amount) * 100) / 100;
+  const part = left <= 0 ? "" : installment.depositInvoice ? " (en partie)" : " (acompte)";
+  const invoice = recordPayment(t, s.profile.id, now, `${label}${part}`, amount, hours, method, installment.depositInvoice);
+  const paid = { status: "payee" as const, paidAt: now.toISOString(), paidMethod: method, invoiceNumber: invoice.number };
+  if (!part) {
+    Object.assign(installment, paid);
+    return invoice;
+  }
+  s.installments.push({ ...installment, id: `${installment.id}-${s.payments.at(-1)!.id}`, label: `${installment.label}${part}`, amount, hours, ...paid });
+  Object.assign(installment, { amount: left, hours: Math.max(0, Math.round((installment.hours - hours) * 100) / 100) });
+  return invoice;
+}
+
+/** Hours that go with a part of an instalment. */
+export function shareOfHours({ amount: whole, hours }: Installment, amount: number): number {
+  return amount >= whole ? hours : Math.round((hours * amount * 100) / whole) / 100;
 }
 
 export function writePurchasePack(
@@ -2541,10 +2650,7 @@ export function writePayInstallment(
   if (!installment || installment.status === "payee") {
     return { ok: false, code: "introuvable", error: "Cette échéance est déjà réglée." };
   }
-  installment.status = "payee";
-  const invoice = recordPayment(t, userId, now, `${s.package.name} · ${installment.label}`, installment.amount, installment.hours, method);
-  Object.assign(installment, { paidAt: now.toISOString(), paidMethod: method, invoiceNumber: invoice.number });
-  return { ok: true, data: { invoice } };
+  return { ok: true, data: { invoice: settleInstallment(t, s, installment, now, method) } };
 }
 
 export function writeContactDetails(
@@ -2553,7 +2659,7 @@ export function writeContactDetails(
   now: Date,
 ): ActionResult<{ profile: StudentProfile }> {
   const { s } = studentContext(userId, now);
-  s.profile = { ...s.profile, ...input };
+  s.profile = { ...s.profile, ...input, address: mergeAddress(s.profile.address, input.address) };
   return { ok: true, data: { profile: s.profile } };
 }
 
@@ -3066,20 +3172,14 @@ function installmentOpen(s: StudentRecord, { installmentId, amount }: Pick<CashE
   return !installmentId || s.installments.some((i) => i.id === installmentId && i.status !== "payee" && Math.round(amount * 100) <= Math.round(i.amount * 100));
 }
 
-/** Money received: payment, invoice, and the instalment. After a part payment, what is left keeps its id and its due date. */
+/** Money received at the agency: for an instalment, or for hours and fees. */
 function collectCashEntry(t: TenantState, s: StudentRecord, entry: CashEntry, now: Date): void {
   const installment = entry.installmentId ? s.installments.find((i) => i.id === entry.installmentId) : undefined;
-  const left = installment ? Math.round((installment.amount - entry.amount) * 100) / 100 : 0;
-  const part = left > 0 ? " (acompte)" : "";
-  entry.invoiceNumber = recordPayment(t, entry.studentId, now, installment ? `${s.package.name} · ${installment.label}${part}` : "Encaissement à l'agence", entry.amount, entry.hours, entry.method).number;
-  if (!installment) return;
-  const paid = { status: "payee" as const, paidAt: now.toISOString(), paidMethod: entry.method, invoiceNumber: entry.invoiceNumber };
-  if (!part) {
-    Object.assign(installment, paid);
-    return;
-  }
-  s.installments.push({ ...installment, id: `${installment.id}-${entry.id}`, label: `${installment.label}${part}`, amount: entry.amount, hours: entry.hours, ...paid });
-  Object.assign(installment, { amount: left, hours: Math.max(0, installment.hours - entry.hours) });
+  entry.invoiceNumber = (
+    installment
+      ? settleInstallment(t, s, installment, now, entry.method, { amount: entry.amount, hours: entry.hours })
+      : recordPayment(t, entry.studentId, now, "Encaissement à l'agence", entry.amount, entry.hours, entry.method)
+  ).number;
 }
 
 export function writeCashEntry(
@@ -3211,7 +3311,13 @@ export function toLegalGuardian(input: LegalGuardianInput | null): LegalGuardian
 }
 
 /** What insertStudent() takes: an enrolment input already validated (the NEPH status may be "attribue"). */
-export type InsertStudentInput = Omit<NewStudentInput, "nephStatus"> & { nephStatus?: NephStatus };
+export type InsertStudentInput = Omit<NewStudentInput, "nephStatus" | keyof StudentDetails> & StudentDetails & { nephStatus?: NephStatus };
+
+/** Details an import or an older file may not have. */
+export type StudentDetails = Pick<StudentProfile, "emailSecondary" | "nationality" | "addressHidden" | "parents" | "guardianParent" | "contact">;
+export const detailsOf = ({ emailSecondary = null, nationality = null, addressHidden = false, parents, guardianParent = null, contact }: StudentDetails): StudentDetails => ({
+  emailSecondary, nationality, addressHidden, parents, guardianParent, contact,
+});
 
 /**
  * Creates the student record of an already validated input (callers check rights, quota,
@@ -3236,6 +3342,7 @@ export function insertStudent(t: TenantState, input: InsertStudentInput, now: Da
       phone: input.phone,
       phoneSecondary: input.phoneSecondary,
       address: input.address,
+      ...detailsOf(input),
       office: input.office,
       training: input.training,
       gearbox: input.gearbox,
@@ -3243,7 +3350,7 @@ export function insertStudent(t: TenantState, input: InsertStudentInput, now: Da
       studentType: input.studentType,
       financer: input.financer,
       accelerated: input.accelerated,
-      enrolledAt: now.toISOString(),
+      enrolledAt: (input.enrolledOn && input.enrolledOn !== dayKey(now.toISOString()) ? parisDateTime(input.enrolledOn, 10) : now).toISOString(),
       isMinor: ageAt(input.birthDate, now) < 18,
       legalGuardian: toLegalGuardian(input.legalGuardian),
       referentInstructor: referent,
@@ -3254,16 +3361,13 @@ export function insertStudent(t: TenantState, input: InsertStudentInput, now: Da
     package: { id: offer.id, name: offer.name, hours: offer.hours, price: offer.price },
     payments: [],
     installments: [],
-    requiredDocuments: REQUIRED_DOCUMENTS.filter((d) => askedAtEnrolment(d.id, ageAt(input.birthDate, now))).map((d) => ({
-      id: d.id,
-      label: d.label,
-      description: d.description,
-      status: "manquant" as const,
-      sensitive: d.sensitive,
-    })),
+    requiredDocuments: [],
     downloadables: [],
+    // Empty, not absent: the messages of the demo students are not theirs.
+    messages: [],
     importId: origin.importId,
   };
+  syncPieces(record, now);
   t.students.set(id, record);
   return record;
 }

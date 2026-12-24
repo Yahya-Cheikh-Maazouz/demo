@@ -10,8 +10,9 @@ import { toCsv } from "@/lib/csv";
 import { formatCurrency, formatDate, formatHours, formatTime, maskNeph } from "@/lib/format";
 import { readStudentDirectory } from "@/lib/mock/student-directory";
 import * as dossier from "@/lib/mock/student-dossier";
+import { readPhoto } from "@/lib/mock/student-files";
 import { can } from "@/lib/permissions";
-import type { AntsStatus, ConditionalPieceId, StudentDossier } from "@/lib/student-dossier";
+import type { AntsStatus, ConditionalPieceId, StudentDossier, StudentSituation } from "@/lib/student-dossier";
 import { studentBadges } from "@/lib/student-status";
 import type { ActionResult, DocumentStatus } from "@/lib/types";
 import { context, forbidden, ID, INVALID, readContext, write } from "./staff";
@@ -21,7 +22,12 @@ import { context, forbidden, ID, INVALID, readContext, write } from "./staff";
 
 export async function getStudentDossier(studentId: string): Promise<StudentDossier | null> {
   const { user, tenant, now } = await readContext("eleves.voir");
-  return dossier.readDossier(tenant, studentId, now, can(user, "documents.valider"));
+  return dossier.readDossier(tenant, studentId, now, user);
+}
+
+export async function getStudentPhoto(studentId: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return readPhoto(tenant, studentId, now);
 }
 
 export async function revealNeph(studentId: string): Promise<ActionResult<{ neph: string }>> {
@@ -99,6 +105,17 @@ export async function setPieceStatus(studentId: string, pieceId: string, status:
 }
 export async function requirePiece(studentId: string, pieceId: ConditionalPieceId): Promise<ActionResult> {
   return write("eleves.gerer", [studentId, pieceId], ({ tenant, actor, now }) => dossier.writeRequirePiece(tenant, actor, studentId, pieceId, now));
+}
+/** « Situation de l'élève ». The health box needs the right to handle that document. */
+export async function setSituation(studentId: string, key: keyof StudentSituation, value: boolean): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId], ({ tenant, user, actor, now }) =>
+    key === "health" && !can(user, "documents.valider") ? forbidden("documents.valider") : dossier.writeSituation(tenant, actor, studentId, key, value, now));
+}
+export async function saveBirthDate(studentId: string, birthDate: string): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId], ({ tenant, user, now }) => dossier.writeBirthDate(tenant, user, studentId, birthDate, now));
+}
+export async function activateLivret(studentId: string): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId], ({ tenant, actor, now }) => dossier.writeActivateLivret(tenant, actor, studentId, now));
 }
 export async function validateDossier(studentId: string): Promise<ActionResult> {
   return write("documents.valider", [studentId], ({ tenant, actor, now }) => dossier.writeValidateDossier(tenant, actor, studentId, now));

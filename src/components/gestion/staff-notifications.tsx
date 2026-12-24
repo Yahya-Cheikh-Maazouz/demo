@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock3,
+  FileClock,
   GraduationCap,
   RefreshCw,
   UsersRound,
@@ -27,6 +28,7 @@ function hrefFor(value: string | null, fallback: string) {
 const ALERT_STYLE: Record<DashboardAlertKind, { icon: LucideIcon; color: string; chipColor: string }> = {
   finance: { icon: Banknote, color: "bg-danger-soft text-danger ring-danger/15", chipColor: "bg-danger-soft text-danger" },
   eleves: { icon: UsersRound, color: "bg-brand-soft text-brand ring-brand/15", chipColor: "bg-brand-soft text-brand" },
+  pieces: { icon: FileClock, color: "bg-warning-soft text-warning ring-warning/15", chipColor: "bg-warning-soft text-warning" },
   soldes: { icon: Clock3, color: "bg-warning-soft text-warning ring-warning/15", chipColor: "bg-warning-soft text-warning" },
   vehicules: { icon: CarFront, color: "bg-warning-soft text-warning ring-warning/15", chipColor: "bg-warning-soft text-warning" },
   planning: { icon: CalendarClock, color: "bg-info-soft text-info ring-info/15", chipColor: "bg-info-soft text-info" },

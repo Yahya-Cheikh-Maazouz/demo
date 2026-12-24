@@ -1,42 +1,46 @@
 // The 6 steps of the wizard as links (free navigation). A step is ticked only when every rubric it
-// completes is complete (Signatures: once sealed), never because it comes before the current one.
+// completes is complete (Validation: once sent for signature; Signature: once sealed), never
+// because it comes before the current one. The first tab covers two screens: it opens the one
+// still incomplete.
 
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
+import { CONTRACT_STEPS } from "@/lib/contract-rules";
 import type { ContractStepId, ContractStepState } from "@/lib/types";
 import { contractHref } from "../meta";
 
 export function StepTabs({ contractId, steps, current }: { contractId: string; steps: ContractStepState[]; current: ContractStepId }) {
+  const numbers = [...new Set(CONTRACT_STEPS.map((s) => s.number))];
   return (
-    <nav aria-label="Étapes du contrat" className="mb-6">
-      <ol className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-6">
-        {steps.map((step, i) => {
-          const active = step.id === current;
+    <nav aria-label="Étapes du contrat">
+      <ol className="relative -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
+        {numbers.map((number) => {
+          const ids = CONTRACT_STEPS.filter((s) => s.number === number).map((s) => s.id);
+          const screens = steps.filter((s) => ids.includes(s.id));
+          const complete = screens.every((s) => s.complete);
+          const active = ids.includes(current);
           return (
-            <li key={step.id} className="shrink-0">
+            <li key={number} className={cn("shrink-0", active && "[scroll-initial-target:nearest]")}>
               <Link
-                href={contractHref(contractId, step.id)}
+                href={contractHref(contractId, (screens.find((s) => !s.complete) ?? screens[0]).id)}
                 aria-current={active ? "step" : undefined}
                 className={cn(
-                  "flex h-full min-h-14 items-center gap-2.5 rounded-2xl border px-3 py-2 transition-colors",
-                  active ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-line bg-surface hover:bg-subtle",
+                  "flex min-h-11 items-center gap-2 rounded-full border px-2.5 text-[13px] font-semibold whitespace-nowrap transition-colors lg:min-h-8",
+                  active ? "border-brand bg-brand text-on-brand" : "border-line bg-surface text-ink hover:bg-subtle",
                 )}
               >
                 <span
                   className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums",
-                    step.complete ? "bg-success text-white" : active ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted",
+                    "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums",
+                    active ? "bg-surface text-brand" : complete ? "text-success" : "bg-subtle text-ink-muted",
                   )}
                   aria-hidden
                 >
-                  {step.complete ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+                  {complete ? <Check className="size-3.5" strokeWidth={3} /> : number}
                 </span>
-                <span className="min-w-0 pr-1">
-                  <span className="block text-[0.6875rem] font-bold tracking-[0.1em] text-ink-subtle uppercase">Étape {i + 1}</span>
-                  <span className="block text-sm font-bold whitespace-nowrap text-ink">{step.label}</span>
-                  <span className="sr-only">{step.complete ? " : complète" : " : à compléter"}</span>
-                </span>
+                {number}. {screens[0].label}
+                <span className="sr-only">{complete ? " : complète" : " : à compléter"}</span>
               </Link>
             </li>
           );

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Calendar, Check, Clock, type LucideIcon } from "lucide-react";
+import { Calendar, Check, Clock, Sparkles, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDuration, formatRelativeDay, formatTime } from "@/lib/format";
 import { ANTS_STATUS_LABELS, type StudentDossier } from "@/lib/student-dossier";
@@ -41,6 +41,21 @@ function Figure({ icon: Icon, tone, label, value, hint }: { icon: LucideIcon; to
         <dd className="text-sm text-ink-muted">{hint}</dd>
       </dl>
     </div>
+  );
+}
+
+/** A new student: nothing happened yet, so there is nothing to sum up. */
+export function EmptyRecap() {
+  return (
+    <section aria-labelledby="recap-titre" className={cn(CARD, "flex min-h-[340px] flex-col items-center justify-center bg-radial-[circle_at_50%_38%] from-brand-soft to-surface to-45% px-5 py-10 text-center")}>
+      <span aria-hidden className="flex size-16 items-center justify-center rounded-2xl border border-brand/15 bg-brand-soft text-brand shadow-card"><Sparkles className="size-7" /></span>
+      <p className="mt-5 text-[11px] font-semibold tracking-[0.12em] text-brand uppercase">Synthèse · nouveau compte</p>
+      <h2 id="recap-titre" className="mt-1.5 text-lg font-bold text-ink">Aucune activité pour le moment</h2>
+      <p className="mt-1 text-[13px] text-ink-muted">La synthèse se construira à partir des premières leçons, évaluations et actions enregistrées.</p>
+      <p className="mt-6 flex w-full max-w-[470px] items-center gap-6 text-xs font-semibold text-ink-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line max-sm:gap-3">
+        <span className="max-w-[270px]">Les données seront ajoutées uniquement après une action réelle.</span>
+      </p>
+    </section>
   );
 }
 

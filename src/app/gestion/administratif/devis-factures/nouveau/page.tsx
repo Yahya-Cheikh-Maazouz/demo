@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
+import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
+import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { DepositForm } from "@/features/administratif/devis/deposit-form";
 import { DocumentForm } from "@/features/administratif/devis/document-form";
 import { LIST_PATH } from "@/features/administratif/devis/meta";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { QUOTE_FROM_EVALUATION } from "@/features/evaluation/staff/meta";
 import { evaluationQuotePrefill } from "@/features/evaluation/staff/quote-prefill";
-import { getBillingFormOptions, getStaffUser } from "@/lib/api/gestion";
+import { getBillingFormOptions, getDepositOffer, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
 
@@ -19,9 +22,11 @@ type SearchParams = PageProps<"/gestion/administratif/devis-factures/nouveau">["
 
 const ID = /^[\w-]{1,64}$/;
 const kindOf = (value: unknown) => (value === "facture" ? "facture" : "devis");
+const isDeposit = (params: Awaited<SearchParams>) => params.type === "facture" && params.acompte === "1";
 
 async function Title({ searchParams }: { searchParams: SearchParams }) {
-  return <>{kindOf((await searchParams).type) === "facture" ? "Nouvelle facture" : "Nouveau devis"}</>;
+  const params = await searchParams;
+  return <>{isDeposit(params) ? "Facture d'acompte" : kindOf(params.type) === "facture" ? "Nouvelle facture" : "Nouveau devis"}</>;
 }
 
 async function Content({ searchParams }: { searchParams: SearchParams }) {
@@ -33,6 +38,11 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   const [params, options] = await Promise.all([searchParams, getBillingFormOptions()]);
   const kind = kindOf(params.type);
   const eleve = typeof params.eleve === "string" && ID.test(params.eleve) ? params.eleve : undefined;
+  if (eleve && isDeposit(params)) {
+    const offer = await getDepositOffer(eleve);
+    if (offer.ok) return <DepositForm offer={offer.data} />;
+    return <Alert tone="warning" title="Facture d'acompte impossible" action={<ButtonLink href={`/gestion/eleves/${eleve}?onglet=dossier`} variant="secondary">Retour au dossier</ButtonLink>}>{offer.error}</Alert>;
+  }
   // « Préparer le devis » from the signed starting evaluation (?depuis=evaluation): the API picks
   // the catalogue formula; nothing about it is read from the URL.
   const prefill =
@@ -67,7 +77,8 @@ function FormSkeleton() {
 
 /**
  * New quote (?type=devis, default) or invoice (?type=facture), optionally for ?eleve=<id>; with
- * &depuis=evaluation, the quote starts from the student's signed starting evaluation.
+ * &depuis=evaluation, the quote starts from the student's signed starting evaluation; with
+ * &acompte=1, the invoice is the « facture d'acompte » of their contract.
  */
 export default function NewDocumentPage({ searchParams }: PageProps<"/gestion/administratif/devis-factures/nouveau">) {
   return (

@@ -16,6 +16,7 @@
 import { dayKey, formatCurrency, formatDate, formatDuration, formatHours, formatMonthLong, formatMonthShort } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime } from "@/lib/paris-time";
 import { isDriving, motifsOf } from "@/lib/planning-motifs";
+import { pieceReminderOf } from "@/lib/student-dossier";
 import type {
   BillingDocument,
   DashboardAlert,
@@ -151,10 +152,10 @@ function turnoverOfMonth(docs: BillingDocument[], month: string): { amount: numb
 /**
  * « Encaissé » (D15): the students' payments by payment date (a payment invoice only mirrors its
  * payment: it is the payment that counts, once) + the Administratif invoices paid, at their payment
- * date. Cash taken at the agency and still waiting for the gérant's validation is no payment yet.
+ * date (« factures d'acompte » aside: their money is already the student's payments). Cash taken at the agency and still waiting for the gérant's validation is no payment yet.
  */
 function collections(t: TenantState, docs: BillingDocument[]): Array<{ label: string; date: string; amount: number; method: PaymentMethod }> {
-  const invoiceLabel = new Map(t.invoices.map((i) => [i.number, i.label]));
+  const invoiceLabel = new Map(docs.map((d) => [d.number, d.title]));
   const fromStudents = [...t.students.values()].flatMap((s) =>
     s.payments.map((p) => ({
       label: `${fullName(s.profile)} · ${invoiceLabel.get(p.invoiceNumber) ?? "Paiement"}`,
@@ -164,7 +165,7 @@ function collections(t: TenantState, docs: BillingDocument[]): Array<{ label: st
     })),
   );
   const fromInvoices = docs
-    .filter((d) => d.origin === "administratif" && d.kind === "facture")
+    .filter((d) => d.origin === "administratif" && d.kind === "facture" && !d.installmentId)
     .flatMap((d) =>
       (d.payments ?? (d.payment ? [{ ...d.payment, amount: d.totals.totalTtc }] : [])).map((p) => ({ label: `${d.client.name} · ${d.number}`, date: p.at, amount: euros(p.amount), method: p.method })),
     );
@@ -190,7 +191,8 @@ type Receivable = {
  * ones included: a debt stays a debt), each one the unit of payment (a partial payment of a
  * contract = its paid instalments). Invoices: the Administratif invoices still « à payer » (payment
  * invoices are paid when issued), due at their `dueAt` (issue day + 30 days by default); a
- * student's invoice joins the student's file, a client typed by hand is a file of its own.
+ * student's invoice joins the student's file, a client typed by hand is a file of its own. A
+ * « facture d'acompte » is the debt of its instalment, already counted.
  */
 function receivables(t: TenantState, docs: BillingDocument[]): { open: Receivable[]; paidInstallments: Map<string, number>; planned: Map<string, number> } {
   const open: Receivable[] = [];
@@ -205,7 +207,7 @@ function receivables(t: TenantState, docs: BillingDocument[]): { open: Receivabl
     for (const i of unpaid) open.push(installmentReceivable(s, i));
   }
   for (const d of docs) {
-    if (d.origin !== "administratif" || d.kind !== "facture" || d.status !== "a_payer") continue;
+    if (d.origin !== "administratif" || d.kind !== "facture" || d.status !== "a_payer" || d.installmentId) continue;
     const student = d.client.kind === "eleve" && d.client.refId ? t.students.get(d.client.refId) : undefined;
     const fileKey = student ? `eleve:${student.profile.id}` : `client:${d.client.name}`;
     open.push({
@@ -543,6 +545,29 @@ export function readDashboardAlerts(tenantSlug: string, now: Date, can: Dashboar
         label: fullName(s.profile),
         detail: lastLesson ? `Dernière leçon le ${formatDate(lastLesson.start)}` : "Aucune leçon effectuée",
         href: studentHref(s.profile.id),
+      })),
+    });
+  }
+  if (can("eleves.voir")) {
+    // « Me rappeler de relancer à J+3 si incomplet » (Dossier): a task of the office, nothing is sent.
+    const waiting = [...t.students.values()]
+      .filter((s) => !s.profile.archived && !s.inactive && !s.remindersPaused)
+      .flatMap((s) => {
+        const reminder = pieceReminderOf(s);
+        return reminder && reminder.at <= nowIso ? [{ s, ...reminder }] : [];
+      })
+      .sort((a, b) => a.at.localeCompare(b.at));
+    push({
+      kind: "pieces",
+      chip: "Élèves",
+      count: waiting.length,
+      label: `${waiting.length} ${plural(waiting.length, "dossier à relancer pour ses pièces", "dossiers à relancer pour leurs pièces")}`,
+      href: "/gestion/eleves",
+      details: waiting.map(({ s, at, pieces }) => ({
+        id: s.profile.id,
+        label: fullName(s.profile),
+        detail: `${pieces.length} ${plural(pieces.length, "pièce attendue", "pièces attendues")} · rappel du ${formatDate(at)}`,
+        href: `${studentHref(s.profile.id)}?onglet=dossier`,
       })),
     });
   }

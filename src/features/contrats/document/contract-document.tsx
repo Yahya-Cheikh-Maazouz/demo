@@ -9,23 +9,25 @@
 // readable at 390 px (tables become cards); on paper (A4) the frame goes and the tables come back.
 // Text sizes are in `em` so the whole document scales down for print from one font size.
 
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import Link from "next/link";
 import { Ban, CalendarClock, CircleCheck, Clock, FilePen, Lock, ShieldAlert, ShieldCheck, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
-import type {
-  ContractDocumentModel,
-  DocumentCertification,
-  DocumentInstalmentRow,
-  DocumentLineRow,
-  DocumentRow,
-  DocumentSignatureColumn,
-  DocumentTotalRow,
+import {
+  TO_COMPLETE,
+  type ContractDocumentModel,
+  type DocumentCertification,
+  type DocumentInstalmentRow,
+  type DocumentLineRow,
+  type DocumentRow,
+  type DocumentSignatureColumn,
+  type DocumentTotalRow,
 } from "@/lib/contract-document";
 import { BilanDocument } from "@/features/evaluation/bilan-document";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
 import { initials } from "@/lib/format";
-import type { ContractStatus } from "@/lib/types";
+import type { ContractRubric, ContractStatus } from "@/lib/types";
 import { SignatureDrawing } from "../signature/signature-drawing";
 import { amendmentAnchor } from "./meta";
 
@@ -40,12 +42,34 @@ const labelCell = "bg-brand-soft text-ink print:bg-[#e1f1eb] print:text-[#142c25
 const ruledGrid = "grid gap-px overflow-hidden rounded-xl border border-line bg-line print:rounded-none print:border-[#8bb9a8] print:bg-[#8bb9a8]";
 const cellPad = "px-3 py-2 print:px-[0.4rem] print:py-[0.35rem]";
 
-function Lines({ lines, emphasisFirst = false }: { lines: string[]; emphasisFirst?: boolean }) {
+/** Where each rubric is completed; given only to those who can edit the draft. */
+export type DocumentLinks = Partial<Record<ContractRubric["id"], string>>;
+
+/** A text of the model, its « À compléter » highlighted and leading to the field. */
+function Filled({ text, href }: { text: string; href?: string }) {
+  const parts = text.split(TO_COMPLETE);
+  const mark = "rounded bg-warning-soft px-1 font-semibold text-warning";
+  return parts.map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 &&
+        (href ? (
+          <Link href={href} className={cn(mark, "underline underline-offset-2")}>
+            {TO_COMPLETE}
+          </Link>
+        ) : (
+          <mark className={mark}>{TO_COMPLETE}</mark>
+        ))}
+      {part}
+    </Fragment>
+  ));
+}
+
+function Lines({ lines, emphasisFirst = false, href }: { lines: string[]; emphasisFirst?: boolean; href?: string }) {
   return (
     <>
       {lines.map((line, i) => (
         <span key={i} className={cn("block", emphasisFirst && i === 0 && "font-bold")}>
-          {line}
+          <Filled text={line} href={href} />
         </span>
       ))}
     </>
@@ -73,7 +97,7 @@ function SubTitle({ id, children, uppercase = true }: { id?: string; children: R
 }
 
 /** Two-column label / value table (Article 1), two pairs per row from `sm` and on paper. */
-function RowsTable({ rows, label }: { rows: DocumentRow[]; label: string }) {
+function RowsTable({ rows, label, links }: { rows: DocumentRow[]; label: string; links?: DocumentLinks }) {
   const odd = rows.length % 2 === 1;
   return (
     <dl aria-label={label} className={cn(ruledGrid, "mt-2 sm:grid-cols-2 print:mt-1 print:grid-cols-2")}>
@@ -87,7 +111,7 @@ function RowsTable({ rows, label }: { rows: DocumentRow[]; label: string }) {
         >
           <dt className={cn(cellPad, labelCell, "font-semibold")}>{row.label}</dt>
           <dd className={cn(cellPad, "min-w-0 wrap-break-word", row.emphasis && "font-bold")}>
-            <Lines lines={row.lines.length > 0 ? row.lines : ["—"]} />
+            <Lines lines={row.lines.length > 0 ? row.lines : ["—"]} href={row.rubric && links?.[row.rubric]} />
           </dd>
         </div>
       ))}
@@ -221,9 +245,13 @@ function InstalmentStatus({ row }: { row: DocumentInstalmentRow }) {
   );
 }
 
-function InstalmentsTable({ rows, caption }: { rows: DocumentInstalmentRow[]; caption: string }) {
+function InstalmentsTable({ rows, caption, href }: { rows: DocumentInstalmentRow[]; caption: string; href?: string }) {
   if (rows.length === 0) {
-    return <p className="mt-3 rounded-xl border border-dashed border-line-strong px-3 py-3 text-ink-muted">Échéancier à définir.</p>;
+    return (
+      <p className="mt-3 rounded-xl border border-dashed border-line-strong px-3 py-3 text-ink-muted">
+        <Filled text={`Échéancier : ${TO_COMPLETE}`} href={href} />
+      </p>
+    );
   }
   return (
     <>
@@ -401,11 +429,13 @@ function schoolWords(name: string): [string, string] {
   return [first, second];
 }
 
-export function ContractDocument({ model, status, className }: { model: ContractDocumentModel; status: ContractStatus; className?: string }) {
+export function ContractDocument({ model, status, links, className }: { model: ContractDocumentModel; status: ContractStatus; links?: DocumentLinks; className?: string }) {
   const watermark = status === "annule" ? CONTRACT_STATUS_LABELS.annule : model.watermark;
   const StatusIcon = STATUS_ICONS[status];
   const { summary } = model;
   const legalName = summary.establishment[0] ?? "";
+  // Beside a form, the page already has its title.
+  const Title = links ? "h2" : "h1";
   const [firstLine, ...otherLines] = model.schoolLines;
 
   return (
@@ -426,9 +456,9 @@ export function ContractDocument({ model, status, className }: { model: Contract
           // eslint-disable-next-line @next/next/no-img-element -- served by the school's own route, any size
           <img src={model.logoUrl} alt={`Logo de ${legalName}`} className="mx-auto mt-4 h-12 w-auto max-w-40 object-contain print:mt-2 print:h-10" />
         )}
-        <h1 id="contrat-titre" className="mt-3 text-[1.75em] leading-tight font-extrabold tracking-tight text-balance uppercase sm:text-[1.95em] print:mt-2 print:text-[1.7em]">
+        <Title id="contrat-titre" className="mt-3 text-[1.75em] leading-tight font-extrabold tracking-tight text-balance uppercase sm:text-[1.95em] print:mt-2 print:text-[1.7em]">
           {model.title}
-        </h1>
+        </Title>
         <p className="mt-1.5 font-bold text-balance text-ink-muted print:mt-1">{model.subtitle}</p>
       </header>
 
@@ -456,7 +486,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
         <div className="col-span-2 bg-surface sm:col-span-1 print:col-span-1">
           <dt className={cn(cellPad, labelCell, caps)}>Validité</dt>
           <dd className={cellPad}>
-            <Lines lines={summary.validity} />
+            <Lines lines={summary.validity} href={links?.evaluation} />
           </dd>
         </div>
       </dl>
@@ -467,24 +497,26 @@ export function ContractDocument({ model, status, className }: { model: Contract
             {legalName && firstLine.startsWith(legalName) ? (
               <>
                 <strong className="font-bold text-ink uppercase">{legalName}</strong>
-                {firstLine.slice(legalName.length)}
+                <Filled text={firstLine.slice(legalName.length)} href={links?.auto_ecole} />
               </>
             ) : (
-              firstLine
+              <Filled text={firstLine} href={links?.auto_ecole} />
             )}
           </p>
         )}
         {otherLines.map((line) => (
-          <p key={line}>{line}</p>
+          <p key={line}>
+            <Filled text={line} href={links?.auto_ecole} />
+          </p>
         ))}
       </div>
 
       <section aria-labelledby="contrat-article-1">
         <ArticleTitle id="contrat-article-1">{model.article1.title}</ArticleTitle>
         <SubTitle>{model.article1.school.title}</SubTitle>
-        <RowsTable rows={model.article1.school.rows} label={model.article1.school.title} />
+        <RowsTable rows={model.article1.school.rows} label={model.article1.school.title} links={links} />
         <SubTitle>{model.article1.candidate.title}</SubTitle>
-        <RowsTable rows={model.article1.candidate.rows} label={model.article1.candidate.title} />
+        <RowsTable rows={model.article1.candidate.rows} label={model.article1.candidate.title} links={links} />
       </section>
 
       <section aria-labelledby="contrat-article-2">
@@ -501,7 +533,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
             <section key={box.title} aria-label={box.title} className="bg-surface">
               <h3 className={cn(cellPad, labelCell, caps)}>{box.title}</h3>
               <p className={cellPad}>
-                <Lines lines={box.lines} emphasisFirst />
+                <Lines lines={box.lines} emphasisFirst href={box.rubric && links?.[box.rubric]} />
               </p>
             </section>
           ))}
@@ -514,7 +546,9 @@ export function ContractDocument({ model, status, className }: { model: Contract
         {model.article3.rows.length > 0 ? (
           <LinesTable rows={model.article3.rows} caption="Prestations incluses" />
         ) : (
-          <p className="mt-3 rounded-xl border border-dashed border-line-strong px-3 py-3 text-ink-muted">Formule à choisir.</p>
+          <p className="mt-3 rounded-xl border border-dashed border-line-strong px-3 py-3 text-ink-muted">
+            <Filled text={`Formule : ${TO_COMPLETE}`} href={links?.formule} />
+          </p>
         )}
         <UnitPrices text={model.article3.unitPrices} />
         <TotalsTable totals={model.article3.totals} label="Décompte financier" />
@@ -522,7 +556,7 @@ export function ContractDocument({ model, status, className }: { model: Contract
 
       <section aria-labelledby="contrat-article-4" className="print:break-before-page">
         <ArticleTitle id="contrat-article-4">{model.article4.title}</ArticleTitle>
-        <InstalmentsTable rows={model.article4.rows} caption="Échéancier de paiement" />
+        <InstalmentsTable rows={model.article4.rows} caption="Échéancier de paiement" href={links?.echeancier} />
         <p className="mt-2 text-[0.85em] text-ink-muted print:mt-1">{model.article4.note}</p>
       </section>
 
@@ -531,7 +565,9 @@ export function ContractDocument({ model, status, className }: { model: Contract
           <SubTitle uppercase={false}>{model.article5.cancellation.title}</SubTitle>
         <p className="mt-1 print:mt-0.5">{model.article5.cancellation.text}</p>
           <SubTitle uppercase={false}>{model.article5.validity.title}</SubTitle>
-        <p className="mt-1 print:mt-0.5">{model.article5.validity.text}</p>
+        <p className="mt-1 print:mt-0.5">
+          <Filled text={model.article5.validity.text} href={links?.controle} />
+        </p>
       </section>
 
       <section aria-labelledby="contrat-article-6">

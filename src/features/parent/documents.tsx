@@ -81,6 +81,9 @@ function DocumentItem({ document }: { document: RequiredDocument }) {
             </Badge>
           </div>
           <p className="mt-1 text-sm text-ink-muted">{document.description}</p>
+          {document.claimedAt && (document.status === "manquant" || document.status === "refuse") && (
+            <p className="mt-1 text-sm font-medium text-ink">Demandée le <time dateTime={document.claimedAt}>{formatDate(document.claimedAt)}</time></p>
+          )}
           {document.sensitive ? (
             <p className="mt-2.5 flex items-center gap-1.5 text-sm font-medium text-ink-muted">
               <Lock className="size-4 shrink-0 text-ink-subtle" aria-hidden />

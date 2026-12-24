@@ -14,11 +14,25 @@ export const SIGNER_ROLE_LABELS: Record<ContractSignerRole, string> = {
   representant_legal: "Représentant légal",
 };
 
+/** Title of each card, in the order of the document. */
+const CARD_TITLES: Record<ContractSignerRole, string> = {
+  etablissement: "1. Établissement (gérant)",
+  eleve: "2. Élève (« Lu et approuvé »)",
+  representant_legal: "3. Représentant légal (« Lu et approuvé »)",
+};
+
 export function SignerStatusBadge({ signer }: { signer: Pick<ContractSigner, "signature" | "remoteRequest"> }) {
   if (signer.signature) {
     return (
       <Badge tone="success" icon={CircleCheck}>
         Signé
+      </Badge>
+    );
+  }
+  if (signer.remoteRequest?.expired) {
+    return (
+      <Badge tone="warning" icon={Clock}>
+        Lien expiré
       </Badge>
     );
   }
@@ -55,22 +69,22 @@ export function SignerCard({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "rounded-2xl border p-4 sm:p-5",
+        "scroll-mt-24 rounded-xl border p-3.5",
         signer.signature ? "border-success/30 bg-success-soft/40" : muted ? "border-line bg-subtle/50" : "border-line-strong bg-surface",
         className,
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="eyebrow">{SIGNER_ROLE_LABELS[signer.role]}</p>
-          <Heading id={headingId} className="mt-1 text-lg font-bold tracking-[-0.01em] text-ink">
-            {signer.name || "À renseigner"}
-          </Heading>
-          {signer.title && <p className="text-sm text-ink-muted">{signer.title}</p>}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Heading id={headingId} className="text-sm font-bold text-ink">
+          {CARD_TITLES[signer.role]}
+        </Heading>
         <SignerStatusBadge signer={signer} />
       </div>
-      {children && <div className="mt-4">{children}</div>}
+      <p className="mt-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm font-semibold text-ink">
+        {signer.name || "À renseigner"}
+        {signer.title && <span className="font-medium text-ink-muted"> · {signer.title}</span>}
+      </p>
+      {children && <div className="mt-3">{children}</div>}
     </section>
   );
 }

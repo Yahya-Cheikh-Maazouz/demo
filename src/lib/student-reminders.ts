@@ -298,8 +298,24 @@ export const DELIVERY_LABELS: Record<ReminderDelivery, string> = {
   echec: "Échec",
 };
 
+/** The documents a message asked for. Kept in the journal only: every counter is read from there. */
+export type PieceRequest = {
+  pieces: string[];
+  /** « SMS », « E-mail »: how it was meant to leave, whatever the entry shows meanwhile. */
+  channel: string;
+  /** The message outside the application: opened and waiting for an answer, sent, or not. */
+  external: "a_confirmer" | "transmis" | "non_transmis";
+  /** Also put in the student's space, which is enough for the request to count. */
+  published: boolean;
+  /** « Me rappeler de relancer à J+3 si incomplet »: a task of the office, never a message. */
+  remindAt: string | null;
+  /** Older than this follow-up: counts once, its date and channel are not claimed. */
+  legacy?: true;
+};
+
 export type JournalEntry = {
   id: string;
+  request?: PieceRequest;
   date: string;
   category: "Relance" | "Lien de paiement" | "Paiement reçu" | "Contact" | "Dossier" | "Examen" | "Leçon";
   reason?: ReminderReason;

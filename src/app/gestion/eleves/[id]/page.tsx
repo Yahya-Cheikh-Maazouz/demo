@@ -8,7 +8,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DossierWorkspace } from "@/features/eleves/dossier-workspace";
 import { GeneralInfo } from "@/features/eleves/general-info";
 import { BackToList } from "@/features/eleves/list-controls";
-import { PrefectureSteps, StudentRecap, TeamMemo } from "@/features/eleves/student-activity";
+import { EmptyRecap, PrefectureSteps, StudentRecap, TeamMemo } from "@/features/eleves/student-activity";
 import { licenceName, STUDENT_TABS, StudentFileHeader, StudentFileTabs, type StudentTab } from "@/features/eleves/student-file-header";
 import { FINANCE_VIEWS, invoicesToSettle, StudentFinances } from "@/features/eleves/student-finances";
 import { PaymentButton } from "@/features/eleves/student-payment";
@@ -20,7 +20,6 @@ import { StudentTimeline } from "@/features/eleves/student-timeline";
 import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
 import { FieldRecordCard } from "@/features/moniteur/staff/field-record-card";
 import { StudentContractCard, StudentContractCardSkeleton } from "@/features/contrats/student/contract-card";
-import { EnrolledBanner } from "@/features/contrats/student/contract-entry";
 import { CONTRACTS_PATH, contractHref } from "@/features/contrats/meta";
 import { compact } from "@/features/relances/compact";
 import { ReminderButton } from "@/features/relances/reminder-button";
@@ -30,7 +29,7 @@ import { getAccompagnateurRelationships, getStaffUser, getStudentBillingDocument
 import { getStudentDossier } from "@/lib/api/dossier";
 import { getStudentEvaluation } from "@/lib/api/evaluation";
 import { getLessonSheets } from "@/lib/api/lecons";
-import { getStudentRelances } from "@/lib/api/relances";
+import { getReminderRules, getStudentRelances } from "@/lib/api/relances";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
@@ -51,7 +50,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   // « Pédagogie » is the « Livret »: links kept from the former name still open it.
   const requestedTab = query.onglet === "pedagogie" ? "livret" : typeof query.onglet === "string" ? query.onglet : "bilan";
   const activeTab: StudentTab = STUDENT_TABS.some((tab) => tab.key === requestedTab) ? requestedTab as StudentTab : "bilan";
-  const [file, training, relationships, readOnly, billingDocuments, due, fieldRecord, evaluation, dossier, sheets, relances, theory] = await Promise.all([
+  const [file, training, relationships, readOnly, billingDocuments, due, fieldRecord, evaluation, dossier, sheets, relances, theory, mail] = await Promise.all([
     getStudentFile(id),
     getStudentTraining(id),
     canManage ? getAccompagnateurRelationships() : Promise.resolve([]),
@@ -64,15 +63,13 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
     getLessonSheets(id),
     getStudentRelances(id),
     activeTab === "livret" ? getStudentTheoryHistory(id) : Promise.resolve(null),
+    canManage && activeTab === "dossier" ? getReminderRules() : Promise.resolve(null),
   ]);
   if (!file || !dossier) notFound();
 
   const { profile } = file;
   const asked = typeof query.lecon === "string" && sheets.some((x) => x.id === query.lecon) ? query.lecon : null;
-  // Keep the contract prompt after enrollment, then expose all five reference sections.
   const canManageContracts = can(user, "contrats.gerer");
-  const canCreateContract = canManageContracts && !profile.archived && !readOnly;
-  const justEnrolled = query.inscrit === "1" && file.contract.state === "a_creer";
   const financeView = FINANCE_VIEWS.find(([key]) => key === query.finance)?.[0] ?? "documents";
   const canPlan = can(user, "planning.gerer");
   const canInvoice = can(user, "administratif.gerer");
@@ -81,8 +78,10 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
   const canEdit = canManage && !profile.archived && !readOnly;
   const name = `${profile.firstName} ${profile.lastName}`;
   const events = buildStudentHistory(file, billingDocuments, relances.replies, { finances: canSeeFinances, invoices: canInvoice });
+  // A request or a coming appointment is not an activity to sum up: the figures wait for the first lesson.
+  const untouched = dossier.stage === "inscrit" && !file.history.some((l) => l.start <= file.now) && !dossier.training.some((step) => step.done);
   // Automatic mode with a reason under way: the message is reviewed; otherwise a manual one.
-  const prepares = (reasons?: string[]) => relances.auto && !relances.followUp?.paused && Boolean(relances.followUp?.motives.some((m) => (reasons ? reasons.includes(m.reason) : m.reason !== "evaluation")));
+  const prepared = relances.auto && !relances.followUp?.paused && Boolean(relances.followUp?.motives.some((m) => m.reason !== "evaluation"));
   // A message only prepared is not a contact.
   const lastContact = file.reminders.find(isEffectiveContact);
   const initialFilter = HISTORY_FILTERS.find((f) => f.key === query.filtre)?.key ?? "tous";
@@ -91,7 +90,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
     <div className="grid items-start gap-[18px] xl:grid-cols-[minmax(0,1fr)_291px]">
       <div className="min-w-0">
       <div className="z-30 bg-surface xl:sticky xl:top-[var(--staff-bar-height)]">
-        <StudentFileHeader profile={profile} stage={dossier.stage} rights={{ edit: canEdit, plan: canPlan && !profile.archived, invoice: canInvoice && !profile.archived && !readOnly }} />
+        <StudentFileHeader profile={profile} photo={dossier.photo} stage={dossier.stage} toComplete={dossier.stage === "inscrit" && dossier.toComplete} rights={{ edit: canEdit, plan: canPlan && !profile.archived, invoice: canInvoice && !profile.archived && !readOnly }} />
         {activeTab === "finances" && canSeeFinances && !profile.archived && !readOnly && (
           <div className="flex justify-end pt-6"><PaymentButton className="shadow-md" invoices={canInvoice ? invoicesToSettle(billingDocuments) : []} cashHref={can(user, "caisse.encaisser") ? `/gestion/caisse?eleve=${encodeURIComponent(profile.id)}` : null}><Plus className="size-3.5" aria-hidden />Nouvel encaissement</PaymentButton></div>
         )}
@@ -102,13 +101,11 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
         />
       </div>
 
-      {justEnrolled && canManageContracts && <EnrolledBanner studentId={profile.id} firstName={profile.firstName} canCreate={canCreateContract} />}
-
         <div className="space-y-2.5 pt-3">
           {activeTab === "bilan" && <>
-            <StudentRecap file={file} />
+            {untouched ? <EmptyRecap /> : <StudentRecap file={file} />}
             <TeamMemo studentId={profile.id} notes={file.internalNotes} canManage={canEdit} />
-            <PrefectureSteps dossier={dossier} />
+            {(!untouched || dossier.status !== "a_constituer") && <PrefectureSteps dossier={dossier} />}
           </>}
 
           {activeTab === "livret" && training && <div className="space-y-3.5">
@@ -124,7 +121,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
             : <AccessDenied what="aux finances de l’élève" />)}
 
           {activeTab === "dossier" && <>
-            <DossierWorkspace dossier={dossier} name={name} events={events.filter((e) => e.kind === "dossier")} prepared={prepares(["pieces"])} rights={{ edit: canEdit, reveal: canManage, check: can(user, "documents.valider") && !profile.archived && !readOnly }} />
+            <DossierWorkspace dossier={dossier} name={name} events={events.filter((e) => e.kind === "dossier" || e.pieces)} mail={mail && { address: mail.mailAddress, directSend: mail.directSend }} rights={{ edit: canEdit, reveal: canManage, check: can(user, "documents.valider") && !profile.archived && !readOnly }} />
             {canManageContracts && (
               <section aria-labelledby="contrats-titre" className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,7 +135,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
           </>}
 
           {activeTab === "historique" && <>
-            {canManage && <ReminderButton studentId={profile.id} prepared={prepares()} tone="green" disabled={!canEdit} className="min-h-10 px-3.5"><Bell className="size-4" aria-hidden />Nouvelle relance</ReminderButton>}
+            {canManage && <ReminderButton studentId={profile.id} prepared={prepared} tone="green" disabled={!canEdit} className="min-h-10 px-3.5"><Bell className="size-4" aria-hidden />Nouvelle relance</ReminderButton>}
             <StudentTimeline key={initialFilter} events={events} name={name} initialFilter={initialFilter} contact={{ last: lastContact ? `${formatDate(lastContact.date)} · ${lastContact.channel}` : null, next: relances.followUp?.next ?? null }} />
           </>}
         </div>

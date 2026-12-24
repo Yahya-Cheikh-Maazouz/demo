@@ -1,6 +1,6 @@
 "use client";
 
-// Step 2 « Évaluation »: the student's starting evaluation attached automatically (validated:
+// Step 1 « Dossier & Éval. », second screen: the student's starting evaluation attached automatically (validated:
 // retained hours and practical score; signed: an estimate to confirm), or the result of a paper
 // sheet typed at the office when the student has none. Then the track (from the file), the legal
 // minimum, the AFFI conditions (AAC / CS), the planned start and the duration of the contract.
@@ -62,14 +62,14 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
   const rubric = contract.completeness.rubrics.find((r) => r.id === "evaluation");
 
   return (
-    <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-8" noValidate>
+    <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
       <input type="hidden" name="contractId" value={contract.id} />
       <ActionMessage state={state} alertRef={alertRef} />
 
       <SubSection
         id={rubricAnchor("evaluation")}
         title="Évaluation préalable"
-        description="Les heures évaluées sont gardées à part des heures de conduite du forfait : l'étape 3 vous alerte si la formule en prévoit moins."
+        description="Les heures évaluées sont gardées à part des heures de conduite du forfait : l'étape 2 vous alerte si la formule en prévoit moins."
         aside={
           <Link href={studentEvaluationHref(contract.student.id)} className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-brand hover:bg-brand-soft">
             <ClipboardCheck className="size-4" aria-hidden />
@@ -115,7 +115,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
 
         {mode === "auto" &&
           (showSaved && saved ? (
-            <div className="rounded-2xl border border-line bg-subtle/40 p-4 sm:p-5">
+            <div className="rounded-2xl border border-line bg-subtle/40 p-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold text-ink-muted">{saved.sourceLabel}</p>
                 {saved.estimated && (
@@ -124,10 +124,10 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
                   </Badge>
                 )}
               </div>
-              <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+              <dl className="mt-3 grid grid-cols-3 gap-3">
                 <div>
                   <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Heures évaluées</dt>
-                  <dd className="mt-0.5 text-3xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(saved.hours)}</dd>
+                  <dd className="mt-0.5 text-2xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(saved.hours)}</dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Date</dt>
@@ -151,7 +151,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
           ))}
 
         {mode === "bureau" && (
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-3 @xl:grid-cols-3">
             <Field label="Date de l'évaluation" error={errors["evaluation.date"]} required>
               {({ id, describedBy, invalid }) => (
                 <input
@@ -226,7 +226,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
             </ul>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 @xs:grid-cols-2">
           <Field label="Date de début prévue" error={errors.startDate} required>
             {({ id, describedBy, invalid }) => (
               <input

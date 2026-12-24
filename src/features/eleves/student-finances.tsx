@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Check } from "lucide-react";
 import { KIND_LABEL, STATUS_META, staffDocumentHref } from "@/features/administratif/devis/meta";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { compact } from "@/features/relances/compact";
@@ -65,10 +66,10 @@ function Row({ title, href, detail, amount, note, children }: { title: string; h
 }
 
 const REMINDERS = [
-  ["Numérotation continue", "Factures et avoirs se suivent sans trou ni doublon."],
-  ["TVA détaillée", "Chaque document donne le HT, la TVA par taux et le TTC."],
-  ["Correction par avoir lié", "Une facture émise ne se modifie pas : un avoir l’annule et la cite."],
-  ["Espèces : 1 000 € au plus", "Au-delà, la facture se règle par un autre moyen."],
+  ["Numérotation continue", "Numéroter les factures et avoirs sans rupture et conserver les pièces émises."],
+  ["TVA détaillée", "Afficher le montant HT, le taux et le montant de TVA, ou la mention d’exonération applicable."],
+  ["Correction par avoir", "Relier chaque avoir à la facture d’origine."],
+  ["Espèces plafonnées", "Vérifier le plafond de 1 000 € pour les encaissements concernés."],
 ] as const;
 
 type Rights = { invoice: boolean; collect: boolean; unblock: boolean };
@@ -93,7 +94,9 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
         <div className="flex flex-wrap gap-2">
           <Link href={`/gestion/eleves/${id}/releve`} className={compact()}>Imprimer le relevé</Link>
           {rights.invoice && !profile.archived && <Link href={`/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${id}`} className={compact()}>+ Nouvelle facture</Link>}
-          {(rights.invoice || cashHref) && !profile.archived && <PaymentButton invoices={rights.invoice ? invoicesToSettle(documents) : []} cashHref={cashHref}>Enregistrer un règlement</PaymentButton>}
+          {(rights.invoice || cashHref) && !profile.archived && (account.left > 0
+            ? <PaymentButton invoices={rights.invoice ? invoicesToSettle(documents) : []} cashHref={cashHref}>Enregistrer un règlement</PaymentButton>
+            : <button type="button" disabled title="Aucune facture à régler" className={compact("green")}>Enregistrer un règlement</button>)}
         </div>
       </section>
 
@@ -123,7 +126,7 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
       </nav>
 
       {view === "documents" && (
-        <Table title="Documents" head={["Document", "Montant TTC", "État"]} empty={documents.length ? null : "Aucun devis ni facture pour cet élève."}>
+        <Table title="Documents" head={["Document", "Montant TTC", "État"]} empty={documents.length ? null : "Aucun document enregistré pour cet élève."}>
           {documents.map((d) => (
             <Row key={d.id} title={d.title} href={linkTo(d.number)} detail={`${KIND_LABEL[d.kind]} · ${d.number} · ${formatDateShort(d.issuedAt)}`} amount={money(d.totals.totalTtc)} note={d.payments && d.left ? `Reste ${money(d.left)}` : null}><DocumentState doc={d} now={now} /></Row>
           ))}
@@ -145,18 +148,19 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
 
       {view === "echeancier" && <>
         <Table title="Échéancier" head={["Échéance", "Montant", "État"]} empty={file.installments.length + count ? null : "Aucune échéance enregistrée."}>
-          {account.toPay.map((d) => <Row key={d.id} title={d.title} href={linkTo(d.number)} detail={`Facture ${d.number} · échéance ${formatDateShort(d.dueAt ?? d.issuedAt)}`} amount={money(d.left ?? 0)}><DocumentState doc={d} now={now} /></Row>)}
+          {account.toPay.filter((d) => !d.installmentId).map((d) => <Row key={d.id} title={d.title} href={linkTo(d.number)} detail={`Facture ${d.number} · échéance ${formatDateShort(d.dueAt ?? d.issuedAt)}`} amount={money(d.left ?? 0)}><DocumentState doc={d} now={now} /></Row>)}
           {file.installments.map((i) => {
             const late = i.status !== "payee" && Date.parse(i.dueAt) < Date.parse(now);
-            return <Row key={i.id} title={i.label} detail={[`Échéance ${formatDateShort(i.dueAt)}`, i.contractReference, i.invoiceNumber].filter(Boolean).join(" · ")} amount={formatCurrency(i.amount)}><Tag tone={i.status === "payee" ? "success" : late ? "danger" : "info"}>{i.status === "payee" ? "Réglée" : late ? "En retard" : "À venir"}</Tag></Row>;
+            const invoice = i.invoiceNumber ?? i.depositInvoice;
+            return <Row key={i.id} title={i.label} href={i.depositInvoice && linkTo(i.depositInvoice)} detail={[`Échéance ${formatDateShort(i.dueAt)}`, i.contractReference, invoice && `Facture ${invoice}`].filter(Boolean).join(" · ")} amount={formatCurrency(i.amount)}><Tag tone={i.status === "payee" ? "success" : late ? "danger" : "info"}>{i.status === "payee" ? "Réglée" : late ? "En retard" : "À venir"}</Tag></Row>;
           })}
         </Table>
         <BookingControlPanel studentId={profile.id} firstName={profile.firstName} control={file.bookingControl} canManage={rights.unblock && !profile.archived} />
       </>}
 
-      <section aria-label="Rappels de facturation">
-        <dl className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
-          {REMINDERS.map(([title, text]) => <div key={title} className="rounded-lg border border-line bg-subtle/50 px-3 py-2"><dt className="text-[13px] font-semibold text-ink">{title}</dt><dd className="text-xs text-ink-muted">{text}</dd></div>)}
+      <section aria-label="Rappels de facturation" className={cn(CARD, "overflow-hidden")}>
+        <dl className="-mt-px -ml-px grid sm:grid-cols-2 2xl:grid-cols-4">
+          {REMINDERS.map(([title, text]) => <div key={title} className="border-t border-l border-line px-3 py-2.5"><dt className="flex items-center gap-1 text-sm font-semibold text-ink"><Check className="size-3.5 text-brand" aria-hidden />{title}</dt><dd className="mt-0.5 text-[13px] text-ink-muted">{text}</dd></div>)}
         </dl>
       </section>
     </div>

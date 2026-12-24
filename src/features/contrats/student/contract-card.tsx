@@ -104,7 +104,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
                     </Badge>
                   ) : (
                     <Badge tone="warning" icon={Clock}>
-                      {s.remoteRequest ? "Demandée à distance" : "En attente"}
+                      {s.remoteRequest ? (s.remoteRequest.expired ? "Lien expiré" : "Demandée à distance") : "En attente"}
                     </Badge>
                   )}
                 </li>

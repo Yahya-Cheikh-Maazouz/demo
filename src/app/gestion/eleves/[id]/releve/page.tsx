@@ -12,6 +12,7 @@ import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { getSchoolIdentity, getStaffUser, getStudentBillingDocuments, getStudentDue, getStudentFile } from "@/lib/api/gestion";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { addressLines } from "@/lib/student-contact";
 
 export const metadata: Metadata = { title: "Relevé de compte" };
 
@@ -50,7 +51,7 @@ async function Statement({ params }: Pick<Props, "params">) {
           </div>
           <address className="text-right leading-5 not-italic"><span className="block font-bold">{school.legalName}</span><span className="block text-ink-muted">{school.address.line1}</span><span className="block text-ink-muted">{school.address.postalCode} {school.address.city}</span></address>
         </div>
-        <address className="mt-5 leading-5 not-italic"><span className="block font-bold">{name}</span>{profile.address.line1 && <span className="block">{profile.address.line1}</span>}{profile.address.city && <span className="block">{profile.address.postalCode} {profile.address.city}</span>}</address>
+        <address className="mt-5 leading-5 not-italic"><span className="block font-bold">{name}</span>{addressLines(profile.address).map((line) => <span key={line} className="block">{line}</span>)}</address>
 
         <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4 print:grid-cols-4">
           {totals.map(([label, value]) => <div key={label} className="bg-surface px-3 py-2"><dt className="text-xs text-ink-muted">{label}</dt><dd className="text-base font-bold tabular-nums">{money(value)}</dd></div>)}

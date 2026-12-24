@@ -11,7 +11,7 @@ import { ManualDialog } from "@/features/relances/manual-dialog";
 import { PreparationDialog } from "@/features/relances/preparation-dialog";
 import { compact, CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, useRun } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
-import { PIECE_STATUS_LABELS, type StudentDossier } from "@/lib/student-dossier";
+import { isAwaited, PIECE_STATUS_LABELS, type StudentDossier } from "@/lib/student-dossier";
 
 export type RowStudent = {
   id: string;
@@ -229,7 +229,7 @@ function ValidateDialog({ student: s, file, onClose }: { student: RowStudent; fi
       {dossier && (
         <ul className="divide-y divide-line rounded-lg border border-line text-[13px]">
           <li className="flex justify-between gap-3 px-3 py-2"><span>NEPH</span><Tag tone={dossier.nephMasked ? "success" : "danger"}>{dossier.nephMasked ?? "À renseigner"}</Tag></li>
-          {dossier.pieces.map((p) => (
+          {dossier.pieces.filter((p) => p.need === "requis").map((p) => (
             <li key={p.id} className="flex justify-between gap-3 px-3 py-2"><span>{p.label}</span><Tag tone={p.status === "valide" ? "success" : p.status === "refuse" ? "danger" : "warning"}>{PIECE_STATUS_LABELS[p.status]}</Tag></li>
           ))}
         </ul>
@@ -249,7 +249,7 @@ function ReceivedDialog({ student: s, onClose }: { student: RowStudent; onClose:
   const { dossier, loadError } = useDossier(s.id);
   const [pieceId, setPieceId] = useState<string | null>(null);
   const { pending, error, run } = useRun();
-  const waiting = dossier?.pieces.filter((p) => p.status === "manquant" || p.status === "refuse") ?? [];
+  const waiting = dossier?.pieces.filter(isAwaited) ?? [];
   return (
     <ModuleDialog title="Confirmer un document reçu" description={s.name} onClose={onClose}>
       {!dossier && !loadError && <Loading />}

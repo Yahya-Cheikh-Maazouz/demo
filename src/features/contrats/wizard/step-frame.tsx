@@ -1,12 +1,13 @@
-// Frame of a wizard step (server-safe): eyebrow « Étape 2 sur 6 », title, description, then the
+// Frame of a wizard step (server-safe): « Étape 2 — title », description, then the
 // step's sections. `SubSection` gives each part an h3 and an anchor (« Compléter » links).
 
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { CONTRACT_STEPS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import type { ContractStepId } from "@/lib/types";
+import { StepLink } from "./form-bits";
 
 export const STEP_TITLE_ID = "contrat-etape-titre";
 
@@ -19,27 +20,26 @@ export function StepFrame({
   children,
 }: {
   step: ContractStepId;
-  eyebrow: string;
+  /** Above the title: « Volume évalué de référence : 20 h ». */
+  eyebrow?: string;
   title: string;
   description: ReactNode;
   /** Status notice (frozen, signed, read-only…) shown under the title. */
   notice?: ReactNode;
   children: ReactNode;
 }) {
-  const number = CONTRACT_STEPS.findIndex((s) => s.id === step) + 1;
+  const number = CONTRACT_STEPS.find((s) => s.id === step)?.number;
   return (
-    <section aria-labelledby={STEP_TITLE_ID} className="rounded-3xl border border-line/80 bg-surface shadow-card">
-      <header className="border-b border-line px-5 pt-5 pb-5 sm:px-7">
-        <p className="eyebrow">
-          {eyebrow} · Étape {number} sur {CONTRACT_STEPS.length}
-        </p>
-        <h2 id={STEP_TITLE_ID} className="mt-2 text-2xl leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-[1.75rem]">
-          {title}
+    <section aria-labelledby={STEP_TITLE_ID} className="rounded-2xl border border-line/80 bg-surface shadow-card">
+      <header className="px-4 pt-4 sm:px-5">
+        {eyebrow && <p className="text-xs font-bold tracking-wide text-brand uppercase">{eyebrow}</p>}
+        <h2 id={STEP_TITLE_ID} className="mt-0.5 text-lg leading-snug font-bold tracking-[-0.01em] text-ink">
+          Étape {number} — {title}
         </h2>
-        <p className="mt-1.5 text-ink-muted">{description}</p>
-        {notice && <div className="mt-4">{notice}</div>}
+        <p className="mt-1 text-sm text-ink-muted">{description}</p>
+        {notice && <div className="mt-3">{notice}</div>}
       </header>
-      <div className="space-y-8 px-5 py-6 sm:px-7 sm:py-7">{children}</div>
+      <div className="space-y-6 px-4 py-4 sm:px-5">{children}</div>
     </section>
   );
 }
@@ -62,10 +62,10 @@ export function SubSection({
 }) {
   const headingId = id ? `${id}-titre` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className={cn("scroll-mt-24 space-y-4", className)}>
+    <section id={id} aria-labelledby={headingId} className={cn("@container scroll-mt-24 space-y-3", className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <h3 id={headingId} className="text-lg font-bold tracking-[-0.01em] text-ink">
+          <h3 id={headingId} className="text-base font-bold tracking-[-0.01em] text-ink">
             {title}
           </h3>
           {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
@@ -80,16 +80,10 @@ export function SubSection({
 /** Footer of a step that is not edited here (frozen, signed, read-only): links only. */
 export function StepLinks({ previousHref, nextHref, nextLabel = "Continuer" }: { previousHref: string | null; nextHref: string | null; nextLabel?: string }) {
   return (
-    <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-      {previousHref ? (
-        <ButtonLink href={previousHref} variant="ghost" icon={<ChevronLeft className="size-4" aria-hidden />}>
-          Étape précédente
-        </ButtonLink>
-      ) : (
-        <span className="hidden sm:block" />
-      )}
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+      <StepLink href={previousHref} />
       {nextHref && (
-        <ButtonLink href={nextHref} icon={<ChevronRight className="size-4" aria-hidden />}>
+        <ButtonLink href={nextHref} className="ml-auto" icon={<ChevronRight className="size-4" aria-hidden />}>
           {nextLabel}
         </ButtonLink>
       )}
@@ -97,12 +91,12 @@ export function StepLinks({ previousHref, nextHref, nextLabel = "Continuer" }: {
   );
 }
 
-/** Read-only value list (2 columns from `sm`). */
+/** Read-only value list, 2 columns when its container allows it. */
 export function ValueList({ items, className }: { items: Array<{ label: string; value: ReactNode; wide?: boolean }>; className?: string }) {
   return (
-    <dl className={cn("grid gap-x-6 gap-y-3 rounded-2xl border border-line bg-subtle/40 p-4 sm:grid-cols-2 sm:p-5", className)}>
+    <dl className={cn("grid gap-x-4 gap-y-2.5 rounded-xl border border-line bg-subtle/40 p-3.5 @xs:grid-cols-2", className)}>
       {items.map((item) => (
-        <div key={item.label} className={cn("min-w-0", item.wide && "sm:col-span-2")}>
+        <div key={item.label} className={cn("min-w-0", item.wide && "@xs:col-span-2")}>
           <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">{item.label}</dt>
           <dd className="mt-0.5 text-sm font-semibold break-words text-ink">{item.value}</dd>
         </div>

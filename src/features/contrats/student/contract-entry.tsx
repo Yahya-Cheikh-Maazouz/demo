@@ -2,14 +2,12 @@
 // - StudentContractChip: « Contrat à créer », « Contrat en brouillon · 67 % », « Contrat à signer »,
 //   « Contrat signé » (word + icon, never the colour alone);
 // - StudentContractActions: the file header's buttons by state — « Créer le contrat », « Reprendre
-//   le contrat », « Faire signer le contrat », « Voir le contrat » + « Proposer un avenant »;
-// - EnrolledBanner: after the enrolment, « Élève inscrit · étape suivante : créer son contrat ».
+//   le contrat », « Faire signer le contrat », « Voir le contrat » + « Proposer un avenant ».
 
-import { Eye, FilePen, FilePlus2, PartyPopper, PenLine } from "lucide-react";
+import { Eye, FilePen, FilePlus2, PenLine } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { STUDENT_CONTRACT_ACTION_LABELS } from "@/lib/contract-rules";
-import { cn } from "@/lib/cn";
 import type { StudentContractSummary } from "@/lib/types";
 import { contractAmendmentHref, contractDocumentHref, contractHref, STUDENT_CONTRACT_META } from "../meta";
 import { CreateContractForm } from "./create-contract-form";
@@ -70,29 +68,5 @@ export function StudentContractActions({
         {pending ? `Reprendre l'avenant ${pending.reference.split("-").pop()}` : "Proposer un avenant"}
       </ButtonLink>
     </>
-  );
-}
-
-/** After /gestion/eleves/nouveau (?inscrit=1): the next step is the contract. */
-export function EnrolledBanner({ studentId, firstName, canCreate, className }: { studentId: string; firstName: string; canCreate: boolean; className?: string }) {
-  return (
-    <section
-      aria-labelledby="eleve-inscrit-titre"
-      className={cn("mb-6 flex flex-col gap-4 rounded-3xl border border-brand/25 bg-brand-soft p-5 sm:flex-row sm:items-center sm:justify-between", className)}
-    >
-      <div className="flex items-start gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand text-on-brand">
-          <PartyPopper className="size-5" aria-hidden />
-        </span>
-        <div>
-          <p className="eyebrow">Élève inscrit</p>
-          <h2 id="eleve-inscrit-titre" className="mt-1 text-lg font-extrabold tracking-[-0.02em] text-ink">
-            Étape suivante : créer le contrat de {firstName}
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-muted">Ses données sont reprises de cette fiche. Le contrat s&apos;enregistre en brouillon à chaque étape.</p>
-        </div>
-      </div>
-      {canCreate && <CreateContractForm studentId={studentId} className="shrink-0" />}
-    </section>
   );
 }

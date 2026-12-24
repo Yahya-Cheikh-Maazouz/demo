@@ -589,7 +589,7 @@ export function sniffImageType(bytes: Uint8Array): (typeof IMAGE_TYPES)[number] 
   return null;
 }
 
-function checkImage(bytes: Uint8Array, maxBytes: number, maxLabel: string): { contentType: string } | { error: string } {
+export function checkImage(bytes: Uint8Array, maxBytes: number, maxLabel: string): { contentType: string } | { error: string } {
   if (bytes.length === 0) return { error: "Ce fichier est vide. Choisissez-en un autre." };
   if (bytes.length > maxBytes) return { error: `Cette image est trop lourde : ${maxLabel} au plus.` };
   const contentType = sniffImageType(bytes);

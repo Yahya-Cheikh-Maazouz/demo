@@ -18,6 +18,7 @@ import type {
   ContractStatus,
   ContractStepId,
   GuardianQuality,
+  ContractDiscountKind,
   LineUnit,
   NephStatus,
   PaymentControlMode,
@@ -55,14 +56,19 @@ export const STUDENT_CONTRACT_ACTION_LABELS: Record<StudentContractSummary["stat
   signe_verrouille: "Voir le contrat",
 };
 
+/** The screens of the wizard, in order. The first two share the number 1: one tab, two forms saved apart. */
 export const CONTRACT_STEPS: ReadonlyArray<{ id: ContractStepId; number: number; label: string }> = [
-  { id: "eleve", number: 1, label: "Élève" },
-  { id: "evaluation", number: 2, label: "Évaluation" },
-  { id: "formule", number: 3, label: "Formule & prix" },
-  { id: "paiement", number: 4, label: "Paiement" },
-  { id: "controle", number: 5, label: "Contrôle" },
-  { id: "signatures", number: 6, label: "Signatures" },
+  { id: "eleve", number: 1, label: "Dossier & Éval." },
+  { id: "evaluation", number: 1, label: "Dossier & Éval." },
+  { id: "formule", number: 2, label: "Formule & Tarifs" },
+  { id: "paiement", number: 3, label: "Échéancier" },
+  { id: "controle", number: 4, label: "Conformité" },
+  { id: "validation", number: 5, label: "Validation" },
+  { id: "signatures", number: 6, label: "Signature & SHA" },
 ];
+
+/** A remote signature link is valid this many days after it was created. */
+export const REMOTE_SIGNATURE_DAYS = 7;
 
 export const CONTRACT_RUBRICS: ReadonlyArray<{ id: ContractRubricId; label: string; step: ContractStepId }> = [
   { id: "eleve", label: "Élève", step: "eleve" },
@@ -71,7 +77,7 @@ export const CONTRACT_RUBRICS: ReadonlyArray<{ id: ContractRubricId; label: stri
   { id: "formule", label: "Formule et tarifs", step: "formule" },
   { id: "echeancier", label: "Échéancier", step: "paiement" },
   { id: "auto_ecole", label: "Auto-école", step: "controle" },
-  { id: "controle", label: "Contrôle et rétractation", step: "controle" },
+  { id: "controle", label: "Conclusion et rétractation", step: "controle" },
 ];
 
 export const NEPH_STATUS_LABELS: Record<NephStatus, string> = {
@@ -95,9 +101,10 @@ const UNIT_WORDS: Record<LineUnit, [singular: string, plural: string]> = {
   heure: ["heure", "heures"],
   pack: ["pack", "packs"],
   prestation: ["prestation", "prestations"],
+  remise: ["remise", "remises"],
 };
 
-export const LINE_UNIT_LABELS: Record<LineUnit, string> = { forfait: "Forfait", heure: "Heure", pack: "Pack", prestation: "Prestation" };
+export const LINE_UNIT_LABELS: Record<LineUnit, string> = { forfait: "Forfait", heure: "Heure", pack: "Pack", prestation: "Prestation", remise: "Remise" };
 
 const quantityFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 
@@ -274,6 +281,23 @@ export function drivingHoursOf(lines: ReadonlyArray<{ quantity: number; driving:
 /** HT of a price typed TTC: TTC ÷ (1 + rate), rounded to the cent. */
 export function priceHtOf(priceTtc: number, vatRate: number): number {
   return Math.round((priceTtc * 10_000) / (10_000 + vatRate));
+}
+
+/** « Remise parrainage », in cents, VAT included. */
+const REFERRAL_DISCOUNT_TTC = 8000;
+
+/**
+ * The manager's discount as a line of Article 3: the file fee of the contract given back, or the
+ * referral amount at the VAT rate of the lessons. Null when these lines charge no file fee.
+ */
+export function discountLine(kind: ContractDiscountKind, lines: ContractLineInput[]): ContractLineInput | null {
+  const base = { quantity: 1, unit: "remise", driving: false } as const;
+  if (kind === "parrainage") {
+    const vatRate = (lines.find((l) => l.driving) ?? lines[0])?.vatRate ?? 2000;
+    return { ...base, label: "Remise gérant · parrainage", unitPriceHt: -priceHtOf(REFERRAL_DISCOUNT_TTC, vatRate), vatRate };
+  }
+  const fee = lines.find((l) => /dossier/i.test(l.label) && l.unitPriceHt > 0);
+  return fee ? { ...base, label: "Remise gérant · frais de dossier offerts", unitPriceHt: -Math.round(fee.quantity * fee.unitPriceHt), vatRate: fee.vatRate } : null;
 }
 
 // ---------------------------------------------------------------------------

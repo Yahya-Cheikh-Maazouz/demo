@@ -94,7 +94,13 @@ async function sign(
     return { status: "error", code: "invalide", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
   }
   try {
-    const result = await call(target, { signature: drawing!, acknowledged: true, code, device: read(formData, "device").slice(0, 80) || undefined });
+    const result = await call(target, {
+      signature: drawing!,
+      acknowledged: true,
+      code,
+      device: read(formData, "device").slice(0, 80) || undefined,
+      version: read(formData, "version") || undefined,
+    });
     if (!result.ok) return failure(result, attempt);
     refresh();
     return {

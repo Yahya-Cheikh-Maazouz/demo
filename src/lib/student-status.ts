@@ -10,7 +10,7 @@ export type RowBadge = { label: string; tone: "success" | "warning" | "danger" |
 const FOLLOW_UP_DAYS = 7;
 
 export const isActiveStudent = (row: StudentDirectoryRow) => !row.archived && !row.inactive && !row.prospect;
-const incomplete = (row: StudentDirectoryRow) => row.prospect || !row.neph || row.documents.missing + row.documents.refused > 0;
+const incomplete = (row: StudentDirectoryRow) => row.prospect || (!row.markedActive && (!row.neph || row.documents.missing + row.documents.refused > 0));
 
 /** One badge per reason or block; « Dossier à jour » when there is none. */
 export function studentIssues(row: StudentDirectoryRow): RowBadge[] {

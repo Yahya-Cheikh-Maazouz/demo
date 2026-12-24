@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { applyBillingOperation, createBillingDocument, type BillingOperation } from "@/lib/api/gestion";
+import { applyBillingOperation, createBillingDocument, issueDepositInvoice, type BillingOperation } from "@/lib/api/gestion";
 import { createContractFromQuote } from "@/lib/api/contrats";
 import { parseEuros, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
 import { formatCurrency } from "@/lib/format";
@@ -82,6 +82,28 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
         attempt,
       };
     }
+    number = result.data.document.number;
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+  redirect(`${staffDocumentHref(number)}?cree=1`);
+}
+
+/** « Facture d'acompte » on the first instalment of the student's contract; opens the invoice once issued. */
+export async function issueDepositAction(prev: DocumentFormState, formData: FormData): Promise<DocumentFormState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const studentId = read(formData, "studentId");
+  const amount = parseEuros(read(formData, "amount"));
+  if (!REF_ID.test(studentId)) return { status: "error", code: "invalide", message: "Élève inconnu. Rechargez la page.", attempt };
+  if (amount === null) {
+    const error = "Saisissez un montant, par exemple 300 ou 120,50.";
+    return { status: "error", code: "champs", message: error, fieldErrors: { amount: error }, attempt };
+  }
+  let number: string;
+  try {
+    const result = await issueDepositInvoice(studentId, amount);
+    if (!result.ok) return { status: "error", code: result.code, message: result.error, fieldErrors: result.fieldErrors, attempt };
     number = result.data.document.number;
   } catch (error) {
     unstable_rethrow(error);

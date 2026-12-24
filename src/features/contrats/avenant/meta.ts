@@ -41,7 +41,8 @@ export function amendmentBase(contract: TrainingContract, exclude: string | null
     extraHour: { priceHt: hour?.priceHt ?? 0, priceTtc: hour?.priceTtc ?? 0, vatRate: hour?.vatRate ?? 2000 },
     hours: Math.round((contract.formula?.drivingHours ?? 0) * 100 + signed.reduce((sum, a) => sum + a.drivingHours * 100, 0)) / 100,
     total: (contract.formula?.totals.totalTtc ?? 0) + signed.reduce((sum, a) => sum + a.totals.totalTtc, 0),
-    remaining: {
+    // Before a signed avenant: worked out from the schedules. Today: what the API would reschedule.
+    remaining: (!exclude && contract.reschedulable) || {
       amount: instalments.reduce((sum, i) => sum + i.amount, 0),
       hours: Math.round(instalments.reduce((sum, i) => sum + i.hours * 100, 0)) / 100,
       count: instalments.length,

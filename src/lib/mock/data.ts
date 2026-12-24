@@ -937,48 +937,13 @@ function formerStudent(
   };
 }
 
-export const REQUIRED_DOCUMENTS: Array<{
-  id: DocumentId;
-  label: string;
-  description: string;
-  sensitive: boolean;
-  fileName: string;
-}> = [
-  {
-    id: "doc-identite",
-    label: "Pièce d'identité",
-    description: "Carte d'identité ou passeport en cours de validité, recto et verso.",
-    sensitive: true,
-    fileName: "piece-identite.pdf",
-  },
-  {
-    id: "doc-ephoto",
-    label: "Photo-signature numérique",
-    description: "Ticket e-photo délivré par un photographe ou une cabine agréés ANTS.",
-    sensitive: false,
-    fileName: "ticket-ephoto.jpg",
-  },
-  {
-    id: "doc-domicile",
-    label: "Justificatif de domicile",
-    description: "Facture ou attestation de moins de 6 mois à votre nom.",
-    sensitive: false,
-    fileName: "facture-energie.pdf",
-  },
-  {
-    id: "doc-assr",
-    label: "Attestation ASSR 2 ou ASR",
-    description: "Attestation scolaire de sécurité routière, ou attestation de sécurité routière.",
-    sensitive: false,
-    fileName: "attestation-assr.pdf",
-  },
-  {
-    id: "doc-jdc",
-    label: "Certificat de JDC",
-    description: "Certificat de participation à la Journée défense et citoyenneté (17 à 25 ans).",
-    sensitive: false,
-    fileName: "certificat-jdc.pdf",
-  },
-];
+/** Deposits of the demo students; the documents themselves are in src/lib/student-dossier.ts. */
+export const DOCUMENT_FILE_NAMES: Record<DocumentId, string> = {
+  "doc-identite": "piece-identite.pdf",
+  "doc-ephoto": "ticket-ephoto.jpg",
+  "doc-domicile": "facture-energie.pdf",
+  "doc-assr": "attestation-assr.pdf",
+  "doc-jdc": "certificat-jdc.pdf",
+};
 
 export const REFUSAL_REASON_EXAMPLE = "Le document date de plus de 6 mois. Merci d'envoyer un justificatif récent.";
