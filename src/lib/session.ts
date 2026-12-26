@@ -58,6 +58,24 @@ export async function requireStaff(): Promise<User> {
   return session.user;
 }
 
+/** Gérant, assistante or Comptable in the gestion shell. Data APIs still enforce their own role rights. */
+export async function requireGestionUser(): Promise<User> {
+  const session = await getSession();
+  if (!session) redirect("/connexion?suite=%2Fgestion");
+  if (session.user.role !== "gerant" && session.user.role !== "assistante" && session.user.role !== "comptable") {
+    redirect(homePathFor(session.user.role));
+  }
+  return session.user;
+}
+
+/** Dedicated accounting endpoints only; no general staff route accepts this role. */
+export async function requireAccountant(): Promise<User> {
+  const session = await getSession();
+  if (!session) redirect("/connexion?suite=%2Fgestion%2Fcomptabilite");
+  if (session.user.role !== "comptable") redirect(homePathFor(session.user.role));
+  return session.user;
+}
+
 /** Instructor of the current auto-école (the PWA); anyone else goes to /connexion or their own space. */
 export async function requireInstructor(): Promise<User> {
   const session = await getSession();

@@ -1,7 +1,7 @@
 // Domain types shared by the whole frontend. They mirror what the API will return;
 // dates are ISO 8601 strings so they can cross the server/client boundary.
 
-export type Role = "super_admin" | "gerant" | "assistante" | "moniteur" | "eleve" | "parent";
+export type Role = "super_admin" | "gerant" | "assistante" | "comptable" | "moniteur" | "eleve" | "parent";
 
 /**
  * Fine-grained rights. Each role has defaults (spec section 1) and the gérant can open or close a
@@ -45,6 +45,10 @@ export type Permission =
    * configurable per role (Réglages → Rôles et permissions → Tableau de bord et finances).
    */
   | "finances.voir"
+  /** Read-only accounting workspace, scoped to explicitly assigned agencies. */
+  | "comptabilite.voir"
+  /** Separate permission for accounting CSV exports; disabled by default. */
+  | "comptabilite.exporter"
   /**
    * Voir les impayés et relancer les factures en retard: the dashboard's « Impayés » tile, the
    * « Factures échues » list and the Finance alert. Separate from "finances.voir" so a gérant can hide
@@ -97,6 +101,10 @@ export type User = {
   twoFactorEnabled: boolean;
   /** Effective rights (role defaults + per-person overrides). Empty for students and parents. */
   permissions: Permission[];
+  /** Agencies explicitly assigned to this accounting account. Empty means no accounting data. */
+  accountingOffices?: string[];
+  /** Accounting firm label, when configured. */
+  cabinet?: string | null;
 };
 
 export type Instructor = {
@@ -1373,7 +1381,7 @@ export type AuditEntry = {
   id: string;
   at: string;
   actor: string;
-  category: "tarifs" | "regles" | "equipe" | "abonnement" | "import" | "eleves" | "planning" | "contrats";
+  category: "tarifs" | "regles" | "equipe" | "abonnement" | "import" | "eleves" | "planning" | "contrats" | "export";
   /** French sentence, e.g. "Tarif horaire : 60 € → 62 €". */
   summary: string;
 };
@@ -1381,7 +1389,7 @@ export type AuditEntry = {
 // ---------------------------------------------------------------------------
 // Team and rights
 
-export type StaffRole = Extract<Role, "gerant" | "assistante" | "moniteur">;
+export type StaffRole = Extract<Role, "gerant" | "assistante" | "comptable" | "moniteur">;
 
 export type MemberStatus = "actif" | "invitation" | "desactive";
 
@@ -1395,6 +1403,9 @@ export type TeamMember = {
   twoFactorEnabled: boolean;
   /** Office the person is limited to; null = every office. */
   office: string | null;
+  /** Multi-agency perimeter for Comptable accounts. */
+  offices?: string[];
+  cabinet?: string | null;
   /** Effective rights (role defaults + per-person overrides). */
   permissions: Permission[];
   /** Defaults of the role, to show what was opened or closed for this person. */
@@ -1411,6 +1422,8 @@ export type TeamMemberInput = {
   email: string;
   role: Exclude<StaffRole, "gerant">;
   office: string | null;
+  offices?: string[];
+  cabinet?: string | null;
 };
 
 // ---------------------------------------------------------------------------

@@ -26,6 +26,8 @@ export function homePathFor(role: Role): string {
       return "/parent";
     case "moniteur":
       return "/moniteur";
+    case "comptable":
+      return "/gestion/comptabilite";
     case "gerant":
     case "assistante":
       return "/gestion";

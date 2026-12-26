@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   Banknote,
+  ChartNoAxesCombined,
   CalendarDays,
   ClipboardCheck,
   CreditCard,
@@ -11,6 +12,8 @@ import {
   FileSignature,
   GraduationCap,
   LayoutDashboard,
+  CircleHelp,
+  ReceiptText,
   Settings,
   Sparkles,
   Users,
@@ -22,6 +25,8 @@ import { useSidebarCollapsed } from "@/components/sidebar-frame";
 /** « Tableau de bord » of the gestion space (its home, section key « accueil »). */
 const HOME = "/gestion";
 
+// Read-only routes shown only to the Comptable role.
+export type AccountingSection = "comptabilite" | "compta-documents" | "compta-finances" | "compta-statistiques" | "compta-aide";
 export type StaffSection =
   | "accueil"
   | "planning"
@@ -33,8 +38,8 @@ export type StaffSection =
   | "contrats"
   | "automatisations"
   | "reglages"
-  | "abonnement";
-
+  | "abonnement"
+  | AccountingSection;
 type NavigationItem = {
   href: string;
   label: string;
@@ -63,15 +68,21 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
   automatisations: { href: "/gestion/automatisations", label: "Automatisations", icon: Sparkles },
   reglages: { href: "/gestion/reglages", label: "Réglages", icon: Settings },
   abonnement: { href: "/gestion/abonnement", label: "Abonnement", short: "Formule", icon: CreditCard },
+  comptabilite: { href: "/gestion/comptabilite", label: "Tableau de bord", icon: LayoutDashboard },
+  "compta-documents": { href: "/gestion/comptabilite/documents", label: "Factures et devis", short: "Pièces", icon: ReceiptText, activePrefix: "/gestion/comptabilite/documents" },
+  "compta-finances": { href: "/gestion/comptabilite/finances", label: "Finances", icon: ChartNoAxesCombined },
+  "compta-statistiques": { href: "/gestion/comptabilite/statistiques", label: "Statistiques · 12 mois", short: "Stats", icon: ChartNoAxesCombined },
+  "compta-aide": { href: "/gestion/comptabilite/aide", label: "Centre d’aide", short: "Aide", icon: CircleHelp },
 };
 
 const SIDEBAR_GROUPS: Array<{ label: string; items: StaffSection[] }> = [
   { label: "Activité & terrain", items: ["accueil", "planning", "cours-code", "eleves", "evaluations"] },
   { label: "Administratif & finances", items: ["caisse", "administratif", "contrats", "abonnement"] },
   { label: "Flotte & équipe", items: ["automatisations"] },
+  { label: "Comptabilité", items: ["comptabilite", "compta-documents", "compta-finances", "compta-statistiques", "compta-aide"] },
 ];
 
-const TABBAR_SECTIONS: StaffSection[] = ["planning", "cours-code", "eleves", "caisse", "administratif", "reglages", "abonnement"];
+const TABBAR_SECTIONS: StaffSection[] = ["planning", "cours-code", "eleves", "caisse", "administratif", "reglages", "abonnement", "comptabilite", "compta-documents", "compta-finances", "compta-statistiques", "compta-aide"];
 
 function SidebarLink({ item, active, collapsed, count }: { item: NavigationItem; active: boolean; collapsed: boolean; count?: number }) {
   const Icon = item.icon;

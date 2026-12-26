@@ -303,6 +303,8 @@ export const ALL_PERMISSIONS: Permission[] = [
   "caisse.valider",
   "finances.voir",
   "impayes.voir",
+  "comptabilite.voir",
+  "comptabilite.exporter",
   "tarifs.gerer",
   "regles.gerer",
   "equipe.gerer",
@@ -333,6 +335,8 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     // signing for the school ("contrats.signer") stays the gérant's unless opened for her.
     "contrats.gerer",
   ],
+  // The accounting workspace is read-only. Export is an individual permission and stays closed.
+  comptable: ["comptabilite.voir"],
   moniteur: ["planning.voir"],
   eleve: [],
   parent: [],

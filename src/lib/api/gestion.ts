@@ -29,7 +29,7 @@ import * as dossier from "@/lib/mock/student-dossier";
 import * as studentsAdmin from "@/lib/mock/students-admin";
 import * as unavailability from "@/lib/mock/unavailability";
 import { can } from "@/lib/permissions";
-import { requireStaff } from "@/lib/session";
+import { requireGestionUser, requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
 import type {
   FieldCancellationNotice, FreeSlotQuery, FreeSlotResult } from "@/lib/types";
@@ -156,6 +156,8 @@ const FORBIDDEN: Record<Permission, string> = {
   "caisse.valider": "Seul le gérant peut valider cet encaissement.",
   "finances.voir": "Vous n'avez pas accès aux chiffres.",
   "impayes.voir": "Vous n'avez pas accès aux impayés.",
+  "comptabilite.voir": "Vous n'avez pas accès à l'espace Comptable.",
+  "comptabilite.exporter": "L'export comptable n'est pas autorisé pour votre compte.",
   "tarifs.gerer": "Vous n'avez pas le droit de modifier les tarifs.",
   "regles.gerer": "Vous n'avez pas le droit de modifier les règles de l'auto-école.",
   "equipe.gerer": "Vous n'avez pas le droit de gérer l'équipe.",
@@ -186,9 +188,14 @@ async function readContext(permission: Permission) {
   return ctx;
 }
 
-/** The signed-in gérant or assistante, with their effective permissions. */
+/** A gérant or assistante for the existing staff pages and business APIs. */
 export async function getStaffUser(): Promise<User> {
   return (await context()).user;
+}
+
+/** Gérant, assistante or Comptable for the shared gestion shell and dedicated accounting pages. */
+export async function getGestionUser(): Promise<User> {
+  return requireGestionUser();
 }
 
 /** Server time as ISO string, for components that need "today". */
@@ -926,6 +933,7 @@ const AUDIT_PERMISSION: Record<AuditEntry["category"], Permission> = {
   eleves: "eleves.gerer",
   planning: "planning.gerer",
   contrats: "contrats.gerer",
+  export: "comptabilite.exporter",
 };
 
 /** Journal of sensitive changes, limited to the categories the person manages. */
@@ -956,7 +964,7 @@ export async function inviteTeamMember(input: TeamMemberInput): Promise<ActionRe
 /** Refused (code "interdit") for oneself and for gérants. */
 export async function updateMemberAccess(
   memberId: string,
-  access: { permissions: Permission[]; office: string | null },
+  access: { permissions: Permission[]; office: string | null; offices?: string[] },
 ): Promise<ActionResult<{ member: TeamMember }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "equipe.gerer")) return forbidden("equipe.gerer");

@@ -237,7 +237,18 @@ function publicUser(user: MockUser): User {
   const permissions = member
     ? effectivePermissions(role, member.granted, member.revoked, roleRights)
     : effectivePermissions(role, user.grantedPermissions, user.revokedPermissions, roleRights);
-  return { id, tenantSlug, role, firstName, lastName, email, twoFactorEnabled, permissions };
+  return {
+    id,
+    tenantSlug,
+    role,
+    firstName,
+    lastName,
+    email,
+    twoFactorEnabled,
+    permissions,
+    accountingOffices: member?.offices ?? user.accountingOffices ?? [],
+    cabinet: member?.cabinet ?? user.cabinet ?? null,
+  };
 }
 
 /** Null for unknown or deactivated accounts: a deactivated person's session stops working at once. */
@@ -403,6 +414,9 @@ export type MemberRecord = {
   status: MemberStatus;
   twoFactorEnabled: boolean;
   office: string | null;
+  /** One or more explicitly assigned agencies for the accounting role. */
+  offices?: string[];
+  cabinet?: string | null;
   /** Per-person overrides of the role defaults. */
   granted: Permission[];
   revoked: Permission[];
@@ -695,7 +709,8 @@ export function vehicleCategoryOf(v: Vehicle): string {
 
 export function agencyReservation(t: TenantState, name?: string): NonNullable<Lesson["reservedBy"]> {
   const member = [...t.team.values()].find((m) => name ? fullName(m) === name : m.role === "gerant");
-  return { source: "agence", name: name ?? (member ? fullName(member) : "Agence"), role: member?.role ?? "gerant" };
+  const role = member?.role === "assistante" || member?.role === "moniteur" ? member.role : "gerant";
+  return { source: "agence", name: name ?? (member ? fullName(member) : "Agence"), role };
 }
 
 export function newLesson(
@@ -1118,7 +1133,7 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
 function seedTeam(slug: string, now: Date, created: CreatedTenant | null = null): Map<string, MemberRecord> {
   const team = new Map<string, MemberRecord>();
   for (const u of USERS) {
-    if (u.tenantSlug !== slug || (u.role !== "gerant" && u.role !== "assistante")) continue;
+    if (u.tenantSlug !== slug || (u.role !== "gerant" && u.role !== "assistante" && u.role !== "comptable")) continue;
     // The gérant of a new school is invited (provisional password) until their first sign-in.
     const invited = created?.gerant.id === u.id;
     team.set(u.id, {
@@ -1129,7 +1144,9 @@ function seedTeam(slug: string, now: Date, created: CreatedTenant | null = null)
       role: u.role,
       status: invited ? "invitation" : "actif",
       twoFactorEnabled: u.twoFactorEnabled,
-      office: null,
+      office: u.accountingOffices?.length === 1 ? u.accountingOffices[0] : null,
+      offices: [...(u.accountingOffices ?? [])],
+      cabinet: u.cabinet ?? null,
       granted: [...(u.grantedPermissions ?? [])],
       revoked: [...(u.revokedPermissions ?? [])],
       lastActiveAt: invited ? null : parisTime(now, 0, 8, 30).toISOString(),

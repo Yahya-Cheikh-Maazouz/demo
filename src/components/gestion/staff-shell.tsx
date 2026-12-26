@@ -6,7 +6,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HiddenOnPath } from "@/features/abonnement/hidden-on-path";
-import { getStaffUser, getStudentDirectory } from "@/lib/api/gestion";
+import { getGestionUser, getStudentDirectory } from "@/lib/api/gestion";
 import { getPendingReplies } from "@/lib/api/relances";
 import { getDashboardAlerts } from "@/lib/api/tableau-de-bord";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
@@ -22,7 +22,7 @@ import { StaffAccountMenu } from "@/components/gestion/staff-account-menu";
 import { GlobalStudentSearch } from "./global-student-search";
 import { StaffNav, type StaffSection } from "./staff-nav";
 
-const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante" };
+const ROLE_LABELS: Partial<Record<Role, string>> = { gerant: "Gérant", assistante: "Assistante", comptable: "Comptable" };
 
 /** Any of these opens the Réglages section (each section then checks its own right). */
 export const SETTINGS_PERMISSIONS: Permission[] = ["identite.gerer", "tarifs.gerer", "regles.gerer", "equipe.gerer", "abonnement.gerer"];
@@ -32,6 +32,11 @@ export const SETTINGS_PERMISSIONS: Permission[] = ["identite.gerer", "tarifs.ger
  * subscription page is left (to settle it).
  */
 export function staffSections(user: User, status?: SubscriptionStatus | null): StaffSection[] {
+  if (user.role === "comptable") {
+    return can(user, "comptabilite.voir")
+      ? ["comptabilite", "compta-documents", "compta-finances", "compta-statistiques", "compta-aide"]
+      : [];
+  }
   const sections: StaffSection[] = [];
   const suspended = status === "suspendu";
   // The home's « À traiter » tasks (late-cancellation proofs, starting evaluations, no-shows) are about students.
@@ -50,7 +55,7 @@ export function staffSections(user: User, status?: SubscriptionStatus | null): S
 }
 
 async function SidebarNav() {
-  const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
+  const [user, status] = await Promise.all([getGestionUser(), getSubscriptionStatus()]);
   const sections = staffSections(user, status);
   // Every file of the list, archived ones and prospects included (the « Tous » tab).
   const counts = sections.includes("eleves") ? { eleves: (await getStudentDirectory()).rows.length } : undefined;
@@ -58,7 +63,7 @@ async function SidebarNav() {
 }
 
 async function TabbarNav() {
-  const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
+  const [user, status] = await Promise.all([getGestionUser(), getSubscriptionStatus()]);
   return <StaffNav sections={staffSections(user, status)} variant="tabbar" />;
 }
 
@@ -67,7 +72,8 @@ async function TabbarNav() {
  * Hidden on the subscription page itself, which already says all of it.
  */
 async function StaffSubscriptionBanner() {
-  const user = await getStaffUser();
+  const user = await getGestionUser();
+  if (user.role === "comptable") return null;
   return (
     <HiddenOnPath path="/gestion/abonnement">
       <SubscriptionBanner
@@ -85,7 +91,7 @@ async function StaffSubscriptionBanner() {
 }
 
 async function GlobalStudentSearchSlot() {
-  const user = await getStaffUser();
+  const user = await getGestionUser();
   return can(user, "eleves.voir") ? <GlobalStudentSearch showInvoices={can(user, "finances.voir")} /> : null;
 }
 
@@ -100,7 +106,7 @@ function NavSkeleton() {
 }
 
 async function SidebarUser() {
-  const user = await getStaffUser();
+  const user = await getGestionUser();
   return (
     <div className="group-data-[collapsed]/sidebar:justify-center group-data-[collapsed]/sidebar:gap-0 group-data-[collapsed]/sidebar:p-0 flex min-w-0 items-center gap-3 p-1.5">
       <Avatar initials={initials(user.firstName, user.lastName)} solid />
@@ -116,13 +122,13 @@ async function SidebarUser() {
 }
 
 async function HeaderUser() {
-  const [user, status, tenant] = await Promise.all([getStaffUser(), getSubscriptionStatus(), getTenant()]);
+  const [user, status, tenant] = await Promise.all([getGestionUser(), getSubscriptionStatus(), getTenant()]);
   const canSeeAlerts = staffSections(user, status).includes("accueil");
   const canSeeStudents = can(user, "eleves.voir");
   const [alerts, directory, replies] = await Promise.all([
     canSeeAlerts ? getDashboardAlerts() : Promise.resolve(null),
     canSeeStudents ? getStudentDirectory() : Promise.resolve(null),
-    getPendingReplies(),
+    user.role === "comptable" ? Promise.resolve([]) : getPendingReplies(),
   ]);
   const callable = directory?.rows.filter((row) => !row.archived && !row.prospect && row.phone.trim()) ?? [];
   const callRow = callable.find((row) => row.nextLesson && (row.amountDue ?? 0) > 0) ?? callable[0] ?? null;
@@ -141,7 +147,7 @@ async function HeaderUser() {
   return (
     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
       {alerts && <StaffNotifications alerts={alerts} replies={replies} />}
-      {tenant && <StaffPhone student={callStudent} />}
+      {tenant && user.role !== "comptable" && <StaffPhone student={callStudent} />}
       <StaffAccountMenu user={user} schoolName={tenant?.name ?? "Espace gestion"} schoolInitials={tenant?.logoInitials ?? "EG"} />
     </div>
   );

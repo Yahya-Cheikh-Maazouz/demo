@@ -17,7 +17,7 @@ import { RevenueCard, RevenueCardSkeleton } from "@/features/tableau-de-bord/rev
 import { StudentStatusesCard, StudentStatusesCardSkeleton } from "@/features/tableau-de-bord/student-statuses-card";
 import { TodayLessons, TodayLessonsSkeleton } from "@/features/tableau-de-bord/today-lessons";
 import { UpcomingExams, UpcomingExamsSkeleton } from "@/features/tableau-de-bord/upcoming-exams";
-import { getStaffUser } from "@/lib/api/gestion";
+import { getGestionUser } from "@/lib/api/gestion";
 import { getSubscriptionStatus } from "@/lib/api/subscription-status";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
@@ -34,6 +34,11 @@ const SECTION_PATHS: Record<StaffSection, string> = {
   automatisations: "/gestion/automatisations",
   reglages: "/gestion/reglages",
   abonnement: "/gestion/abonnement",
+  comptabilite: "/gestion/comptabilite",
+  "compta-documents": "/gestion/comptabilite/documents",
+  "compta-finances": "/gestion/comptabilite/finances",
+  "compta-statistiques": "/gestion/comptabilite/statistiques",
+  "compta-aide": "/gestion/comptabilite/aide",
 };
 
 /**
@@ -70,7 +75,7 @@ function ActivityCards({ lessons, exams, alerts, billing, places }: Record<"less
  * a suspended school, to the subscription page.
  */
 async function HomeOrFirstSection() {
-  const [user, status] = await Promise.all([getStaffUser(), getSubscriptionStatus()]);
+  const [user, status] = await Promise.all([getGestionUser(), getSubscriptionStatus()]);
   const sections = staffSections(user, status);
   if (!sections.includes("accueil")) {
     const first = sections[0];

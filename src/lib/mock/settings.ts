@@ -31,7 +31,8 @@ import type {
 import * as platform from "./platform";
 import { CONFIGURABLE_PLANNING_PERMISSIONS, ROLE_RIGHT_GROUPS } from "@/lib/permissions";
 import { readReminderRules } from "./relances";
-import { fullName,logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { effectivePermissions, fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { ROLE_PERMISSIONS, USERS } from "./data";
 import { relabelRulePlaces } from "./unavailability";
 
 // ---------------------------------------------------------------------------
@@ -298,17 +299,36 @@ export function readAuditLog(tenantSlug: string, categories: AuditEntry["categor
 // ---------------------------------------------------------------------------
 // Team and rights
 
-/** Gérants first, then assistantes, then instructors; deactivated people last. */
+/** Gérants first, then assistantes, Comptables and instructors; deactivated people last. */
 export function readTeam(tenantSlug: string, actor: User, now: Date): TeamMember[] {
-  void tenantSlug;
-  void actor;
-  void now;
-  throw new Error("Not implemented");
+  const t = tenantState(tenantSlug, now);
+  const order: Record<TeamMember["role"], number> = { gerant: 0, assistante: 1, comptable: 2, moniteur: 3 };
+  return [...t.team.values()]
+    .map((member): TeamMember => {
+      const rolePermissions = roleDefaults(member.role, t.settings.rolePermissions);
+      return {
+        id: member.id,
+        firstName: member.firstName,
+        lastName: member.lastName,
+        email: member.email,
+        role: member.role,
+        status: member.status,
+        twoFactorEnabled: member.twoFactorEnabled,
+        office: member.office,
+        offices: [...(member.offices ?? [])],
+        cabinet: member.cabinet ?? null,
+        permissions: effectivePermissions(member.role, member.granted, member.revoked, t.settings.rolePermissions),
+        rolePermissions,
+        editable: member.role !== "gerant" && actor.id !== member.id,
+        lastActiveAt: member.lastActiveAt,
+        invitedAt: member.invitedAt,
+      };
+    })
+    .sort((a, b) => Number(a.status === "desactive") - Number(b.status === "desactive") || order[a.role] - order[b.role] || a.lastName.localeCompare(b.lastName, "fr"));
 }
 
 /**
- * Invites an assistante or an instructor (status "invitation", e-mail sent by the API). E-mail
- * unique among the team; instructors count in the plan's quota (code "quota_atteint").
+ * Creates a named accountant invitation in the local mock. Production account provisioning is disabled.
  */
 export function writeInviteMember(
   tenantSlug: string,
@@ -316,11 +336,46 @@ export function writeInviteMember(
   input: TeamMemberInput,
   now: Date,
 ): ActionResult<{ member: TeamMember }> {
-  void tenantSlug;
-  void actor;
-  void input;
-  void now;
-  throw new Error("Not implemented");
+  const t = tenantState(tenantSlug, now);
+  const firstName = input?.firstName?.trim();
+  const lastName = input?.lastName?.trim();
+  const email = input?.email?.trim().toLowerCase();
+  if (!firstName || firstName.length > 60 || !lastName || lastName.length > 60 || !email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, code: "invalide", error: "Vérifiez le nom, le prénom et l’adresse e-mail." };
+  }
+  if (input.role !== "comptable") return { ok: false, code: "indisponible", error: "Cette invitation locale est réservée aux accès Comptable." };
+  if (USERS.some((user) => user.tenantSlug === tenantSlug && user.email.toLowerCase() === email) || [...t.team.values()].some((member) => member.email.toLowerCase() === email)) {
+    return { ok: false, code: "doublon", error: "Cette adresse e-mail est déjà utilisée dans l’équipe.", fieldErrors: { email: "Adresse déjà utilisée." } };
+  }
+  const offices = [...new Set((input.offices ?? (input.office ? [input.office] : [])).filter((office): office is string => typeof office === "string"))];
+  if (offices.some((office) => !t.settings.offices.includes(office))) return { ok: false, code: "invalide", error: "Une agence sélectionnée n’existe pas dans cette auto-école." };
+  if (input.role === "comptable" && process.env.NODE_ENV === "production") {
+    return { ok: false, code: "indisponible", error: "La création des comptes Comptable attend le service d’invitation sécurisé." };
+  }
+  const id = nextId(t, input.role === "comptable" ? "comptable" : "membre");
+  const member: import("./store").MemberRecord = {
+    id,
+    firstName,
+    lastName,
+    email,
+    role: input.role,
+    status: "invitation",
+    twoFactorEnabled: false,
+    office: input.role === "comptable" ? (offices.length === 1 ? offices[0] : null) : input.office,
+    offices: input.role === "comptable" ? offices : [],
+    cabinet: input.role === "comptable" ? (input.cabinet?.trim().slice(0, 120) || null) : null,
+    granted: [],
+    revoked: [],
+    lastActiveAt: null,
+    invitedAt: now.toISOString(),
+  };
+  t.team.set(id, member);
+  if (process.env.NODE_ENV !== "production") {
+    USERS.push({ id, tenantSlug, role: input.role, firstName, lastName, email, twoFactorEnabled: false, password: "demo1234" });
+  }
+  logAudit(t, fullName(actor), "equipe", `Accès ${input.role === "comptable" ? "Comptable" : input.role === "assistante" ? "Assistante" : "Moniteur"} créé pour ${firstName} ${lastName}${offices.length ? ` · ${offices.join(", ")}` : " · sans agence autorisée"}`, now);
+  const created = readTeam(tenantSlug, actor, now).find((row) => row.id === id)!;
+  return { ok: true, data: { member: created } };
 }
 
 /**
@@ -332,15 +387,31 @@ export function writeMemberAccess(
   tenantSlug: string,
   actor: User,
   memberId: string,
-  access: { permissions: Permission[]; office: string | null },
+  access: { permissions: Permission[]; office: string | null; offices?: string[] },
   now: Date,
 ): ActionResult<{ member: TeamMember }> {
-  void tenantSlug;
-  void actor;
-  void memberId;
-  void access;
-  void now;
-  throw new Error("Not implemented");
+  const t = tenantState(tenantSlug, now);
+  const member = t.team.get(memberId);
+  if (!member || member.role !== "comptable" || member.id === actor.id) return { ok: false, code: "interdit", error: "Cette action concerne uniquement un accès Comptable que vous êtes autorisé à gérer." };
+  const valid = new Set(Object.values(ROLE_PERMISSIONS).flat());
+  if (!Array.isArray(access?.permissions) || access.permissions.some((permission) => !valid.has(permission))) return { ok: false, code: "invalide", error: "La liste des permissions est invalide." };
+  const roleBase = roleDefaults(member.role, t.settings.rolePermissions);
+  const permitted = member.role === "comptable" ? new Set(["comptabilite.voir", "comptabilite.exporter"]) : valid;
+  if (access.permissions.some((permission) => !permitted.has(permission))) return { ok: false, code: "invalide", error: "Ce rôle ne peut pas recevoir cette permission." };
+  const offices = [...new Set((access.offices ?? (access.office ? [access.office] : [])).filter((office): office is string => typeof office === "string"))];
+  if (offices.some((office) => !t.settings.offices.includes(office))) return { ok: false, code: "invalide", error: "Une agence sélectionnée n’existe pas dans cette auto-école." };
+  const next = [...new Set(access.permissions)];
+  member.granted = next.filter((permission) => !roleBase.includes(permission));
+  member.revoked = roleBase.filter((permission) => !next.includes(permission));
+  if (member.role === "comptable") {
+    member.offices = offices;
+    member.office = offices.length === 1 ? offices[0] : null;
+  } else {
+    member.office = access.office;
+  }
+  const actorName = fullName(actor);
+  logAudit(t, actorName, "equipe", `${fullName(member)} : accès Comptable ${member.role === "comptable" ? `agences ${offices.length ? offices.join(", ") : "aucune"}, export ${next.includes("comptabilite.exporter") ? "autorisé" : "désactivé"}` : "mis à jour"}`, now);
+  return { ok: true, data: { member: readTeam(tenantSlug, actor, now).find((row) => row.id === memberId)! } };
 }
 
 /**
@@ -354,21 +425,22 @@ export function writeMemberStatus(
   status: "actif" | "desactive",
   now: Date,
 ): ActionResult<{ member: TeamMember }> {
-  void tenantSlug;
-  void actor;
-  void memberId;
-  void status;
-  void now;
-  throw new Error("Not implemented");
+  const t = tenantState(tenantSlug, now);
+  const member = t.team.get(memberId);
+  if (!member || member.role !== "comptable" || member.id === actor.id) return { ok: false, code: "interdit", error: "Cette action concerne uniquement un accès Comptable que vous êtes autorisé à gérer." };
+  member.status = status;
+  logAudit(t, fullName(actor), "equipe", `${fullName(member)} : accès ${status === "desactive" ? "révoqué" : "réactivé"}`, now);
+  return { ok: true, data: { member: readTeam(tenantSlug, actor, now).find((row) => row.id === memberId)! } };
 }
 
 /** Sends the invitation again (status "invitation" only). */
 export function writeResendInvitation(tenantSlug: string, actor: User, memberId: string, now: Date): ActionResult {
-  void tenantSlug;
-  void actor;
-  void memberId;
-  void now;
-  throw new Error("Not implemented");
+  const t = tenantState(tenantSlug, now);
+  const member = t.team.get(memberId);
+  if (!member || member.role !== "comptable" || member.status !== "invitation") return { ok: false, code: "introuvable", error: "Invitation Comptable introuvable." };
+  member.invitedAt = now.toISOString();
+  logAudit(t, fullName(actor), "equipe", `Invitation de ${fullName(member)} actualisée`, now);
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
