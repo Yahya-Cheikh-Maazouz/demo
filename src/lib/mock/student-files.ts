@@ -1,10 +1,11 @@
 // Mock of the file storage of a student's administrative file: every version received for a document,
-// a contract or an amendment. The bytes are files next to the demo state, named by their id; what
-// they are is in the student's record. Rights are checked by src/lib/api/student-files.ts.
+// a contract or an amendment. New bytes are grouped by school, deposit month, student and category;
+// the student's record keeps their metadata. Rights are checked by src/lib/api/student-files.ts.
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
+import { dayKey } from "@/lib/format";
 import { PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
 import type { ActionResult, PieceVersion, RequiredDocument } from "@/lib/types";
 import { studentPaperOf } from "./contracts";
@@ -17,28 +18,48 @@ const DIR = STATE && join(dirname(STATE), "pieces");
 const memory = new Map<string, Uint8Array>();
 export const VERSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-function storeBytes(id: string, bytes: Uint8Array): void {
+function storagePath(tenantSlug: string, at: string, studentId: string, category: string, id: string): string {
+  const safe = (value: string) => value.replace(/[^a-z0-9_-]/gi, "_").slice(0, 80) || "inconnu";
+  // Legacy demo entries may have no deposit timestamp or file bytes; their old flat path still gets checked.
+  const deposited = Number.isFinite(Date.parse(at)) ? dayKey(at) : "0000-00-00";
+  return join(safe(tenantSlug), deposited.slice(0, 4), deposited.slice(5, 7), "eleves", safe(studentId), safe(category), id);
+}
+
+function categoryOf(key: string, paperLabel?: string): string {
+  if (key.startsWith("doc-")) return "justificatifs";
+  if (paperLabel?.startsWith("Avenant ")) return "avenants";
+  if (paperLabel?.startsWith("Contrat ")) return "contrats";
+  return "autres-documents";
+}
+
+function storeBytes(id: string, bytes: Uint8Array, relativePath?: string): void {
   if (!DIR) return void memory.set(id, bytes);
-  const path = join(/* turbopackIgnore: true */ DIR, id);
-  mkdirSync(/* turbopackIgnore: true */ DIR, { recursive: true, mode: 0o700 });
+  const path = join(/* turbopackIgnore: true */ DIR, relativePath ?? id);
+  mkdirSync(/* turbopackIgnore: true */ dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(/* turbopackIgnore: true */ `${path}.tmp`, bytes, { mode: 0o600 });
   renameSync(/* turbopackIgnore: true */ `${path}.tmp`, path);
 }
 
-function dropBytes(id: string): void {
-  if (DIR) rmSync(join(/* turbopackIgnore: true */ DIR, id), { force: true });
+function dropBytes(id: string, relativePath?: string): void {
+  if (DIR) {
+    if (relativePath) rmSync(join(/* turbopackIgnore: true */ DIR, relativePath), { force: true });
+    rmSync(join(/* turbopackIgnore: true */ DIR, id), { force: true });
+  }
   else memory.delete(id);
 }
 
-function readBytes(id: string): Uint8Array | null {
+function readBytes(id: string, relativePath?: string): Uint8Array | null {
   if (!VERSION_ID.test(id)) return null;
   if (!DIR) return memory.get(id) ?? null;
-  try {
-    return readFileSync(join(/* turbopackIgnore: true */ DIR, id));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
+  for (const path of [relativePath ? join(/* turbopackIgnore: true */ DIR, relativePath) : null, join(/* turbopackIgnore: true */ DIR, id)]) {
+    if (!path) continue;
+    try {
+      return readFileSync(path);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
+  return null;
 }
 
 const kindOfName = (name: string): PieceVersion["kind"] => (/\.jpe?g$/i.test(name) ? "jpg" : /\.png$/i.test(name) ? "png" : "pdf");
@@ -96,9 +117,10 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
   if (input.replaces !== undefined && input.replaces !== current) return refused("modifie", "Un autre fichier est arrivé entre-temps pour ce document. Vérifiez-le, puis recommencez si besoin.");
 
   const version: PieceVersion = { id: input.version, fileName: input.fileName, kind: input.kind, size: input.bytes.length, at: now.toISOString(), ...by };
+  const destination = storagePath(tenantSlug, version.at, studentId, categoryOf(key, paper?.label), version.id);
   const before = { doc: doc && { ...doc }, ants: s.ants, journal: s.journal };
   try {
-    storeBytes(version.id, input.bytes);
+    storeBytes(version.id, input.bytes, destination);
   } catch (error) {
     console.error("Fichier non enregistré :", error);
     return refused("stockage", "Le fichier n'a pas pu être enregistré. Rien n'a changé : réessayez.");
@@ -117,7 +139,7 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
     if (doc) Object.assign(doc, { fileId: undefined, fileName: undefined, uploadedAt: undefined }, before.doc);
     s.ants = before.ants;
     s.journal = before.journal;
-    dropBytes(version.id);
+    dropBytes(version.id, destination);
     return refused("stockage", "Le fichier n'a pas pu être enregistré. Rien n'a changé : réessayez.");
   }
   logAudit(t, by.by, "eleves", `${fullName(s.profile)} · ${label} · ${version.fileName}`, now);
@@ -134,7 +156,7 @@ export function readFile(tenantSlug: string, studentId: string, key: string, ver
   const versions = versionsOf(s, key);
   const version = versions.find((v) => v.id === (versionId ?? doc?.fileId));
   if (!label || !version) return null;
-  const bytes = readBytes(version.id);
+  const bytes = readBytes(version.id, storagePath(tenantSlug, version.at, studentId, categoryOf(key, label), version.id));
   // Only the deposits of the demo data may lack their content; anything else is a loss to report.
   if (!bytes && version.size > 0) throw new Error(`Contenu absent pour la version ${version.id}`);
   return { label, version, bytes };

@@ -6,6 +6,9 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CodeSessionsSection, CodeSessionsSectionSkeleton } from "@/features/cours-code/code-sessions-section";
+import { PersonalCalendar } from "@/features/planning/personal-calendar";
+import { parsePersonalCalendarQuery } from "@/features/planning/personal-calendar-query";
+import { agendaRange } from "@/features/planning/agenda/agenda-range";
 import { BookingSection, BookingSectionSkeleton } from "@/features/planning/booking/booking-section";
 import { RequestConfirmation } from "@/features/planning/booking/request-confirmation";
 import { parsePlanningQuery, planningHref } from "@/features/planning/booking-query";
@@ -13,6 +16,8 @@ import { CalendarFeedBody, CalendarFeedHeader, CalendarFeedSkeleton } from "@/fe
 import { PlanningFeedbackProvider, PlanningFeedbackRegion } from "@/features/planning/planning-feedback";
 import { SecretariatPill } from "@/features/planning/planning-sections";
 import { ReservationsSection, ReservationsSectionSkeleton } from "@/features/planning/reservations/reservations-section";
+import { getNow, getStudentPersonalCalendar } from "@/lib/api/eleve";
+import { dayKey } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Mon planning",
@@ -46,6 +51,20 @@ async function Reservations({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
+/** Read-only agenda of the signed-in student's lessons and registered classroom code sessions. */
+async function PersonalAgenda({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const todayKey = dayKey(await getNow());
+  const query = parsePersonalCalendarQuery(params, todayKey, "agendaVue", "agendaDate");
+  const range = agendaRange(query);
+  const events = await getStudentPersonalCalendar(range.from, range.to);
+  return <PersonalCalendar title="Mes rendez-vous" audience="student" href="/eleve/planning" query={query} todayKey={todayKey} events={events} searchParams={params} viewKey="agendaVue" dateKey="agendaDate" />;
+}
+
+function PersonalAgendaSkeleton() {
+  return <Card aria-busy="true" className="h-[34rem] animate-pulse bg-subtle" />;
+}
+
 /**
  * Student planning, three numbered sections like the client's mockup of 18 Nov 2026:
  * 1. « Réserver une leçon » (month calendar of the instructor's free 1-hour slots), 2. « Cours de
@@ -57,9 +76,9 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
   return (
     <>
       <PageHeader
-        eyebrow="Mon planning"
-        title="Votre prochaine leçon commence ici."
-        description="Réservez une leçon, inscrivez-vous aux cours de code et suivez tous vos rendez-vous."
+        eyebrow="Espace élève"
+        title="Mon planning"
+        description="Consultez vos rendez-vous, choisissez une vue et gérez vos réservations."
         actions={
           <>
             <ButtonLink href="/eleve/disponibilites" variant="secondary" icon={<Clock3 className="size-4" aria-hidden />} className="self-center">
@@ -74,6 +93,10 @@ export default function StudentPlanningPage({ searchParams }: PageProps<"/eleve/
 
       <Suspense fallback={null}>
         <Confirmation searchParams={searchParams} />
+      </Suspense>
+
+      <Suspense fallback={<PersonalAgendaSkeleton />}>
+        <PersonalAgenda searchParams={searchParams} />
       </Suspense>
 
       <div className="grid gap-4 lg:gap-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

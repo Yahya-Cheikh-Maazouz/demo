@@ -43,6 +43,7 @@ import type {
   LeaveInput,
   LeaveResult,
   Livret,
+  PersonalCalendarEvent,
   User,
 } from "@/lib/types";
 import type {
@@ -141,6 +142,17 @@ function validDay(date: string | null, now: Date): string {
 export async function getInstructorDay(date: string | null): Promise<InstructorDay> {
   const { tenant, instructorId, now } = await readContext();
   return instructorSpace.readInstructorDay(tenant, instructorId, validDay(date, now), now);
+}
+
+/** Calendar period for the signed-in instructor only, including their own unavailable time. */
+export async function getInstructorCalendar(fromIso: string, toIso: string): Promise<PersonalCalendarEvent[]> {
+  const { tenant, instructorId, now } = await readContext();
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 40 * 24 * 60 * 60 * 1000) {
+    throw new Error("Période de planning invalide.");
+  }
+  return instructorSpace.readInstructorCalendar(tenant, instructorId, fromIso, toIso, now);
 }
 
 /**

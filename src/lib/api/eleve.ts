@@ -14,6 +14,7 @@ import * as administratif from "@/lib/mock/administratif";
 import * as codeSessions from "@/lib/mock/code-sessions";
 import * as instructorOffice from "@/lib/mock/instructor-office";
 import * as contracts from "@/lib/mock/contracts";
+import { studentCalendarEvents } from "@/lib/mock/student-calendar";
 import * as lessonFile from "@/lib/mock/lesson-file";
 import { readAccess } from "@/lib/mock/lesson-transfer";
 import { writeFile, type FileInput } from "@/lib/mock/student-files";
@@ -49,6 +50,7 @@ import type {
   Mailbox,
   Message,
   MessageParty,
+  PersonalCalendarEvent,
   Payment,
   PaymentMethod,
   RequiredDocument,
@@ -87,6 +89,19 @@ export async function getLessons(): Promise<{ now: string; upcoming: Lesson[]; h
     upcoming: lessons.filter((l) => l.start > nowIso && l.status !== "annule"),
     history: lessons.filter((l) => l.start <= nowIso || l.status === "annule").reverse(),
   };
+}
+
+/** Personal calendar data, scoped on the server to the authenticated student's own records. */
+export async function getStudentPersonalCalendar(fromIso: string, toIso: string): Promise<PersonalCalendarEvent[]> {
+  const { userId, tenant, now } = await context();
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 40 * 24 * 60 * 60 * 1000) {
+    throw new Error("Période de planning invalide.");
+  }
+  const lessons = lessonFile.hideHeldReports(tenant, store.readLessons(userId, now), now);
+  const code = codeSessions.readStudentCodeSessions(userId, now);
+  return studentCalendarEvents(lessons, [...code.upcoming, ...code.history], fromIso, toIso);
 }
 
 export async function getBookingRules(): Promise<BookingRules> {

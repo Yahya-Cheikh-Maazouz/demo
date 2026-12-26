@@ -846,7 +846,7 @@ function gridFormOf(t: TenantState, s: StudentRecord, template: EvaluationTempla
     automatic: isAutomatic(template.id),
     provisional: template.provisional,
     instructors: t.staff.instructors.map(fullName),
-    prefill: record?.gridDraft ? structuredClone(record.gridDraft) : gridPrefill(s, now),
+    prefill: record?.gridDraft ? parseGrid(record.gridDraft) : gridPrefill(s, now),
     draftVersion: record?.draftVersion ?? 0,
   };
 }

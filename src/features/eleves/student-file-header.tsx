@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BookOpen, Calendar, Clock, FileText, Folder, Landmark, Mail, MapPin, Pencil, Phone, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
+import { BookOpen, Calendar, CalendarRange, Clock, FileText, Folder, Landmark, Mail, MapPin, Pencil, Phone, Sparkles, UsersRound, type LucideIcon } from "lucide-react";
 import { compact } from "@/features/relances/compact";
 import { cn } from "@/lib/cn";
 import { initials, maskEmail, maskPhone } from "@/lib/format";
@@ -25,7 +25,7 @@ export type StudentTab = (typeof STUDENT_TABS)[number]["key"];
 export const licenceName = (p: Pick<StudentProfile, "gearbox">) => `Permis B ${p.gearbox === "manuelle" ? "manuel" : p.gearbox}`;
 const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 
-export function StudentFileHeader({ profile, photo, stage, toComplete, rights }: { profile: StudentProfile; photo: string | null; stage: StudentDossier["stage"]; toComplete: boolean; rights: { edit: boolean; plan: boolean; invoice: boolean } }) {
+export function StudentFileHeader({ profile, photo, stage, toComplete, rights }: { profile: StudentProfile; photo: string | null; stage: StudentDossier["stage"]; toComplete: boolean; rights: { edit: boolean; plan: boolean; viewPlanning: boolean; invoice: boolean } }) {
   const name = `${profile.firstName} ${profile.lastName}`;
   const id = encodeURIComponent(profile.id);
   const separator = <span aria-hidden className="h-3.5 w-px bg-line-strong max-sm:hidden" />;
@@ -44,6 +44,7 @@ export function StudentFileHeader({ profile, photo, stage, toComplete, rights }:
               ? <a href={tel(profile.phone)} aria-label={`Appeler ${name}`} className={compact()}><Phone className="size-4" aria-hidden />Appeler</a>
               : <button type="button" disabled title="Appels refusés par l’élève : canal à modifier dans sa fiche" className={compact()}><Phone className="size-4" aria-hidden />Appeler</button>)}
             {rights.edit && <Link href={`/gestion/eleves/${id}/modifier`} className={compact()}><Pencil className="size-3.5" aria-hidden />Modifier</Link>}
+            {rights.viewPlanning && <Link href={`/gestion/eleves/${id}/planning`} className={compact()}><CalendarRange className="size-4" aria-hidden />Planning</Link>}
             {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${id}`} className={compact()}><Calendar className="size-4" aria-hidden />Planifier</Link>}
             {rights.invoice && <Link href={`/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${id}`} className={compact()}><FileText className="size-4" aria-hidden />Facturer</Link>}
           </div>

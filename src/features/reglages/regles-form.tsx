@@ -423,7 +423,6 @@ export function RulesForm({ rules }: { rules: SchoolRules }) {
                       value={policy.value}
                       checked={values.lateCancellationPolicy === policy.value}
                       onChange={() => setValues((v) => ({ ...v, lateCancellationPolicy: policy.value }))}
-                      aria-invalid={policyError ? true : undefined}
                       className="mt-1 size-4 shrink-0 accent-brand"
                     />
                     <span>

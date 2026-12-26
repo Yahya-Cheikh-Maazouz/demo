@@ -24,6 +24,7 @@ import type {
   Lesson,
   LessonStatus,
   Livret,
+  PersonalCalendarEvent,
 } from "@/lib/types";
 import {
   findUserById,
@@ -304,6 +305,56 @@ export function readInstructorDay(tenantSlug: string, instructorId: string, date
       .filter((l) => isConfirmed(l) && l.start <= nowIso && l.start >= since && dayKey(l.start) !== dateKey)
       .map((l) => view(t, l)),
   };
+}
+
+/** Personal calendar events only: lessons assigned to this instructor and their own unavailable time. */
+export function readInstructorCalendar(
+  tenantSlug: string,
+  instructorId: string,
+  fromIso: string,
+  toIso: string,
+  now: Date,
+): PersonalCalendarEvent[] {
+  const t = instructorState(tenantSlug, instructorId, now);
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return [];
+  const intersects = (item: { start: string; end: string }) => Date.parse(item.start) < to && Date.parse(item.end) > from;
+  const lessons: PersonalCalendarEvent[] = t.lessons
+    .filter((lesson) => lesson.instructor?.id === instructorId && intersects(lesson))
+    .map((lesson) => {
+      const safe = view(t, lesson);
+      return {
+        id: safe.id,
+        kind: safe.type,
+        status: safe.status,
+        start: safe.start,
+        end: safe.end,
+        durationHours: safe.durationHours,
+        instructorName: safe.instructor ? `${safe.instructor.firstName} ${safe.instructor.lastName}` : null,
+        studentName: `${safe.student.firstName} ${safe.student.lastName}`.trim(),
+        vehicleLabel: safe.vehicle?.label ?? null,
+        meetingPoint: safe.meetingPoint || null,
+        instructions: safe.objective ?? null,
+      };
+    });
+  const leaves: PersonalCalendarEvent[] = [
+    ...t.leaves.filter((leave) => leave.instructorId === instructorId && intersects(leave)),
+    ...instructorRuleLeaves(t, instructorId, from, to),
+  ].map((leave) => ({
+    id: `indisponibilite:${leave.id}`,
+    kind: "indisponibilite",
+    status: null,
+    start: leave.start,
+    end: leave.end,
+    durationHours: null,
+    instructorName: null,
+    studentName: null,
+    vehicleLabel: null,
+    meetingPoint: null,
+    instructions: leave.reason,
+  }));
+  return [...lessons, ...leaves].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
 }
 
 /** One lesson of the instructor (null when it is not theirs), with the student's livret. */

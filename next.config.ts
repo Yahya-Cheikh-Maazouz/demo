@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Allow an isolated production build without clearing the running dev server's `.next` cache.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   cacheComponents: true,
   partialPrefetching: true,
   // Keeps screenshots clean; errors still show in the console and the overlay.
@@ -14,6 +16,7 @@ const nextConfig: NextConfig = {
   // The former « Pédagogie » screen: its content is in the « Livret » of each student.
   redirects: async () => [{ source: "/gestion/pedagogie", destination: "/gestion/eleves", permanent: false }],
   turbopack: {
+    root: process.cwd(),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

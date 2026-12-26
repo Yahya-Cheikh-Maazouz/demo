@@ -31,7 +31,10 @@ export type GridDomain = {
 
 const options = (...labels: Array<[string, string]>): GridOption[] => labels.map(([value, label]) => ({ value, label }));
 
-export const MODE_OPTIONS = options(["voiture", "Voiture"], ["simulateur", "Simulateur"], ["ordinateur", "Ordinateur"]);
+export const MODE_OPTIONS = options(["voiture", "Conduite en situation"], ["simulateur", "Simulateur"], ["ordinateur", "Ordinateur"]);
+/** New records keep practical method separate from the digital device. MODE_OPTIONS also reads legacy "ordinateur" entries. */
+export const METHOD_OPTIONS = options(["voiture", "Conduite en situation"], ["simulateur", "Simulateur"]);
+export const SUPPORT_OPTIONS = options(["tablette", "Tablette"], ["ordinateur", "Ordinateur / PC"]);
 export const PLANNED_GEARBOX_OPTIONS = options(["non_decidee", "Pas encore décidée"], ["manuelle", "Boîte manuelle"], ["automatique", "Boîte automatique"]);
 export const RETAINED_GEARBOX_OPTIONS = options(["manuelle", "Boîte manuelle"], ["automatique", "Boîte automatique"]);
 export const LICENCE_OPTIONS = options(["aucun", "Aucun"], ["am_b1", "AM ou B1"], ["a", "A1, A2 ou A"], ["autre", "Autre catégorie"]);
@@ -239,6 +242,7 @@ export function emptyGrid(): SchoolGrid {
       date: "",
       instructor: "",
       mode: "",
+      support: "",
       plannedGearbox: "",
       vehicle: "",
       schooling: "",
@@ -330,6 +334,7 @@ export function checkGrid(grid: SchoolGrid, automatic: boolean, scope: string): 
     if (!DAY.test(g.date)) errors["general.date"] = "Indiquez la date de l'évaluation.";
     if (!g.instructor.trim()) errors["general.instructor"] = REQUIRED;
     if (!known(MODE_OPTIONS, g.mode)) errors["general.mode"] = CHOOSE;
+    if (!known(SUPPORT_OPTIONS, g.support)) errors["general.support"] = CHOOSE;
     if (!known(PLANNED_GEARBOX_OPTIONS, g.plannedGearbox)) errors["general.plannedGearbox"] = CHOOSE;
     if (g.priorHours.trim() && !/^\d{1,3}$/.test(g.priorHours.trim())) errors["general.priorHours"] = "Nombre d'heures entier, ou laissez vide.";
   }
@@ -368,6 +373,12 @@ export function parseGrid(value: unknown): SchoolGrid {
   for (const key of Object.keys(grid.general) as Array<keyof SchoolGrid["general"]>) {
     const raw = g[key];
     (grid.general as Record<string, unknown>)[key] = typeof grid.general[key] === "boolean" ? flag(raw) : text(raw, key === "observations" ? NOTE_MAX : TEXT_MAX);
+  }
+  // Older drafts stored "Ordinateur" in the method field. Preserve that information as the
+  // support, and leave the method empty for the professional to choose rather than guessing it.
+  if (grid.general.mode === "ordinateur") {
+    grid.general.mode = "";
+    if (!grid.general.support) grid.general.support = "ordinateur";
   }
   for (const key of Object.keys(grid.experience) as Array<keyof SchoolGrid["experience"]>) grid.experience[key] = text(e[key]);
   const answers = record(source.qcm);

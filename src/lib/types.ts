@@ -215,6 +215,21 @@ export type Lesson = {
   cancellation?: LessonCancellation;
 };
 
+/** Safe, role-scoped event returned to a student's or instructor's personal calendar. */
+export type PersonalCalendarEvent = {
+  id: string;
+  kind: LessonType | "cours_code" | "indisponibilite";
+  status: LessonStatus | null;
+  start: string;
+  end: string;
+  durationHours: number | null;
+  instructorName: string | null;
+  studentName: string | null;
+  vehicleLabel: string | null;
+  meetingPoint: string | null;
+  instructions: string | null;
+};
+
 /** Variants of the motif « Administration ». */
 export type AdminTopic = "reglement" | "accueil";
 
@@ -1749,7 +1764,10 @@ export type SchoolGrid = {
     /** Day of the evaluation, "2026-12-23". */
     date: string;
     instructor: string;
+    /** Method used for the practical evaluation. `ordinateur` remains readable for older records. */
     mode: string;
+    /** Digital support used to record the evaluation; empty only on older records or an unfinished draft. */
+    support: string;
     plannedGearbox: string;
     vehicle: string;
     schooling: string;

@@ -90,7 +90,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
     <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_291px]">
       <div className="min-w-0">
       <div className="z-30 bg-surface xl:sticky xl:top-[var(--staff-bar-height)]">
-        <StudentFileHeader profile={profile} photo={dossier.photo} stage={dossier.stage} toComplete={dossier.stage === "inscrit" && dossier.toComplete} rights={{ edit: canEdit, plan: canPlan && !profile.archived, invoice: canInvoice && !profile.archived && !readOnly }} />
+        <StudentFileHeader profile={profile} photo={dossier.photo} stage={dossier.stage} toComplete={dossier.stage === "inscrit" && dossier.toComplete} rights={{ edit: canEdit, plan: canPlan && !profile.archived, viewPlanning: can(user, "eleves.voir"), invoice: canInvoice && !profile.archived && !readOnly }} />
         <StudentFileTabs
           studentId={profile.id} active={activeTab} late={due.overdue > 0}
           counts={{ livret: sheets.length, dossier: file.documents.filter((d) => d.status !== "valide").length, historique: events.length }}

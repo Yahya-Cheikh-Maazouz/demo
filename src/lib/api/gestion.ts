@@ -22,6 +22,7 @@ import * as planningStaff from "@/lib/mock/planning-staff";
 import * as platform from "@/lib/mock/platform";
 import * as settings from "@/lib/mock/settings";
 import * as store from "@/lib/mock/store";
+import { studentCalendarEvents } from "@/lib/mock/student-calendar";
 import * as studentSpace from "@/lib/mock/student-space";
 import { readStudentDirectory, readStudentDue } from "@/lib/mock/student-directory";
 import * as dossier from "@/lib/mock/student-dossier";
@@ -110,6 +111,7 @@ import type {
   PackageOfferInput,
   Permission,
   Planning,
+  PersonalCalendarEvent,
   PricingSettings,
   Quota,
   SchoolRules,
@@ -241,6 +243,23 @@ export async function getStudentFile(studentId: string): Promise<StudentFile | n
     if (file.profile.addressHidden) file.profile = { ...file.profile, address: { line1: "Adresse masquée", postalCode: "", city: "" } };
   }
   return file;
+}
+
+/** Read-only calendar shown from a student file, scoped to that school and student. */
+export async function getStudentCalendar(studentId: string, fromIso: string, toIso: string): Promise<{ name: string; events: PersonalCalendarEvent[] } | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  const from = Date.parse(fromIso);
+  const to = Date.parse(toIso);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 40 * 24 * 60 * 60 * 1000) {
+    throw new Error("Période de planning invalide.");
+  }
+  const file = store.readStudentFile(tenant, studentId, now);
+  if (!file) return null;
+  const code = codeSessions.readStudentCodeSessions(studentId, now);
+  return {
+    name: `${file.profile.firstName} ${file.profile.lastName}`.trim(),
+    events: studentCalendarEvents([...file.upcoming, ...file.history], [...code.upcoming, ...code.history], fromIso, toIso),
+  };
 }
 
 /** What the student still owes, in euros: the same figures as the list and the reminders. */

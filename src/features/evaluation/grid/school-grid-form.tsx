@@ -28,12 +28,13 @@ import {
   LEGAL_MINIMUM,
   LICENCE_OPTIONS,
   MAX_GRID_HOURS,
-  MODE_OPTIONS,
+  METHOD_OPTIONS,
   NOTE_MAX,
   PERCEPTION_PROTOCOL,
   PLANNED_GEARBOX_OPTIONS,
   PRACTICE_OPTIONS,
   RETAINED_GEARBOX_OPTIONS,
+  SUPPORT_OPTIONS,
   TEXT_MAX,
   VEHICLE_OPTIONS,
   ZONE_OPTIONS,
@@ -441,7 +442,8 @@ function GeneralStep({ grid, instructors, errors, set }: { grid: SchoolGrid; ins
           error={errors["general.instructor"]}
           onChange={(instructor) => set({ instructor })}
         />
-        <SelectField label="Mode de passage" required options={MODE_OPTIONS} value={g.mode} error={errors["general.mode"]} onChange={(mode) => set({ mode })} />
+        <SelectField label="Méthode de passation" required options={METHOD_OPTIONS} value={g.mode} error={errors["general.mode"]} onChange={(mode) => set({ mode })} />
+        <SelectField label="Support numérique utilisé" required options={SUPPORT_OPTIONS} value={g.support} error={errors["general.support"]} onChange={(support) => set({ support })} />
         <SelectField
           label="Boîte envisagée"
           required

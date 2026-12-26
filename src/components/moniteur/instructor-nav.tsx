@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, CalendarOff, Clock3, Inbox, Monitor, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, CalendarOff, CalendarRange, Clock3, Inbox, Monitor, Users, type LucideIcon } from "lucide-react";
 import { useSidebarCollapsed } from "@/components/sidebar-frame";
 import { cn } from "@/lib/cn";
 
@@ -16,6 +16,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: "Mon planning",
     items: [
       { href: "/moniteur", label: "Ma journée", short: "Ma journée", icon: CalendarDays },
+      { href: "/moniteur/planning", label: "Mon planning", short: "Planning", icon: CalendarRange, hideInTabBar: true },
       // The PC view (M1): a PC opens it on entry, this link brings it back after « Ma journée ».
       { href: "/moniteur/bureau", label: "Bureau", short: "Bureau", icon: Monitor, hideInTabBar: true },
       { href: "/moniteur/demandes", label: "Demandes", short: "Demandes", icon: Inbox, showsCount: true },
