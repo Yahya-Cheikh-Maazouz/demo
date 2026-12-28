@@ -194,12 +194,23 @@ type GlobalStore = {
   __aeTenantStates?: Map<string, TenantState>;
   __aeFailedLogins?: Map<string, { count: number; lockedUntil?: number }>;
   __aeCreatedTenants?: Map<string, CreatedTenant>;
+  __aeCreatedAccounts?: Map<string, MockUser>;
 };
 const g = globalThis as unknown as GlobalStore;
 const failedLogins = (g.__aeFailedLogins ??= new Map());
 const createdTenants = (g.__aeCreatedTenants ??= new Map<string, CreatedTenant>());
-// The created gérants survive a hot reload of data.ts (USERS is rebuilt from the fixtures).
-for (const { gerant } of createdTenants.values()) if (!USERS.some((u) => u.id === gerant.id)) USERS.push(gerant);
+/** Logins created from a school's settings (Comptable). */
+const createdAccounts = (g.__aeCreatedAccounts ??= new Map<string, MockUser>());
+// The created accounts survive a restart and a hot reload of data.ts (USERS is rebuilt from the fixtures).
+for (const account of [...[...createdTenants.values()].map((c) => c.gerant), ...createdAccounts.values()]) {
+  if (!USERS.some((u) => u.id === account.id)) USERS.push(account);
+}
+
+/** Adds a login created at runtime; its team record is the caller's. */
+export function registerAccount(account: MockUser): void {
+  createdAccounts.set(account.id, account);
+  USERS.push(account);
+}
 
 /**
  * Configurable rights of the gérant and assistante roles as the school configured them (Réglages →
@@ -509,6 +520,8 @@ const hourOf = (now: Date) => Math.floor(now.getTime() / 3_600_000);
 function syncAllPieces(state: TenantState, now: Date): void {
   const first = !syncedStates.has(state);
   syncedStates.set(state, hourOf(now));
+  // Accounts added to the demo since these data were saved.
+  if (first) for (const [id, member] of seedTeam(state.slug, now)) if (!state.team.has(id)) state.team.set(id, member);
   for (const s of state.students.values()) {
     if (first) {
       for (const d of [...s.requiredDocuments, ...(s.formerPieces ?? [])]) d.label = pieceOf(d.id)?.label ?? d.label;

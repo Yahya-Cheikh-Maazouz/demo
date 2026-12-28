@@ -384,6 +384,20 @@ export const USERS: MockUser[] = [
     totpCode: "123456",
   },
   {
+    id: "u-comptable-dupont",
+    tenantSlug: "dupont",
+    role: "comptable",
+    firstName: "Hélène",
+    lastName: "Vasseur",
+    email: "comptable@ecole-dupont.fr",
+    twoFactorEnabled: false,
+    password: "demo1234",
+    accountingOffices: ["Paris République"],
+    cabinet: "Cabinet Vasseur",
+    // Granted by the gérant: she downloads the exports for her own software.
+    grantedPermissions: ["comptabilite.exporter"],
+  },
+  {
     id: "u-ines",
     tenantSlug: "conduite-plus",
     role: "eleve",

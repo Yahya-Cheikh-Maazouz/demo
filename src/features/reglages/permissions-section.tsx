@@ -25,7 +25,7 @@ export async function PermissionsSection() {
           />
           <CardBody>
             <PermissionsForm matrix={matrix} />
-            <ComptableAccessPanel members={members} offices={offices} invitationsAvailable={process.env.NODE_ENV !== "production"} />
+            <ComptableAccessPanel members={members} offices={offices} />
           </CardBody>
         </Card>
       </section>

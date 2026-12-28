@@ -148,7 +148,7 @@ async function HeaderUser() {
     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
       {alerts && <StaffNotifications alerts={alerts} replies={replies} />}
       {tenant && user.role !== "comptable" && <StaffPhone student={callStudent} />}
-      <StaffAccountMenu user={user} schoolName={tenant?.name ?? "Espace gestion"} schoolInitials={tenant?.logoInitials ?? "EG"} />
+      <StaffAccountMenu user={user} roleLabel={ROLE_LABELS[user.role] ?? ""} schoolName={tenant?.name ?? "Espace gestion"} schoolInitials={tenant?.logoInitials ?? "EG"} />
     </div>
   );
 }

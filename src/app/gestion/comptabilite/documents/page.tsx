@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AccountingFilterForm, AccountingRowsTable, AccountingTabs, AccountingTitle, ExportControl, InvalidOfficeNotice, NoAssignmentNotice, NonConnectedNotice } from "@/features/comptabilite/accounting-ui";
 import { getAccountingRows } from "@/lib/api/comptabilite";
 import { getGestionUser } from "@/lib/api/gestion";
 import { can } from "@/lib/permissions";
-import { rangeOf, type AccountingRangeKey, type AccountingTab } from "@/lib/mock/comptable";
+import { listPeriodOf, rangeOf, type AccountingTab } from "@/lib/mock/comptable";
 
 export const metadata: Metadata = { title: "Factures et devis · Comptabilité" };
 type Params = Promise<{ office?: string | string[]; tab?: string | string[]; q?: string | string[]; status?: string | string[]; page?: string | string[]; period?: string | string[]; sort?: string | string[]; from?: string | string[]; to?: string | string[] }>;
 const one = (value: string | string[] | undefined) => typeof value === "string" ? value : null;
 const safeTab = (value: string | null): AccountingTab => ["factures", "devis", "avoirs", "paiements", "echeancier", "factures-recues", "e-reporting"].includes(value ?? "") ? value as AccountingTab : "factures";
-const safePeriod = (value: string | null, from: string | null, to: string | null): AccountingRangeKey => ["mois", "precedent", "trois-mois", "douze-mois", "personnalise"].includes(value ?? "") ? value as AccountingRangeKey : from && to ? "personnalise" : "mois";
 const safeSort = (value: string | null) => ["date-desc", "date-asc", "montant-desc", "reference-asc"].includes(value ?? "") ? value! : "date-desc";
 const parisDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 
@@ -22,11 +22,12 @@ async function Documents({ searchParams }: { searchParams: Params }) {
   const status = one(params.status) ?? "tous";
   const requestedFrom = one(params.from);
   const requestedTo = one(params.to);
-  const period = safePeriod(one(params.period), requestedFrom, requestedTo);
+  const period = listPeriodOf(tab, one(params.period), requestedFrom, requestedTo);
   const sort = safeSort(one(params.sort));
-  const range = rangeOf(period, requestedFrom, requestedTo, new Date());
-  const from = parisDate(range.from);
-  const to = parisDate(new Date(Date.parse(range.to) - 1).toISOString());
+  await connection();
+  const range = period === "toutes" ? null : rangeOf(period, requestedFrom, requestedTo, new Date());
+  const from = range ? parisDate(range.from) : requestedFrom ?? "";
+  const to = range ? parisDate(new Date(Date.parse(range.to) - 1).toISOString()) : requestedTo ?? "";
   const page = Number(one(params.page) ?? "1");
   const [user, result] = await Promise.all([
     getGestionUser(),
@@ -43,7 +44,8 @@ async function Documents({ searchParams }: { searchParams: Params }) {
         {result.scope.invalidSelection && <InvalidOfficeNotice />}
         <div className="flex flex-wrap items-center justify-between gap-2"><AccountingTabs active={tab} office={office && office !== "toutes" ? office : result.scope.selectedOffice} period={period} sort={sort} from={from} to={to} q={q} status={status} /><ExportControl enabled={can(user, "comptabilite.exporter")} href={exportHref} /></div>
         {result.dependency ? <NonConnectedNotice text={result.dependency} /> : <>
-          <AccountingFilterForm office={office && office !== "toutes" ? office : result.scope.selectedOffice} tab={tab} q={q} status={status} period={period} sort={sort} from={from} to={to} />
+          {/* Keyed: a <select> keeps its first defaultValue when only the address changes. */}
+          <AccountingFilterForm key={exportHref} office={office && office !== "toutes" ? office : result.scope.selectedOffice} tab={tab} q={q} status={status} period={period} sort={sort} from={from} to={to} />
           <AccountingRowsTable rows={result.rows} total={result.total} page={result.page} pageCount={result.pageCount} office={office && office !== "toutes" ? office : result.scope.selectedOffice} tab={tab} q={q} status={status} period={period} sort={sort} from={from} to={to} />
         </>}
         {!can(user, "comptabilite.exporter") && <p className="text-xs text-ink-muted">Le téléchargement est désactivé. Une personne habilitée à gérer l’équipe peut accorder l’autorisation d’export.</p>}

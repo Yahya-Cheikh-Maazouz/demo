@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowDownToLine, ArrowRight, CircleHelp, FileSearch, LockKeyhole, ReceiptText } from "lucide-react";
-import { ButtonLink } from "@/components/ui/button";
+import { buttonStyles } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { formatCurrency, formatDateShort } from "@/lib/format";
 import type { AccountingRow, AccountingScope } from "@/lib/mock/comptable";
@@ -18,6 +18,7 @@ export function AccountingTitle({ title, description, scope, office, searchable 
           </span>
         </div>
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
+        {scope.partial && !scope.noAssignment && !scope.invalidSelection && <p className="mt-1 text-xs text-ink-muted">Vue limitée à une partie des agences : les pièces sans agence (société, prospect) ne sont pas comptées.</p>}
       </div>
       {searchable && <form action="/gestion/comptabilite/documents" method="get" role="search" className="flex min-w-[min(100%,18rem)] flex-1 items-center gap-2 sm:max-w-xl">
         {office && <input type="hidden" name="office" value={office} />}
@@ -172,7 +173,7 @@ export function AccountingFilterForm({ office, tab, q, status, period, sort, fro
       {office && <input type="hidden" name="office" value={office} />}
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Référence ou payeur<input name="q" defaultValue={q} placeholder="N° de pièce ou nom autorisé" className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink placeholder:text-ink-subtle" /></label>
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Statut<select name="status" defaultValue={status || "tous"} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm font-medium text-ink"><option value="tous">Tous</option><option value="brouillon">Brouillon</option><option value="a_payer">À payer</option><option value="partiellement_payee">Paiement partiel</option><option value="payee">Soldée</option><option value="en_retard">En retard</option><option value="non_echu">Non échue</option><option value="a_signer">Envoyé</option><option value="signe">Signé</option><option value="refuse">Refusé</option><option value="expire">Expiré</option><option value="annulee">Annulée</option><option value="emis">Émise</option><option value="encaisse">Encaissé</option><option value="a_venir">À venir</option></select></label>
-      <label className="grid gap-1 text-xs font-semibold text-ink-muted">Période<select name="period" defaultValue={period} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm font-medium text-ink"><option value="mois">Mois en cours</option><option value="precedent">Mois précédent</option><option value="trois-mois">Trois mois</option><option value="douze-mois">Douze mois</option><option value="personnalise">Personnalisée</option></select></label>
+      <label className="grid gap-1 text-xs font-semibold text-ink-muted">Période<select name="period" defaultValue={period} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm font-medium text-ink"><option value="toutes">Toutes les dates</option><option value="mois">Mois en cours</option><option value="precedent">Mois précédent</option><option value="trois-mois">Trois mois</option><option value="douze-mois">Douze mois</option><option value="personnalise">Personnalisée</option></select></label>
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Tri<select name="sort" defaultValue={sort} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm font-medium text-ink"><option value="date-desc">Plus récent</option><option value="date-asc">Plus ancien</option><option value="montant-desc">Montant décroissant</option><option value="reference-asc">Référence A → Z</option></select></label>
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Du<input type="date" name="from" defaultValue={from} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm text-ink" /></label>
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Au<input type="date" name="to" defaultValue={to} className="h-9 rounded-xl border border-line-strong bg-surface px-2 text-sm text-ink" /></label>
@@ -185,11 +186,12 @@ export function AccountingTabs({ active, office, period, sort, from, to, q, stat
   const tabs = [
     ["factures", "Factures"], ["devis", "Devis"], ["avoirs", "Avoirs"], ["paiements", "Paiements"], ["echeancier", "Échéancier"], ["factures-recues", "Factures reçues"], ["e-reporting", "E-reporting"],
   ];
-  return <nav aria-label="Rubriques financières" className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5">{tabs.map(([key, label]) => { const params = new URLSearchParams({ tab: key, period, sort, from: from ?? "", to: to ?? "", q: q ?? "", status: status ?? "tous" }); if (office) params.set("office", office); return <Link key={key} href={`/gestion/comptabilite/documents?${params}`} aria-current={active === key ? "page" : undefined} className={`min-h-9 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${active === key ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-subtle"}`}>{label}</Link>; })}</nav>;
+  return <nav aria-label="Rubriques financières" className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5">{tabs.map(([key, label]) => { const params = new URLSearchParams({ tab: key, sort, q: q ?? "", status: status ?? "tous" }); /* The « Échéancier » has its own default period. */ if ((key === "echeancier") === (active === "echeancier")) { params.set("period", period); params.set("from", from ?? ""); params.set("to", to ?? ""); } if (office) params.set("office", office); return <Link key={key} href={`/gestion/comptabilite/documents?${params}`} aria-current={active === key ? "page" : undefined} className={`min-h-9 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${active === key ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-subtle"}`}>{label}</Link>; })}</nav>;
 }
 
+// A plain link: <Link> would prefetch the route and log an export nobody asked for.
 export function ExportControl({ enabled, href }: { enabled: boolean; href: string }) {
-  return enabled ? <ButtonLink href={href} variant="secondary" icon={<ArrowDownToLine className="size-4" aria-hidden />}>Exporter CSV</ButtonLink> : <span role="status" aria-label="Export désactivé. Autorisation non attribuée." className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-line bg-subtle px-3 text-sm font-semibold text-ink-subtle"><LockKeyhole className="size-4" aria-hidden />Export désactivé <span className="text-xs font-normal">· autorisation non attribuée</span></span>;
+  return enabled ? <a href={href} download data-ui-button="" className={buttonStyles({ variant: "secondary" })}><ArrowDownToLine className="size-4" aria-hidden />Exporter CSV</a> : <span role="status" aria-label="Export désactivé. Autorisation non attribuée." className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-line bg-subtle px-3 text-sm font-semibold text-ink-subtle"><LockKeyhole className="size-4" aria-hidden />Export désactivé <span className="text-xs font-normal">· autorisation non attribuée</span></span>;
 }
 
 export function NoAssignmentNotice() {

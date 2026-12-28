@@ -104,6 +104,7 @@ const DEMO_ACCOUNTS: Record<string, DemoAccount[]> = {
     { label: "Élève CS (AFFI validée)", email: "nina.petit@exemple.fr", password: "demo1234" },
     { label: "Gérant", email: "gerant@ecole-dupont.fr", password: "demo1234", totpCode: "123456" },
     { label: "Assistante", email: "assistante@ecole-dupont.fr", password: "demo1234", totpCode: "123456" },
+    { label: "Comptable", email: "comptable@ecole-dupont.fr", password: "demo1234" },
     { label: "Moniteur", email: "sophie.laurent@ecole-dupont.fr", password: "demo1234" },
     { label: "Parent", email: "n.fontaine@exemple.fr", password: "demo1234" },
   ],

@@ -1,23 +1,25 @@
 "use client";
 
 import { useActionState, useId } from "react";
-import { LockKeyhole, ShieldCheck, UserRoundPlus } from "lucide-react";
+import { ShieldCheck, UserRoundPlus } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { TeamMember } from "@/lib/types";
-import { EMPTY_COMPTABLE_ACCESS_STATE, inviteComptableAction, revokeComptableAction, updateComptableAccessAction } from "./comptable-access-actions";
+import { inviteComptableAction, revokeComptableAction, updateComptableAccessAction, type ComptableAccessActionState } from "./comptable-access-actions";
 
-export function ComptableAccessPanel({ members, offices, invitationsAvailable }: { members: TeamMember[]; offices: string[]; invitationsAvailable: boolean }) {
+// Not in the actions file: a "use server" file only exports async functions.
+const EMPTY_COMPTABLE_ACCESS_STATE: ComptableAccessActionState = { message: "", error: false, attempt: 0 };
+
+export function ComptableAccessPanel({ members, offices }: { members: TeamMember[]; offices: string[] }) {
   const accounts = members.filter((member) => member.role === "comptable");
   const id = useId();
   return (
     <section aria-labelledby={`${id}-title`} className="mt-5 border-t border-line pt-5">
       <div className="mb-3 flex items-start gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><ShieldCheck className="size-5" aria-hidden /></span><div><h3 id={`${id}-title`} className="font-semibold text-ink">Accès Comptable</h3><p className="mt-1 text-sm text-ink-muted">Compte nominatif, agences autorisées et permission d’export indépendante. Le Comptable garde uniquement la lecture financière.</p></div></div>
       <Card><CardHeader title="Créer un accès" description="Le compte commence sans permission d’export. Sans agence sélectionnée, il ne reçoit aucune donnée." icon={<UserRoundPlus className="size-5" aria-hidden />} /><CardBody>
-        {!invitationsAvailable && <Alert tone="info" icon={LockKeyhole} title="Création sécurisée indisponible en production">Le dépôt utilise actuellement une authentification de démonstration. Le branchement du service d’invitation et de définition du mot de passe reste nécessaire pour créer un véritable compte de production.</Alert>}
-        <InviteForm offices={offices} disabled={!invitationsAvailable} />
+        <InviteForm offices={offices} />
       </CardBody></Card>
       <div className="mt-3 space-y-3">
         {accounts.length === 0 ? <p className="rounded-xl border border-dashed border-line px-3 py-4 text-sm text-ink-muted">Aucun accès Comptable n’est encore configuré.</p> : accounts.map((member) => <MemberAccessForm key={member.id} member={member} offices={offices} />)}
@@ -26,7 +28,7 @@ export function ComptableAccessPanel({ members, offices, invitationsAvailable }:
   );
 }
 
-function InviteForm({ offices, disabled }: { offices: string[]; disabled: boolean }) {
+function InviteForm({ offices }: { offices: string[] }) {
   const [state, action] = useActionState(inviteComptableAction, EMPTY_COMPTABLE_ACCESS_STATE);
   return <form action={action} className="grid gap-3 sm:grid-cols-2">
     <label className="grid gap-1 text-xs font-semibold text-ink-muted">Prénom<input name="firstName" required maxLength={60} autoComplete="given-name" className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink" /></label>
@@ -34,8 +36,9 @@ function InviteForm({ offices, disabled }: { offices: string[]; disabled: boolea
     <label className="grid gap-1 text-xs font-semibold text-ink-muted">E-mail nominatif<input name="email" type="email" required maxLength={254} autoComplete="email" className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink" /></label>
     <label className="grid gap-1 text-xs font-semibold text-ink-muted">Cabinet (facultatif)<input name="cabinet" maxLength={120} className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink" /></label>
     <fieldset className="sm:col-span-2"><legend className="text-xs font-semibold text-ink-muted">Agences autorisées</legend><div className="mt-1 flex flex-wrap gap-2">{offices.length ? offices.map((office) => <label key={office} className="flex min-h-9 items-center gap-2 rounded-xl border border-line px-3 text-sm"><input type="checkbox" name="office" value={office} className="size-4 accent-brand" />{office}</label>) : <p className="text-sm text-warning">Aucune agence n’est déclarée pour cette auto-école.</p>}</div></fieldset>
-    <div className="sm:col-span-2 flex flex-wrap items-center gap-3"><SubmitButton disabled={disabled} className="az-btn min-h-9 border border-brand bg-brand px-4 text-sm font-semibold text-on-brand">Créer l’accès</SubmitButton><span className="text-xs text-ink-muted">Permission d’export : désactivée par défaut.</span></div>
+    <div className="sm:col-span-2 flex flex-wrap items-center gap-3"><SubmitButton className="az-btn min-h-9 border border-brand bg-brand px-4 text-sm font-semibold text-on-brand">Créer l’accès</SubmitButton><span className="text-xs text-ink-muted">Permission d’export : désactivée par défaut.</span></div>
     {state.message && <p role={state.error ? "alert" : "status"} className={`sm:col-span-2 text-sm ${state.error ? "text-danger" : "text-success"}`}>{state.message}</p>}
+    {state.provisionalPassword && <Alert tone="warning" className="sm:col-span-2" title="Mot de passe provisoire, affiché une seule fois"><code className="font-mono text-base font-bold tracking-wider text-ink select-all">{state.provisionalPassword}</code><span className="mt-1 block">Aucun e-mail n’est envoyé : transmettez-le à la personne par un canal sûr.</span></Alert>}
   </form>;
 }
 

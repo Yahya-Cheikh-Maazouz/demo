@@ -318,7 +318,7 @@ function nameFromEmail(email: string): { firstName: string; lastName: string } {
 }
 
 /** 12 characters without look-alikes (0/O, 1/l/I), in three groups: "hX7k-2mPq-9TzR". */
-function provisionalPassword(): string {
+export function provisionalPassword(): string {
   const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const bytes = crypto.getRandomValues(new Uint8Array(12));
   const chars = [...bytes].map((b) => alphabet[b % alphabet.length]);

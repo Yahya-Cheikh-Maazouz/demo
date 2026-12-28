@@ -31,7 +31,7 @@ import type {
 import * as platform from "./platform";
 import { CONFIGURABLE_PLANNING_PERMISSIONS, ROLE_RIGHT_GROUPS } from "@/lib/permissions";
 import { readReminderRules } from "./relances";
-import { effectivePermissions, fullName, logAudit, nextId, officeMeetingPoint, roleDefaults, tenantState } from "./store";
+import { effectivePermissions, fullName, logAudit, nextId, officeMeetingPoint, registerAccount, roleDefaults, tenantState } from "./store";
 import { ROLE_PERMISSIONS, USERS } from "./data";
 import { relabelRulePlaces } from "./unavailability";
 
@@ -328,14 +328,14 @@ export function readTeam(tenantSlug: string, actor: User, now: Date): TeamMember
 }
 
 /**
- * Creates a named accountant invitation in the local mock. Production account provisioning is disabled.
+ * Creates a named accountant account, invited with a provisional password shown once to the gérant.
  */
 export function writeInviteMember(
   tenantSlug: string,
   actor: User,
   input: TeamMemberInput,
   now: Date,
-): ActionResult<{ member: TeamMember }> {
+): ActionResult<{ member: TeamMember; provisionalPassword: string }> {
   const t = tenantState(tenantSlug, now);
   const firstName = input?.firstName?.trim();
   const lastName = input?.lastName?.trim();
@@ -349,10 +349,9 @@ export function writeInviteMember(
   }
   const offices = [...new Set((input.offices ?? (input.office ? [input.office] : [])).filter((office): office is string => typeof office === "string"))];
   if (offices.some((office) => !t.settings.offices.includes(office))) return { ok: false, code: "invalide", error: "Une agence sélectionnée n’existe pas dans cette auto-école." };
-  if (input.role === "comptable" && process.env.NODE_ENV === "production") {
-    return { ok: false, code: "indisponible", error: "La création des comptes Comptable attend le service d’invitation sécurisé." };
-  }
-  const id = nextId(t, input.role === "comptable" ? "comptable" : "membre");
+  // Not nextId: the mock's session token is made from the id, which must not be guessable.
+  const id = `comptable-${crypto.randomUUID()}`;
+  const password = platform.provisionalPassword();
   const member: import("./store").MemberRecord = {
     id,
     firstName,
@@ -370,12 +369,10 @@ export function writeInviteMember(
     invitedAt: now.toISOString(),
   };
   t.team.set(id, member);
-  if (process.env.NODE_ENV !== "production") {
-    USERS.push({ id, tenantSlug, role: input.role, firstName, lastName, email, twoFactorEnabled: false, password: "demo1234" });
-  }
+  registerAccount({ id, tenantSlug, role: input.role, firstName, lastName, email, twoFactorEnabled: false, password });
   logAudit(t, fullName(actor), "equipe", `Accès ${input.role === "comptable" ? "Comptable" : input.role === "assistante" ? "Assistante" : "Moniteur"} créé pour ${firstName} ${lastName}${offices.length ? ` · ${offices.join(", ")}` : " · sans agence autorisée"}`, now);
   const created = readTeam(tenantSlug, actor, now).find((row) => row.id === id)!;
-  return { ok: true, data: { member: created } };
+  return { ok: true, data: { member: created, provisionalPassword: password } };
 }
 
 /**

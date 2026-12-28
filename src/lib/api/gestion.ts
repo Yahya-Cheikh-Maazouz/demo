@@ -952,7 +952,7 @@ export async function getTeam(): Promise<TeamMember[]> {
 }
 
 /** Codes: "invalide", "doublon" (with `fieldErrors`), "quota_atteint" (instructors). */
-export async function inviteTeamMember(input: TeamMemberInput): Promise<ActionResult<{ member: TeamMember }>> {
+export async function inviteTeamMember(input: TeamMemberInput): Promise<ActionResult<{ member: TeamMember; provisionalPassword: string }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "equipe.gerer")) return forbidden("equipe.gerer");
   const blocked = subscriptionBlock(tenant, now);

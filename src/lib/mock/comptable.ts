@@ -6,6 +6,8 @@ import { logAudit, tenantState } from "./store";
 
 export type AccountingRangeKey = "mois" | "precedent" | "trois-mois" | "douze-mois" | "personnalise";
 export type AccountingTab = "factures" | "devis" | "avoirs" | "paiements" | "echeancier" | "factures-recues" | "e-reporting";
+/** Period of the documents list: « toutes » filters on no date. */
+export type AccountingListPeriod = AccountingRangeKey | "toutes";
 export type AccountingSort = "date-desc" | "date-asc" | "montant-desc" | "reference-asc";
 
 export type AccountingDocument = {
@@ -33,7 +35,7 @@ export type AccountingDocument = {
   installmentId: string | null;
 };
 
-export type AccountingScope = { offices: string[]; selectedOffice: string | null; noAssignment: boolean; invalidSelection: boolean };
+export type AccountingScope = { offices: string[]; selectedOffice: string | null; noAssignment: boolean; invalidSelection: boolean; /** Some agencies of the school are left out, and with them the documents that carry no agency. */ partial: boolean };
 export type AccountingRow = {
   id: string;
   reference: string;
@@ -103,6 +105,13 @@ export function rangeOf(key: AccountingRangeKey, fromInput: string | null, toInp
   return { from, to, previousFrom: new Date(Date.parse(from) - duration).toISOString(), previousTo: from };
 }
 
+/** Balances are a situation, not a flow: without a chosen period, the « Échéancier » shows every open due date, like the cards. */
+export function listPeriodOf(tab: AccountingTab, period: string | null, from: string | null, to: string | null): AccountingListPeriod {
+  if (period === "mois" || period === "precedent" || period === "trois-mois" || period === "douze-mois" || period === "personnalise") return period;
+  if (from && to) return "personnalise";
+  return period === "toutes" || tab === "echeancier" ? "toutes" : "mois";
+}
+
 function scopeOf(user: User, tenantSlug: string, requestedOffice: string | null, now: Date): AccountingScope {
   const t = tenantState(tenantSlug, now);
   const offices = [...new Set(user.accountingOffices ?? [])].filter((office) => t.settings.offices.includes(office));
@@ -113,7 +122,8 @@ function scopeOf(user: User, tenantSlug: string, requestedOffice: string | null,
       : offices.length === 1
         ? offices[0]
         : null;
-  return { offices, selectedOffice, noAssignment: offices.length === 0, invalidSelection: Boolean(requestedOffice && !selectedOffice) };
+  const shown = selectedOffice ? [selectedOffice] : offices;
+  return { offices, selectedOffice, noAssignment: offices.length === 0, invalidSelection: Boolean(requestedOffice && !selectedOffice), partial: t.settings.offices.some((office) => !shown.includes(office)) };
 }
 
 function scopedDocs(user: User, tenantSlug: string, requestedOffice: string | null, now: Date): { scope: AccountingScope; documents: AccountingDocument[] } {
@@ -122,9 +132,9 @@ function scopedDocs(user: User, tenantSlug: string, requestedOffice: string | nu
   if (scope.noAssignment || (requestedOffice && !scope.selectedOffice)) return { scope, documents: [] };
   const allowed = new Set(scope.invalidSelection ? [] : scope.selectedOffice ? [scope.selectedOffice] : scope.offices);
   const originals = readAllBillingDocuments(tenantSlug, now).filter((doc) => {
-    if (doc.client.kind !== "eleve" || !doc.client.refId) return false;
-    const student = t.students.get(doc.client.refId);
-    return Boolean(student && allowed.has(student.profile.office));
+    const student = doc.client.kind === "eleve" && doc.client.refId ? t.students.get(doc.client.refId) : undefined;
+    // A company or a prospect has no agency: its documents only show when the whole school does.
+    return student ? allowed.has(student.profile.office) : !scope.partial;
   });
   return {
     scope,
@@ -432,21 +442,20 @@ export function readAccountingYear(user: User, tenantSlug: string, office: strin
     const isCurrentOrPast = key <= monthKey(now);
     const enrolled = [...t.students.values()].filter((student) => allowed.has(student.profile.office) && monthKey(new Date(student.profile.enrolledAt)) === key).length;
     const realizedHours = t.lessons.filter((lesson) => lesson.status === "effectue" && monthKey(new Date(lesson.start)) === key && allowedStudentIds.has(lesson.studentId)).reduce((sum, lesson) => sum + lesson.durationHours, 0);
-    const close = Date.parse(to);
-    const overdueInvoices = documents.filter((doc) => doc.kind === "facture" && doc.dueAt && Date.parse(doc.dueAt) < close && Date.parse(doc.issuedAt) < close && (!doc.cancelledAt || Date.parse(doc.cancelledAt) >= close))
+    // The current month is not closed yet: its situation is today's.
+    const close = Math.min(Date.parse(to), now.getTime());
+    // A « facture d'acompte » is the debt of its instalment, counted below.
+    const overdueInvoices = documents.filter((doc) => doc.kind === "facture" && !doc.installmentId && doc.dueAt && Date.parse(doc.dueAt) < close && Date.parse(doc.issuedAt) < close && (!doc.cancelledAt || Date.parse(doc.cancelledAt) >= close))
       .reduce((sum, doc) => {
         const paid = paymentEvents(doc).filter((event) => Date.parse(event.at) < close).reduce((amount, event) => amount + event.amount, 0);
         const credits = documents.filter((credit) => credit.kind === "avoir" && credit.invoiceNumber === doc.number && Date.parse(credit.issuedAt) < close).reduce((amount, credit) => amount + credit.totals.totalTtc, 0);
         return sum + Math.max(0, doc.totals.totalTtc - paid + credits);
       }, 0);
-    const linkedNumbers = new Set(documents.filter((doc) => doc.installmentId).map((doc) => doc.installmentId));
-    const depositInvoiceNumbers = new Set(documents.map((doc) => doc.number));
-    const overdueStandaloneInstallments = [...t.students.values()].filter((student) => allowedStudentIds.has(student.profile.id)).flatMap((student) => student.installments)
-      .filter((installment) => !linkedNumbers.has(installment.id) && !(installment.depositInvoice && depositInvoiceNumbers.has(installment.depositInvoice)) && !(installment.invoiceNumber && depositInvoiceNumbers.has(installment.invoiceNumber)) && Date.parse(installment.dueAt) < close)
-      .reduce((sum, installment) => sum + (installment.status === "payee"
-        ? Date.parse(installment.paidAt ?? "") >= close ? Math.round(installment.amount * 100) : 0
-        : Math.round(installment.amount * 100)), 0);
-    const overdueAtClose = overdueInvoices + overdueStandaloneInstallments;
+    // Each payment leaves its own paid instalment (settleInstallment), with its amount and its date.
+    const overdueInstallments = [...t.students.values()].filter((student) => allowedStudentIds.has(student.profile.id)).flatMap((student) => student.installments)
+      .filter((installment) => Date.parse(installment.dueAt) < close && (installment.status !== "payee" || Date.parse(installment.paidAt ?? "") >= close))
+      .reduce((sum, installment) => sum + Math.round(installment.amount * 100), 0);
+    const overdueAtClose = overdueInvoices + overdueInstallments;
     const exams = examResults.filter((result) => monthKey(new Date(result.date)) === key && Date.parse(result.date) < close);
     const successRate = exams.length ? Math.round(exams.filter((result) => result.result === "admis").length / exams.length * 100) : null;
     return { key, label: monthLabel(key), registrations: isCurrentOrPast ? enrolled : 0, realizedHours: isCurrentOrPast ? realizedHours : 0, billed: billedBetween(documents, from, to), collected: collectedBetween(documents, from, to), overdueAtClose, successRate };

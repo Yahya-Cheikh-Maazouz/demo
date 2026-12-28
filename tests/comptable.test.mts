@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { billedBetween, billedHtBetween, readAccountingRows, readAccountingSnapshot } from "@/lib/mock/comptable";
-import { findUserById, tenantState, writeCashEntry } from "@/lib/mock/store";
+import { billedBetween, billedHtBetween, listPeriodOf, readAccountingRows, readAccountingSnapshot } from "@/lib/mock/comptable";
+import { readDashboardPendingCollections } from "@/lib/mock/dashboard";
+import { authenticate, findUserById, settleInstallment, tenantState, writeCashEntry } from "@/lib/mock/store";
 import { writeInviteMember, writeMemberAccess, writeMemberStatus } from "@/lib/mock/settings";
 import { readAccountingFinance, readAccountingYear } from "@/lib/mock/comptable";
 import { can } from "@/lib/permissions";
@@ -149,3 +151,74 @@ test("Avoir : les montants signés réduisent le facturé net TTC et HT", () => 
   assert.equal(billedHtBetween(documents, from, to), 83_333);
 });
 
+test("Fichiers « use server » : uniquement des fonctions async (ni le build ni les types ne le voient)", () => {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).map((file) => `src/${file}`).filter((file) => /\.tsx?$/.test(file) && /^["']use server["']/.test(readFileSync(file, "utf8")));
+  assert.ok(files.length > 0);
+  for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /^export (?!async function|type |interface )/m, file);
+});
+
+test("Création : mot de passe provisoire propre au compte, gardé après un redémarrage", () => {
+  const manager = findUserById("u-gerant-dupont")!;
+  const input = { firstName: "Claire", lastName: "Provisoire", email: "mission08-provisoire@exemple.fr", role: "comptable" as const, office: null, offices: ["Paris République"] };
+  const created = writeInviteMember(SCHOOL, manager, input, NOW);
+  assert.ok(created.ok);
+  assert.equal(authenticate(SCHOOL, input.email, "demo1234", NOW).ok, false);
+  assert.equal(authenticate(SCHOOL, input.email, created.data.provisionalPassword, NOW).ok, true);
+  const kept = (globalThis as unknown as { __aeCreatedAccounts: Map<string, { email: string }> }).__aeCreatedAccounts;
+  assert.equal(kept.get(created.data.member.id)?.email, input.email, "les clés __ae… sont enregistrées avec l'état");
+});
+
+test("Échéancier : sans période choisie, la liste ouverte par une carte contient toutes ses échéances", () => {
+  assert.equal(listPeriodOf("echeancier", null, null, null), "toutes");
+  assert.equal(listPeriodOf("factures", null, null, null), "mois");
+  assert.equal(listPeriodOf("echeancier", "toutes", "2026-12-01", "2026-12-31"), "personnalise");
+  const comptable = user();
+  const { totals } = readAccountingSnapshot(comptable, SCHOOL, null, "mois", null, null, NOW);
+  for (const [status, expected] of [["non_echu", totals.notDue], ["en_retard", totals.overdue]] as const) {
+    const list = readAccountingRows(comptable, SCHOOL, null, "echeancier", "", status, 1, NOW, "", "");
+    assert.equal(list.pageCount, 1);
+    assert.equal(list.rows.reduce((sum, row) => sum + row.left, 0), expected);
+  }
+});
+
+test("Historique : un règlement ultérieur, entier ou partiel, laisse intact l'impayé de fin de mois", () => {
+  const comptable = user();
+  const t = tenantState(SCHOOL, NOW);
+  const student = t.students.get("u-jules")!;
+  const before = structuredClone({ installments: student.installments, payments: student.payments, invoices: t.invoices });
+  const months = () => readAccountingYear(comptable, SCHOOL, null, NOW).months;
+  const november = () => months().find((month) => month.key === "2026-11")!.overdueAtClose;
+  try {
+    const base = { november: november(), current: months().at(-1)!.overdueAtClose };
+    const due = { label: "Échéance", amount: 600, hours: 0, dueAt: "2026-11-10T09:00:00.000Z", status: "en_retard" as const };
+    student.installments.push({ ...due, id: "histo-entier" }, { ...due, id: "histo-partiel" }, { ...due, id: "histo-futur", dueAt: "2026-12-30T09:00:00.000Z", status: "a_venir" });
+    assert.equal(november(), base.november + 120_000);
+    const paidAt = new Date("2026-12-20T10:00:00.000Z");
+    settleInstallment(t, student, student.installments.find((i) => i.id === "histo-entier")!, paidAt, "carte");
+    settleInstallment(t, student, student.installments.find((i) => i.id === "histo-partiel")!, paidAt, "carte", { amount: 400 });
+    assert.equal(november(), base.november + 120_000);
+    assert.equal(months().at(-1)!.overdueAtClose, base.current + 20_000, "mois en cours : reste dû du jour, sans l'échéance du 30");
+  } finally {
+    student.installments = before.installments;
+    student.payments = before.payments;
+    t.invoices = before.invoices;
+  }
+});
+
+test("Pièces sans agence : comptées avec toute l'école, exclues et signalées sur une partie des agences", () => {
+  const comptable = user();
+  const t = tenantState(SCHOOL, NOW);
+  const whole = readAccountingSnapshot(comptable, SCHOOL, null, "mois", null, null, NOW);
+  assert.equal(whole.scope.partial, false);
+  const manager = readDashboardPendingCollections(SCHOOL, NOW).reduce((sum, row) => sum + Math.round(row.left * 100), 0);
+  assert.equal(whole.totals.notDue + whole.totals.overdue, manager, "même reste dû que le tableau de bord du gérant");
+  t.settings.offices.push("Agence test");
+  try {
+    const part = readAccountingSnapshot(comptable, SCHOOL, null, "mois", null, null, NOW);
+    assert.equal(part.scope.partial, true);
+    assert.ok(part.documents.length < whole.documents.length);
+    assert.ok(part.documents.every((doc) => doc.beneficiaryName !== null));
+  } finally {
+    t.settings.offices.pop();
+  }
+});

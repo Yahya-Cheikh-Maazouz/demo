@@ -5,8 +5,13 @@ import { unstable_rethrow } from "next/navigation";
 import { inviteTeamMember, setMemberStatus, updateMemberAccess } from "@/lib/api/gestion";
 import type { Permission } from "@/lib/types";
 
-export type ComptableAccessActionState = { message: string; error: boolean; attempt: number };
-export const EMPTY_COMPTABLE_ACCESS_STATE: ComptableAccessActionState = { message: "", error: false, attempt: 0 };
+export type ComptableAccessActionState = {
+  message: string;
+  error: boolean;
+  attempt: number;
+  /** Only in the answer that creates the account: never readable again. */
+  provisionalPassword?: string;
+};
 
 const value = (data: FormData, key: string) => {
   const found = data.get(key);
@@ -28,7 +33,7 @@ export async function inviteComptableAction(_previous: ComptableAccessActionStat
     });
     if (!result.ok) return { message: result.error, error: true, attempt };
     refresh();
-    return { message: "Accès Comptable créé. Le périmètre et l’export se règlent ci-dessous.", error: false, attempt };
+    return { message: "Accès Comptable créé. Le périmètre et l’export se règlent ci-dessous.", error: false, attempt, provisionalPassword: result.data.provisionalPassword };
   } catch (error) {
     unstable_rethrow(error);
     return { message: "La création de cet accès a échoué.", error: true, attempt };

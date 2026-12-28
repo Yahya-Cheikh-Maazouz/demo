@@ -64,7 +64,7 @@ export async function getAccountingExportRows(input: { office?: string | null; t
   for (let page = 2; page <= first.pageCount; page += 1) {
     rows.push(...comptable.readAccountingRows(user, tenant, selectedOffice(input.office), tab, (input.q ?? "").slice(0, 100), (input.status ?? "tous").slice(0, 40), page, now, input.from ?? null, input.to ?? null, sort).rows);
   }
-  comptable.logAccountingExport(user, tenant, first.scope.selectedOffice, `${input.from ?? "tout"} → ${input.to ?? "tout"}`, "CSV", rows.length, now);
+  comptable.logAccountingExport(user, tenant, first.scope.selectedOffice, `${input.from || "tout"} → ${input.to || "tout"}`, "CSV", rows.length, now);
   return { rows, scope: first.scope, now: now.toISOString() };
 }
 

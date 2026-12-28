@@ -17,7 +17,7 @@ import type { Permission, User } from "@/lib/types";
 type AccountLink = { label: string; href: string; icon: LucideIcon; visible: boolean };
 
 /** Account and workspace navigation in the staff header. */
-export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: User; schoolName: string; schoolInitials: string }) {
+export function StaffAccountMenu({ user, roleLabel, schoolName, schoolInitials }: { user: User; roleLabel: string; schoolName: string; schoolInitials: string }) {
   const name = `${user.firstName} ${user.lastName}`;
   const settingsPermissions: Permission[] = ["identite.gerer", "tarifs.gerer", "regles.gerer", "equipe.gerer", "abonnement.gerer"];
   const settingsLinks: AccountLink[] = [
@@ -42,7 +42,7 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
       >
         <span className="hidden min-w-0 text-right sm:block">
           <span className="block max-w-36 truncate text-sm font-semibold text-ink">{name}</span>
-          <span className="block text-xs text-ink-muted">{user.role === "gerant" ? "Gérant" : "Assistante"}</span>
+          <span className="block text-xs text-ink-muted">{roleLabel}</span>
         </span>
         <Avatar initials={initials(user.firstName, user.lastName)} size="sm" solid />
         <ChevronDown className="hidden size-3.5 shrink-0 text-ink-subtle transition-transform group-open:rotate-180 sm:block" aria-hidden />
@@ -53,7 +53,7 @@ export function StaffAccountMenu({ user, schoolName, schoolInitials }: { user: U
           <Avatar initials={initials(user.firstName, user.lastName)} size="md" solid />
           <span className="min-w-0">
             <span className="block truncate text-sm font-bold text-ink">{name}</span>
-            <span className="block truncate text-xs text-ink-muted">{user.role === "gerant" ? "Gérant" : "Assistante"} · {user.email}</span>
+            <span className="block truncate text-xs text-ink-muted">{roleLabel} · {user.email}</span>
           </span>
         </div>
 
