@@ -168,7 +168,7 @@ export function AccountingRowsTable({ rows, total, page, pageCount, office, tab,
 
 export function AccountingFilterForm({ office, tab, q, status, period, sort, from, to }: { office: string | null; tab: string; q?: string; status?: string; period: string; sort: string; from?: string; to?: string }) {
   return (
-    <form method="get" className="grid gap-2 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-[minmax(12rem,2fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_auto] sm:items-end">
+    <form method="get" className="grid gap-2 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-3 sm:items-end lg:grid-cols-4 2xl:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(10rem,1fr))_auto]">
       <input type="hidden" name="tab" value={tab} />
       {office && <input type="hidden" name="office" value={office} />}
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Référence ou payeur<input name="q" defaultValue={q} placeholder="N° de pièce ou nom autorisé" className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink placeholder:text-ink-subtle" /></label>

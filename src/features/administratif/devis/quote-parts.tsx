@@ -50,12 +50,12 @@ export function QuoteTraining({ doc, quote, titleId }: { doc: ClientBillingDocum
 export function QuoteSchedule({ quote }: { quote: QuoteDetails }) {
   const { split, method, instalments } = quote.payment;
   return (
-    <div>
+    <div className="@container">
       <p className="font-semibold">
         Échéancier prévu : {SPLIT_LABELS[split]}
         {method && `, ${CONTRACT_PAYMENT_METHOD_LABELS[method].toLowerCase()}`}
       </p>
-      <ol className="mt-1 grid grid-cols-2 gap-x-6 gap-y-0.5 tabular-nums">
+      <ol className="mt-1 grid gap-x-6 gap-y-0.5 tabular-nums @sm:grid-cols-2 print:grid-cols-2">
         {instalments.map((i, index) => (
           <li key={index} className="flex justify-between gap-2 border-b border-line py-0.5">
             <span className="text-ink-muted">{shortDay(i.dueDate)}</span>

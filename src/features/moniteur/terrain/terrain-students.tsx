@@ -211,7 +211,7 @@ function StudentRow({ student, next, now, selected, onSelect }: { student: Field
       </span>
       <span className="min-w-0">
         <span className={label}>Prochaine leçon</span>
-        <span className="block truncate text-sm font-semibold text-ink tabular-nums">
+        <span className="block text-sm leading-tight font-semibold text-ink tabular-nums">
           {next ? `${formatRelativeDay(next.start, now)} à ${formatTime(next.start)}` : "Aucune d'ici 7 jours"}
         </span>
       </span>

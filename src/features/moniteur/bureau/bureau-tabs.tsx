@@ -63,12 +63,12 @@ function TabList({ active, counts }: { active: string | null; counts: BureauTabC
           const current = href === active;
           const c = counts && count ? count(counts) : null;
           return (
-            <li key={href} className="min-w-0 xl:flex-1">
+            <li key={href} className="min-w-0 xl:flex-auto">
               <Link
                 href={href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "flex h-full min-h-12 items-center justify-center gap-2 rounded-xl px-2.5 py-1.5 text-center text-sm leading-tight font-semibold transition-colors sm:px-3.5 xl:whitespace-nowrap",
+                  "flex h-full min-h-12 items-center justify-center gap-1.5 rounded-xl px-1 py-1.5 text-center text-sm leading-tight font-semibold transition-colors sm:gap-2 sm:px-3.5 xl:whitespace-nowrap",
                   current ? "bg-brand-soft text-brand" : "text-ink-muted hover:bg-subtle hover:text-ink",
                 )}
               >

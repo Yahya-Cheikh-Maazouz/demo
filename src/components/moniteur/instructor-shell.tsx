@@ -144,7 +144,7 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-20 bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
           {/* From `md` the header spans the tablet: the sync badge, « Dernière synchro » and « File d'attente (N) » need the room. */}
           <div className="mx-auto flex h-16 max-w-2xl items-center justify-between gap-3 px-(--page-padding) md:max-w-none lg:h-20 lg:pointer-fine:h-14">
-            <div className="min-w-0 xl:hidden lg:group-has-[[data-bureau]]/shell:hidden">
+            <div className="min-w-0 max-sm:[&_a>span:last-child]:sr-only xl:hidden lg:group-has-[[data-bureau]]/shell:hidden">
               <Suspense fallback={<TenantBrandSkeleton />}>
                 <TenantBrand href="/moniteur" />
               </Suspense>

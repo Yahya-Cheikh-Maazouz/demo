@@ -240,7 +240,7 @@ export function StudentForm({
                     <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg max-sm:size-7", on ? "bg-brand text-on-brand" : "bg-brand-soft text-brand")}><Icon className="size-4" aria-hidden /></span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("block text-sm leading-5 font-semibold", on ? "text-brand-strong" : "text-ink")}>{s.label}</span>
-                      <span className={cn("block truncate text-xs max-sm:hidden", todo ? (todo.tone === "danger" ? "text-danger" : "text-warning") : "text-ink-muted")}>{todo?.text ?? subtitle}</span>
+                      <span className={cn("block text-xs leading-4 max-sm:hidden", todo ? (todo.tone === "danger" ? "text-danger" : "text-warning") : "text-ink-muted")}>{todo?.text ?? subtitle}</span>
                     </span>
                     {missing && (todo
                       ? <CircleAlert className={cn("size-4 shrink-0", todo.tone === "danger" ? "text-danger" : "text-warning")} role="img" aria-label={todo.text} />
@@ -287,7 +287,7 @@ export function StudentForm({
                       : <span className="flex size-14 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-surface text-brand shadow-sm"><Camera className="size-6" aria-hidden /></span>}
                     <span className="min-w-0">
                       <span className="block text-sm font-bold text-ink">{shownPhoto ? "Changer la photo de l’élève" : "Ajouter la photo de l’élève"}</span>
-                      <span className="block truncate text-[13px] text-ink-muted">{photo?.file?.name ?? "Facultative · JPG, PNG ou WebP · 600 Ko maximum"}</span>
+                      <span className={cn("block text-[13px] text-ink-muted", photo?.file && "truncate")}>{photo?.file?.name ?? "Facultative · JPG, PNG ou WebP · 600 Ko maximum"}</span>
                     </span>
                   </label>
                   {shownPhoto && <button type="button" onClick={() => { setPhoto(photoUrl ? { file: null, url: null } : null); setPhotoProblem(null); }} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">Retirer</button>}

@@ -82,7 +82,7 @@ export function CallButton({
   if (!call) return null;
   const name = `${student.firstName} ${student.lastName}`;
   return (
-    <a href={telHref(call.phone)} className={buttonStyles({ variant, className: cn(TOUCH, className) })}>
+    <a href={telHref(call.phone)} className={buttonStyles({ variant, className: cn(TOUCH, "leading-tight whitespace-normal!", className) })}>
       <Phone className="size-5" aria-hidden />
       {call.guardianName ? "Appeler le parent" : "Appeler"}
       <span className="sr-only">{call.guardianName ? `, représentant légal : ${call.guardianName}, pour ${name}` : ` ${name}`}</span>

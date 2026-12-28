@@ -55,7 +55,7 @@ export function InPersonSignatureForm({ contractId, signer, last, amendmentId = 
       <p id={hintId} className="text-[13px] text-ink-subtle">
         {draft.ready ? "Signature prête : l'heure est donnée par le serveur." : "Tracez la signature et cochez « Lu et approuvé » pour valider."}
       </p>
-      <SubmitButton fullWidth disabled={!draft.ready} aria-describedby={hintId} icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+      <SubmitButton fullWidth className="h-auto! whitespace-normal!" disabled={!draft.ready} aria-describedby={hintId} icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
         {last ? "Signer, horodater et sceller" : SIGN_LABELS[signer.role]}
       </SubmitButton>
     </form>

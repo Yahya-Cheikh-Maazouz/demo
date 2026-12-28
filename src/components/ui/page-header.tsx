@@ -22,7 +22,7 @@ export function PageHeader({
         <h1 data-bar-title="" className="text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-ink sm:text-4xl staff:lg:text-[1.5rem]">{title}</h1>
         {description && <p className="mt-2 text-base text-ink-muted staff:lg:mt-1 staff:lg:text-sm">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2 sm:max-w-[65%] sm:shrink-0">{actions}</div>}
     </div>
   );
 }

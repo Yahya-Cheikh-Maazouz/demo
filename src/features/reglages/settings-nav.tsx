@@ -55,7 +55,7 @@ export async function SettingsNav({ active }: { active: SettingsSection }) {
                 <span className={cn("flex size-8 shrink-0 max-sm:size-7 items-center justify-center rounded-lg", current ? "bg-brand text-on-brand" : "bg-brand-soft text-brand")}><Icon className="size-4" aria-hidden /></span>
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-sm leading-5 font-semibold", current ? "text-brand-strong" : "text-ink")}>{title}</span>
-                  <span className={cn("block truncate text-xs max-sm:hidden", missing[section] ? "text-warning" : "text-ink-muted")}>{missing[section] ?? subtitle}</span>
+                  <span className={cn("block text-xs leading-4 max-sm:hidden", missing[section] ? "text-warning" : "text-ink-muted")}>{missing[section] ?? subtitle}</span>
                 </span>
                 {missing[section]
                   ? <CircleAlert className="size-4 shrink-0 text-warning" role="img" aria-label={missing[section]} />

@@ -209,7 +209,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
                 <span aria-hidden className="rounded-lg bg-ink px-2 py-1 text-xs font-extrabold text-surface">
                   {c.code}
                 </span>
-                <h3 id={headingId} className="min-w-0 flex-1 font-bold text-ink">
+                <h3 id={headingId} className="min-w-36 flex-1 font-bold text-ink">
                   <span className="sr-only">{c.code} : </span>
                   {c.title}
                 </h3>

@@ -157,7 +157,7 @@ function TabBarItems({ active, pending, menu }: { active: string | null; pending
               // The visible word comes first (WCAG 2.5.3): "Indispos : indisponibilités".
               aria-label={short !== label || count > 0 ? `${short}${short !== label ? ` : ${label.toLowerCase()}` : ""}${countLabel(count)}` : undefined}
               className={cn(
-                "flex min-h-16 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold transition-colors",
+                "flex min-h-16 flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold whitespace-nowrap max-[379px]:text-[10px] transition-colors",
                 current ? "text-brand" : "text-ink-subtle hover:text-ink",
               )}
             >

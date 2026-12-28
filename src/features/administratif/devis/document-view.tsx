@@ -135,8 +135,9 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
 
       <h2 className="mt-5 text-lg font-bold tracking-[-0.01em]">{doc.title}</h2>
 
-      {/* Phone: one card per line. The table takes over from `sm`, and always on paper. */}
-      <ul aria-label={`Lignes ${isQuote ? "du devis" : doc.kind === "avoir" ? "de l'avoir" : "de la facture"}`} className="mt-4 space-y-2 sm:hidden print:hidden">
+      {/* Narrow document (phone, « Signer sur place »): one card per line. The table takes over when it fits, and always on paper. */}
+      <div className="@container">
+      <ul aria-label={`Lignes ${isQuote ? "du devis" : doc.kind === "avoir" ? "de l'avoir" : "de la facture"}`} className="mt-4 space-y-2 @xl:hidden print:hidden">
         {doc.lines.map((line, i) => (
           <li key={i} className="rounded-2xl border border-line p-3.5 text-sm">
             <div className="flex items-start justify-between gap-3">
@@ -156,7 +157,7 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
         ))}
       </ul>
 
-      <div className="mt-4 hidden overflow-x-auto sm:block print:block print:overflow-visible">
+      <div className="mt-4 hidden overflow-x-auto @xl:block print:block print:overflow-visible">
         <table className="w-full text-sm">
           <caption className="sr-only">
             Lignes {isQuote ? "du devis" : doc.kind === "avoir" ? "de l'avoir" : "de la facture"} {doc.number}
@@ -214,7 +215,7 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
         </table>
       </div>
 
-      <div className="mt-6 grid gap-6 sm:grid-cols-[minmax(0,1fr)_17rem] print:mt-4 print:break-inside-avoid print:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="mt-6 grid gap-6 @xl:grid-cols-[minmax(0,1fr)_17rem] print:mt-4 print:break-inside-avoid print:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="space-y-2 text-sm">
           <p>
             <span className="text-ink-muted">Statut : </span>
@@ -241,6 +242,7 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
           {exempt && <p className="text-ink-muted">TVA non applicable, article 293 B du Code général des impôts.</p>}
         </div>
         <TotalsSummary totals={doc.totals} />
+      </div>
       </div>
 
       {isQuote && <QuoteAcceptance doc={doc} titleId={titleId} />}

@@ -88,10 +88,10 @@ function FormulaShortcuts({ label, formulas }: { label: string; formulas: Billin
     <ul aria-label={label} className="flex flex-wrap gap-1.5">
       {formulas.map((f) => (
         <li key={f.id}>
-          <Link href={newQuoteHref({ formule: f.id })} className="az-btn border border-line-strong bg-surface text-ink hover:border-brand hover:bg-brand-soft hover:text-brand">
+          <Link href={newQuoteHref({ formule: f.id })} className="az-btn border border-line-strong bg-surface text-ink hover:border-brand hover:bg-brand-soft hover:text-brand max-sm:h-auto! max-sm:whitespace-normal!">
             <FilePlus2 className="size-4 text-brand" aria-hidden />
             {f.name}
-            <span className="font-normal text-ink-muted tabular-nums">{formatCurrency(toEuros(f.totalTtc))}</span>
+            <span className="font-normal whitespace-nowrap text-ink-muted tabular-nums">{formatCurrency(toEuros(f.totalTtc))}</span>
           </Link>
         </li>
       ))}
@@ -271,13 +271,15 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
                       {doc.client.name}
                     </Link>
                   </p>
-                  <p className="text-sm text-ink-muted sm:truncate">
-                    <span className="block truncate sm:inline">{doc.title}</span>
-                    <span className="hidden sm:inline"> · </span>
-                    <span className="tabular-nums">{doc.number}</span>
-                    {doc.status === "a_signer" && (doc.signers?.length ?? 0) > 1 && ` · ${doc.signers!.filter((s) => s.signature).length}/${doc.signers!.length} signatures`}
-                    {doc.quote?.funding === "cpf" && (doc.cpfValidated ? " · CPF validé" : " · CPF à valider")}
-                  </p>
+                  {/* The reference is never cut: it goes under the title when both do not fit. */}
+                  <div className="text-sm text-ink-muted sm:flex sm:flex-wrap sm:gap-x-2">
+                    <p className="max-w-full truncate">{doc.title}</p>
+                    <p>
+                      <span className="tabular-nums">{doc.number}</span>
+                      {doc.status === "a_signer" && (doc.signers?.length ?? 0) > 1 && ` · ${doc.signers!.filter((s) => s.signature).length}/${doc.signers!.length} signatures`}
+                      {doc.quote?.funding === "cpf" && (doc.cpfValidated ? " · CPF validé" : " · CPF à valider")}
+                    </p>
+                  </div>
                 </div>
                 {/* Phone: amount and status under the text, the "…" menu top right. From `sm`, one row. */}
                 <div className="col-start-1 row-start-2 flex items-center gap-3 sm:col-start-2 sm:row-start-1">

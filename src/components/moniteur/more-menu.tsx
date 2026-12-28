@@ -15,7 +15,7 @@ export function MoreMenu({ pending, agencyPhone }: { pending: number; agencyPhon
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="flex min-h-16 w-full flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold text-ink-subtle transition-colors hover:text-ink"
+        className="flex min-h-16 w-full flex-col items-center justify-center gap-1 pt-2 pb-1.5 text-[11px] font-semibold whitespace-nowrap max-[379px]:text-[10px] text-ink-subtle transition-colors hover:text-ink"
       >
         <span className="flex h-8 w-full max-w-14 items-center justify-center rounded-full">
           <Ellipsis className="size-[22px]" aria-hidden />

@@ -80,7 +80,8 @@ export function SidebarFrame({ brand, nav, user, breakpoint = FROM_LG, iconRail 
             </button>
             <div className="min-w-0 group-data-[collapsed]/sidebar:hidden">{brand}</div>
           </div>
-          <nav aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2">
+          {/* Keyed: a streamed nav would hydrate reduced over its expanded HTML and keep the labels in sight. */}
+          <nav key={String(reduced)} aria-label="Navigation principale" className="group-data-[collapsed]/sidebar:px-2 flex min-h-0 flex-1 flex-col overflow-hidden px-3 py-2">
             {nav}
           </nav>
           <div className={cn("border-t border-line p-3", mode === "rail" && "flex justify-center p-2")}>

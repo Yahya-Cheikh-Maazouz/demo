@@ -30,7 +30,7 @@ export function PlatformBrand({ subtitle, href, size = "md", tone = "light", cla
           className={cn(
             "block truncate font-bold",
             tone === "dark" ? "text-white" : "text-ink",
-            size === "lg" ? "text-lg" : "text-sm",
+            size === "lg" ? "text-lg" : "text-[13px] tracking-tight",
           )}
         >
           Plateforme auto-école

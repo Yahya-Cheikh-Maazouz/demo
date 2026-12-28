@@ -171,8 +171,8 @@ function TimeGrid({ props, days }: { props: PersonalCalendarProps; days: string[
   const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
   const hours = Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, index) => range.start + index * 60);
   const halfHours = Array.from({ length: (range.end - range.start) / 30 }, (_, index) => range.start + index * 30);
-  const minimumColumn = props.query.view === "jour" ? "16rem" : "10.75rem";
-  const minimumWidth = 64 + days.length * (props.query.view === "jour" ? 256 : 172);
+  const minimumColumn = props.query.view === "jour" ? "16rem" : "9.5rem";
+  const minimumWidth = 64 + days.length * (props.query.view === "jour" ? 256 : 152);
   const gridStyle = { gridTemplateColumns: `4rem repeat(${days.length}, minmax(${minimumColumn}, 1fr))`, minWidth: `${minimumWidth}px` };
   return (
     <div role="region" aria-label="Grille horaire, heure de Paris" className="overflow-x-auto rounded-xl border border-line bg-surface">
