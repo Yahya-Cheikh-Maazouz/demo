@@ -9,7 +9,7 @@ import { SchoolGridDetail, SchoolGridReport } from "./grid/school-grid-report";
 import { criterionNumber, rangeLabel } from "./meta";
 
 const sectionTitle = "text-xs font-bold tracking-[0.14em] text-ink-subtle uppercase";
-const heading = "text-xl font-extrabold tracking-[-0.02em]";
+const heading = "break-after-avoid text-xl font-extrabold tracking-[-0.02em]";
 const cell = "py-2.5 pr-3 pl-3";
 const footCell = "py-3 pr-3 pl-3";
 
@@ -252,13 +252,13 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
         </section>
       )}
 
-      <section aria-labelledby="fiche-validation" className="mt-8 break-inside-avoid">
+      <section aria-labelledby="fiche-validation" className="mt-8">
         <h2 id="fiche-validation" className={heading}>
           Grille d&apos;évaluation de l&apos;auto-école
         </h2>
         {validation ? (
           <>
-            <p className="mt-2 text-sm">
+            <p className="mt-2 break-after-avoid text-sm">
               <span className="font-semibold">
                 {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}
               </span>
@@ -325,7 +325,7 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
       </p>
 
       {validation && (
-        <section aria-labelledby="fiche-grille" className="mt-10 print:break-before-page">
+        <section aria-labelledby="fiche-grille" className="mt-10 print:mt-6">
           <h2 id="fiche-grille" className={heading}>
             Annexe · Détail de la grille
           </h2>
@@ -337,7 +337,7 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
 
       {bilan.answers.length > 0 && <AnswersAnnex bilan={bilan} />}
 
-      <footer className="mt-10 border-t border-line pt-5 text-center text-xs leading-5 text-ink-subtle print:break-inside-avoid">
+      <footer className="mt-10 border-t print:mt-6 border-line pt-5 text-center text-xs leading-5 text-ink-subtle print:break-inside-avoid">
         {school.certifications.length > 0 && (
           <ul aria-label="Labels et certifications" className="mb-4 flex flex-wrap items-center justify-center gap-2">
             {school.certifications.map((c) =>
@@ -369,18 +369,18 @@ export function BilanDocument({ bilan, schoolName, initials }: BilanDocumentProp
   );
 }
 
-/** « Réponses de l'élève »: each criterion of the path with the level chosen, on its own page(s) in print. */
+/** « Réponses de l'élève »: each criterion of the path with the level chosen. */
 function AnswersAnnex({ bilan }: { bilan: EvaluationBilan }) {
   const byCriterion = new Map(bilan.answers.map((answer) => [answer.criterionId, answer]));
   const maxLevel = Math.max(0, ...bilan.levels.map((level) => level.points));
   return (
-    <section aria-labelledby="fiche-reponses" className="mt-10 print:break-before-page">
+    <section aria-labelledby="fiche-reponses" className="mt-10 print:mt-6">
       <h2 id="fiche-reponses" className={heading}>
         Annexe · Réponses de l&apos;élève
       </h2>
-      <p className="mt-1 text-sm text-ink-muted">Auto-évaluation en ligne, réponses verrouillées à l&apos;envoi du questionnaire.</p>
+      <p className="mt-1 break-after-avoid text-sm text-ink-muted">Auto-évaluation en ligne, réponses verrouillées à l&apos;envoi du questionnaire.</p>
       {bilan.steps.map((step, index) => (
-        <table key={step.id} className="mt-5 w-full text-sm">
+        <table key={step.id} className="mt-5 w-full break-inside-avoid text-sm">
           <caption className="pb-2 text-left font-bold">
             Étape {index + 1} · {step.stepTitle}
             {!step.scored && <span className="font-normal text-ink-muted"> (hors score)</span>}

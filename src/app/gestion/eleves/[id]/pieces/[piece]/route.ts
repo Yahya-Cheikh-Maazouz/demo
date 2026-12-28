@@ -1,6 +1,7 @@
 // The file of one document of a student (supporting document, contract or amendment).
 // POST: a new version, as multipart (« file », « version », « replaces »). A route and not a Server
-// Action, for the progress and the cancelling. GET: ?version=, else the one in force, as a download.
+// Action, for the progress and the cancelling. GET: ?version=, else the one in force, as a download;
+// ?partie=annexe: the evaluation sheet annexed to the contract, in its own file.
 // The rights are checked by the API at every call.
 
 import { unstable_rethrow } from "next/navigation";
@@ -48,15 +49,17 @@ export async function POST(request: Request, { params }: Context) {
 
 export async function GET(request: Request, { params }: Context) {
   const { id, piece } = await params;
+  const search = new URL(request.url).searchParams;
+  const annex = search.get("partie") === "annexe";
   let answer: Awaited<ReturnType<typeof openStudentFile>>;
   try {
-    answer = await openStudentFile(id, piece, new URL(request.url).searchParams.get("version"));
+    answer = await openStudentFile(id, piece, search.get("version"));
   } catch (error) {
     unstable_rethrow(error);
     return text(403, "Vous n'avez pas accès à ce document.");
   }
   if (!answer) return text(404, "Aucun fichier pour ce document.");
-  if (answer.kind === "contract") return (await contractPdfResponse(answer.detail, answer.amendmentReference)) ?? text(404, "Cet avenant est encore en préparation : aucun document à télécharger.");
+  if (answer.kind === "contract") return (await contractPdfResponse(answer.detail, answer.amendmentReference, annex)) ?? text(404, answer.amendmentReference ? "Cet avenant est encore en préparation : aucun document à télécharger." : "Aucune fiche d'évaluation n'est annexée à ce contrat.");
   const { version, bytes, label } = answer;
   if (!bytes) return missingContentPdf(label, version);
   const plain = version.fileName.normalize("NFD").replace(/[^\x20-\x7e]|["\\%]/g, "") || `document.${version.kind}`;

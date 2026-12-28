@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-type PrintButtonProps = { fileName: string; label?: string; printScope?: "amendments" } & Pick<ComponentProps<typeof Button>, "className" | "variant" | "icon">;
+type PrintButtonProps = { fileName: string; label?: string; printScope?: "annex" | "amendments" } & Pick<ComponentProps<typeof Button>, "className" | "variant" | "icon">;
 
 /**
  * Opens the print dialog, where "Enregistrer au format PDF" saves the document.

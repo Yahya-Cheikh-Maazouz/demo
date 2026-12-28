@@ -3,12 +3,13 @@
 // sealed with its fingerprint, formula, total and avenants. Needs "contrats.gerer" (nothing
 // otherwise). Reads the session: render it inside <Suspense> (StudentContractCardSkeleton).
 
-import { CircleCheck, Clock, Eye, FilePen, FileSignature, Fingerprint, PenLine } from "lucide-react";
+import { CircleCheck, Clock, Download, Eye, FilePen, FileSignature, Fingerprint, PenLine } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { FileActions, FormerFiles } from "@/features/eleves/file-actions";
+import { compact } from "@/features/relances/compact";
 import { getContract } from "@/lib/api/contrats";
 import { getStaffUser } from "@/lib/api/gestion";
 import { getJoinedCopies } from "@/lib/api/student-files";
@@ -31,7 +32,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
   const detail = summary.contractId ? await getContract(summary.contractId) : null;
   const contract = detail?.contract ?? null;
   const copies = contract ? await getJoinedCopies(studentId, [contract.id, ...contract.amendments.map((a) => a.id)]) : {};
-  const files = (id: string, label: string, status: ContractStatus, ready?: boolean) => <PaperFiles ready={ready} studentId={studentId} id={id} label={label} status={status} copies={copies[id] ?? []} canSend={can(user, "eleves.gerer") && !archived && !readOnly} />;
+  const files = (id: string, label: string, status: ContractStatus, ready?: boolean, annex?: boolean) => <PaperFiles ready={ready} annex={annex} studentId={studentId} id={id} label={label} status={status} copies={copies[id] ?? []} canSend={can(user, "eleves.gerer") && !archived && !readOnly} />;
 
   return (
     <Card id={CONTRACT_CARD_ANCHOR} className="scroll-mt-24 rounded-2xl">
@@ -161,7 +162,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
             </div>
           </>
         ) : null}
-        {contract && files(contract.id, `Contrat ${contract.reference}`, contract.status)}
+        {contract && files(contract.id, `Contrat ${contract.reference}`, contract.status, true, contract.evaluationSheet !== null)}
       </CardBody>
     </Card>
   );
@@ -175,7 +176,7 @@ const LOCKED: Record<ContractStatus, string | null> = {
 };
 
 /** The document as recorded, and the paper copies joined to it: a copy never changes the document nor its status. */
-function PaperFiles({ studentId, id, label, status, copies, canSend, ready = true }: { studentId: string; id: string; label: string; status: ContractStatus; copies: PieceVersion[]; canSend: boolean; ready?: boolean }) {
+function PaperFiles({ studentId, id, label, status, copies, canSend, ready = true, annex = false }: { studentId: string; id: string; label: string; status: ContractStatus; copies: PieceVersion[]; canSend: boolean; ready?: boolean; annex?: boolean }) {
   return (
     <div className="basis-full">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -183,6 +184,11 @@ function PaperFiles({ studentId, id, label, status, copies, canSend, ready = tru
           studentId={studentId} documentId={id} label={label} current={copies[0]?.id ?? null} locked={canSend ? LOCKED[status] : undefined}
           download={ready ? { href: studentFileHref(studentId, id), name: `${label}.pdf` } : null} why="Avenant en préparation : aucun document à télécharger."
         />
+        {annex && (
+          <a href={`${studentFileHref(studentId, id)}?partie=annexe`} download aria-label={`Télécharger l'annexe d'évaluation : ${label}`} className={compact()}>
+            <Download className="size-3.5" aria-hidden />Annexe d&apos;évaluation
+          </a>
+        )}
       </div>
       <FormerFiles studentId={studentId} documentId={id} files={copies} title="Exemplaires joints" />
     </div>

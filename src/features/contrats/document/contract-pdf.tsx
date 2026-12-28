@@ -3,7 +3,7 @@
 // Server only.
 
 import { Document, Image, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { DrawingPdf } from "@/features/eleves/lesson-report-pdf";
 import { bilanFileProps, BilanPages } from "@/features/evaluation/bilan-pdf";
 import { getSchoolLogo } from "@/lib/api/ecole";
@@ -37,12 +37,17 @@ function Table({ widths, rows, head, right = [] }: { widths: number[]; rows: str
   );
 }
 
+/** Two facts a line, as on screen: the contract holds on two pages. A last one alone takes the whole line. */
 const Facts = ({ rows }: { rows: DocumentRow[] }) => (
   <View style={table}>
-    {rows.map((r, i) => (
+    {rows.map((_, i) => i % 2 === 1 ? null : (
       <View key={i} style={row} wrap={false}>
-        <Text style={[cell, { width: "26%", backgroundColor: LABEL, fontWeight: 700 }]}>{r.label}</Text>
-        <Text style={[cell, { width: "74%", fontWeight: r.emphasis ? 700 : 400 }]}>{r.lines.join("\n") || "—"}</Text>
+        {rows.slice(i, i + 2).map((r, j, pair) => (
+          <Fragment key={j}>
+            <Text style={[cell, { width: "17%", backgroundColor: LABEL, fontWeight: 700 }]}>{r.label}</Text>
+            <Text style={[cell, { width: pair.length === 2 ? "33%" : "83%", fontWeight: r.emphasis ? 700 : 400 }]}>{r.lines.join("\n") || "—"}</Text>
+          </Fragment>
+        ))}
       </View>
     ))}
   </View>
@@ -73,7 +78,7 @@ const Totals = ({ rows }: { rows: DocumentTotalRow[] }) => rows.length === 0 ? n
   </View>
 );
 const Schedule = ({ rows }: { rows: DocumentInstalmentRow[] }) => rows.length === 0 ? <P>Échéancier à définir.</P> : (
-  <Table head widths={[13, 22, 20, 45]} rows={[["Échéance", "Statut", "Montant", "Date / mode"], ...rows.map((r) => [r.instalment, r.status, r.amount, r.lines.join("\n")])]} />
+  <Table head widths={[11, 17, 17, 55]} rows={[["Échéance", "Statut", "Montant", "Date / mode"], ...rows.map((r) => [r.instalment, r.status, r.amount, r.lines.join("\n")])]} />
 );
 
 const Signatures = ({ columns }: { columns: DocumentSignatureColumn[] }) => (
@@ -112,7 +117,7 @@ const Numbers = ({ title }: { title: string }) => <Text style={s.pageNumber} fix
 
 function ContractPages({ model: m, watermark, logo }: { model: ContractDocumentModel; watermark: string | null; logo: Picture | null }) {
   return (
-    <Page size="A4" style={s.page}>
+    <Page size="A4" style={[s.page, { fontSize: 8, paddingTop: 28, paddingBottom: 40 }]}>
       {watermark ? <Watermark text={watermark} /> : null}
       <View style={{ borderBottom: `1.5pt solid ${HEAD}`, paddingBottom: 5 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
@@ -187,8 +192,8 @@ function AmendmentPage({ amendment: a, contract }: { amendment: DocumentAmendmen
   );
 }
 
-/** The contract with its annex, or one amendment alone (by reference). Null: that amendment has no document yet. */
-export async function contractPdfResponse(detail: ContractDetail, amendmentReference: string | null): Promise<Response | null> {
+/** The contract alone, its annex (`annex`) or one amendment (by reference). Null: no such annex, or an amendment with no document yet. */
+export async function contractPdfResponse(detail: ContractDetail, amendmentReference: string | null, annex = false): Promise<Response | null> {
   const model = buildContractDocument(detail.contract, detail.now);
   const { reference } = model.summary;
   if (amendmentReference) {
@@ -196,11 +201,15 @@ export async function contractPdfResponse(detail: ContractDetail, amendmentRefer
     if (!amendment) return null;
     return pdfFile(await renderToBuffer(<Document title={amendment.title} author={model.summary.establishment[0]} language="fr"><AmendmentPage amendment={amendment} contract={reference} /></Document>), `Avenant ${amendment.reference}`);
   }
-  const [logo, annex] = await Promise.all([getSchoolLogo(), model.annex ? bilanFileProps(model.annex.sheet) : null]);
+  if (annex) {
+    if (!model.annex) return null;
+    const sheet = await bilanFileProps(model.annex.sheet);
+    return pdfFile(await renderToBuffer(<Document title={`${contractFileName(reference)} - annexe`} author={model.summary.establishment[0]} language="fr"><BilanPages {...sheet} /></Document>), `${contractFileName(reference)} - annexe évaluation`);
+  }
+  const logo = await getSchoolLogo();
   const file = await renderToBuffer(
     <Document title={contractFileName(reference)} author={model.summary.establishment[0]} language="fr">
       <ContractPages model={model} watermark={model.watermark} logo={pictureOf(logo)} />
-      {annex ? <BilanPages {...annex} /> : null}
     </Document>,
   );
   return pdfFile(file, contractFileName(reference));

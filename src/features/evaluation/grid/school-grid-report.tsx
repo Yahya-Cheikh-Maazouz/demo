@@ -42,7 +42,7 @@ export function SchoolGridReport({ result, planned, className }: ReportProps) {
   const { qcm } = result;
   return (
     <div className={cn("@container space-y-5 text-ink", className)}>
-      <div className="flex flex-col items-center gap-5 @xl:flex-row print:flex-row">
+      <div className="flex break-inside-avoid flex-col items-center gap-5 @xl:flex-row print:flex-row">
         <div className="relative size-32 shrink-0">
           <svg viewBox="0 0 120 120" className="size-full -rotate-90 [print-color-adjust:exact]" aria-hidden>
             <circle cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="10" className="stroke-line" />
@@ -138,7 +138,7 @@ export function SchoolGridReport({ result, planned, className }: ReportProps) {
   );
 }
 
-const cell = "py-2 pr-3 align-top";
+const cell = "py-2 pr-3 align-top print:py-1.5";
 
 function Rows({ rows }: { rows: Array<[string, string]> }) {
   return (
@@ -192,10 +192,10 @@ export function experienceRows(e: SchoolGrid["experience"]): Array<[string, stri
 /** The locked grid, domain by domain: information, notes with their descriptor, QCM answers, free texts. */
 export function SchoolGridDetail({ grid, automatic }: { grid: SchoolGrid; automatic: boolean }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print:space-y-4">
       {GRID_DOMAINS.map((domain) => (
-        <section key={domain.id} aria-labelledby={`grille-${domain.id}`} className="break-inside-avoid">
-          <h3 id={`grille-${domain.id}`} className="font-bold">
+        <section key={domain.id} aria-labelledby={`grille-${domain.id}`} className={domain.id === "theorie" ? undefined : "break-inside-avoid"}>
+          <h3 id={`grille-${domain.id}`} className="break-after-avoid font-bold">
             {domain.number}. {domain.label}
           </h3>
           {domain.id === "general" && <Rows rows={generalRows(grid.general)} />}
@@ -213,7 +213,7 @@ export function SchoolGridDetail({ grid, automatic }: { grid: SchoolGrid; automa
                 {qcmFor(automatic).map((q) => {
                   const right = grid.qcm[q.id] === q.answer;
                   return (
-                    <tr key={q.id}>
+                    <tr key={q.id} className="break-inside-avoid">
                       <th scope="row" className={cn(cell, "text-left font-normal")}>
                         {q.number}. {q.question}
                       </th>
@@ -231,7 +231,7 @@ export function SchoolGridDetail({ grid, automatic }: { grid: SchoolGrid; automa
                 const score = grid.scores[item.id];
                 const descriptor = (domain.id === "experience" ? EXPERIENCE_DESCRIPTORS : GRID_DESCRIPTORS)[score];
                 return (
-                  <li key={item.id} className="flex items-baseline justify-between gap-4 py-2">
+                  <li key={item.id} className="flex items-baseline justify-between gap-4 py-2 print:py-1.5">
                     <span className="min-w-0">
                       {item.label}
                       <span className="block text-xs text-ink-muted">{descriptor}</span>

@@ -6,7 +6,6 @@
 import { ArrowDown, CircleCheck, Clock, FilePen, Lock } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
-import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { buildContractDocument } from "@/lib/contract-document";
@@ -14,6 +13,7 @@ import { MOCK_SIGNATURE_CODE } from "@/lib/contract-rules";
 import { formatDate, formatTime } from "@/lib/format";
 import type { ClientContract } from "@/lib/types";
 import { ContractDocument, ContractDocumentSkeleton } from "./contract-document";
+import { ContractDownloads } from "./contract-page";
 import { contractFileName, pendingAmendmentOf, SIGNATURE_ANCHOR } from "./meta";
 import { RemoteSignaturePanel } from "./remote-signature";
 
@@ -93,16 +93,7 @@ export function ClientContractView({ contract, nowIso, child, print }: ClientCon
     <>
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-wrap gap-2">
-          <PrintButton fileName={fileName} label="Télécharger le contrat" className="w-full sm:w-auto" />
-          {contract.amendments.length > 0 && (
-            <PrintButton
-              fileName={`${fileName} - avenants`}
-              label={`Télécharger les avenants (${contract.amendments.length})`}
-              printScope="amendments"
-              className="w-full sm:w-auto"
-              variant="secondary"
-            />
-          )}
+          <ContractDownloads contract={contract} />
         </div>
         <Notice contract={contract} child={child} />
       </div>

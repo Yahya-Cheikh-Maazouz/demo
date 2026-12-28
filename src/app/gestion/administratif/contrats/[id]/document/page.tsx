@@ -6,11 +6,10 @@ import { Ban, FilePen, FilePlus2, PenLine, ShieldAlert, UserRound } from "lucide
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
-import { PrintButton } from "@/components/ui/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { ContractDocument, ContractDocumentSkeleton } from "@/features/contrats/document/contract-document";
-import { ContractBackLink, ContractPage } from "@/features/contrats/document/contract-page";
+import { ContractBackLink, ContractDownloads, ContractPage } from "@/features/contrats/document/contract-page";
 import { contractFileName } from "@/features/contrats/document/meta";
 import { CONTRACT_ID_PATTERN, CONTRACTS_PATH, contractAmendmentHref, contractHref, rubricAnchor } from "@/features/contrats/meta";
 import { getContract } from "@/lib/api/contrats";
@@ -117,16 +116,7 @@ async function Toolbar({ id, print }: { id: Promise<string>; print: Promise<bool
       <ContractBackLink href={contractHref(contract.id)}>Contrat {contract.reference}</ContractBackLink>
       <div className="mb-6 space-y-4 print:hidden">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <PrintButton fileName={fileName} label="Télécharger le contrat" className="w-full sm:w-auto" />
-          {contract.amendments.length > 0 && (
-            <PrintButton
-              fileName={`${fileName} - avenants`}
-              label={`Télécharger les avenants (${contract.amendments.length})`}
-              printScope="amendments"
-              className="w-full sm:w-auto"
-              variant="secondary"
-            />
-          )}
+          <ContractDownloads contract={contract} />
           {contract.status === "signe_verrouille" && pending && (
             <ButtonLink href={contractAmendmentHref(contract.id)} variant="secondary" icon={<FilePen className="size-4" aria-hidden />}>
               Reprendre l&apos;avenant {pending.reference.split("-").at(-1)}

@@ -583,7 +583,7 @@ export function ContractDocument({ model, status, links, className }: { model: C
       </article>
 
       {model.annex && (
-        <section aria-label="Annexe : fiche d'évaluation de départ" data-print-scope="contract" className="print:break-before-page">
+        <section aria-label="Annexe : fiche d'évaluation de départ" data-print-scope="annex">
           <BilanDocument bilan={model.annex.sheet} schoolName={model.annex.schoolName} initials={initials(...schoolWords(model.annex.schoolName))} />
         </section>
       )}

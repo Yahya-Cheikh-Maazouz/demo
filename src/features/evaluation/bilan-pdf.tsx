@@ -309,8 +309,8 @@ function SchoolGrid({ validation, brand }: { validation: EvaluationValidation; b
 function GridAnnex({ validation }: { validation: EvaluationValidation }) {
   const { grid, result } = validation;
   return (
-    <View break>
-      <Text style={s.h2}>Annexe · Détail de la grille</Text>
+    <View style={s.section}>
+      <Text style={s.h2} minPresenceAhead={60}>Annexe · Détail de la grille</Text>
       {GRID_DOMAINS.map((domain) => (
         <View key={domain.id} style={{ marginTop: 10 }} wrap={false}>
           <Text style={[s.bold, { fontSize: 10 }]}>
@@ -364,8 +364,8 @@ function AnswersAnnex({ bilan }: { bilan: EvaluationBilan }) {
   const byCriterion = new Map(bilan.answers.map((answer) => [answer.criterionId, answer]));
   const maxLevel = Math.max(0, ...bilan.levels.map((level) => level.points));
   return (
-    <View break>
-      <Text style={s.h2}>Annexe · Réponses de l&apos;élève</Text>
+    <View style={s.section}>
+      <Text style={s.h2} minPresenceAhead={60}>Annexe · Réponses de l&apos;élève</Text>
       <Text style={s.muted}>Auto-évaluation en ligne, réponses verrouillées à l&apos;envoi du questionnaire.</Text>
       {bilan.steps.map((step, index) => (
         <View key={step.id} style={{ marginTop: 10 }} wrap={false}>

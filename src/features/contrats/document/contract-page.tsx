@@ -4,7 +4,9 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { BackLink } from "@/components/ui/back-link";
-import { CONTRACT_PRINT_CSS } from "./meta";
+import { PrintButton } from "@/components/ui/print-button";
+import type { ClientContract, TrainingContract } from "@/lib/types";
+import { CONTRACT_PRINT_CSS, contractFileName } from "./meta";
 
 export function ContractPage({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -12,6 +14,22 @@ export function ContractPage({ children, className }: { children: ReactNode; cla
       <style>{CONTRACT_PRINT_CSS}</style>
       {children}
     </div>
+  );
+}
+
+/** The contract, the evaluation sheet annexed to it and its avenants: one file each. */
+export function ContractDownloads({ contract }: { contract: Pick<TrainingContract | ClientContract, "reference" | "evaluationSheet" | "amendments"> }) {
+  const fileName = contractFileName(contract.reference);
+  return (
+    <>
+      <PrintButton fileName={fileName} label="Télécharger le contrat" className="w-full sm:w-auto" />
+      {contract.evaluationSheet && (
+        <PrintButton fileName={`${fileName} - annexe évaluation`} label="Télécharger l'annexe d'évaluation" printScope="annex" className="w-full sm:w-auto" variant="secondary" />
+      )}
+      {contract.amendments.length > 0 && (
+        <PrintButton fileName={`${fileName} - avenants`} label={`Télécharger les avenants (${contract.amendments.length})`} printScope="amendments" className="w-full sm:w-auto" variant="secondary" />
+      )}
+    </>
   );
 }
 
