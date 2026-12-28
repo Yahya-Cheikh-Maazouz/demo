@@ -47,6 +47,17 @@ export function AlertBadge({ alert, className }: { alert: PedagogicalAlert; clas
   );
 }
 
+/** The same alert on one line of a list; its full text on hover, and in the student's file. */
+export function AlertLine({ alert }: { alert: PedagogicalAlert }) {
+  const Icon = ALERT_ICONS[alert.kind];
+  return (
+    <span title={alert.label} className={cn("flex min-w-0 items-center gap-1 font-semibold", TONE_TEXT[alert.tone])}>
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{alert.label}</span>
+    </span>
+  );
+}
+
 /** « Solde OK » / « Solde bas » / « Heures à régler »: a dot and a word, never an amount. */
 export function BalanceWord({ balance, className }: { balance: StudentBalanceLight; className?: string }) {
   const tone = BALANCE_TONES[balance.color];

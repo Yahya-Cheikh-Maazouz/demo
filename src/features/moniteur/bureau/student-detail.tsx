@@ -166,6 +166,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
                 <NephValue neph={detail.neph} />
               </Fact>
             </dl>
+            <HoursBar hours={detail.hours} className="rounded-2xl border border-line p-3.5" />
           </section>
 
           <section aria-labelledby="dossier-formation" className="space-y-3">
@@ -199,8 +200,6 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
             {detail.referent && <p className="text-xs text-ink-subtle">Vous êtes son moniteur référent.</p>}
           </section>
         </div>
-
-        <HoursBar hours={detail.hours} className="mt-5 rounded-2xl border border-line p-3.5" />
 
         <section aria-labelledby="dossier-remc" className="mt-6 border-t border-line pt-4">
           <PanelHeading id="dossier-remc">Avancement REMC (C1 à C4) · global {formatPercent(detail.remcGrid.percent)}</PanelHeading>
@@ -373,7 +372,6 @@ export function StudentDetailSkeleton() {
         <Skeleton className="h-36 rounded-2xl" />
         <Skeleton className="h-36 rounded-2xl" />
       </div>
-      <Skeleton className="mt-5 h-16 w-full rounded-2xl" />
       <div className="mt-6 grid gap-2 sm:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-20 rounded-2xl" />

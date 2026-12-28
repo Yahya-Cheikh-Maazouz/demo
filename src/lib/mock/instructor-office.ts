@@ -481,7 +481,7 @@ function examAlertOf(t: TenantState, s: StudentRecord, now: Date): PedagogicalAl
   return { kind: "examen_proche", studentId: s.profile.id, studentName: fullName(s.profile), label, date: exam.start, tone: "warning" };
 }
 
-/** « Priorités à droite à consolider »: the sub-competency « À consolider » rated last. */
+/** « À consolider : priorités à droite »: the sub-competency « À consolider » rated last. */
 function consolidateAlertOf(t: TenantState, s: StudentRecord, now: Date): PedagogicalAlert | null {
   const skills = readRemcGrid(t, s, now)
     .competences.flatMap((c) => c.skills)
@@ -494,7 +494,7 @@ function consolidateAlertOf(t: TenantState, s: StudentRecord, now: Date): Pedago
     kind: "a_consolider",
     studentId: s.profile.id,
     studentName: fullName(s.profile),
-    label: `${latest.label} : à consolider`,
+    label: `À consolider : ${latest.label}`,
     date: null,
     tone: "info",
   };
