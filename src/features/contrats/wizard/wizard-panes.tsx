@@ -41,7 +41,7 @@ export function WizardPanes({ form, preview }: { form: ReactNode; preview: React
           // « À compléter » leads to a field of the step.
           onClick={(e) => (e.target as Element).closest("a") && setView("saisie")}
           className={cn(
-            "min-w-0 rounded-2xl bg-line/50 p-2 focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none sm:p-3 xl:sticky xl:top-[calc(var(--staff-bar-height)+0.75rem)] xl:max-h-[calc(100dvh-var(--staff-bar-height)-1.5rem)] xl:overflow-y-auto",
+            "min-w-0 rounded-2xl bg-[#e7ecef] p-2 focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none sm:p-3 xl:sticky xl:top-[calc(var(--staff-bar-height)+0.75rem)] xl:max-h-[calc(100dvh-var(--staff-bar-height)-1.5rem)] xl:overflow-y-auto",
             view !== "apercu" && "max-xl:hidden",
           )}
         >
@@ -98,7 +98,7 @@ export function UnsavedGuard({
     <>
       <div
         ref={root}
-        className="space-y-4"
+        className="az-acte space-y-4"
         onInput={(event) => {
           if (!(event.target as Element).closest("dialog")) typed.current = true;
         }}

@@ -18,6 +18,7 @@ import {
   examBlockersOf,
   extraPieceApplies,
   PIECE_STATUS_LABELS,
+  currentQuote,
   pieceNeed,
   pieceReminderOf,
   publicPieceLabel,
@@ -145,7 +146,7 @@ function moneySteps(t: TenantState, s: StudentRecord, now: Date, may: May): Doss
   const contract = readStudentContractSummary(t, id, now);
   const signed = contract.state === "signe_verrouille";
 
-  const quote = mine.findLast((d) => d.kind === "devis" && d.status !== "annulee");
+  const quote = currentQuote(mine);
   const create = invoices ? [{ label: "Créer le devis", href: newHref({ type: "devis", depuis: "evaluation" }) }] : [];
   const seeQuote = quote && invoices ? [{ label: quote.status === "brouillon" ? "Reprendre" : "Ouvrir", href: documentHref(quote.number) }] : [];
   const quoteBase = { id: "devis" as const, label: "Devis", detail: quote ? `${quote.number} · ${formatDateShort(quote.issuedAt)}` : "Proposition commerciale à valider", priority: "critique" as const, done: false };

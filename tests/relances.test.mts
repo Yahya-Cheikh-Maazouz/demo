@@ -53,6 +53,14 @@ test("impayé : 49,99 € ne déclenche rien, 50 € déclenche, le jour même d
   assert.equal(mine().length, 0);
 });
 
+test("encaissement manuel : signalé au bureau, jamais dans la file d'envoi", () => {
+  owe(romain, 120);
+  romain.installments[0].manual = true;
+  assert.equal(mine().length, 0);
+  const [task] = relances.readRemindersDay(SCHOOL, NOW).toHandle.filter((x) => x.studentId === "s-romain");
+  assert.match(task.action, /Encaissement manuel/);
+});
+
 test("forfait : 3 h restantes et 0 h sont deux scénarios distincts, 3,5 h aucun", () => {
   romain.payments = [];
   const { consumedHours } = computeBalance(t, "s-romain", NOW);

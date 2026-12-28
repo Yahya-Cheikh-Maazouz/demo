@@ -43,7 +43,7 @@ export function StepActions({
           {saveLabel}
         </SubmitButton>
         {next && (
-          <SubmitButton name="intent" value="continuer" disabled={disabled}>
+          <SubmitButton name="intent" value="continuer" disabled={disabled} className={next === "validation" ? "bg-vif! hover:bg-brand!" : undefined}>
             Continuer
             <span className="sr-only"> : enregistrer et passer à l&apos;étape suivante</span>
           </SubmitButton>
@@ -111,6 +111,7 @@ export function ChoiceCards<T extends string>({
   required,
   disabled,
   columns = 2,
+  filled = false,
 }: {
   name: string;
   legend: string;
@@ -122,6 +123,8 @@ export function ChoiceCards<T extends string>({
   required?: boolean;
   disabled?: boolean;
   columns?: 2 | 3 | 4;
+  /** The selected card is plain gold instead of outlined. */
+  filled?: boolean;
 }) {
   const uid = useId();
   const errorId = `${uid}-erreur`;
@@ -160,8 +163,8 @@ export function ChoiceCards<T extends string>({
               key={option.value}
               className={cn(
                 "relative flex min-h-14 items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm transition-colors",
-                checked ? "border-brand bg-brand-soft/60 ring-1 ring-brand" : "border-line-strong bg-surface",
-                off ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-subtle",
+                checked ? cn("border-gold ring-1 ring-gold", filled ? "bg-gold" : "bg-gold-soft") : "border-line-strong bg-surface",
+                off ? "cursor-not-allowed opacity-60" : cn("cursor-pointer", !checked && "hover:bg-subtle"),
                 error && !value && "border-danger/60",
               )}
             >
@@ -173,7 +176,7 @@ export function ChoiceCards<T extends string>({
                 disabled={off}
                 onChange={() => onChange(option.value)}
                 aria-invalid={error && index === 0 ? true : undefined}
-                className="mt-1 size-4.5 shrink-0 accent-brand"
+                className={cn("mt-1 size-4.5 shrink-0", filled ? "accent-ink" : "accent-gold-strong")}
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-start gap-2 font-semibold text-ink">
@@ -183,7 +186,7 @@ export function ChoiceCards<T extends string>({
                     {option.badge && <span className="ml-2 inline-flex align-middle">{option.badge}</span>}
                   </span>
                 </span>
-                {option.hint && <span className="mt-0.5 block text-[13px] text-ink-muted">{option.hint}</span>}
+                {option.hint && <span className={cn("mt-0.5 block text-[13px]", checked && filled ? "text-ink" : "text-ink-muted")}>{option.hint}</span>}
                 {option.disabled && option.disabledReason && <span className="mt-0.5 block text-sm font-medium text-ink-subtle">{option.disabledReason}</span>}
               </span>
             </label>

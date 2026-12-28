@@ -188,6 +188,11 @@ function seedFormulas(): FormulaRecord[] {
     volumeFormula("b", 20, "f-b20", "Formule B manuelle 20 h", [...common, LESSON_LINES.manuelle(20)], "pkg-b20"),
     ...volumeFormulas("b", [22, 25, 30, 35, 40]),
     {
+      ...volumeFormula("b", 25, "f-b25-examen", "Formule B traditionnelle 25 h", [...common, LESSON_LINES.manuelle(25), EXAM_LINE]),
+      code: "B25E",
+      description: "Code, dossier, évaluation, 25 heures de conduite et accompagnement à l'examen",
+    },
+    {
       ...volumeFormula("auto", 13, "f-auto13", "Formule B automatique 13 h", [
         ...common,
         LESSON_LINES.automatique(12),
@@ -219,8 +224,18 @@ function seedFormulas(): FormulaRecord[] {
       packageId: null,
       lines: [COMMON_LINES.dossier],
     },
+    extraFormula("f-cs10", "Conduite supervisée 10 h", "CS10", "10 heures de conduite avant la phase supervisée, hors formation initiale", LESSON_LINES.manuelle(10)),
+    extraFormula("f-passerelle7", "Passerelle B78 vers manuelle 7 h", "P78", "7 heures en boîte manuelle pour lever la mention 78", LESSON_LINES.manuelle(7)),
+    extraFormula("f-avenant5", "Avenant 5 h de conduite", "AV5", "5 heures de conduite en plus du contrat en cours", LESSON_LINES.manuelle(5)),
   ];
 }
+
+const EXAM_LINE: FormulaLine = { label: "Accompagnement à l'examen", quantity: 1, unitPriceHt: 4500, vatRate: 2000, unit: "prestation", driving: false };
+
+/** Lessons sold outside a training: no track, so never the formula of a contract nor held to the legal minimum. */
+const extraFormula = (id: string, name: string, code: string, description: string, line: FormulaLine): FormulaRecord => ({
+  id, name, code, description, tracks: [], gearbox: null, active: true, packageId: null, lines: [line],
+});
 
 /**
  * Compliance of the demo schools (fictional organisations, numbers and addresses). Conduite Plus

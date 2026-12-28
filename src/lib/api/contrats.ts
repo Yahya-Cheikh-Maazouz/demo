@@ -21,6 +21,7 @@ import type {
   ActionResult,
   ContractAmendmentInput,
   ContractCancellationRule,
+  ContractCompliance,
   ContractConclusionMode,
   ContractDetail,
   ContractDiscountKind,
@@ -145,7 +146,8 @@ export async function createContractFromQuote(number: string): Promise<ActionRes
   const { user, tenant, now } = w.ctx;
   const quote = administratif.readBillingDocument(tenant, number, now);
   if (!quote || quote.kind !== "devis") return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
-  if (quote.status === "refuse" || quote.status === "expire") return { ok: false, code: "etat", error: "Ce devis n'est plus valable : faites-en un nouveau avant de créer le contrat." };
+  if (quote.status !== "signe") return { ok: false, code: "etat", error: "Le contrat se prépare à partir d'un devis signé par toutes les parties." };
+  if (quote.seal && !quote.seal.verified) return { ok: false, code: "scelle", error: "Le scellé de ce devis ne correspond plus à ce qui a été signé : dupliquez-le et faites-le signer de nouveau." };
   if (quote.client.kind !== "eleve" || !quote.client.refId) return { ok: false, code: "etat", error: "Ce client n'est pas encore élève : inscrivez-le d'abord." };
   return contracts.writeCreateContract(tenant, user, quote.client.refId, now, quote);
 }
@@ -249,10 +251,37 @@ export async function saveContractPayment(id: string, input: ContractPaymentInpu
   return contracts.writeSaveContractPayment(tenant, user, id, input, now);
 }
 
-/** Step 4: mode of conclusion (decides the 14-day withdrawal clause) and special conditions. Code "invalide". */
+/** The mode of conclusion alone, saved as soon as it is chosen (steps 4 and 5). Codes "invalide", "perime" (a newer choice is saved). */
+export async function chooseContractConclusionMode(id: string, input: { conclusionMode: ContractConclusionMode; rev: number }): Promise<ActionResult<{ contract: TrainingContract }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeChooseConclusionMode(tenant, user, id, input, now);
+}
+
+/** « Compléter automatiquement »: what is filled in, and what has no source. */
+export async function autofillContractCompliance(id: string): Promise<ActionResult<{ filled: number; missing: string[] }>> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeAutofillCompliance(tenant, user, id, now);
+}
+
+/** « Garder ces textes comme modèle ». Codes "vide", "nominatif". */
+export async function keepContractTexts(id: string): Promise<ActionResult> {
+  const w = await writeContext();
+  if ("error" in w) return w.error;
+  const { user, tenant, now } = w.ctx;
+  if (!ID_PATTERN.test(id)) return NOT_FOUND;
+  return contracts.writeKeepContractTexts(tenant, user, id, now);
+}
+
+/** Step 4: special conditions and printed details (the mode of conclusion too, when given). Code "invalide". */
 export async function saveContractControl(
   id: string,
-  input: { conclusionMode: ContractConclusionMode; specialConditions: string },
+  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance },
 ): Promise<ActionResult<{ contract: TrainingContract }>> {
   const w = await writeContext();
   if ("error" in w) return w.error;

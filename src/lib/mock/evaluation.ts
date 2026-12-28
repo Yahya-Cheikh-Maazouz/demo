@@ -20,10 +20,12 @@
 // module is in the store.ts import cycle (store → evaluation → administratif / school-identity →
 // store): it only calls them from inside functions, never while it loads.
 
+import { EVALUATION_SUPPORTS } from "@/lib/contract-rules";
 import { dayKey, formatHours } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
 import { DECISION_OPTIONS, GRID_DOMAINS, checkGrid, emptyGrid, formatGridScore, gridResult, optionLabel, parseGrid, qcmFor, withoutHealth } from "@/lib/school-grid";
 import type {
+  EvaluationSupport,
   ActionResult,
   BillingIssuer,
   CatalogueFormula,
@@ -1133,7 +1135,7 @@ export function readContractEvaluationSource(
   now: Date,
 ): {
   status: EvaluationStatus;
-  attached: { source: "validation" | "estimation"; hours: number; at: string; practical: { points: number; max: number } | null } | null;
+  attached: { source: "validation" | "estimation"; hours: number; at: string; practical: { points: number; max: number } | null; evaluator: string; support: EvaluationSupport | null } | null;
 } {
   const t = tenantState(tenantSlug, now);
   const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
@@ -1141,9 +1143,9 @@ export function readContractEvaluationSource(
   if (!attempt || !isSigned(status)) return { status, attached: null };
   if (attempt.validation) {
     const v = attempt.validation;
-    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: Math.round(v.result.total * 10) / 10, max: v.result.max } } };
+    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: Math.round(v.result.total * 10) / 10, max: v.result.max }, evaluator: v.grid.general.instructor || v.validatedBy, support: EVALUATION_SUPPORTS.find((s) => s === v.grid.general.support) ?? null } };
   }
-  return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null } };
+  return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null, evaluator: "", support: null } };
 }
 
 /**

@@ -17,6 +17,7 @@ import type {
   ContractSplit,
   ContractStatus,
   ContractStepId,
+  EvaluationSupport,
   GuardianQuality,
   ContractDiscountKind,
   LineUnit,
@@ -132,19 +133,33 @@ export const CONTRACT_PAYMENT_METHOD_LABELS: Record<ContractPaymentMethod, strin
   especes: "Espèces",
 };
 
-export const FOLLOW_UPS: ContractFollowUp[] = ["lien_relances", "prelevement_auto"];
+export const FOLLOW_UPS: ContractFollowUp[] = ["lien_relances", "prelevement_auto", "manuel"];
 
 export const FOLLOW_UP_LABELS: Record<ContractFollowUp, string> = {
   lien_relances: "Lien de paiement et relances",
   prelevement_auto: "Prélèvement automatique de la carte enregistrée (Stripe Connect)",
+  manuel: "Encaissement manuel",
 };
 
 export const CONCLUSION_MODES: ContractConclusionMode[] = ["locaux", "distance", "hors_etablissement"];
 
 export const CONCLUSION_MODE_LABELS: Record<ContractConclusionMode, string> = {
-  locaux: "Dans les locaux de l'auto-école",
+  locaux: "En établissement",
   distance: "À distance",
   hors_etablissement: "Hors établissement",
+};
+
+/** The question asked at steps 4 and 5; what to do while it has no answer. */
+export const CONCLUSION_QUESTION = "Où le contrat est-il conclu ?";
+export const CONCLUSION_REQUIRED = "Choisissez le mode de conclusion pour continuer.";
+
+export const EVALUATION_SUPPORTS: EvaluationSupport[] = ["voiture", "simulateur", "ordinateur", "tablette"];
+
+export const EVALUATION_SUPPORT_LABELS: Record<EvaluationSupport, string> = {
+  voiture: "Voiture",
+  simulateur: "Simulateur",
+  ordinateur: "Ordinateur",
+  tablette: "Tablette",
 };
 
 /** The 14-day withdrawal (art. L. 221-18 du Code de la consommation) applies away from the school's premises only. */

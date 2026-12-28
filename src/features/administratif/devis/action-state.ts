@@ -23,4 +23,7 @@ export type OperationState = {
   attempt?: number;
 };
 
+/** « Brouillon » of the quote editor, or why nothing was saved (`field`: id of the control to fix). */
+export type SaveQuoteResult = { ok: true; number: string } | { ok: false; message: string; field?: string };
+
 export const INITIAL_OPERATION_STATE: OperationState = { status: "idle" };

@@ -1,40 +1,47 @@
 "use client";
 
 import {
+  BadgeCheck,
   Ban,
   CircleCheck,
   CircleX,
+  Copy,
   Download,
   Ellipsis,
-  FileCheck2,
   FileSignature,
   FileText,
   HandCoins,
+  PenLine,
   ReceiptText,
   Send,
+  ShieldCheck,
+  Signature,
+  Unlink,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
+import { contractHref } from "@/features/contrats/meta";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { documentOperationAction } from "./actions";
-import { enrolFromQuoteHref, staffDocumentHref, type ActionTarget } from "./meta";
+import { enrolFromQuoteHref, newQuoteHref, quoteSignHref, staffDocumentHref, type ActionTarget } from "./meta";
 
 type Item =
-  | { kind: "op"; op: string; label: string; icon: LucideIcon; tone?: "danger" }
-  | { kind: "link"; href: string; label: string; icon: LucideIcon }
-  | { kind: "dialog"; dialog: "payer" | "annuler"; label: string; icon: LucideIcon; tone?: "danger" };
+  /** `primary`: the next step of the document. */
+  | { kind: "op"; op: string; label: string; icon: LucideIcon; tone?: "danger"; primary?: true }
+  | { kind: "link"; href: string; label: string; icon: LucideIcon; primary?: true }
+  | { kind: "dialog"; dialog: "payer" | ConfirmKind; label: string; icon: LucideIcon; tone?: "danger"; primary?: true };
 
 /**
  * The actions offered for a document in its status (the API refuses the others anyway). While the
@@ -53,22 +60,36 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
 
   const send = (label: string): Item => ({ kind: "op", op: "envoyer", label, icon: Send });
   if (doc.kind === "devis") {
-    if (doc.status === "brouillon") items.push({ kind: "op", op: "finaliser", label: "Finaliser le devis", icon: FileCheck2 });
-    if ((doc.status === "brouillon" || doc.status === "a_signer" || doc.status === "signe") && doc.hasSpace) {
-      items.push(send(doc.status === "signe" ? "Renvoyer à l'élève" : doc.sentAt ? "Renvoyer pour signature" : "Déposer pour signature"));
+    const duplicate: Item = { kind: "op", op: "dupliquer", label: "Dupliquer", icon: Copy };
+    // Once sent or partly signed, taking it back cancels the link and the signatures: asked first.
+    const modify: Item = doc.started
+      ? { kind: "dialog", dialog: "modifier", label: "Modifier…", icon: PenLine }
+      : { kind: "op", op: "modifier", label: "Modifier", icon: PenLine };
+    if (doc.status === "brouillon") items.push({ kind: "link", href: newQuoteHref({ devis: doc.number }), label: "Reprendre le brouillon", icon: PenLine, primary: true });
+    if (doc.status === "a_signer") {
+      items.push({ kind: "link", href: quoteSignHref(doc.number), label: "Signer sur place", icon: Signature, primary: true });
+      if (doc.hasSpace) items.push(send(doc.linkOpen ? "Prolonger le lien de signature" : doc.sentAt ? "Rouvrir le lien de signature" : "Envoyer pour signature"));
+      if (doc.linkOpen) items.push({ kind: "op", op: "revoquer", label: "Révoquer le lien", icon: Unlink });
     }
-    if (doc.status !== "refuse" && doc.status !== "expire") {
+    if (doc.status === "signe") {
       items.push(
-        doc.hasSpace
-          ? { kind: "op", op: "contrat", label: "Créer un contrat", icon: FileSignature }
-          : { kind: "link", href: enrolFromQuoteHref(doc.number), label: "Inscrire puis créer le contrat", icon: UserPlus },
+        doc.contract
+          ? { kind: "link", href: contractHref(doc.contract.id, "eleve"), label: `Ouvrir le contrat ${doc.contract.reference}`, icon: FileSignature, primary: true }
+          : doc.hasSpace
+            ? { kind: "op", op: "contrat", label: "Préparer le contrat", icon: FileSignature, primary: true }
+            : { kind: "link", href: enrolFromQuoteHref(doc.number), label: "Inscrire puis préparer le contrat", icon: UserPlus, primary: true },
       );
+      if (doc.sealed) items.push({ kind: "op", op: "verifier", label: "Vérifier le scellé", icon: ShieldCheck });
     }
-    if (doc.status === "a_signer" || doc.status === "brouillon") {
-      items.push({ kind: "op", op: "signer", label: "Marquer comme signé", icon: CircleCheck });
-      items.push({ kind: "op", op: "refuser", label: "Marquer comme refusé", icon: CircleX, tone: "danger" });
+    if (doc.cpfPending && (doc.status === "a_signer" || doc.status === "signe")) items.push({ kind: "op", op: "valider_cpf", label: "Enregistrer la validation CPF", icon: BadgeCheck });
+    if (doc.status === "a_signer" || doc.status === "expire") items.push(modify);
+    items.push(duplicate);
+    if (doc.status === "a_signer") {
+      items.push({ kind: "dialog", dialog: "signer", label: "Déclarer signé sur papier…", icon: CircleCheck });
+      items.push({ kind: "dialog", dialog: "refuser", label: "Déclarer refusé…", icon: CircleX, tone: "danger" });
     }
-    if (doc.status === "signe" && !doc.invoiceNumber) items.push({ kind: "op", op: "facturer", label: "Transformer en facture", icon: ReceiptText });
+    // The billing opens with the contract signed by everybody: never offered before.
+    if (doc.billable && !doc.invoiceNumber) items.push({ kind: "op", op: "facturer", label: "Transformer en facture", icon: ReceiptText });
     if (doc.invoiceNumber) items.push({ kind: "link", href: staffDocumentHref(doc.invoiceNumber), label: `Voir la facture ${doc.invoiceNumber}`, icon: ReceiptText });
   } else if (doc.kind === "facture") {
     if (doc.status !== "annulee" && doc.hasSpace) items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
@@ -102,19 +123,21 @@ type DocumentActionsProps = {
 };
 
 /**
- * Actions on a quote or an invoice: send it to the student, make the contract from a quote, record a signature or a refusal at
- * the agency, convert a signed quote into an invoice, record a payment, cancel it by a
+ * Actions on a quote or an invoice: take a quote back, have it signed, prepare the contract of a signed one, check its seal,
+ * convert it into an invoice once the contract is signed, record a payment, cancel an invoice by a
  * credit note. In the list, the result shows under the row (the component returns the menu and
  * the message as siblings: the row is a grid, or a flex row with `flex-wrap`).
  */
 export function DocumentActions({ doc, variant, readOnly = false }: DocumentActionsProps) {
   const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<"payer" | "annuler" | null>(null);
+  const [dialog, setDialog] = useState<"payer" | ConfirmKind | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const items = itemsFor(doc, variant === "menu", readOnly);
+  // The next step of a signed quote shows in its row, not only in the menu.
+  const prepare = items.some((i) => i.kind === "op" && i.op === "contrat");
 
   // Close the menu on a click outside or Escape (focus back on its button).
   useEffect(() => {
@@ -192,7 +215,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
   const dialogs = (
     <>
       {dialog === "payer" && <PayDialog onClose={() => setDialog(null)} onDone={setFeedback} invoices={[{ number: doc.number, left: doc.left ?? doc.totals.totalTtc }]} />}
-      <CancelDialog open={dialog === "annuler"} onClose={() => setDialog(null)} onDone={setFeedback} doc={doc} />
+      {dialog && dialog !== "payer" && <ConfirmDialog kind={dialog} onClose={() => setDialog(null)} onDone={setFeedback} number={doc.number} />}
     </>
   );
 
@@ -206,7 +229,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
           {actions.map((item) => {
             const Icon = item.icon;
             const key = item.kind === "op" ? item.op : item.kind === "dialog" ? item.dialog : item.href;
-            const variantOf = item.kind !== "link" && item.tone === "danger" ? "danger-ghost" : "secondary";
+            const variantOf = item.kind !== "link" && item.tone === "danger" ? "danger-ghost" : item.primary ? "primary" : "secondary";
             if (item.kind === "op") {
               return (
                 <SubmitButton key={key} name="op" value={item.op} variant={variantOf} icon={<Icon className="size-4" aria-hidden />}>
@@ -222,10 +245,9 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
               );
             }
             return (
-              <Link key={key} href={item.href} className="az-btn border border-line-strong bg-surface text-ink hover:bg-subtle">
-                <Icon className="size-4" aria-hidden />
+              <ButtonLink key={key} href={item.href} variant={variantOf} icon={<Icon className="size-4" aria-hidden />}>
                 {item.label}
-              </Link>
+              </ButtonLink>
             );
           })}
         </form>
@@ -265,6 +287,14 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
           </form>
         </div>
       </div>
+      {prepare && (
+        <form action={formAction} className="order-last col-span-full basis-full">
+          <input type="hidden" name="number" value={doc.number} />
+          <SubmitButton name="op" value="contrat" variant="secondary" icon={<FileSignature className="size-4" aria-hidden />}>
+            Préparer le contrat
+          </SubmitButton>
+        </form>
+      )}
       <Feedback state={feedback} className="order-last col-span-full basis-full" />
       {dialogs}
     </>
@@ -272,8 +302,6 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
 }
 
 const PAY_METHODS: PaymentMethod[] = ["virement", "cheque", "especes", "carte"];
-
-type DialogProps = { open: boolean; onClose: () => void; onDone: (state: OperationState) => void; doc: ActionTarget };
 
 /** Closes the dialog and hands its result to the actions once the operation succeeded. */
 function useDone(state: OperationState, onClose: () => void, onDone: (state: OperationState) => void) {
@@ -291,7 +319,7 @@ function useDone(state: OperationState, onClose: () => void, onDone: (state: Ope
 type OpenInvoice = { number: string; title?: string; left: number };
 
 /** A payment received outside the application, whole or partial. Mount it only while open. */
-export function PayDialog({ invoices, onClose, onDone, children }: Omit<DialogProps, "open" | "doc"> & { invoices: OpenInvoice[]; children?: ReactNode }) {
+export function PayDialog({ invoices, onClose, onDone, children }: { onClose: () => void; onDone: (state: OperationState) => void; invoices: OpenInvoice[]; children?: ReactNode }) {
   const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
   const formRef = useRef<HTMLFormElement>(null);
   const [number, setNumber] = useState(invoices[0].number);
@@ -370,49 +398,87 @@ export function PayDialog({ invoices, onClose, onDone, children }: Omit<DialogPr
   );
 }
 
-function CancelDialog({ open, onClose, onDone, doc }: DialogProps) {
+type ConfirmKind = "annuler" | "refuser" | "signer" | "modifier";
+
+const CONFIRM: Record<ConfirmKind, { title: string; description: string; keep: string; submit: string; pending: string; danger?: true; reason?: { label: string; hint: string; required: boolean } }> = {
+  annuler: {
+    title: "Annuler la facture",
+    description:
+      "Une facture émise ne se supprime pas et ne se modifie pas. Son annulation émet un avoir du même montant, numéroté à la suite des avoirs, qui la référence, et l'ouvre. La facture reste dans la liste, marquée « Annulée ».",
+    keep: "Garder la facture",
+    submit: "Annuler et émettre l'avoir",
+    pending: "Annulation…",
+    danger: true,
+    reason: { label: "Motif de l'annulation", hint: "Imprimé sur l'avoir. Exemple : facture émise en double.", required: true },
+  },
+  refuser: {
+    title: "Déclarer refusé le devis",
+    description: "Le devis ne pourra plus être signé et son lien est fermé. Pour une nouvelle proposition, dupliquez-le.",
+    keep: "Garder le devis",
+    submit: "Déclarer refusé",
+    pending: "Enregistrement…",
+    danger: true,
+    reason: { label: "Motif du refus (facultatif)", hint: "Imprimé sur le devis. Exemple : le client préfère une autre formule.", required: false },
+  },
+  signer: {
+    title: "Déclarer signé le devis",
+    description:
+      "À utiliser seulement si vous avez l'original papier signé par tous les signataires. Votre nom et la date sont enregistrés. Aucune signature électronique ni aucun scellé ne sont créés : l'original papier fait foi.",
+    keep: "Fermer",
+    submit: "J'ai l'original signé",
+    pending: "Enregistrement…",
+  },
+  modifier: {
+    title: "Modifier le devis",
+    description: "Le devis redevient un brouillon : le lien envoyé est fermé et les signatures déjà données sont annulées. Il faudra le créer puis le faire signer de nouveau.",
+    keep: "Fermer",
+    submit: "Modifier le devis",
+    pending: "Ouverture…",
+  },
+};
+
+/** An operation confirmed first, with its reason when it is printed. */
+export function ConfirmDialog({ kind, onClose, onDone, number }: { kind: ConfirmKind; onClose: () => void; onDone: (state: OperationState) => void; number: string }) {
   const [state, formAction] = useActionState(documentOperationAction, INITIAL_OPERATION_STATE);
   const formRef = useRef<HTMLFormElement>(null);
   const [reason, setReason] = useState("");
+  const text = CONFIRM[kind];
   useFocusAfterError(formRef, state);
   useDone(state, onClose, onDone);
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={`Annuler la facture ${doc.number}`}
-      description="Une facture émise ne se supprime pas et ne se modifie pas. Son annulation émet un avoir du même montant, numéroté à la suite des avoirs, qui la référence, et l'ouvre. La facture reste dans la liste, marquée « Annulée »."
-    >
+    <Dialog open onClose={onClose} title={`${text.title} ${number}`} description={text.description}>
       <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
-        <input type="hidden" name="number" value={doc.number} />
-        <input type="hidden" name="op" value="annuler" />
+        <input type="hidden" name="number" value={number} />
+        <input type="hidden" name="op" value={kind} />
         {state.status === "error" && state.code !== "champs" && (
           <Alert tone="danger" role="alert">
             {state.message}
           </Alert>
         )}
-        <Field label="Motif de l'annulation" required error={state.status === "error" ? state.fieldErrors?.reason : undefined} hint="Imprimé sur l'avoir. Exemple : facture émise en double.">
-          {({ id, describedBy, invalid }) => (
-            <textarea
-              id={id}
-              name="reason"
-              rows={3}
-              required
-              maxLength={300}
-              aria-describedby={describedBy}
-              aria-invalid={invalid || undefined}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              className={cn(inputStyles, "h-auto min-h-24 py-3")}
-            />
-          )}
-        </Field>
+        {text.reason && (
+          <Field label={text.reason.label} required={text.reason.required} error={state.status === "error" ? state.fieldErrors?.reason : undefined} hint={text.reason.hint}>
+            {({ id, describedBy, invalid }) => (
+              <textarea
+                id={id}
+                name="reason"
+                rows={3}
+                required={text.reason!.required}
+                maxLength={300}
+                aria-describedby={describedBy}
+                aria-invalid={invalid || undefined}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className={cn(inputStyles, "h-auto min-h-24 py-3")}
+              />
+            )}
+          </Field>
+        )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose}>
-            Garder la facture
+            {text.keep}
           </Button>
-          <SubmitButton variant="danger" pendingLabel="Annulation…">
-            Annuler et émettre l&apos;avoir
+          <SubmitButton variant={text.danger ? "danger" : "primary"} pendingLabel={text.pending}>
+            {text.submit}
           </SubmitButton>
         </div>
       </form>

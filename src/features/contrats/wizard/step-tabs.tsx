@@ -26,14 +26,14 @@ export function StepTabs({ contractId, steps, current }: { contractId: string; s
                 href={contractHref(contractId, (screens.find((s) => !s.complete) ?? screens[0]).id)}
                 aria-current={active ? "step" : undefined}
                 className={cn(
-                  "az-btn border transition-colors",
-                  active ? "border-brand bg-brand text-on-brand" : "border-line bg-surface text-ink hover:bg-subtle",
+                  "az-btn rounded-full! border transition-colors",
+                  active ? "border-vif bg-vif text-white" : "border-line bg-surface text-ink hover:bg-subtle",
                 )}
               >
                 <span
                   className={cn(
                     "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums",
-                    active ? "bg-surface text-brand" : complete ? "text-success" : "bg-subtle text-ink-muted",
+                    active ? "bg-surface text-vif" : complete ? "text-success" : "bg-subtle text-ink-muted",
                   )}
                   aria-hidden
                 >

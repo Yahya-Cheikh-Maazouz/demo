@@ -2,7 +2,11 @@
 // shared by the server and the browser. The data lives in src/lib/mock/student-dossier.ts.
 
 import { isEffectiveContact, type JournalEntry, type ReminderRecipient } from "@/lib/student-reminders";
-import type { DocumentStatus, PieceVersion, RequiredDocument } from "@/lib/types";
+import type { BillingDocument, DocumentStatus, PieceVersion, RequiredDocument } from "@/lib/types";
+
+/** The quote that counts among a student's documents (oldest first): the last one signed, never hidden by a later draft or copy; else the latest. */
+export const currentQuote = <T extends Pick<BillingDocument, "kind" | "status">>(documents: T[]): T | undefined =>
+  documents.findLast((d) => d.kind === "devis" && d.status === "signe") ?? documents.findLast((d) => d.kind === "devis");
 
 export const antsStatuses = ["a_constituer", "en_instruction", "incomplet", "valide"] as const;
 export type AntsStatus = (typeof antsStatuses)[number];

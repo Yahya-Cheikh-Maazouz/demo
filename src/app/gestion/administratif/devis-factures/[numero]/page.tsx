@@ -10,8 +10,10 @@ import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { DocumentActions } from "@/features/administratif/devis/document-actions";
 import { BillingDocumentSkeleton, BillingDocumentView } from "@/features/administratif/devis/document-view";
 import { actionTarget, DOCUMENT_NUMBER_PATTERN, KIND_LABEL, LIST_PATH, PRINT_CSS } from "@/features/administratif/devis/meta";
+import { QuoteProgress } from "@/features/administratif/devis/quote-progress";
 import { getBillingDocument, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
+import { cn } from "@/lib/cn";
 import { can } from "@/lib/permissions";
 import { getTenant } from "@/lib/tenant";
 import type { BillingDocument } from "@/lib/types";
@@ -33,14 +35,18 @@ const loadDocument = cache(async (number: string): Promise<BillingDocument | nul
   return doc;
 });
 
-function createdMessage(doc: BillingDocument): { title: string; text: string } {
+/** `sent`: « Envoyer pour signature » was asked with the creation; "1" when the link is open. */
+function createdMessage(doc: BillingDocument, sent?: string): { title: string; text: string } {
   if (doc.kind === "devis") {
     return {
-      title: `Devis ${doc.number} ${doc.status === "brouillon" ? "enregistré en brouillon" : "créé"}`,
-      text:
-        doc.client.kind === "eleve"
-          ? "Déposez-le pour signature : l'élève le signe en ligne depuis son espace. Ou téléchargez-le pour le faire signer à l'agence."
-          : "Téléchargez-le pour le remettre au client et le faire signer « Bon pour accord ». Quand il est décidé : « Inscrire puis créer le contrat ».",
+      title: `Devis ${doc.number} créé`,
+      text: !sent
+        ? doc.client.kind === "eleve"
+          ? "Faites-le signer sur place, ou ouvrez le lien de signature dans l'espace de l'élève."
+          : "Faites-le signer sur place, ou téléchargez-le pour le remettre au client."
+        : sent === "1"
+          ? `Le lien de signature est ouvert dans l'espace de ${doc.client.name}. Aucun e-mail ni SMS n'est envoyé : prévenez le signataire.`
+          : "Le lien de signature n'a pas pu être ouvert : réessayez avec « Envoyer pour signature ».",
     };
   }
   if (doc.kind === "avoir") {
@@ -55,28 +61,32 @@ function createdMessage(doc: BillingDocument): { title: string; text: string } {
   };
 }
 
-async function Toolbar({ number, created, enrolled, print }: { number: Promise<string>; created: Promise<boolean>; enrolled: Promise<boolean>; print: Promise<boolean> }) {
-  const doc = await loadDocument(await number);
+async function Toolbar({ number, search }: { number: Promise<string>; search: Props["searchParams"] }) {
+  const [doc, params] = await Promise.all([number.then(loadDocument), search]);
   if (!doc) return null;
   const fileName = `${KIND_LABEL[doc.kind]} ${doc.number}`;
-  const message = (await created)
-    ? createdMessage(doc)
-    : (await enrolled) && doc.client.kind === "eleve"
-      ? { title: `Élève inscrit : le devis ${doc.number} est rattaché à son dossier`, text: "Vous pouvez maintenant créer son contrat : les lignes et les prix du devis sont repris." }
+  const message = params.signe === "1" && doc.seal
+    ? { title: `Devis ${doc.number} signé et scellé`, text: "Toutes les signatures sont données. Une copie est dans les documents de l'élève. Prochaine étape : « Préparer le contrat »." }
+    : // Said once: a quote signed or whose link was revoked since then has its own message.
+      params.cree === "1" && (doc.kind === "devis" ? doc.status === "a_signer" && (params.envoi !== "1" || doc.linkOpen) : true)
+    ? createdMessage(doc, typeof params.envoi === "string" ? params.envoi : undefined)
+    : params.inscrit === "1" && doc.client.kind === "eleve"
+      ? { title: `Élève inscrit : le devis ${doc.number} est rattaché à son dossier`, text: "Vous pouvez maintenant préparer son contrat : les lignes et les prix du devis signé sont repris." }
       : null;
   const readOnly = await isReadOnly();
   return (
-    <div className="mb-6 space-y-4 print:hidden">
+    <div className={cn("mb-6 space-y-4 print:hidden", doc.kind === "devis" && "az-acte")}>
       {message && (
-        <Alert tone="success" title={message.title}>
+        <Alert tone={params.envoi === "0" ? "warning" : "success"} title={message.title}>
           {message.text}
         </Alert>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <PrintButton fileName={fileName} />
+        <PrintButton fileName={fileName} variant={doc.kind === "devis" ? "secondary" : "primary"} />
         <DocumentActions doc={actionTarget(doc)} variant="bar" readOnly={readOnly} />
       </div>
-      {(await print) && <AutoPrint fileName={fileName} />}
+      {doc.kind === "devis" && <QuoteProgress doc={doc} />}
+      {params.imprimer === "1" && <AutoPrint fileName={fileName} />}
     </div>
   );
 }
@@ -90,15 +100,12 @@ async function Document({ number }: { number: Promise<string> }) {
 
 export default function BillingDocumentPage({ params, searchParams }: Props) {
   const number = params.then((p) => p.numero);
-  const created = searchParams.then((s) => s.cree === "1");
-  const enrolled = searchParams.then((s) => s.inscrit === "1");
-  const print = searchParams.then((s) => s.imprimer === "1");
   return (
     <div data-billing-page className="mx-auto w-full max-w-7xl">
       <style>{PRINT_CSS}</style>
       <BackLink href={LIST_PATH}>Devis et factures</BackLink>
       <Suspense fallback={<Skeleton className="mb-6 h-(--button-height) w-full max-w-xl rounded-xl" />}>
-        <Toolbar number={number} created={created} enrolled={enrolled} print={print} />
+        <Toolbar number={number} search={searchParams} />
       </Suspense>
       <Suspense fallback={<BillingDocumentSkeleton />}>
         <Document number={number} />

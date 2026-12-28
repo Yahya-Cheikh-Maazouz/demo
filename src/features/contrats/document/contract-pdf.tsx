@@ -13,7 +13,7 @@ import type { ContractDetail } from "@/lib/types";
 import { contractFileName } from "./meta";
 
 // The colours of the printed page (CONTRACT_PRINT_CSS).
-const RULE = "#8bb9a8", HEAD = "#174f3f", LABEL = "#e1f1eb";
+const RULE = "#c9d6d3", HEAD = "#105d55", LABEL = "#eef3f2";
 const cell = { paddingVertical: 3, paddingHorizontal: 5 };
 const row = { flexDirection: "row" as const, borderBottom: `0.75pt solid ${RULE}` };
 const table = { marginTop: 5, borderTop: `0.75pt solid ${RULE}`, borderLeft: `0.75pt solid ${RULE}`, borderRight: `0.75pt solid ${RULE}` };
@@ -114,15 +114,25 @@ function ContractPages({ model: m, watermark, logo }: { model: ContractDocumentM
   return (
     <Page size="A4" style={s.page}>
       {watermark ? <Watermark text={watermark} /> : null}
-      <Text style={[s.small, { textAlign: "center" }]}>{m.legalHeader}</Text>
-      {logo ? (
-        // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the school's name is below it
-        <Image src={logo} style={{ height: 40, maxWidth: 150, objectFit: "contain", alignSelf: "center", marginTop: 6 }} />
-      ) : null}
-      <Text style={{ fontSize: 16, fontWeight: 700, textAlign: "center", marginTop: 6 }}>{m.title.toUpperCase()}</Text>
-      <Text style={[s.bold, s.muted, { textAlign: "center", marginTop: 3, marginBottom: 4 }]}>{m.subtitle}</Text>
-      <Cells items={[["Établissement", m.summary.establishment.join("\n")], ["Référence", m.summary.reference], ["Statut", m.summary.status], ["Validité", m.summary.validity.join("\n")]].map(([title, text]) => ({ title, body: <Text>{text}</Text> }))} />
-      <View style={{ marginTop: 5 }}>{m.schoolLines.map((line) => <Text key={line} style={s.small}>{line}</Text>)}</View>
+      <View style={{ borderBottom: `1.5pt solid ${HEAD}`, paddingBottom: 5 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            {logo ? (
+              // eslint-disable-next-line jsx-a11y/alt-text -- a PDF image has no alt, the school's name is below it
+              <Image src={logo} style={{ height: 40, maxWidth: 150, objectFit: "contain", objectPosition: "left", alignSelf: "flex-start", marginBottom: 5 }} />
+            ) : null}
+            <Text style={s.small}>{m.legalHeader.toUpperCase()}</Text>
+            <Text style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>{m.title.toUpperCase()}</Text>
+            <View style={{ marginTop: 4 }}>{m.schoolLines.map((line) => <Text key={line} style={s.small}>{line}</Text>)}</View>
+          </View>
+          <View style={{ width: 170, border: `1pt solid ${HEAD}`, borderRadius: 5, paddingVertical: 5, paddingHorizontal: 7 }}>
+            {[["Réf. contrat", m.summary.reference], ["Statut", m.summary.status], ["Validité", m.summary.validity.join(" · ")]].map(([label, value]) => (
+              <Text key={label} style={{ fontSize: 8 }}><Text style={s.bold}>{label} : </Text>{value}</Text>
+            ))}
+          </View>
+        </View>
+        <Text style={[s.bold, { marginTop: 4 }]}>{m.subtitle}</Text>
+      </View>
 
       <Title>{m.article1.title}</Title>
       <Sub>{m.article1.school.title}</Sub>

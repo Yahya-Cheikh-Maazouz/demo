@@ -8,7 +8,7 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Banknote, CircleCheck, CreditCard, Landmark, Link2, RefreshCw, ScrollText, TriangleAlert, Zap } from "lucide-react";
+import { Banknote, CircleCheck, CreditCard, Landmark, HandCoins, Link2, RefreshCw, ScrollText, TriangleAlert, Zap } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -150,6 +150,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
           legend="Fractionnement"
           required
           columns={4}
+          filled
           disabled={!editable}
           value={split ? (String(split) as `${ContractSplit}`) : null}
           onChange={(v) => chooseSplit(Number(v) as ContractSplit)}
@@ -200,13 +201,19 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
               disabled: method !== "carte",
               disabledReason: "Uniquement avec la carte bancaire.",
             },
+            {
+              value: "manuel",
+              label: FOLLOW_UP_LABELS.manuel,
+              icon: <HandCoins className="size-4 text-brand" aria-hidden />,
+              hint: "L'auto-école encaisse à l'agence : aucun lien, rappel ni prélèvement ne part tout seul.",
+            },
           ]}
         />
       </SubSection>
 
       <SubSection
         title="Calendrier des échéances"
-        description="1re échéance à la signature, puis tous les 30 jours. Les dates suivent la signature tant que vous ne les modifiez pas."
+        description="1re échéance à la signature, puis tous les 30 jours. Dates provisoires : elles suivent le jour de la signature tant que vous ne les modifiez pas."
         aside={
           editable && split ? (
             <SubmitButton

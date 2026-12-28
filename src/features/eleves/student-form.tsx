@@ -1,13 +1,17 @@
 "use client";
 
-// « Fiche complète d'inscription »: the six numbered sections of the client's demo, for a new student
-// and for the edition of a file. The API validates everything; its messages come back by field name.
+// The six sections of a student's file, laid out like the settings (« Dans cette page » and one section at a time),
+// for a new student and for the edition of a file. The API validates everything; its messages come back by field name.
 
-import { useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { Check, Plus } from "lucide-react";
+import { useActionState, useEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { Camera, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, FolderOpen, GraduationCap, IdCard, MapPin, MessageCircle, Phone, Plus, UserRound, UserRoundCheck, UsersRound, type LucideIcon } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
-import { ButtonLink } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Field, inputStyles, TextField } from "@/components/ui/field";
+import { PageHeader } from "@/components/ui/page-header";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { GEARBOX_META, TRAINING_GEARBOXES, TRAINING_PROFILES, TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
 import { useFocusFirstInvalid } from "@/features/parcours/use-focus-invalid";
@@ -24,8 +28,21 @@ import { StudentPhoto } from "./student-photo";
 
 /** Youngest age of each profile (the API checks it too): AAC from 15, CS from 18. */
 const MINIMUM_AGE: Record<TrainingProfile, number> = { B: 15, AAC: 15, CS: 18 };
-const CARD = "rounded-xl border border-line bg-[#fafcfb]";
 const NOTE = "text-xs text-ink-muted";
+/** Rows of up to four fields that always fill the card, whatever its width. */
+const ROWS = "flex flex-wrap gap-x-3 gap-y-3.5 *:min-w-0 *:grow *:basis-[max(9.75rem,22%)]";
+const WIDE = "grow-2! basis-[max(20.25rem,46%)]!";
+const FULL = "basis-full!";
+const CHOICE = "cursor-pointer rounded-xl border border-line-strong transition-colors hover:border-brand/50 has-checked:border-brand has-checked:bg-brand-soft/60 has-checked:shadow-[inset_0_0_0_1px_var(--color-brand)] has-focus-visible:ring-3 has-focus-visible:ring-brand/30";
+
+const SECTION_LOOK: Record<FormSectionId, { icon: LucideIcon; subtitle: string; title: string; description: string }> = {
+  identite: { icon: UserRound, subtitle: "Photo et état civil", title: "Profil et identité", description: "Qui est l’élève : sa photo, son état civil et son NEPH." },
+  inscription: { icon: GraduationCap, subtitle: "Formation et bureau", title: "Formation et inscription", description: "Le permis préparé, la formule et le suivi administratif." },
+  entourage: { icon: UsersRound, subtitle: "Parents, accompagnateur", title: "Entourage de l’élève", description: "Les parents, le responsable légal et l’accompagnateur." },
+  adresse: { icon: MapPin, subtitle: "Domicile de l’élève", title: "Adresse", description: "Où habite l’élève, et qui peut voir son adresse." },
+  contact: { icon: Phone, subtitle: "Téléphone, e-mail, accord", title: "Contact", description: "Comment joindre l’élève, et par quels canaux il accepte de l’être." },
+  moniteur: { icon: UserRoundCheck, subtitle: "Suivi pédagogique", title: "Moniteur référent", description: "Le moniteur ou la monitrice qui suit l’élève." },
+};
 
 /** Whole years between two Paris days ("YYYY-MM-DD"), or null while the birth date is incomplete. */
 function ageOn(birth: string, today: string): number | null {
@@ -36,18 +53,13 @@ function ageOn(birth: string, today: string): number | null {
 }
 const yearsBefore = (today: string, years: number) => `${Number(today.slice(0, 4)) - years}${today.slice(4)}`;
 
-function Section({ id, title, description, children }: { id: FormSectionId; title: string; description: string; children: ReactNode }) {
+/** Titled block of a section. */
+function Block({ title, icon: Icon, className, children, ...props }: ComponentProps<"fieldset"> & { title: string; icon: LucideIcon }) {
   return (
-    <section id={id} aria-labelledby={`${id}-titre`} className="scroll-mt-32 border-t border-line py-3.5 first:border-t-0">
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-[13px] font-bold text-brand">0{FORM_SECTIONS.findIndex((s) => s.id === id) + 1}</span>
-        <div>
-          <h2 id={`${id}-titre`} className="text-[15px]! leading-5 font-bold text-ink">{title}</h2>
-          <p className={NOTE}>{description}</p>
-        </div>
-      </div>
-      <div className="mt-3 grid gap-x-3 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
-    </section>
+    <fieldset className={cn("min-w-0 rounded-xl border border-line px-3.5 pt-1.5 pb-3.5", className)} {...props}>
+      <legend className="flex items-center gap-2 px-1 text-sm font-bold text-ink"><Icon className="size-4 text-brand" aria-hidden />{title}</legend>
+      <div className={ROWS}>{children}</div>
+    </fieldset>
   );
 }
 
@@ -59,30 +71,32 @@ function SelectField({ label, error, hint, required = true, className, children,
   );
 }
 
-function CheckCard({ title, hint, error, required, className, ...props }: ComponentProps<"input"> & { title: string; hint: string; error?: string }) {
+/** One yes/no choice: the whole row turns the switch. */
+function SwitchRow({ title, hint, error, required, ...props }: ComponentProps<"input"> & { title: string; hint: string; error?: string }) {
   const errorId = error ? `${props.name}-erreur` : undefined;
   return (
-    <div className={cn("self-end", className)}>
-      <label className={cn(CARD, "flex min-h-[62px] cursor-pointer items-center gap-3.5 px-3.5 py-2.5 has-focus-visible:ring-4 has-focus-visible:ring-brand/20", error && "border-danger")}>
-        <input type="checkbox" value="1" required={required} aria-invalid={error ? true : undefined} aria-describedby={errorId} className="size-4 shrink-0 accent-brand" {...props} />
-        <span>
-          <span className="block text-sm font-bold text-ink">{title}{required && <span aria-hidden className="text-danger"> *</span>}</span>
-          <span className={cn("block", NOTE)}>{hint}</span>
+    <div className={FULL}>
+      <label className={cn("relative flex min-h-(--button-height) cursor-pointer items-center gap-4 rounded-xl border border-line px-3.5 py-2.5 transition-colors hover:border-line-strong", error && "border-danger")}>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-ink">{title}{required && <span aria-hidden className="text-danger"> *</span>}</span>
+          <span className="block text-[13px] text-ink-muted">{hint}</span>
         </span>
+        <input type="checkbox" role="switch" value="1" required={required} aria-invalid={error ? true : undefined} aria-describedby={errorId} className="peer sr-only" {...props} />
+        <span aria-hidden className="relative h-6 w-11 shrink-0 rounded-full bg-[#7f8d8a] transition-colors after:absolute after:top-[3px] after:left-[3px] after:size-[18px] after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-brand peer-checked:after:translate-x-5 peer-focus-visible:ring-3 peer-focus-visible:ring-brand/30" />
       </label>
-      {error && <p id={errorId} className="mt-1 text-sm font-medium text-danger">{error}</p>}
+      {error && <p id={errorId} className="mt-1.5 text-sm font-medium text-danger">{error}</p>}
     </div>
   );
 }
 
 function PersonCard({ badge, title, hint, children }: { badge: string; title: string; hint: string; children: ReactNode }) {
   return (
-    <fieldset className={cn(CARD, "min-w-0 px-3.5 pb-3.5 xl:max-[1440px]:col-span-2")}>
+    <fieldset className="min-w-0 rounded-xl border border-line px-3.5 pb-3.5">
       <legend className="flex items-center gap-2.5 px-1">
         <span aria-hidden className="flex size-[30px] shrink-0 items-center justify-center rounded-md bg-brand-soft text-[11px] font-bold text-brand">{badge}</span>
         <span><span className="block text-sm font-bold text-ink">{title}</span><span className={cn("block", NOTE)}>{hint}</span></span>
       </legend>
-      <div className="mt-1.5 space-y-2.5">{children}</div>
+      <div className={cn(ROWS, "mt-1.5")}>{children}</div>
     </fieldset>
   );
 }
@@ -123,6 +137,14 @@ export function StudentForm({
   const [country, setCountry] = useState(defaults["address.country"] ?? "France");
   // The file is kept here: a file input comes back empty after a refusal. `file` null: photo removed.
   const [photo, setPhoto] = useState<{ file: File | null; url: string | null } | null>(null);
+  const [active, setActive] = useState<FormSectionId>("identite");
+  // A refusal opens the first section to correct, in the same render: a hidden field cannot take the focus.
+  const [answered, setAnswered] = useState(state);
+  if (state !== answered) {
+    setAnswered(state);
+    const first = state.status === "error" ? sectionsInError(state.fieldErrors)[0] : undefined;
+    if (first) setActive(first.id);
+  }
   // Undefined until a new choice: the server's answer stands.
   const [photoProblem, setPhotoProblem] = useState<string | null>();
   const shownPhoto = photo ? photo.url : photoUrl;
@@ -145,26 +167,53 @@ export function StudentForm({
   const minor = age !== null && age < 18;
   // A minor always has a legal guardian: the first parent unless told otherwise.
   const situation: GuardianSituation = minor && chosen === "aucun" ? "parent1" : chosen;
+  const channelsError = e("contactChannels");
   const tooYoung = age !== null && age < MINIMUM_AGE[training] ? `Ouvert dès ${MINIMUM_AGE[training]} ans : l’élève a ${age} ans.` : undefined;
 
-  const [complete, setComplete] = useState<FormSectionId[]>([]);
+  const trainingError = tooYoung ?? e("training");
+
+  /** Fields left to fill in or to correct, by section; null until the form has been read. */
+  const [missing, setMissing] = useState<Record<string, number> | null>(null);
   const [edits, setEdits] = useState(0);
   // Read from the fields themselves, once React has drawn them.
   useEffect(() => {
     const form = formRef.current;
     if (!form) return;
-    const refused = (el: HTMLInputElement | HTMLSelectElement) =>
-      !el.validity.valid || el.dataset.refused !== undefined || (el instanceof HTMLInputElement && el.type !== "checkbox" && el.getAttribute("aria-invalid") === "true" && el.value === el.defaultValue);
-    setComplete(FORM_SECTIONS.filter((s) => ![...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`#${s.id} :is(input, select)`)].some(refused)).map((s) => s.id));
-  }, [edits, state, situation, channels, training, birthDate, country]);
+    const unchanged = (el: HTMLInputElement | HTMLSelectElement) => (el instanceof HTMLSelectElement ? el.selectedOptions[0]?.defaultSelected : el.type !== "checkbox" && el.value === el.defaultValue);
+    const refused = (el: HTMLInputElement | HTMLSelectElement) => !el.validity.valid || el.dataset.refused !== undefined || (el.getAttribute("aria-invalid") === "true" && unchanged(el));
+    setMissing(Object.fromEntries(FORM_SECTIONS.map((s) => [s.id, new Set([...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`#${s.id} :is(input, select)`)].filter(refused).map((el) => el.name)).size])));
+  }, [edits, state, situation, channels, training, birthDate, country, photoError]);
 
   const inError = state.status === "error" ? sectionsInError(state.fieldErrors) : [];
-  const left = FORM_SECTIONS.filter((s) => !complete.includes(s.id));
+  const left = missing ? FORM_SECTIONS.filter((s) => missing[s.id] > 0) : [];
+  const done = FORM_SECTIONS.length - left.length;
+  /** « 3 à compléter », or null when the section is complete. */
+  const toDo = (s: (typeof FORM_SECTIONS)[number]) => (missing?.[s.id] ? { text: `${missing[s.id]} à ${inError.includes(s) ? "corriger" : "compléter"}`, tone: inError.includes(s) ? "danger" as const : "warning" as const } : null);
+
+  const index = FORM_SECTIONS.findIndex((s) => s.id === active);
+  const [previous, current, next] = [FORM_SECTIONS[index - 1], FORM_SECTIONS[index], FORM_SECTIONS[index + 1]];
+  const look = SECTION_LOOK[active];
+  const currentToDo = toDo(current);
+  const show = (id: FormSectionId) => {
+    flushSync(() => setActive(id));
+    const title = formRef.current?.querySelector<HTMLElement>("#rubrique-titre");
+    title?.focus({ preventScroll: true });
+    const top = title?.getBoundingClientRect().top ?? 0;
+    if (top < 64 || top > window.innerHeight / 2) title?.scrollIntoView();
+  };
+  // A new file is filled in section after section: Enter goes on to the next one, the last one creates it.
+  const goOnWithEnter = (event: KeyboardEvent) => {
+    if (!creation || !next || event.key !== "Enter" || !(event.target instanceof HTMLInputElement) || event.target.type === "file") return;
+    event.preventDefault();
+    show(next.id);
+  };
+  // Every section stays in the page: what was typed in the hidden ones is sent, and counted, too.
+  const panel = (id: FormSectionId) => ({ id, hidden: active !== id, className: "space-y-3.5 p-4 sm:px-5" });
 
   /** The three fields of a parent, of the guardian or of the companion. */
   const person = (key: string, { errors = key, required = false } = {}) => (
     <>
-      <TextField label="Nom et prénom" name={`${key}.name`} defaultValue={v(`${key}.name`)} autoComplete="off" maxLength={120} required={required} error={e(`${errors}.name`)} />
+      <TextField label="Nom et prénom" name={`${key}.name`} defaultValue={v(`${key}.name`)} autoComplete="off" maxLength={120} required={required} error={e(`${errors}.name`)} className={FULL} />
       <TextField label="Numéro de téléphone" name={`${key}.phone`} type="tel" pattern={PATTERNS.phone} defaultValue={v(`${key}.phone`)} autoComplete="off" required={required} error={e(`${errors}.phone`)} />
       <TextField label="Adresse e-mail" name={`${key}.email`} type="email" pattern={PATTERNS.email} defaultValue={v(`${key}.email`)} autoComplete="off" required={required} error={e(`${errors}.email`)} />
     </>
@@ -172,31 +221,41 @@ export function StudentForm({
   const parent = (slot: 1 | 2) => person(`parents.${slot - 1}`, situation === `parent${slot}` ? { errors: "legalGuardian", required: true } : {});
 
   return (
-    <form
-      key={state.attempt ?? 0} ref={formRef} action={send} noValidate onInput={() => setEdits((n) => n + 1)}
-      className="w-full rounded-2xl border border-line bg-surface shadow-card [&_:is(input,select)]:scroll-my-32 [&_label]:text-[13px] [&_label]:text-ink-muted"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-t-2xl az-profil px-3.5 pt-4 pb-3">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-ink-muted uppercase">Fiche complète d’inscription</p>
-          <h1 className="mt-0.5 text-lg! leading-6 font-bold text-ink">{title}</h1>
-          <p className="mt-0.5 text-[13px] text-ink-muted">{description}</p>
-        </div>
-        <p role="status" className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-surface py-1.5 pr-3 pl-2 text-[13px] font-bold text-brand">
-          <span className="flex size-[22px] items-center justify-center rounded-full bg-brand text-xs text-on-brand tabular-nums">{complete.length}</span>
-          {complete.length > 1 ? "rubriques complètes" : "rubrique complète"}<span className="sr-only"> sur {FORM_SECTIONS.length}</span>
-        </p>
-      </div>
-      <nav aria-label="Rubriques de la fiche" className="sticky top-(--staff-bar-height) z-20 flex gap-6 overflow-x-auto border-y border-line bg-surface px-3.5 [scrollbar-width:none]">
-        {FORM_SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} className={cn("flex min-h-(--button-height) shrink-0 items-center gap-1.5 text-[13px] font-semibold hover:text-brand focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand", inError.includes(s) ? "text-danger" : "text-ink-muted")}>
-            {s.label}{inError.includes(s) && <span className="sr-only"> (à corriger)</span>}
-          </a>
-        ))}
-      </nav>
+    <>
+      <PageHeader title={title} description={description} />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(13.5rem,1fr)_minmax(0,3.2fr)] lg:gap-4">
+        <nav aria-labelledby="fiche-sommaire" className="rounded-2xl border border-line bg-surface p-2.5 shadow-card lg:sticky lg:top-[calc(var(--staff-bar-height)+0.75rem)]">
+          <h2 id="fiche-sommaire" className="px-2 pt-0.5 pb-2 text-xs! font-bold tracking-[0.06em] text-ink-muted uppercase">Dans cette page</h2>
+          <ol className="grid gap-1 max-lg:grid-cols-2">
+            {FORM_SECTIONS.map((s) => {
+              const { icon: Icon, subtitle } = SECTION_LOOK[s.id];
+              const on = s.id === active;
+              const todo = toDo(s);
+              return (
+                <li key={s.id}>
+                  <button
+                    type="button" aria-current={on ? "step" : undefined} onClick={() => show(s.id)}
+                    className={cn("flex min-h-(--button-height) w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none", on ? "bg-[#e3f4ee]" : "hover:bg-subtle")}
+                  >
+                    <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg max-sm:size-7", on ? "bg-brand text-on-brand" : "bg-brand-soft text-brand")}><Icon className="size-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block text-sm leading-5 font-semibold", on ? "text-brand-strong" : "text-ink")}>{s.label}</span>
+                      <span className={cn("block truncate text-xs max-sm:hidden", todo ? (todo.tone === "danger" ? "text-danger" : "text-warning") : "text-ink-muted")}>{todo?.text ?? subtitle}</span>
+                    </span>
+                    {missing && (todo
+                      ? <CircleAlert className={cn("size-4 shrink-0", todo.tone === "danger" ? "text-danger" : "text-warning")} role="img" aria-label={todo.text} />
+                      : <CircleCheck className="size-4 shrink-0 text-success" role="img" aria-label="Complet" />)}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
 
-      <div className="px-3.5 pb-4">
-        <div className="space-y-2.5 not-empty:pt-4">
+        <form
+          key={state.attempt ?? 0} ref={formRef} action={send} noValidate onInput={() => setEdits((n) => n + 1)} onKeyDown={goOnWithEnter}
+          className="min-w-0 space-y-3 [&_:is(input,select)]:scroll-my-32"
+        >
           {children}
           {state.status === "error" && (
             <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
@@ -205,142 +264,180 @@ export function StudentForm({
               </Alert>
             </div>
           )}
-        </div>
 
-        <Section id="identite" title="Profil et identité" description={creation ? "Photo, état du dossier et état civil" : "Photo et état civil"}>
-          <div className={cn("grid items-start gap-x-4 gap-y-3 sm:col-span-2", creation && "sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]")}>
-            <div>
-              <div className={cn("flex min-h-[62px] items-center gap-3 rounded-xl border border-dashed border-brand/35 bg-success-soft/50 pr-3 has-focus-visible:ring-4 has-focus-visible:ring-brand/20", photoError && "border-danger")}>
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 px-3 py-2">
-                  <input type="file" accept={LOGO_TYPES.join()} aria-invalid={photoError ? true : undefined} aria-describedby={photoError ? "photo-erreur" : undefined} onChange={(event) => choosePhoto(event.target.files?.[0])} className="sr-only" />
-                  <StudentPhoto src={shownPhoto} initials="+" className="size-11 bg-brand/15 text-xl font-medium text-brand" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-bold text-ink">{shownPhoto ? "Changer la photo de l’élève" : "Ajouter la photo de l’élève"}</span>
-                    <span className={cn("block truncate", NOTE)}>{photo?.file?.name ?? "JPG, PNG ou WebP · 600 Ko maximum"}</span>
-                  </span>
-                </label>
-                {shownPhoto && <button type="button" onClick={() => { setPhoto(photoUrl ? { file: null, url: null } : null); setPhotoProblem(null); }} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">Retirer</button>}
+          <Card>
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 sm:px-5">
+              <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand"><look.icon className="size-5" aria-hidden /></span>
+                <div className="min-w-0">
+                  <h2 id="rubrique-titre" tabIndex={-1} className="scroll-mt-24 text-lg! leading-6 font-extrabold tracking-[-0.02em] text-ink outline-none">{look.title}</h2>
+                  <p className="text-[13px] text-ink-muted">{look.description}</p>
+                </div>
               </div>
-              {photoError && <p id="photo-erreur" role="alert" className="mt-1 text-sm font-medium text-danger">{photoError}</p>}
+              {missing && <Badge tone={currentToDo?.tone ?? "success"} icon={currentToDo ? CircleAlert : CircleCheck}>{currentToDo?.text ?? "Complet"}</Badge>}
             </div>
-            {creation && (
-              <SelectField label="État initial du dossier" name="initialState" defaultValue={v("initialState", "a_completer")}>
-                <option value="a_completer">À compléter</option><option value="actif">Actif</option><option value="inactif">Inactif</option>
-              </SelectField>
-            )}
-          </div>
-          <TextField label="Prénom" name="firstName" pattern={PATTERNS.text} defaultValue={v("firstName")} autoComplete="off" maxLength={60} required error={e("firstName")} />
-          <TextField label="Nom" name="lastName" pattern={PATTERNS.text} defaultValue={v("lastName")} autoComplete="off" maxLength={60} required error={e("lastName")} />
-          <TextField label="Date de naissance" name="birthDate" type="date" defaultValue={v("birthDate")} min={yearsBefore(today, 99)} max={yearsBefore(today, 14)} onChange={(event) => setBirthDate(event.target.value)} required error={e("birthDate")} />
-          <TextField label="Âge calculé" value={age !== null && age >= 0 ? `${age} ans${minor ? " · élève mineur" : ""}` : ""} placeholder="Selon la date de naissance" readOnly tabIndex={-1} />
-          <SelectField label="Genre" name="gender" defaultValue={v("gender")} error={e("gender")}>
-            <option value="" disabled>Choisir…</option>
-            <option value="Homme">Homme</option><option value="Femme">Femme</option><option value="Autre">Autre</option>
-          </SelectField>
-          <TextField label="Nationalité" name="nationality" defaultValue={v("nationality")} autoComplete="off" maxLength={60} error={e("nationality")} />
-          <TextField label="Numéro NEPH" name="neph" pattern={PATTERNS.neph} defaultValue={v("neph")} inputMode="numeric" autoComplete="off" placeholder="À renseigner si disponible" error={e("neph")} />
-          <TextField label="Lieu de naissance" name="birthPlace" pattern={PATTERNS.text} defaultValue={v("birthPlace")} autoComplete="off" maxLength={80} placeholder="Ville et pays" required={creation} error={e("birthPlace")} />
-        </Section>
 
-        <Section id="inscription" title="Identité et inscription" description="Type, financeur, bureau, permis et rythme">
-          {creation && <TextField label="Date d’inscription" name="enrolledOn" type="date" defaultValue={v("enrolledOn", today)} min={`${Number(today.slice(0, 4)) - 10}-01-01`} max={today} required error={e("enrolledOn")} />}
-          <SelectField label="Type d’élève" name="studentType" defaultValue={v("studentType", "Particulier")} error={e("studentType")}><option value="Particulier">Particulier</option><option value="Entreprise">Entreprise</option></SelectField>
-          <SelectField label="Financeur" name="financer" defaultValue={v("financer", options.financers[0] ?? "")} error={e("financer")}>{options.financers.map((f) => <option key={f} value={f}>{f}</option>)}</SelectField>
-          <SelectField label="Bureau d’inscription" name="office" defaultValue={v("office", options.offices[0] ?? "")} error={e("office")}>{options.offices.map((o) => <option key={o} value={o}>{o}</option>)}</SelectField>
-          <SelectField label="Formation suivie" name="training" defaultValue={v("training", "B")} onChange={(event) => setTraining(event.target.value as TrainingProfile)} data-refused={tooYoung && ""} error={tooYoung ?? e("training")}>
-            {TRAINING_PROFILES.map((key) => <option key={key} value={key}>{key === "B" ? "Permis B" : TRAINING_PROFILE_META[key].full}</option>)}
-          </SelectField>
-          <SelectField label="Catégorie de permis"><option>B</option></SelectField>
-          <SelectField label="Type de boîte" name="gearbox" defaultValue={v("gearbox", "manuelle")} error={e("gearbox")}>{TRAINING_GEARBOXES.map((key) => <option key={key} value={key}>{GEARBOX_META[key].label}</option>)}</SelectField>
-          <CheckCard name="accelerated" title="Formation accélérée" hint="Afficher la priorité dans le suivi" defaultChecked={v("accelerated") === "1"} />
-          {creation ? (
-            <SelectField label="Formule" name="packageId" defaultValue={v("packageId", options.packages[0]?.id ?? "")} error={e("packageId")} className="sm:col-span-2">
-              {options.packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {formatHours(p.hours)} · {formatCurrency(p.price, { round: true })}</option>)}
-            </SelectField>
-          ) : (
-            <SelectField label="État de la demande NEPH" name="nephStatus" defaultValue={v("nephStatus")} error={e("nephStatus")} hint="Sans effet quand le NEPH est renseigné."><option value="demande_en_cours">Demande en cours</option><option value="a_demander">À demander</option></SelectField>
-          )}
-        </Section>
-
-        <Section id="entourage" title="Entourage · responsable et accompagnateur" description="Coordonnées séparées des parents, du responsable légal et de l’accompagnateur">
-          <SelectField label="Situation du responsable légal" name="guardianSituation" value={situation} onChange={(event) => setChosen(event.target.value as GuardianSituation)} className="sm:col-span-2 xl:col-span-4">
-            <option value="aucun" disabled={minor}>Non concerné - élève majeur</option>
-            <option value="parent1">Parent 1</option><option value="parent2">Parent 2</option><option value="autre">Autre responsable légal</option>
-          </SelectField>
-          <PersonCard badge="P1" title="Parent 1" hint="Père, mère ou premier représentant familial">{parent(1)}</PersonCard>
-          <PersonCard badge="P2" title="Parent 2" hint="Deuxième représentant familial">{parent(2)}</PersonCard>
-          <PersonCard badge="RL" title="Responsable légal" hint="À compléter si différent des parents">
-            {situation === "autre" ? person("legalGuardian", { required: true }) : (
-              <p className="min-h-24 rounded-lg bg-subtle p-3 text-[13px] text-ink-muted lg:min-h-[174px]">
-                {situation === "aucun" ? "Sélectionnez une situation ci-dessus si un responsable légal doit être renseigné." : `Le parent ${situation === "parent1" ? 1 : 2} est le responsable légal : ses coordonnées sont reprises.`}
-              </p>
-            )}
-          </PersonCard>
-          <PersonCard badge="AC" title="Accompagnateur" hint="Pour l’AAC ou la conduite supervisée">
-            {person("companion")}
-            {otherCompanions > 0 && <p className={NOTE}>{otherCompanions === 1 ? "Un autre accompagnateur est enregistré" : `${otherCompanions} autres accompagnateurs sont enregistrés`} dans l’onglet Livret.</p>}
-          </PersonCard>
-        </Section>
-
-        <Section id="adresse" title="Adresse" description="Coordonnées postales et réglage de confidentialité">
-          <TextField label="Adresse principale" name="address.line1" pattern={PATTERNS.text} defaultValue={v("address.line1")} autoComplete="off" maxLength={120} required error={e("address.line1")} className="sm:col-span-2" />
-          <TextField label="Complément d’adresse" name="address.line2" defaultValue={v("address.line2")} autoComplete="off" maxLength={120} placeholder="Bâtiment, étage, résidence…" error={e("address.line2")} className="sm:col-span-2" />
-          <TextField label="Code postal" name="address.postalCode" pattern={isFrance(country) ? PATTERNS.postalCode : PATTERNS.text} defaultValue={v("address.postalCode")} autoComplete="off" maxLength={12} required error={e("address.postalCode")} />
-          <TextField label="Ville" name="address.city" pattern={PATTERNS.text} defaultValue={v("address.city")} autoComplete="off" maxLength={80} required error={e("address.city")} />
-          <TextField label="Pays" name="address.country" pattern={PATTERNS.text} defaultValue={v("address.country", "France")} onChange={(event) => setCountry(event.target.value)} autoComplete="off" maxLength={60} required error={e("address.country")} />
-          <CheckCard name="addressHidden" title="Masquer l’adresse" hint="Visible uniquement par les utilisateurs autorisés" defaultChecked={v("addressHidden") === "1"} />
-        </Section>
-
-        <Section id="contact" title="Contact" description="Coordonnées principales, secondaires et canaux autorisés">
-          <TextField label="Téléphone principal" name="phone" type="tel" pattern={PATTERNS.phone} defaultValue={v("phone")} autoComplete="off" required error={e("phone")} />
-          <TextField label="E-mail principal" name="email" type="email" pattern={PATTERNS.email} defaultValue={v("email")} autoComplete="off" required error={e("email")} />
-          <TextField label="Téléphone secondaire" name="phoneSecondary" type="tel" pattern={PATTERNS.phone} defaultValue={v("phoneSecondary")} autoComplete="off" error={e("phoneSecondary")} />
-          <TextField label="E-mail secondaire" name="emailSecondary" type="email" pattern={PATTERNS.email} defaultValue={v("emailSecondary")} autoComplete="off" error={e("emailSecondary")} />
-          <fieldset className={cn(CARD, "min-w-0 px-3.5 pb-3.5 sm:col-span-2", e("contactChannels") && channels.length === 0 && "border-danger")} aria-describedby={e("contactChannels") && "canaux-erreur"}>
-            <legend className="px-1 text-[13px] font-semibold text-ink-muted">Canaux de communication acceptés <span aria-hidden className="text-danger">*</span></legend>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <p className="text-[13px] text-ink-muted">L’élève peut accepter un, plusieurs ou tous les canaux.</p>
-              <button type="button" onClick={() => setChannels(channels.length ? [] : CONTACT_CHANNELS.map((c) => c.key))} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">{channels.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
-            </div>
-            <div className="mt-1 grid grid-cols-2 gap-2 lg:grid-cols-4 xl:grid-cols-2">
-              {CONTACT_CHANNELS.map(({ key, label }) => {
-                const on = channels.includes(key);
-                return (
-                  <label key={key} className={cn("flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 font-bold has-focus-visible:ring-4 has-focus-visible:ring-brand/20", on ? "border-brand/60 bg-brand-soft text-brand!" : "border-line-strong bg-surface")}>
-                    <input
-                      type="checkbox" name="contactChannels" value={key} checked={on} data-refused={channels.length === 0 ? "" : undefined}
-                      onChange={() => setChannels(on ? channels.filter((c) => c !== key) : [...channels, key])} className="size-4 accent-brand"
-                    />
-                    {label}
+            <div {...panel("identite")}>
+              <div>
+                <div className={cn("flex items-center gap-3 rounded-xl border border-dashed border-brand/35 bg-brand-soft/40 pr-3.5 transition-colors hover:border-brand has-focus-visible:ring-3 has-focus-visible:ring-brand/30", photoError && "border-danger")}>
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 px-3.5 py-3">
+                    <input type="file" accept={LOGO_TYPES.join()} aria-invalid={photoError ? true : undefined} aria-describedby={photoError ? "photo-erreur" : undefined} onChange={(event) => choosePhoto(event.target.files?.[0])} className="sr-only" />
+                    {shownPhoto
+                      ? <StudentPhoto src={shownPhoto} initials="" className="size-14 shadow-sm" />
+                      : <span className="flex size-14 shrink-0 items-center justify-center rounded-full border border-brand/20 bg-surface text-brand shadow-sm"><Camera className="size-6" aria-hidden /></span>}
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-ink">{shownPhoto ? "Changer la photo de l’élève" : "Ajouter la photo de l’élève"}</span>
+                      <span className="block truncate text-[13px] text-ink-muted">{photo?.file?.name ?? "Facultative · JPG, PNG ou WebP · 600 Ko maximum"}</span>
+                    </span>
                   </label>
-                );
-              })}
+                  {shownPhoto && <button type="button" onClick={() => { setPhoto(photoUrl ? { file: null, url: null } : null); setPhotoProblem(null); }} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">Retirer</button>}
+                </div>
+                {photoError && <p id="photo-erreur" role="alert" className="mt-1.5 text-sm font-medium text-danger">{photoError}</p>}
+              </div>
+              <Block title="État civil" icon={UserRound}>
+                <TextField label="Prénom" name="firstName" pattern={PATTERNS.text} defaultValue={v("firstName")} autoComplete="off" maxLength={60} required error={e("firstName")} />
+                <TextField label="Nom" name="lastName" pattern={PATTERNS.text} defaultValue={v("lastName")} autoComplete="off" maxLength={60} required error={e("lastName")} />
+                <SelectField label="Genre" name="gender" defaultValue={v("gender")} error={e("gender")}>
+                  <option value="" disabled>Choisir…</option>
+                  <option value="Homme">Homme</option><option value="Femme">Femme</option><option value="Autre">Autre</option>
+                </SelectField>
+                <TextField label="Nationalité" name="nationality" defaultValue={v("nationality")} autoComplete="off" maxLength={60} error={e("nationality")} />
+                <TextField label="Date de naissance" name="birthDate" type="date" defaultValue={v("birthDate")} min={yearsBefore(today, 99)} max={yearsBefore(today, 14)} onChange={(event) => setBirthDate(event.target.value)} required error={e("birthDate")} />
+                <TextField label="Âge calculé" value={age !== null && age >= 0 ? `${age} ans${minor ? " · mineur" : ""}` : ""} placeholder="Automatique" readOnly tabIndex={-1} />
+                <TextField label="Lieu de naissance" name="birthPlace" pattern={PATTERNS.text} defaultValue={v("birthPlace")} autoComplete="off" maxLength={80} placeholder="Ville et pays" required={creation} error={e("birthPlace")} className={WIDE} />
+              </Block>
+              <Block title="Dossier" icon={IdCard}>
+                <TextField label="Numéro NEPH" name="neph" pattern={PATTERNS.neph} defaultValue={v("neph")} inputMode="numeric" autoComplete="off" placeholder="À renseigner si disponible" error={e("neph")} />
+                {creation ? (
+                  <SelectField label="État initial du dossier" name="initialState" defaultValue={v("initialState", "a_completer")}>
+                    <option value="a_completer">À compléter</option><option value="actif">Actif</option><option value="inactif">Inactif</option>
+                  </SelectField>
+                ) : (
+                  <SelectField label="État de la demande NEPH" name="nephStatus" defaultValue={v("nephStatus")} error={e("nephStatus")} hint="Sans effet quand le NEPH est renseigné."><option value="demande_en_cours">Demande en cours</option><option value="a_demander">À demander</option></SelectField>
+                )}
+              </Block>
             </div>
-            {e("contactChannels") && <p id="canaux-erreur" className="mt-2 text-sm font-medium text-danger">{e("contactChannels")}</p>}
-          </fieldset>
-          <CheckCard className="xl:col-span-2" name="contactConsent" title="Consentement de contact" hint="Accord recueilli lors de l’inscription pour les canaux sélectionnés" defaultChecked={v("contactConsent") === "1"} required={creation} error={e("contactConsent")} />
-        </Section>
 
-        <Section id="moniteur" title="Moniteur référent" description="Affectation du référent pédagogique de l’élève">
-          <SelectField label="Moniteur ou monitrice référente" name="referentInstructorId" defaultValue={v("referentInstructorId", options.instructors[0]?.id ?? "")} error={e("referentInstructorId")}>
-            {options.instructors.map((i) => <option key={i.id} value={i.id}>{i.firstName} {i.lastName}</option>)}
-          </SelectField>
-          <CheckCard name="restrictedToReferent" title="Réservation limitée à la référence" hint="Seul le moniteur référent peut être réservé" defaultChecked={v("restrictedToReferent") === "1"} />
-        </Section>
+            <div {...panel("inscription")}>
+              <Block title="Formation suivie" icon={GraduationCap} data-invalid={trainingError ? "" : undefined} aria-describedby={trainingError ? "formation-erreur" : undefined}>
+                <div className={cn(FULL, "grid gap-2.5 sm:grid-cols-3")}>
+                  {TRAINING_PROFILES.map((key) => (
+                    <label key={key} className={cn(CHOICE, "flex items-start gap-3 px-3.5 py-3")}>
+                      <input type="radio" name="training" value={key} checked={training === key} onChange={() => setTraining(key)} data-refused={tooYoung && ""} className="mt-0.5 size-[18px] shrink-0 accent-brand focus-visible:outline-none" />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold text-ink">{key === "B" ? "Permis B" : TRAINING_PROFILE_META[key].full}</span>
+                        <span className="mt-0.5 block text-[13px] leading-[1.125rem] text-ink-muted">{TRAINING_PROFILE_META[key].hint}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {trainingError && <p id="formation-erreur" role="alert" className={cn(FULL, "text-sm font-medium text-danger")}>{trainingError}</p>}
+                <SelectField label="Type de boîte" name="gearbox" defaultValue={v("gearbox", "manuelle")} error={e("gearbox")}>{TRAINING_GEARBOXES.map((key) => <option key={key} value={key}>{GEARBOX_META[key].label}</option>)}</SelectField>
+                <SelectField label="Catégorie de permis"><option>B</option></SelectField>
+                {creation && (
+                  <SelectField label="Formule" name="packageId" defaultValue={v("packageId", options.packages[0]?.id ?? "")} error={e("packageId")} className={WIDE}>
+                    {options.packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {formatHours(p.hours)} · {formatCurrency(p.price, { round: true })}</option>)}
+                  </SelectField>
+                )}
+                <SwitchRow name="accelerated" title="Formation accélérée" hint="Affiche la priorité dans le suivi." defaultChecked={v("accelerated") === "1"} />
+              </Block>
+              <Block title="Suivi administratif" icon={FolderOpen}>
+                {creation && <TextField label="Date d’inscription" name="enrolledOn" type="date" defaultValue={v("enrolledOn", today)} min={`${Number(today.slice(0, 4)) - 10}-01-01`} max={today} required error={e("enrolledOn")} />}
+                <SelectField label="Type d’élève" name="studentType" defaultValue={v("studentType", "Particulier")} error={e("studentType")}><option value="Particulier">Particulier</option><option value="Entreprise">Entreprise</option></SelectField>
+                <SelectField label="Financeur" name="financer" defaultValue={v("financer", options.financers[0] ?? "")} error={e("financer")}>{options.financers.map((f) => <option key={f} value={f}>{f}</option>)}</SelectField>
+                <SelectField label="Bureau d’inscription" name="office" defaultValue={v("office", options.offices[0] ?? "")} error={e("office")}>{options.offices.map((o) => <option key={o} value={o}>{o}</option>)}</SelectField>
+              </Block>
+            </div>
 
-        <div className={cn("flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] text-ink-muted", left.length ? "border-line bg-subtle" : "border-brand/25 bg-success-soft/60")}>
-          {left.length === 0 && <span aria-hidden className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Check className="size-3.5" /></span>}
-          <p>
-            <span className="block font-bold text-ink">{left.length ? `À compléter : ${left.map((s) => s.label).join(", ")}` : "Fiche entièrement reprise"}</span>
-            {left.length ? "Les champs marqués d’un astérisque sont obligatoires." : "Le dossier, l’entourage et le référent seront enregistrés avec la fiche de l’élève."}
-          </p>
-        </div>
+            <div {...panel("entourage")}>
+              <SelectField label="Situation du responsable légal" name="guardianSituation" value={situation} onChange={(event) => setChosen(event.target.value as GuardianSituation)} hint={minor ? "L’élève est mineur : un responsable légal est obligatoire." : undefined}>
+                <option value="aucun" disabled={minor}>Non concerné - élève majeur</option>
+                <option value="parent1">Parent 1</option><option value="parent2">Parent 2</option><option value="autre">Autre responsable légal</option>
+              </SelectField>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <PersonCard badge="P1" title="Parent 1" hint="Père, mère ou premier représentant familial">{parent(1)}</PersonCard>
+                <PersonCard badge="P2" title="Parent 2" hint="Deuxième représentant familial">{parent(2)}</PersonCard>
+                <PersonCard badge="RL" title="Responsable légal" hint="À compléter si différent des parents">
+                  {situation === "autre" ? person("legalGuardian", { required: true }) : (
+                    <p className={cn(FULL, "rounded-lg bg-subtle p-3 text-[13px] text-ink-muted")}>
+                      {situation === "aucun" ? "Sélectionnez une situation ci-dessus si un responsable légal doit être renseigné." : `Le parent ${situation === "parent1" ? 1 : 2} est le responsable légal : ses coordonnées sont reprises.`}
+                    </p>
+                  )}
+                </PersonCard>
+                <PersonCard badge="AC" title="Accompagnateur" hint="Pour l’AAC ou la conduite supervisée">
+                  {person("companion")}
+                  {otherCompanions > 0 && <p className={cn(FULL, NOTE)}>{otherCompanions === 1 ? "Un autre accompagnateur est enregistré" : `${otherCompanions} autres accompagnateurs sont enregistrés`} dans l’onglet Livret.</p>}
+                </PersonCard>
+              </div>
+            </div>
+
+            <div {...panel("adresse")}>
+              <Block title="Domicile" icon={MapPin}>
+                <TextField label="Adresse principale" name="address.line1" pattern={PATTERNS.text} defaultValue={v("address.line1")} autoComplete="off" maxLength={120} required error={e("address.line1")} className={FULL} />
+                <TextField label="Complément d’adresse" name="address.line2" defaultValue={v("address.line2")} autoComplete="off" maxLength={120} placeholder="Bâtiment, étage, résidence…" error={e("address.line2")} className={FULL} />
+                <TextField label="Code postal" name="address.postalCode" pattern={isFrance(country) ? PATTERNS.postalCode : PATTERNS.text} defaultValue={v("address.postalCode")} autoComplete="off" maxLength={12} required error={e("address.postalCode")} />
+                <TextField label="Ville" name="address.city" pattern={PATTERNS.text} defaultValue={v("address.city")} autoComplete="off" maxLength={80} required error={e("address.city")} />
+                <TextField label="Pays" name="address.country" pattern={PATTERNS.text} defaultValue={v("address.country", "France")} onChange={(event) => setCountry(event.target.value)} autoComplete="off" maxLength={60} required error={e("address.country")} />
+              </Block>
+              <SwitchRow name="addressHidden" title="Masquer l’adresse" hint="Visible uniquement par les utilisateurs autorisés." defaultChecked={v("addressHidden") === "1"} />
+            </div>
+
+            <div {...panel("contact")}>
+              <Block title="Coordonnées" icon={Phone}>
+                <TextField label="Téléphone principal" name="phone" type="tel" pattern={PATTERNS.phone} defaultValue={v("phone")} autoComplete="off" required error={e("phone")} className={WIDE} />
+                <TextField label="E-mail principal" name="email" type="email" pattern={PATTERNS.email} defaultValue={v("email")} autoComplete="off" required error={e("email")} className={WIDE} />
+                <TextField label="Téléphone secondaire" name="phoneSecondary" type="tel" pattern={PATTERNS.phone} defaultValue={v("phoneSecondary")} autoComplete="off" error={e("phoneSecondary")} className={WIDE} />
+                <TextField label="E-mail secondaire" name="emailSecondary" type="email" pattern={PATTERNS.email} defaultValue={v("emailSecondary")} autoComplete="off" error={e("emailSecondary")} className={WIDE} />
+              </Block>
+              <Block title="Canaux de communication acceptés" icon={MessageCircle} className={cn(channelsError && channels.length === 0 && "border-danger")} aria-describedby={channelsError && "canaux-erreur"}>
+                <div className={cn(FULL, "flex flex-wrap items-center justify-between gap-x-4 gap-y-1")}>
+                  <p className="text-[13px] text-ink-muted">L’élève peut accepter un, plusieurs ou tous les canaux.</p>
+                  <button type="button" onClick={() => setChannels(channels.length ? [] : CONTACT_CHANNELS.map((c) => c.key))} className="min-h-(--button-height) text-[13px] font-medium text-brand hover:underline">{channels.length ? "Tout désélectionner" : "Tout sélectionner"}</button>
+                </div>
+                {CONTACT_CHANNELS.map(({ key, label }) => {
+                  const on = channels.includes(key);
+                  return (
+                    <label key={key} className={cn(CHOICE, "flex min-h-(--button-height) items-center gap-2.5 px-3 text-sm font-semibold text-ink")}>
+                      <input
+                        type="checkbox" name="contactChannels" value={key} checked={on} data-refused={channels.length === 0 ? "" : undefined}
+                        onChange={() => setChannels(on ? channels.filter((c) => c !== key) : [...channels, key])} className="size-4 accent-brand focus-visible:outline-none"
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+                {channelsError && <p id="canaux-erreur" className={cn(FULL, "text-sm font-medium text-danger")}>{channelsError}</p>}
+              </Block>
+              <SwitchRow name="contactConsent" title="Consentement de contact" hint="Accord recueilli lors de l’inscription pour les canaux sélectionnés." defaultChecked={v("contactConsent") === "1"} required={creation} error={e("contactConsent")} />
+            </div>
+
+            <div {...panel("moniteur")}>
+              <SelectField label="Moniteur ou monitrice référente" name="referentInstructorId" defaultValue={v("referentInstructorId", options.instructors[0]?.id ?? "")} error={e("referentInstructorId")}>
+                {options.instructors.map((i) => <option key={i.id} value={i.id}>{i.firstName} {i.lastName}</option>)}
+              </SelectField>
+              <SwitchRow name="restrictedToReferent" title="Réservation limitée à la référence" hint="Seul le moniteur référent peut être réservé." defaultChecked={v("restrictedToReferent") === "1"} />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
+              {previous ? <Button variant="ghost" onClick={() => show(previous.id)}><ChevronLeft aria-hidden /><span className="sr-only">Rubrique précédente : </span>{previous.label}</Button> : <span />}
+              {next && <Button variant="secondary" onClick={() => show(next.id)}><span>Suivant<span className="max-sm:sr-only"> : {next.label}</span></span><ChevronRight aria-hidden /></Button>}
+            </div>
+          </Card>
+
+          <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface/95 px-4 py-2.5 shadow-card backdrop-blur lg:bottom-3">
+            <div className="min-w-0 max-sm:sr-only">
+              <p role="status" className="truncate text-[13px] text-ink-muted">
+                {missing && (left.length ? <><span className="font-bold text-ink">{done} sur {FORM_SECTIONS.length}</span> · Reste : {left.map((s) => s.label).join(", ")}</> : <span className="font-bold text-ink">{creation ? "Tout est prêt : vous pouvez créer le dossier." : "La fiche est complète."}</span>)}
+              </p>
+              <span aria-hidden className="mt-1.5 block h-1 w-44 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${missing ? (done / FORM_SECTIONS.length) * 100 : 0}%` }} /></span>
+            </div>
+            <div className="flex shrink-0 gap-2 max-sm:w-full max-sm:justify-between">
+              <ButtonLink href={cancelHref} variant="secondary">Annuler</ButtonLink>
+              <SubmitButton icon={creation ? <Plus className="size-4" aria-hidden /> : undefined} pendingLabel={creation ? "Création…" : "Enregistrement…"}>{creation ? "Créer le dossier élève" : "Enregistrer les modifications"}</SubmitButton>
+            </div>
+          </div>
+        </form>
       </div>
-
-      <div className="sticky bottom-0 z-20 flex justify-end gap-2 rounded-b-2xl border-t border-line bg-surface px-3.5 py-2.5">
-        <ButtonLink href={cancelHref} variant="secondary">Annuler</ButtonLink>
-        <SubmitButton icon={creation ? <Plus className="size-4" aria-hidden /> : undefined} pendingLabel={creation ? "Création…" : "Enregistrement…"}>{creation ? "Créer le dossier élève" : "Enregistrer les modifications"}</SubmitButton>
-      </div>
-    </form>
+    </>
   );
 }

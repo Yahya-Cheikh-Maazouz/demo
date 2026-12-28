@@ -106,7 +106,9 @@ async function sign(
     return {
       status: "success",
       message: !("sealed" in result.data)
-        ? "Devis signé. Votre auto-école le voit dans son espace."
+        ? result.data.document.status === "signe"
+          ? "Devis signé et scellé. Votre auto-école le voit dans son espace."
+          : "Signature enregistrée. Le devis sera scellé à la dernière signature."
         : result.data.sealed
           ? "Signature enregistrée : c'était la dernière, le document est signé et verrouillé."
           : "Signature enregistrée et horodatée. Le document sera scellé à la dernière signature.",

@@ -6,32 +6,28 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { Building2, CircleAlert, CircleCheck, Home, Laptop, TriangleAlert, Undo2 } from "lucide-react";
+import { BookmarkPlus, CircleAlert, CircleCheck, TriangleAlert, Undo2, WandSparkles } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, inputStyles } from "@/components/ui/field";
+import { Field, inputStyles, TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { CONCLUSION_MODE_LABELS, CONCLUSION_MODES, withdrawalApplies } from "@/lib/contract-rules";
+import { EVALUATION_SUPPORT_LABELS, EVALUATION_SUPPORTS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
-import type { ContractConclusionMode, ContractMention, TrainingContract } from "@/lib/types";
+import type { ContractCompliance, ContractMention, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { revertToDraftAction, saveControlStepAction } from "../actions";
-import { rubricAnchor } from "../meta";
-import { ActionMessage, ChoiceCards, StepActions, useFocusOnError } from "./form-bits";
+import { contractHref, rubricAnchor } from "../meta";
+import { ConclusionPicker, useConclusion } from "./conclusion-picker";
+import { ActionMessage, StepActions, useFocusOnError } from "./form-bits";
 import { SubSection } from "./step-frame";
 
-const MODE_ICONS: Record<ContractConclusionMode, typeof Building2> = { locaux: Building2, distance: Laptop, hors_etablissement: Home };
-
-const MODE_HINTS: Record<ContractConclusionMode, string> = {
-  locaux: "Signé à l'agence : pas de délai de rétractation.",
-  distance: "Signé en ligne, sans rencontre à l'agence : rétractation de 14 jours imprimée au contrat.",
-  hors_etablissement: "Signé ailleurs qu'à l'agence (domicile, salon…) : rétractation de 14 jours imprimée au contrat.",
-};
-
 const MAX_CONDITIONS = 2000;
+
+const infoOf = (contract: TrainingContract): ContractCompliance =>
+  contract.compliance ?? { place: "", support: null, evaluator: "", evaluatorLicence: "", evaluatorLicenceDate: null, theory: "", practice: "", examRegistration: "", rulesAnnexed: false };
 
 type ControlStepProps = {
   contract: TrainingContract;
@@ -81,13 +77,48 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
   const [state, formAction] = useActionState(saveControlStepAction, INITIAL_CONTRACT_STATE);
   const { formRef, alertRef } = useFocusOnError(state);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
-  const [mode, setMode] = useState<ContractConclusionMode | null>(contract.conclusionMode);
+  const conclusion = useConclusion(contract);
   const [conditions, setConditions] = useState(contract.specialConditions);
+  const [info, setInfo] = useState(() => infoOf(contract));
+  // « Compléter automatiquement » fills fields on the server: the form follows what is saved.
+  const saved = JSON.stringify(contract.compliance);
+  const [shown, setShown] = useState(saved);
+  if (saved !== shown) {
+    setShown(saved);
+    setInfo(infoOf(contract));
+  }
+  const field = (name: keyof ContractCompliance) => ({
+    name,
+    value: String(info[name] ?? ""),
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setInfo({ ...info, [name]: e.target.value }),
+    error: errors[`compliance.${name}`],
+    disabled: !editable,
+  });
+  const area = (name: "theory" | "practice", label: string, placeholder: string) => {
+    const { error, ...control } = field(name);
+    return (
+      <Field label={label} error={error}>
+        {({ id, describedBy, invalid }) => (
+          <textarea id={id} {...control} rows={3} maxLength={600} aria-describedby={describedBy} aria-invalid={invalid || undefined} placeholder={placeholder} className={cn(inputStyles, "h-auto min-h-20 py-2.5 leading-relaxed")} />
+        )}
+      </Field>
+    );
+  };
+  const { error: supportError, ...support } = field("support");
   const missingMentions = mentions.filter((m) => m.required && !m.ok).length;
   const gap = contract.hoursGap;
 
   return (
     <div className="space-y-6">
+      <section id={rubricAnchor("controle")} aria-label="Conclusion et rétractation" className="scroll-mt-24 space-y-3">
+        <ConclusionPicker conclusion={conclusion} editable={editable} focusOnAnchor={rubricAnchor("controle")} suggestRemote={contract.quote?.remoteSale === true} />
+        {editable && (
+          <Link href={contractHref(contract.id, "validation")} className="az-btn border border-line-strong bg-surface text-ink hover:bg-subtle">
+            Revenir à la validation
+          </Link>
+        )}
+      </section>
+
       <SubSection
         id={rubricAnchor("auto_ecole")}
         title="Mentions de l'auto-école"
@@ -116,30 +147,57 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
       <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
         <input type="hidden" name="contractId" value={contract.id} />
         <ActionMessage state={state} alertRef={alertRef} />
-        <SubSection id={rubricAnchor("controle")} title="Conditions du contrat">
-          <ChoiceCards<ContractConclusionMode>
-            name="conclusionMode"
-            legend="Mode de conclusion"
-            description="Il décide de la clause de rétractation de 14 jours (art. L. 221-18 du Code de la consommation)."
-            required
-            columns={3}
-            disabled={!editable}
-            value={mode}
-            onChange={setMode}
-            error={errors.conclusionMode}
-            options={CONCLUSION_MODES.map((m) => {
-              const Icon = MODE_ICONS[m];
-              return {
-                value: m,
-                label: CONCLUSION_MODE_LABELS[m],
-                hint: MODE_HINTS[m],
-                icon: <Icon className="size-4 text-brand" aria-hidden />,
-                badge: withdrawalApplies(m) ? <Badge tone="info">Rétractation 14 j</Badge> : undefined,
-              };
-            })}
-          />
+        <SubSection
+          title="Informations imprimées au contrat"
+          description="Facultatives : un champ vide n'est pas imprimé, et aucun n'en remplit un autre."
+          aside={
+            editable && (
+              <SubmitButton name="intent" value="completer" variant="secondary" icon={<WandSparkles className="size-4" aria-hidden />}>
+                Compléter automatiquement
+              </SubmitButton>
+            )
+          }
+        >
+          <div className="grid gap-4 @lg:grid-cols-2">
+            <TextField label="Lieu de conclusion (ville)" maxLength={80} autoComplete="off" {...field("place")} />
+            <Field label="Moyen de l'évaluation" error={supportError} hint="Le support utilisé, pas l'origine de la fiche.">
+              {({ id, describedBy, invalid }) => (
+                <select id={id} {...support} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
+                  <option value="">Non précisé</option>
+                  {EVALUATION_SUPPORTS.map((s) => (
+                    <option key={s} value={s}>
+                      {EVALUATION_SUPPORT_LABELS[s]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <TextField label="Évaluateur" maxLength={80} autoComplete="off" {...field("evaluator")} />
+            <TextField label="N° d'autorisation d'enseigner" maxLength={40} autoComplete="off" {...field("evaluatorLicence")} />
+            <TextField label="Autorisation délivrée le" type="date" {...field("evaluatorLicenceDate")} />
+            <TextField label="Inscription aux épreuves assurée par" maxLength={160} autoComplete="off" {...field("examRegistration")} />
+          </div>
+          {area("theory", "Formation théorique", "Accès au code en ligne, cours en salle…")}
+          {area("practice", "Formation pratique", "Leçons individuelles en circulation, examen blanc…")}
+          <label className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink">
+            <input type="checkbox" name="rulesAnnexed" value="1" checked={info.rulesAnnexed} onChange={(e) => setInfo({ ...info, rulesAnnexed: e.target.checked })} disabled={!editable} className="size-5 accent-brand" />
+            Règlement intérieur remis à l&apos;élève et annexé au contrat
+          </label>
+          <p className="text-sm text-ink-muted">
+            Délai d&apos;annulation d&apos;une leçon : <strong className="font-semibold text-ink">{contract.cancellationRule.noticeHours} h</strong>, sans rapport avec le délai de rétractation.{" "}
+            <Link href={contractHref(contract.id, "formule")} className="font-semibold text-brand underline-offset-2 hover:underline">
+              Modifier à l&apos;étape 2
+            </Link>
+          </p>
+          {editable && (
+            <SubmitButton name="intent" value="modele" variant="ghost" className="-ml-2" icon={<BookmarkPlus className="size-4" aria-hidden />}>
+              Garder ces textes comme modèle
+            </SubmitButton>
+          )}
+        </SubSection>
+        <SubSection title="Conditions particulières">
           <Field
-            label="Conditions particulières"
+            label="Texte ajouté au contrat"
             hint={`Facultatif, imprimé tel quel dans le contrat. ${conditions.length} / ${MAX_CONDITIONS} caractères.`}
             error={errors.specialConditions}
           >
@@ -160,7 +218,7 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
             )}
           </Field>
         </SubSection>
-        {editable && <StepActions previousHref={previousHref} next="validation" />}
+        {editable && <StepActions previousHref={previousHref} next="validation" disabled={conclusion.saving} />}
       </form>
     </div>
   );

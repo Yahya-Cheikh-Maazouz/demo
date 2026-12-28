@@ -162,6 +162,13 @@ svg.lucide { stroke-width: 2; }
   --color-ink-subtle: #64746f;
   --color-on-brand: #ffffff;
 
+  /* Choices of the contract (the client's gold): ink text on `gold`, `gold-strong` as text on white. */
+  --color-gold: #c9a227;
+  --color-gold-strong: #7a5b0e;
+  --color-gold-soft: #faf2d8;
+  /* Current step and final action of the contract: white text on it stays above 4.5:1. */
+  --color-vif: #0b8460;
+
   --color-success: #15803d;
   --color-success-soft: #ecfdf3;
   --color-warning: #b45309;
@@ -215,10 +222,19 @@ svg.lucide { stroke-width: 2; }
 
 :root {
   --brand: #0f766e;
+}
+/* Contracts and quotes: the dark green of the client's model, whatever the school's colour. */
+.az-acte {
+  --brand: #105d55;
+}
+:root,
+.az-acte {
   --brand-strong: color-mix(in oklab, var(--brand) 82%, black);
   --brand-soft: color-mix(in oklab, var(--brand) 9%, white);
   /* Brand on dark backgrounds (sidebar, hero cards). */
   --brand-bright: color-mix(in oklab, var(--brand) 55%, white);
+}
+:root {
   /* Deep, brand-tinted navigation background: white text on it stays above 12:1. */
   --sidebar: color-mix(in oklab, var(--brand) 22%, #06100f);
   --sidebar-raised: color-mix(in oklab, var(--brand) 30%, #0b1a18);

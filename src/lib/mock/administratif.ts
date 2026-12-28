@@ -16,8 +16,11 @@
 // Prospects (people asking for a quote, not enrolled yet) are listed after the students; once
 // enrolled from their quote, their documents move to the student (writeAttachQuote).
 
+import { createHash } from "node:crypto";
 import { CASH_LIMIT, CASH_LIMIT_ERROR, computeLines, computeTotals, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
+import { canonicalJson, REMOTE_SIGNATURE_DAYS } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
+import { draftLineOf, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft } from "@/lib/quote-rules";
 import { addressLines } from "@/lib/student-contact";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type {
@@ -41,16 +44,21 @@ import type {
   DepositOffer,
   Installment,
   PaymentMethod,
+  QuoteDraft,
+  QuoteEvaluation,
   QuoteLicence,
+  QuoteSignature,
+  QuoteSigner,
+  QuoteSignerRole,
   QuoteSigning,
   QuoteStatus,
   SchoolIdentity,
   User,
 } from "@/lib/types";
-import { checkDrawing, checkSmsCode, isBeingRescheduled } from "./contracts";
-import { readQuotableEvaluationAttempt } from "./evaluation";
+import { checkDrawing, checkSmsCode, isBeingRescheduled, readQuoteContract } from "./contracts";
+import { readContractEvaluationSource, readQuotableEvaluationAttempt } from "./evaluation";
 import { readFormulaCatalogue, readSchoolIdentity, validateLines } from "./school-identity";
-import { allocateInvoiceNumber, fullName, settleInstallment, shareOfHours, tenantState, type StudentRecord, type TenantState } from "./store";
+import { allocateInvoiceNumber, findTenantBySlug, fullName, settleInstallment, shareOfHours, tenantState, type StudentRecord, type TenantState } from "./store";
 import { cleanText, normalizeDate, normalizeEmail, normalizePhone } from "./validators";
 
 type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emis";
@@ -59,12 +67,18 @@ type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emi
  * `evaluationAttempt`: a quote prepared from the student's starting evaluation (« Préparer le
  * devis ») keeps the attempt it was made from (its submission time): only such quotes count for
  * the evaluation's « Devis à préparer », and a reset of the evaluation leaves them behind.
- * `signatureCode`: the SMS code asked for by the person who signs the quote online.
+ * `codes`: the SMS code asked for by each person who signs the quote online.
+ * `draft`: the editor as it was left. `requestId`: the click that created the quote (a second one
+ * gives the same quote back). `sealed`: the fingerprint kept at the last signature; `signedAs`: the
+ * client's file at that time, once the prospect who signed is enrolled.
  */
-type DocRecord = Omit<BillingDocument, "status" | "origin"> & {
+type DocRecord = Omit<BillingDocument, "status" | "origin" | "seal" | "contract" | "billable"> & {
   stored: StoredStatus;
   evaluationAttempt?: string | null;
-  signatureCode?: { codeSentAt: string; attempts: number };
+  codes?: Partial<Record<QuoteSignerRole, { codeSentAt: string; attempts: number }>>;
+  draft?: QuoteDraft;
+  requestId?: string;
+  sealed?: { sha256: string; sealedAt: string; signedAs?: Pick<BillingClient, "kind" | "refId"> };
 };
 
 type ProspectRecord = Omit<BillingClientChoice, "kind" | "detail">;
@@ -116,11 +130,27 @@ function statusOf(doc: DocRecord, now: Date): BillingStatus {
 }
 
 function publicDoc(doc: DocRecord, now: Date): BillingDocument {
-  const { stored, evaluationAttempt, signatureCode, ...rest } = doc;
+  const { stored, evaluationAttempt, codes, draft, requestId, sealed, ...rest } = doc;
   void stored;
   void evaluationAttempt;
-  void signatureCode;
-  return { ...structuredClone(rest), origin: "administratif", status: statusOf(doc, now), dueAt: dueAtOf(doc), left: leftOf(doc) };
+  void codes;
+  void draft;
+  void requestId;
+  const seal = sealed && { sha256: sealed.sha256, sealedAt: sealed.sealedAt, verified: quoteFingerprint(doc) === sealed.sha256 };
+  return { ...structuredClone(rest), ...(seal && { seal }), origin: "administratif", status: statusOf(doc, now), ...(doc.kind === "devis" && { linkOpen: doc.sentAt !== null && statusOf(doc, now) === "a_signer" && linkOpen(doc, now) }), dueAt: dueAtOf(doc), left: leftOf(doc) };
+}
+
+/** SHA-256 of what was signed: the document as printed, and every signature. */
+function quoteFingerprint(doc: DocRecord): string {
+  const { number, title, issuedAt, validUntil, lines, totals, note, issuer, school, quote, version, signers } = doc;
+  const client = { ...doc.client, ...doc.sealed?.signedAs };
+  return createHash("sha256").update(canonicalJson({ number, title, issuedAt, validUntil, client, lines, totals, note, issuer, school, quote, version, signers })).digest("hex");
+}
+
+/** The staff also reads the contract made from a quote: it opens the billing. */
+function staffDoc(t: TenantState, doc: DocRecord, now: Date): BillingDocument {
+  const read = publicDoc(doc, now);
+  return doc.kind === "devis" ? { ...read, ...readQuoteContract(t, doc.number, doc.client.kind === "eleve" ? doc.client.refId : null) } : read;
 }
 
 /** What is still to pay on an invoice, in cents. */
@@ -451,6 +481,23 @@ function licenceOf(s: StudentRecord): QuoteLicence {
   return s.profile.gearbox === "automatique" ? "b_auto" : "b";
 }
 
+/** The evaluation a quote can be attached to: the hours validated by the school, else the signed sheet's estimate. */
+function evaluationOf(tenantSlug: string, studentId: string, now: Date): QuoteEvaluation | null {
+  const { attached } = readContractEvaluationSource(tenantSlug, studentId, now);
+  return attached && { source: "fiche", date: dayKey(attached.at), evaluator: attached.evaluator, support: attached.support, hours: attached.hours, estimated: attached.source === "estimation" };
+}
+
+/** What the editor of a quote takes from a student's file. */
+function fileOf(tenantSlug: string, s: StudentRecord, now: Date): BillingClientChoice["file"] {
+  const { neph, legalGuardian, id } = s.profile;
+  return {
+    neph,
+    guardian: legalGuardian && { name: legalGuardian.name, phone: legalGuardian.phone },
+    evaluation: evaluationOf(tenantSlug, id, now),
+    quotes: readStudentQuotes(tenantSlug, id, now).map(({ number, status, title }) => ({ number, status, title })),
+  };
+}
+
 /** Students of the school (archived excluded) sorted by last name, then the prospects. */
 export function readBillingClients(tenantSlug: string, now: Date): BillingClientChoice[] {
   const t = tenantState(tenantSlug, now);
@@ -460,7 +507,7 @@ export function readBillingClients(tenantSlug: string, now: Date): BillingClient
     .map((s): BillingClientChoice => {
       const client = studentClient(s);
       const guardian = s.profile.isMinor && s.profile.legalGuardian ? ` · mineur, représentant légal : ${s.profile.legalGuardian.name}` : "";
-      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, birthDate: s.profile.birthDate, licence: licenceOf(s), detail: `Élève · forfait actuel : ${s.package.name}${guardian}` };
+      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, birthDate: s.profile.birthDate ? dayKey(s.profile.birthDate) : null, licence: licenceOf(s), detail: `Élève · forfait actuel : ${s.package.name}${guardian}`, file: fileOf(tenantSlug, s, now) };
     });
   const prospects = stateOf(tenantSlug, now).prospects.map((p): BillingClientChoice => ({
     ...p,
@@ -479,8 +526,15 @@ export function readProspects(tenantSlug: string, now: Date) {
 /** Their documents move with them (enrolment from the « Prospect » tab, with or without a quote). */
 export function writeProspectEnrolled(tenantSlug: string, prospectId: string, studentId: string, now: Date): void {
   const b = stateOf(tenantSlug, now);
-  for (const d of b.docs) if (d.client.kind === "prospect" && d.client.refId === prospectId) d.client = { ...d.client, kind: "eleve", refId: studentId };
+  for (const d of b.docs) if (d.client.kind === "prospect" && d.client.refId === prospectId) moveToStudent(d, studentId);
   b.prospects = b.prospects.filter((p) => p.id !== prospectId);
+}
+
+/** The person enrolled: the document is theirs. A signed quote keeps its seal, read with the file it was signed under. */
+function moveToStudent(d: DocRecord, studentId: string): void {
+  if (d.sealed) d.sealed.signedAs ??= { kind: d.client.kind, refId: d.client.refId };
+  d.client = { ...d.client, kind: "eleve", refId: studentId };
+  if (d.draft) d.draft = { ...d.draft, clientKind: "eleve", clientRef: studentId };
 }
 
 /** Number of people not enrolled yet (dashboard, « Élèves en cours par statut »). */
@@ -524,13 +578,14 @@ function allDocuments(tenantSlug: string, now: Date): BillingDocument[] {
   const b = stateOf(tenantSlug, now);
   const identity = readSchoolIdentity(tenantSlug, now);
   const payments = t.invoices.map((inv) => paymentInvoiceDoc(t, inv, identity)).filter((d): d is BillingDocument => d !== null);
-  return [...b.docs.map((d) => publicDoc(d, now)), ...payments].sort(
+  return [...b.docs.map((d) => staffDoc(t, d, now)), ...payments].sort(
     (a, c) => c.issuedAt.localeCompare(a.issuedAt) || c.number.localeCompare(a.number),
   );
 }
 
 const UNITS: BillingListQuery["unit"][] = ["jour", "mois", "annee"];
 const TYPES: BillingListQuery["type"][] = ["tous", "devis", "factures"];
+const QUOTE_STATUSES: QuoteStatus[] = ["brouillon", "a_signer", "signe", "refuse", "expire"];
 
 /** Unknown values fall back to the current month, every type, no search. */
 function normalizeQuery(query: BillingListQuery, now: Date): BillingListQuery {
@@ -543,6 +598,7 @@ function normalizeQuery(query: BillingListQuery, now: Date): BillingListQuery {
     page: Number.isInteger(query.page) && query.page! >= 0 ? query.page : 1,
     q: query.q.trim().slice(0, 80),
     type: TYPES.includes(query.type) ? query.type : "tous",
+    ...(query.status && QUOTE_STATUSES.includes(query.status) && { status: query.status }),
     showCancelled: query.showCancelled === true,
   };
 }
@@ -551,13 +607,15 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
   const query = normalizeQuery(rawQuery, now);
   const { from, to } = periodBounds(query.unit, query.date);
   const needle = normalize(query.q.trim());
-  const matches = allDocuments(tenantSlug, now).filter((d) => {
-    if (d.issuedAt < from || d.issuedAt >= to) return false;
+  const all = allDocuments(tenantSlug, now);
+  const matches = all.filter((d) => {
+    // A counter counts every period: so does the list it opens.
+    if (query.status ? d.kind !== "devis" || d.status !== query.status : d.issuedAt < from || d.issuedAt >= to) return false;
     if (query.type === "devis" && d.kind !== "devis") return false;
     if (query.type === "factures" && d.kind === "devis") return false;
     if (!query.showCancelled && (d.status === "annulee" || d.kind === "avoir")) return false;
     if (!needle) return true;
-    return normalize(`${d.client.name} ${d.number} ${d.title}`).includes(needle);
+    return normalize(`${d.client.name} ${d.number} ${d.title} ${d.quote?.formula?.name ?? ""}`).includes(needle);
   });
   const monthCounts = query.unit === "annee" ? Array.from({ length: 12 }, (_, index) => matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === index + 1).length) : undefined;
   const filtered = query.month ? matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === query.month) : matches;
@@ -565,7 +623,17 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const page = query.page === 0 ? 0 : Math.min(query.page ?? 1, pageCount);
   const documents = page === 0 ? filtered : filtered.slice((page - 1) * pageSize, page * pageSize);
-  return { now: now.toISOString(), summary: summaryOf(tenantSlug, now), query: { ...query, page }, from, to, documents, monthCounts, totalCount: filtered.length };
+  const quotes = QUOTE_STATUSES.map((status) => {
+    const same = all.filter((d) => d.kind === "devis" && d.status === status);
+    return { status, count: same.length, sealed: same.filter((d) => d.seal).length, totalTtc: same.reduce((sum, d) => sum + d.totals.totalTtc, 0) };
+  });
+  const quoted = (f: CatalogueFormula) => all.filter((d) => d.kind === "devis" && (d.quote ? d.quote.formula?.id === f.id : d.title.startsWith(f.name))).length;
+  const formulas = readFormulaCatalogue(tenantSlug, now)
+    .filter((f) => f.active)
+    .map((f) => ({ id: f.id, name: f.name, totalTtc: f.totals.totalTtc, uses: quoted(f) }))
+    .sort((a, c) => c.uses - a.uses)
+    .map(({ id, name, totalTtc }) => ({ id, name, totalTtc }));
+  return { now: now.toISOString(), summary: summaryOf(tenantSlug, now), query: { ...query, page }, from, to, documents, monthCounts, totalCount: filtered.length, quotes, formulas };
 }
 
 /** « Vue d'ensemble »: every invoice of the school, whatever the period and the filters. */
@@ -646,6 +714,7 @@ export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFo
     defaultVatRate: identity.defaultVatRate,
     defaultQuoteValidityDays: identity.defaultQuoteValidityDays,
     identityComplete: identity.complete,
+    issuer: issuerOf(identity),
   };
 }
 
@@ -654,13 +723,13 @@ function forClient(doc: BillingDocument): ClientBillingDocument {
   void createdBy;
   void origin;
   // The client reads what was paid, not who at the school took it.
-  return { ...rest, ...(rest.payments && { payments: rest.payments.map((p) => ({ ...p, by: "" })) }) };
+  return { ...rest, ...(rest.signers && { signers: rest.signers.map((s) => ({ ...s, phone: null })) }), ...(rest.payments && { payments: rest.payments.map((p) => ({ ...p, by: "" })) }) };
 }
 
-/** What the student (or their parent) sees: sent quotes (drafts never), invoices and credit notes made out to them. */
+/** What the student (or their parent) sees: sent or signed quotes (drafts never), invoices and credit notes made out to them. */
 function visibleToStudent(doc: DocRecord, studentId: string): boolean {
   if (doc.client.kind !== "eleve" || doc.client.refId !== studentId) return false;
-  return doc.kind === "devis" ? doc.sentAt !== null && doc.stored !== "brouillon" : true;
+  return doc.kind === "devis" ? doc.stored === "signe" || (doc.sentAt !== null && doc.stored !== "brouillon") : true;
 }
 
 export function readStudentBillingDocuments(tenantSlug: string, studentId: string, now: Date): ClientBillingDocument[] {
@@ -713,10 +782,25 @@ export function readStudentBillingDocument(tenantSlug: string, studentId: string
   if (!doc || !visibleToStudent(doc, studentId)) return null;
   const read = forClient(publicDoc(doc, now));
   if (doc.kind !== "devis" || read.status !== "a_signer") return read;
-  const signer = quoteSignerOf(tenantState(tenantSlug, now).students.get(studentId)!);
-  const canSign = signer.role === reader && signer.phone !== null;
-  const code = canSign && doc.signatureCode ? { sentAt: doc.signatureCode.codeSentAt, sentTo: maskPhone(signer.phone!) } : null;
-  return { ...read, signing: { role: signer.role, signerName: signer.name, canSign, code } };
+  const t = tenantState(tenantSlug, now);
+  const signers = signersOf(t, doc);
+  const remote = signers.filter((s): s is QuoteSigner & { role: QuoteSigning["role"] } => s.role !== "accompagnateur");
+  const own = remote.find((s) => s.role === reader);
+  const signer = own ?? remote[0];
+  const canSign = own !== undefined && !own.signature && own.phone !== null && linkOpen(doc, now);
+  const sent = canSign ? doc.codes?.[own.role] : undefined;
+  return {
+    ...read,
+    signing: {
+      role: signer.role,
+      signerName: signer.name,
+      canSign,
+      code: sent ? { sentAt: sent.codeSentAt, sentTo: maskPhone(signer.phone!) } : null,
+      version: String(doc.version ?? 1),
+      ...(own && !own.signature && !linkOpen(doc, now) && { linkClosed: true as const }),
+      ...(own?.signature && { waiting: signers.filter((s) => !s.signature).map((s) => s.name) }),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -925,9 +1009,17 @@ function releaseDeposit(t: TenantState, doc: DocRecord): void {
 
 export type BillingOperation =
   | { op: "envoyer" }
-  | { op: "finaliser" }
+  /** « Révoquer le lien »: nobody can sign online any more; the signatures given stay. */
+  | { op: "revoquer" }
+  /** The CPF file of the client is accepted: recorded by the staff, nothing is asked to the Caisse des Dépôts. */
+  | { op: "valider_cpf" }
+  /** « Modifier »: back to the drafts, without the signatures given nor the link. */
+  | { op: "modifier" }
+  /** A new draft with the same content. */
+  | { op: "dupliquer" }
+  /** Declared from a paper copy: never a proof of an electronic signature. */
   | { op: "signer" }
-  | { op: "refuser" }
+  | { op: "refuser"; reason?: string }
   | { op: "facturer" }
   /** `amount` in cents: a partial payment. Absent: everything left. */
   | { op: "payer"; method: PaymentMethod; amount?: number }
@@ -968,29 +1060,80 @@ export function writeBillingOperation(
     case "envoyer": {
       if (doc.kind === "avoir") return refuse("Un avoir est envoyé avec la facture qu'il annule.");
       if (status === "expire" || status === "refuse" || status === "annulee") return refuse(`${label} n'est plus valable : il ne peut pas être envoyé.`);
+      if (doc.kind === "devis" && doc.stored === "brouillon" && doc.draft) return refuse(UNFINISHED);
       if (!findClient(t, doc.client.kind, doc.client.refId)) {
         return { ok: false, code: "sans_espace", error: "Ce client n'a pas d'espace élève : téléchargez le document et remettez-le lui ou envoyez-le par e-mail." };
       }
       doc.sentAt = now.toISOString();
       if (doc.stored === "brouillon") doc.stored = "a_signer";
+      if (doc.stored === "a_signer") doc.linkExpiresAt = linkEnd(doc, now);
       break;
     }
-    case "finaliser":
-      if (doc.stored !== "brouillon") return refuse("Seul un brouillon peut être finalisé.");
-      doc.stored = "a_signer";
+    case "revoquer":
+      if (status !== "a_signer" || !doc.sentAt) return refuse("Aucun lien de signature n'est ouvert sur ce devis.");
+      doc.linkExpiresAt = null;
+      doc.codes = {};
       break;
+    case "valider_cpf":
+      if (doc.kind !== "devis" || doc.quote?.funding !== "cpf" || (status !== "a_signer" && status !== "signe")) return refuse("Seul un devis financé par le CPF attend cette validation.");
+      if (doc.cpfValidated) return refuse("La validation du CPF est déjà enregistrée.");
+      doc.cpfValidated = { at: now.toISOString(), by: author };
+      break;
+    case "modifier":
+      if (doc.kind !== "devis" || (status !== "a_signer" && status !== "expire")) return refuse("Un devis signé ou refusé ne se modifie plus : dupliquez-le.");
+      doc.draft = draftOfDocument(t, doc);
+      doc.stored = "brouillon";
+      clearSignatures(doc);
+      break;
+    case "dupliquer": {
+      if (doc.kind !== "devis") return refuse("Seul un devis peut être dupliqué.");
+      const copy: DocRecord = structuredClone(doc);
+      const issuedAt = now.toISOString();
+      const { requestId, evaluationAttempt, version, refusal, cpfValidated, ...rest } = copy;
+      void requestId;
+      void cpfValidated;
+      void version;
+      void refusal;
+      const duplicate: DocRecord = {
+        ...rest,
+        id: `bill-${++b.seq}`,
+        number: documentNumber("D", issuedAt, b.quoteSeq++),
+        issuedAt,
+        stored: "brouillon",
+        validUntil: validUntilOf(issuedAt, doc.validityDays ?? QUOTE_VALIDITY_MIN_DAYS),
+        invoiceNumber: null,
+        createdBy: author,
+        evaluationAttempt,
+        // Dated today and to check again: the prices may have moved since.
+        draft: { ...draftOfDocument(t, doc), issuedOn: dayKey(issuedAt), instalments: null, confirmed: [] },
+      };
+      clearSignatures(duplicate);
+      b.docs.push(duplicate);
+      return { ok: true, data: { document: staffDoc(t, duplicate, now) } };
+    }
     case "signer":
       if (doc.kind !== "devis" || (status !== "a_signer" && status !== "brouillon")) return refuse("Seul un devis à signer peut être marqué comme signé.");
+      if (doc.stored === "brouillon" && doc.draft) return refuse(UNFINISHED);
       doc.stored = "signe";
-      doc.signature = { signedAt: now.toISOString(), signedBy: doc.client.name, method: "agence" };
+      doc.signature = { signedAt: now.toISOString(), signedBy: doc.client.name, method: "agence", declaredBy: author };
+      freezeSchool(t, doc);
+      doc.linkExpiresAt = null;
+      delete doc.codes;
       break;
-    case "refuser":
+    case "refuser": {
       if (doc.kind !== "devis" || (status !== "a_signer" && status !== "brouillon")) return refuse("Seul un devis à signer peut être marqué comme refusé.");
+      const reason = operation.reason?.trim() ? cleanText(operation.reason, 300) : "";
+      if (reason === null) return { ok: false, code: "invalide", error: "Motif trop long.", fieldErrors: { reason: "300 caractères au plus." } };
       doc.stored = "refuse";
+      doc.refusal = { at: now.toISOString(), by: author, reason };
+      doc.linkExpiresAt = null;
+      delete doc.codes;
       break;
+    }
     case "facturer": {
       if (doc.kind !== "devis" || status !== "signe") return refuse("Seul un devis signé peut être transformé en facture.");
       if (doc.invoiceNumber) return refuse(`Ce devis a déjà été facturé (${doc.invoiceNumber}).`);
+      if (!staffDoc(t, doc, now).billable) return { ok: false, code: "contrat_requis", error: "La facturation s'ouvre quand le contrat est signé par toutes les parties : préparez d'abord le contrat." };
       const identity = readSchoolIdentity(tenantSlug, now);
       if (!identity.complete) return { ok: false, code: "identite_incomplete", error: "Complétez d'abord l'identité de l'auto-école dans les réglages." };
       const last = lastInvoiceAt(t, b);
@@ -1053,7 +1196,235 @@ export function writeBillingOperation(
       return { ok: true, data: { document: publicDoc(credit, now) } };
     }
   }
-  return { ok: true, data: { document: publicDoc(doc, now) } };
+  return { ok: true, data: { document: staffDoc(t, doc, now) } };
+}
+
+// ---------------------------------------------------------------------------
+// The editor of a quote, and its signatures
+
+const UNFINISHED = "Ce brouillon n'est pas terminé : reprenez-le, puis choisissez « Créer le devis ».";
+
+/** End of the « lien de signature »: 7 days, never after the validity of the quote. */
+function linkEnd(doc: DocRecord, now: Date): string {
+  const end = new Date(now.getTime() + REMOTE_SIGNATURE_DAYS * 86_400_000).toISOString();
+  return doc.validUntil && doc.validUntil < end ? doc.validUntil : end;
+}
+
+/** Quotes sent before the links had an end stay open until their validity. */
+const linkOpen = (doc: DocRecord, now: Date) => doc.linkExpiresAt === undefined || (doc.linkExpiresAt !== null && Date.parse(doc.linkExpiresAt) > now.getTime());
+
+function clearSignatures(doc: DocRecord): void {
+  doc.signature = null;
+  doc.sentAt = null;
+  doc.linkExpiresAt = null;
+  delete doc.signers;
+  delete doc.codes;
+  delete doc.sealed;
+  delete doc.school;
+}
+
+/** The name on the quote from the first signature on: the school may change its own later. */
+function freezeSchool(t: TenantState, doc: DocRecord): void {
+  const tenant = findTenantBySlug(t.slug);
+  if (tenant) doc.school ??= { name: tenant.name, initials: tenant.logoInitials };
+}
+
+/** The signers kept with the quote; for an older one, the student or the guardian of a minor, else the client. */
+function signersOf(t: TenantState, doc: DocRecord): QuoteSigner[] {
+  if (doc.signers) return doc.signers;
+  const s = doc.client.kind === "eleve" && doc.client.refId ? t.students.get(doc.client.refId) : undefined;
+  return [{ ...(s ? quoteSignerOf(s) : { role: "eleve" as const, name: doc.client.name, phone: doc.client.phone }), signature: null }];
+}
+
+/** The signature of one person; the last one seals the quote. */
+function addSignature(t: TenantState, doc: DocRecord, role: QuoteSignerRole, signature: QuoteSignature): void {
+  freezeSchool(t, doc);
+  doc.signers = signersOf(t, doc).map((s) => (s.role === role ? { ...s, signature } : s));
+  delete doc.codes?.[role];
+  if (doc.signers.some((s) => !s.signature)) return;
+  doc.stored = "signe";
+  doc.signature = { ...signature, signedBy: doc.signers.map((s) => s.signature!.signedBy).join(", ") };
+  doc.linkExpiresAt = null;
+  delete doc.codes;
+  doc.sealed = { sha256: quoteFingerprint(doc), sealedAt: signature.signedAt };
+}
+
+/** The editor's state of a quote: as it was left, else rebuilt from the document. */
+function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
+  if (doc.draft) return structuredClone(doc.draft);
+  const { client, quote } = doc;
+  const s = client.kind === "eleve" && client.refId ? t.students.get(client.refId) : undefined;
+  const formula = readFormulaCatalogue(t.slug, new Date(doc.issuedAt)).find((f) => doc.title.startsWith(f.name));
+  return {
+    clientKind: client.kind,
+    clientRef: client.refId ?? "",
+    name: s ? fullName(s.profile) : client.name,
+    address: client.address,
+    email: s?.profile.email ?? client.email ?? "",
+    phone: s?.profile.phone ?? client.phone ?? "",
+    birthDate: client.birthDate ?? (s?.profile.birthDate ? dayKey(s.profile.birthDate) : ""),
+    licence: client.licence ?? (s ? licenceOf(s) : ""),
+    neph: quote?.neph ?? s?.profile.neph ?? "",
+    guardianName: s?.profile.legalGuardian?.name ?? "",
+    guardianPhone: s?.profile.legalGuardian?.phone ?? "",
+    companion: "",
+    formulaId: formula?.id ?? "",
+    title: doc.title,
+    issuedOn: dayKey(doc.issuedAt),
+    lines: doc.lines.filter((l) => l.unitPriceHt >= 0).map((l, i) => draftLineOf(l, `r${i}`, l.added === true)),
+    evaluation: { source: "", date: "", evaluator: "", support: "", hours: "", estimated: false, confirmed: false },
+    split: "1",
+    method: "",
+    instalments: null,
+    funding: "sans_tiers",
+    funder: "",
+    discount: "",
+    validity: String(doc.validityDays ?? ""),
+    note: doc.note ?? "",
+    remoteSale: false,
+    qualiopi: false,
+    confirmed: [],
+  };
+}
+
+/** The draft to open again in the editor. Null when the number is not one of this school's drafts. */
+export function readQuoteDraftOf(tenantSlug: string, number: string, now: Date): QuoteDraft | null {
+  const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number && d.kind === "devis" && d.stored === "brouillon");
+  return doc ? draftOfDocument(tenantState(tenantSlug, now), doc) : null;
+}
+
+/**
+ * « Brouillon » or « Créer le devis », from the editor. `number`: the draft being edited, null for a
+ * new quote. `requestId`: the same one twice gives the same quote back (double click). The API reads
+ * the draft again with the rules of the editor: nothing it says about amounts or readiness is
+ * trusted. Codes "identite_incomplete", "invalide", "introuvable", "etat", "interdit" (discount),
+ * "evaluation" (no signed sheet), "controle" (first point to settle).
+ */
+export function writeSaveQuote(
+  tenantSlug: string,
+  actor: User,
+  input: { number: string | null; draft: unknown; intent: "brouillon" | "creer"; requestId: string },
+  now: Date,
+): ActionResult<{ document: BillingDocument }> {
+  const t = tenantState(tenantSlug, now);
+  const b = stateOf(tenantSlug, now);
+  const identity = readSchoolIdentity(tenantSlug, now);
+  if (!identity.complete) return { ok: false, code: "identite_incomplete", error: "Complétez d'abord l'identité de l'auto-école dans les réglages : elle est imprimée sur chaque devis." };
+  const draft = parseQuoteDraft(input?.draft);
+  if (!draft || !/^[\w-]{8,64}$/.test(input.requestId ?? "")) return { ok: false, code: "invalide", error: "Le devis envoyé est incomplet. Rechargez la page." };
+
+  let doc = input.number ? b.docs.find((d) => d.number === input.number && d.kind === "devis") : b.docs.find((d) => d.requestId === input.requestId);
+  if (input.number && !doc) return { ok: false, code: "introuvable", error: "Ce brouillon est introuvable. Rechargez la page." };
+  if (doc && doc.stored !== "brouillon") {
+    if (doc.requestId === input.requestId && input.intent === "creer") return { ok: true, data: { document: staffDoc(t, doc, now) } };
+    return { ok: false, code: "etat", error: "Ce devis n'est plus un brouillon. Rechargez la page." };
+  }
+
+  const student = findClient(t, draft.clientKind, draft.clientRef || null);
+  const prospect = draft.clientKind === "prospect" ? b.prospects.find((p) => p.id === draft.clientRef) : undefined;
+  if (draft.clientKind !== "manuel" && !student && !prospect) return { ok: false, code: "invalide", error: "Cette personne n'est plus dans la liste : choisissez-la de nouveau ou saisissez-la à la main." };
+  if (draft.discount && actor.role !== "gerant" && doc?.draft?.discount !== draft.discount) return { ok: false, code: "interdit", error: "Seul le gérant accorde une remise." };
+  const sheet = student && evaluationOf(tenantSlug, student.profile.id, now);
+  if (sheet && draft.evaluation.source === "papier" && input.intent === "creer") {
+    // Same rule as the contract, which would print other hours than the signed quote.
+    return { ok: false, code: "evaluation", error: "Cet élève a signé sa fiche d'évaluation dans l'application, et le contrat la reprend : choisissez-la à la rubrique « Évaluation de départ »." };
+  }
+  if (draft.evaluation.source === "fiche") {
+    // The sheet is the one of this student, read now: never what the browser says of it.
+    if (!sheet) return { ok: false, code: "evaluation", error: "Cet élève n'a pas d'évaluation de départ signée : saisissez le compte rendu papier, ou faites l'évaluation." };
+    Object.assign(draft.evaluation, { date: sheet.date, evaluator: sheet.evaluator, support: sheet.support ?? draft.evaluation.support, hours: String(sheet.hours).replace(".", ","), estimated: sheet.estimated });
+  }
+
+  const today = dayKey(now.toISOString());
+  const formulas = readFormulaCatalogue(tenantSlug, now);
+  const reading = readQuoteDraft(draft, { today, identityComplete: identity.complete, formulas });
+  if (input.intent === "creer" && !reading.ready) {
+    const first = reading.checks.find((c) => c.blocking) ?? reading.checks.find((c) => !draft.confirmed.includes(c.key))!;
+    return { ok: false, code: "controle", error: first.blocking ? first.message : `À confirmer : ${first.message}`, fieldErrors: { [first.field]: first.message } };
+  }
+
+  const issuedOn = normalizeDate(draft.issuedOn);
+  const day = issuedOn && issuedOn <= today && issuedOn >= addDays(today, -365) ? issuedOn : today;
+  if (input.intent === "creer" && day !== draft.issuedOn) return { ok: false, code: "controle", error: "La date d'émission d'un devis remonte au plus à un an.", fieldErrors: { "devis-emission": "La date d'émission d'un devis remonte au plus à un an." } };
+  const issuedAt = doc && dayKey(doc.issuedAt) === day ? doc.issuedAt : day === today ? now.toISOString() : parisDateTime(day, 12).toISOString();
+  const validityDays = Math.min(365, Math.max(QUOTE_VALIDITY_MIN_DAYS, Number(draft.validity) || identity.defaultQuoteValidityDays));
+  const formula = formulas.find((f) => f.id === draft.formulaId);
+  const content = {
+    title: cleanText(draft.title, 120) || "Devis à compléter",
+    issuedAt,
+    client: {
+      kind: draft.clientKind,
+      refId: student?.profile.id ?? prospect?.id ?? null,
+      name: cleanText(draft.name, 120) || "Client à renseigner",
+      address: draft.address.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"),
+      email: draft.email.trim() ? normalizeEmail(draft.email) : null,
+      phone: draft.phone.trim() ? normalizePhone(draft.phone) : null,
+      birthDate: draft.birthDate ? normalizeDate(draft.birthDate) : null,
+      licence: draft.licence || null,
+    } satisfies BillingClient,
+    lines: reading.lines,
+    totals: reading.totals,
+    note: draft.note.replace(/\r\n/g, "\n").trim().slice(0, 1000) || null,
+    validityDays,
+    validUntil: validUntilOf(issuedAt, validityDays),
+    issuer: issuerOf(identity),
+    quote: quoteDetailsOf(draft, reading, formula, identity),
+    draft,
+    requestId: input.requestId,
+    // « Préparer le devis »: linked to the evaluation attempt it relies on.
+    evaluationAttempt: draft.evaluation.source === "fiche" && student ? readQuotableEvaluationAttempt(tenantSlug, student.profile.id, now) : null,
+  };
+  if (doc) Object.assign(doc, content);
+  else {
+    doc = {
+      id: `bill-${++b.seq}`,
+      kind: "devis",
+      number: documentNumber("D", issuedAt, b.quoteSeq++),
+      stored: "brouillon",
+      sentAt: null,
+      signature: null,
+      quoteNumber: null,
+      invoiceNumber: null,
+      creditNoteNumber: null,
+      cancellation: null,
+      payment: null,
+      createdBy: fullName(actor),
+      ...content,
+    };
+    b.docs.push(doc);
+  }
+  if (input.intent === "creer") {
+    doc.stored = "a_signer";
+    doc.version = (doc.version ?? 0) + 1;
+    doc.signers = quoteSignersOf(draft, today).map((s) => ({ ...s, signature: null }));
+  }
+  return { ok: true, data: { document: staffDoc(t, doc, now) } };
+}
+
+/**
+ * « Signer sur place »: one person draws on the school's device, after reading the quote. Codes
+ * "introuvable", "etat", "perime" (the quote changed since it was displayed), "deja_signe",
+ * "acquittement", "signature_invalide".
+ */
+export function writeSignQuoteOnSite(
+  tenantSlug: string,
+  number: string,
+  input: { role: QuoteSignerRole; signature: unknown; acknowledged: boolean; device?: string; version: number },
+  now: Date,
+): ActionResult<{ document: BillingDocument }> {
+  const t = tenantState(tenantSlug, now);
+  const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number && d.kind === "devis");
+  if (!doc) return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
+  if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "etat", error: "Ce devis n'est plus à signer. Rechargez la page." };
+  if (input.version !== (doc.version ?? 1)) return { ok: false, code: "perime", error: "Le devis a changé depuis son affichage : relisez-le avant de signer." };
+  const signer = signersOf(t, doc).find((s) => s.role === input.role);
+  if (!signer) return { ok: false, code: "introuvable", error: "Cette personne ne signe pas ce devis." };
+  if (signer.signature) return { ok: false, code: "deja_signe", error: `${signer.name} a déjà signé ce devis.` };
+  if (input.acknowledged !== true) return { ok: false, code: "acquittement", error: "Cochez « Bon pour accord » pour accepter le devis." };
+  const drawing = checkDrawing(input.signature);
+  if (!drawing) return { ok: false, code: "signature_invalide", error: "La signature est vide ou illisible : tracez-la dans le cadre." };
+  addSignature(t, doc, signer.role, { signedAt: now.toISOString(), signedBy: signer.name, method: "tablette", drawing, device: input.device?.slice(0, 80) });
+  return { ok: true, data: { document: staffDoc(t, doc, now) } };
 }
 
 /** Who signs a student's quote: the student, or the legal guardian of a minor. */
@@ -1066,26 +1437,30 @@ function quoteSignerOf(s: StudentRecord): { role: QuoteSigning["role"]; name: st
 type QuoteFailure = { ok: false; code: string; error: string };
 
 /** The quote `reader` may sign now. Codes "introuvable", "statut" (signed, refused, expired), "non_requis" (someone else signs). */
-function quoteToSign(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): { doc: DocRecord; signer: { name: string; phone: string } } | QuoteFailure {
+function quoteToSign(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): { t: TenantState; doc: DocRecord; signer: { name: string; phone: string } } | QuoteFailure {
   const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number && d.kind === "devis");
   if (!doc || !visibleToStudent(doc, studentId)) return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
   if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "statut", error: "Ce devis n'est plus à signer. Rechargez la page." };
-  const { role, name, phone } = quoteSignerOf(tenantState(tenantSlug, now).students.get(studentId)!);
-  if (role !== reader || !phone) {
+  if (!linkOpen(doc, now)) return { ok: false, code: "lien", error: "Ce lien de signature n'est plus valable : demandez-en un nouveau à l'auto-école." };
+  const t = tenantState(tenantSlug, now);
+  const signers = signersOf(t, doc);
+  const own = signers.find((s) => s.role === reader);
+  if (own?.signature) return { ok: false, code: "deja_signe", error: "Vous avez déjà signé ce devis." };
+  if (!own?.phone) {
     return {
       ok: false,
       code: "non_requis",
-      error: role === "eleve" ? "Un élève majeur signe lui-même son devis, depuis son espace." : "Le devis d'un élève mineur est signé par son représentant légal, depuis l'espace parent.",
+      error: own ? "Aucun numéro de téléphone pour recevoir le code : contactez l'auto-école." : signers[0].role === "eleve" ? "Un élève majeur signe lui-même son devis, depuis son espace." : "Le devis d'un élève mineur est signé par son représentant légal, depuis l'espace parent.",
     };
   }
-  return { doc, signer: { name, phone } };
+  return { t, doc, signer: { name: own.name, phone: own.phone } };
 }
 
 /** « Recevoir le code par SMS » before signing a quote online (mock: 123456). */
 export function writeRequestQuoteCode(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, now: Date): ActionResult<{ sentTo: string; sentAt: string }> {
   const found = quoteToSign(tenantSlug, studentId, reader, number, now);
   if ("ok" in found) return found;
-  found.doc.signatureCode = { codeSentAt: now.toISOString(), attempts: 0 };
+  found.doc.codes = { ...found.doc.codes, [reader]: { codeSentAt: now.toISOString(), attempts: 0 } };
   return { ok: true, data: { sentTo: maskPhone(found.signer.phone), sentAt: now.toISOString() } };
 }
 
@@ -1103,15 +1478,14 @@ export function writeSignQuote(
 ): ActionResult<{ document: ClientBillingDocument }> {
   const found = quoteToSign(tenantSlug, studentId, reader, number, now);
   if ("ok" in found) return found;
-  const { doc, signer } = found;
+  const { t, doc, signer } = found;
+  if (doc.version !== undefined && input?.version !== String(doc.version)) return { ok: false, code: "perime", error: "Le devis a changé depuis son affichage : rechargez la page et relisez-le." };
   if (input?.acknowledged !== true) return { ok: false, code: "acquittement", error: "Cochez « Bon pour accord » pour accepter le devis." };
   const drawing = checkDrawing(input.signature);
   if (!drawing) return { ok: false, code: "signature_invalide", error: "La signature est illisible : effacez-la et recommencez." };
-  const wrongCode = checkSmsCode(doc.signatureCode, input.code);
+  const wrongCode = checkSmsCode(doc.codes?.[reader], input.code);
   if (wrongCode) return wrongCode;
-  doc.stored = "signe";
-  doc.signature = { signedAt: now.toISOString(), signedBy: signer.name, method: "en_ligne", drawing };
-  delete doc.signatureCode;
+  addSignature(t, doc, reader, { signedAt: now.toISOString(), signedBy: signer.name, method: "en_ligne", drawing, device: input.device?.slice(0, 80) });
   return { ok: true, data: { document: forClient(publicDoc(doc, now)) } };
 }
 
@@ -1127,7 +1501,7 @@ export function writeAttachQuote(tenantSlug: string, number: string, studentId: 
   const { kind, refId } = doc.client;
   if (kind === "eleve") return { ok: false, code: "etat", error: "Ce devis est déjà rattaché à un élève." };
   const documents = kind === "prospect" ? b.docs.filter((d) => d.client.kind === "prospect" && d.client.refId === refId) : [doc];
-  for (const d of documents) d.client = { ...d.client, kind: "eleve", refId: studentId };
+  for (const d of documents) moveToStudent(d, studentId);
   if (kind === "prospect") b.prospects = b.prospects.filter((p) => p.id !== refId);
   return { ok: true };
 }

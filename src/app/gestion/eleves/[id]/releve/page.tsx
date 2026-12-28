@@ -9,7 +9,7 @@ import { BillingDocumentSkeleton } from "@/features/administratif/devis/document
 import { KIND_LABEL, legalFooter, PRINT_CSS, STATUS_META } from "@/features/administratif/devis/meta";
 import { accountOf, accountPayments, isLate } from "@/features/eleves/student-account";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
-import { getSchoolIdentity, getStaffUser, getStudentBillingDocuments, getStudentDue, getStudentFile } from "@/lib/api/gestion";
+import { getStaffUser, getStatementIssuer, getStudentBillingDocuments, getStudentDue, getStudentFile } from "@/lib/api/gestion";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { addressLines } from "@/lib/student-contact";
@@ -25,7 +25,7 @@ async function Statement({ params }: Pick<Props, "params">) {
   const user = await getStaffUser();
   if (!can(user, "eleves.voir") || !can(user, "finances.voir")) return <AccessDenied what="aux finances de l’élève" />;
   if (!ID.test(id)) notFound();
-  const [file, documents, due, school] = await Promise.all([getStudentFile(id), getStudentBillingDocuments(id), getStudentDue(id), getSchoolIdentity()]);
+  const [file, documents, due, school] = await Promise.all([getStudentFile(id), getStudentBillingDocuments(id), getStudentDue(id), getStatementIssuer()]);
   if (!file) notFound();
   const { profile, now } = file;
   const name = `${profile.firstName} ${profile.lastName}`;

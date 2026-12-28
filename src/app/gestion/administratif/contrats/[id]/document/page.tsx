@@ -159,7 +159,7 @@ export default function ContractDocumentPage({ params, searchParams }: Props) {
   const id = params.then((p) => p.id);
   const print = searchParams.then((s) => s.imprimer === "1");
   return (
-    <ContractPage>
+    <ContractPage className="az-acte">
       <Suspense
         fallback={
           <>

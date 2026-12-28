@@ -1084,6 +1084,8 @@ export type Installment = {
   contractReference?: string;
   /** « Facture d'acompte » issued for this instalment: the same debt, so one payment settles both. */
   depositInvoice?: string;
+  /** « Encaissement manuel »: no automatic reminder for this instalment. */
+  manual?: true;
 };
 
 export type HourPack = {
@@ -2743,6 +2745,9 @@ export type SchoolIdentityInput = Omit<
   "logoUrl" | "certifications" | "complete" | "updatedAt" | "updatedBy"
 >;
 
+/** What a line of a quote is, whatever its label: it survives a change of wording. */
+export type QuoteLineCategory = "code" | "dossier" | "evaluation" | "conduite" | "accompagnement" | "rendez_vous" | "examen_blanc" | "autre";
+
 /** One line of a formula, a quote or an invoice, as typed. */
 export type BillingLineInput = {
   label: string;
@@ -2752,6 +2757,12 @@ export type BillingLineInput = {
   unitPriceHt: number;
   /** Basis points: 2000 = 20 %. */
   vatRate: number;
+  /** Quotes only. */
+  category?: QuoteLineCategory;
+  /** Quotes: the price of 0 € is a gift, not a price left out. */
+  offered?: true;
+  /** Quotes: added to the formula by hand or by an option (a « supplément »). */
+  added?: true;
 };
 
 /** A line with its amounts, computed by the API (cents). */
@@ -2868,6 +2879,87 @@ export type BillingClientChoice = {
   licence: QuoteLicence | null;
   /** "Élève · Forfait B — 20 h". */
   detail: string;
+  /** Students only: what the quote takes from the file. */
+  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
+};
+
+/** Who pays with the client; the CPF and the third parties never sign the quote. */
+export type QuoteFunding = "sans_tiers" | "cpf" | "permis_1_euro" | "opco" | "aide_locale";
+
+/** The starting evaluation a quote relies on: the student's signed sheet, or a paper report typed in. */
+export type QuoteEvaluation = {
+  source: "fiche" | "papier";
+  /** "YYYY-MM-DD". */
+  date: string;
+  evaluator: string;
+  support: EvaluationSupport | null;
+  hours: number;
+  /** The sheet is signed but the school has not validated the hours yet. */
+  estimated: boolean;
+};
+
+export type QuotePaymentPlan = {
+  split: ContractSplit;
+  method: ContractPaymentMethod | null;
+  /** Dates or amounts typed by hand. */
+  custom: boolean;
+  instalments: Array<{ dueDate: string; amount: number }>;
+};
+
+export type QuoteSignerRole = "eleve" | "representant_legal" | "accompagnateur";
+
+export type QuoteSigner = { role: QuoteSignerRole; name: string; phone: string | null; signature: QuoteSignature | null };
+
+/** A line of the editor, as typed. `category` "": to choose. */
+export type QuoteDraftLine = { key: string; label: string; quantity: string; unit: string; vat: string; category: QuoteLineCategory | ""; offered: boolean; added: boolean };
+
+/** The editor of a quote, as typed: kept with a draft so it opens again exactly as it was left. */
+export type QuoteDraft = {
+  clientKind: BillingClientKind;
+  clientRef: string;
+  name: string;
+  address: string;
+  email: string;
+  phone: string;
+  birthDate: string;
+  licence: QuoteLicence | "";
+  neph: string;
+  guardianName: string;
+  guardianPhone: string;
+  companion: string;
+  formulaId: string;
+  title: string;
+  issuedOn: string;
+  lines: QuoteDraftLine[];
+  evaluation: { source: "" | "fiche" | "papier"; date: string; evaluator: string; support: EvaluationSupport | ""; hours: string; estimated: boolean; confirmed: boolean };
+  split: string;
+  method: ContractPaymentMethod | "";
+  /** Null: the dates and amounts follow the total. */
+  instalments: Array<{ dueDate: string; amount: string }> | null;
+  funding: QuoteFunding;
+  funder: string;
+  discount: ContractDiscountKind | "";
+  validity: string;
+  note: string;
+  remoteSale: boolean;
+  qualiopi: boolean;
+  /** Warnings confirmed, each with the reason it had: another reason has to be confirmed again. */
+  confirmed: string[];
+};
+
+/** What a quote made with the editor carries besides its lines (absent on the older ones). */
+export type QuoteDetails = {
+  formula: { id: string; name: string } | null;
+  evaluation: QuoteEvaluation | null;
+  payment: QuotePaymentPlan;
+  funding: QuoteFunding;
+  funder: string | null;
+  discount: ContractDiscountKind | null;
+  companion: string | null;
+  neph: string | null;
+  remoteSale: boolean;
+  qualiopi: boolean;
+  confirmed: string[];
 };
 
 /** How a quote was signed: on paper at the agency, or online (drawing and SMS code). */
@@ -2875,10 +2967,17 @@ export type QuoteSignature = {
   signedAt: string;
   /** Who signed (the student, a legal guardian) or recorded it (staff, for a paper signature). */
   signedBy: string;
-  method: "agence" | "en_ligne";
-  /** Online signature only. */
+  /** "agence": declared by the staff from a paper copy; "tablette": drawn on the school's device. */
+  method: "agence" | "en_ligne" | "tablette";
+  /** Online and on the school's device only. */
   drawing?: FieldSignature;
+  device?: string;
+  /** "agence": who at the school declared it. */
+  declaredBy?: string;
 };
+
+/** Fingerprint of a quote signed by everybody; `verified`: computed again now, it is still the same. */
+export type QuoteSeal = { sha256: string; sealedAt: string; verified: boolean };
 
 /** The school as printed on a document, frozen when the document is issued. */
 export type BillingIssuer = Omit<SchoolIdentity, "complete" | "updatedAt" | "updatedBy" | "defaultQuoteValidityDays">;
@@ -2924,7 +3023,26 @@ export type BillingDocument = {
    */
   dueAt?: string | null;
   issuer: BillingIssuer;
+  /** Quotes: the commercial name printed, kept from the first signature on (the current one until then). */
+  school?: { name: string; initials: string };
   createdBy: string;
+  /** Quotes made with the editor. */
+  quote?: QuoteDetails;
+  /** Who signs, set when the quote leaves the drafts. */
+  signers?: QuoteSigner[];
+  /** Number of times it went out for signature: a signature on an older one is refused. */
+  version?: number;
+  /** « Lien de signature »: open until this instant; null once revoked. */
+  linkExpiresAt?: string | null;
+  /** Quotes: someone can sign online now (computed by the API). */
+  linkOpen?: boolean;
+  seal?: QuoteSeal;
+  refusal?: { at: string; by: string; reason: string };
+  /** Quotes paid with the CPF: the file accepted by the Caisse des Dépôts, as recorded by the staff. */
+  cpfValidated?: { at: string; by: string };
+  /** Staff only: the contract made from it, and whether the billing is open. */
+  contract?: { id: string; reference: string; status: ContractStatus } | null;
+  billable?: boolean;
 };
 
 /** `amount` in cents. `bankedAt`: a cheque is in the portfolio (null) until it is taken to the bank. */
@@ -2944,6 +3062,8 @@ export type BillingListQuery = {
   /** Client name or document number. */
   q: string;
   type: BillingTypeFilter;
+  /** Quotes in this status, whatever the period (the counters of the quotes). */
+  status?: QuoteStatus;
   /** Cancelled invoices and their credit notes are hidden unless asked for. */
   showCancelled: boolean;
 };
@@ -2965,6 +3085,10 @@ export type BillingList = {
   /** Counts by month for the active annual filters, before the month selection. */
   monthCounts?: number[];
   totalCount?: number;
+  /** Every quote of the school by status, whatever the period (amounts TTC in cents); `sealed`: signed electronically by everybody. */
+  quotes: Array<{ status: QuoteStatus; count: number; sealed: number; totalTtc: number }>;
+  /** Shortcuts « Nouveau devis »: the detailed formulas of the catalogue, the most quoted first. */
+  formulas: Array<Pick<CatalogueFormula, "id" | "name"> & { totalTtc: number }>;
 };
 
 export type BillingDocumentInput = {
@@ -3007,6 +3131,8 @@ export type BillingFormOptions = {
   defaultVatRate: number;
   defaultQuoteValidityDays: number;
   identityComplete: boolean;
+  /** The identity printed on the documents, for the live preview of a quote. */
+  issuer: BillingIssuer;
 };
 
 /** A document as its client (student, parent) reads it. */
@@ -3021,6 +3147,11 @@ export type QuoteSigning = {
   signerName: string;
   /** The reader is the person who signs. */
   canSign: boolean;
+  version?: string;
+  /** The reader signs this quote, but the link was revoked or has expired. */
+  linkClosed?: true;
+  /** The reader has signed; these people have not yet. */
+  waiting?: string[];
   /** The SMS code already sent to the reader. */
   code: { sentAt: string; sentTo: string } | null;
 };
@@ -4253,9 +4384,10 @@ export type ContractPaymentMethod = "carte" | "virement" | "cheque" | "especes";
 /**
  * « Règle de suivi »: "lien_relances" (payment link + reminders, default, decision of 10 Nov) or
  * "prelevement_auto" (automatic debit of the saved card, Stripe Connect; card only): the first
- * instalment is then collected at the signature (mock).
+ * instalment is then collected at the signature (mock). "manuel": the school collects at the agency,
+ * nothing is sent nor debited by itself.
  */
-export type ContractFollowUp = "lien_relances" | "prelevement_auto";
+export type ContractFollowUp = "lien_relances" | "prelevement_auto" | "manuel";
 
 /**
  * An instalment of the schedule. While the contract is not signed `status` is null (« Prévue »);
@@ -4303,6 +4435,29 @@ export type ContractPaymentInput = {
 
 /** « Mode de conclusion »: the 14-day withdrawal (art. L. 221-18) applies to "distance" and "hors_etablissement" only. */
 export type ContractConclusionMode = "locaux" | "distance" | "hors_etablissement";
+
+/** What the practical evaluation was done on: not to be confused with where its result comes from (`source`). */
+export type EvaluationSupport = "voiture" | "simulateur" | "ordinateur" | "tablette";
+
+/** Step 4, « Informations du contrat »: printed when filled in, never required. */
+export type ContractCompliance = {
+  /** « Lieu de conclusion »: a city. It says nothing about the mode of conclusion. */
+  place: string;
+  support: EvaluationSupport | null;
+  evaluator: string;
+  /** « Autorisation d'enseigner »: number and date ("YYYY-MM-DD"). */
+  evaluatorLicence: string;
+  evaluatorLicenceDate: string | null;
+  theory: string;
+  practice: string;
+  /** Who registers the candidate for the exams. */
+  examRegistration: string;
+  /** The school's internal rules are handed over with the contract. */
+  rulesAnnexed: boolean;
+};
+
+/** The accepted quote the contract was prepared from (cents TTC). `differs`: its lines are no longer those signed. */
+export type ContractQuote = { remoteSale: boolean; number: string; signedAt: string | null; sha256: string | null; baseTtc: number; supplementTtc: number; totalTtc: number; differs: boolean };
 
 /** The school as printed on the contract: identity + compliance (Réglages). Frozen at « Passer à la signature ». */
 export type ContractSchoolSnapshot = {
@@ -4474,6 +4629,10 @@ export type TrainingContract = {
   hoursGap: ContractHoursGap | null;
   payment: ContractPayment;
   conclusionMode: ContractConclusionMode | null;
+  /** Number of the last choice of the mode: a save that comes late never replaces a newer one. */
+  conclusionRev: number;
+  compliance: ContractCompliance | null;
+  quote: ContractQuote | null;
   /** The 14-day withdrawal clause applies (conclusion « à distance » or « hors établissement »). */
   withdrawalApplicable: boolean;
   specialConditions: string;

@@ -12,12 +12,13 @@ import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
-import { CONTRACT_PAYMENT_METHOD_LABELS, NEPH_STATUS_LABELS, REMOTE_SIGNATURE_DAYS, SPLIT_LABELS } from "@/lib/contract-rules";
+import { CONCLUSION_MODE_LABELS, CONCLUSION_REQUIRED, CONTRACT_PAYMENT_METHOD_LABELS, NEPH_STATUS_LABELS, REMOTE_SIGNATURE_DAYS, SPLIT_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
 import type { ContractDetail, ContractMention, ContractSignatureChannel, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { submitForSignatureAction } from "../actions";
 import { contractHref, rubricAnchor } from "../meta";
+import { ConclusionPicker, useConclusion } from "./conclusion-picker";
 import { RevertButton } from "./control-step";
 import { ActionMessage, ChoiceCards, StepLink, useFocusOnError } from "./form-bits";
 
@@ -63,7 +64,7 @@ export function MissingLinks({ contract, mentions, reread = false }: { contract:
   );
 }
 
-function Recap({ contract }: { contract: TrainingContract }) {
+function Recap({ contract, onEditConclusion }: { contract: TrainingContract; /** « Modifier » the mode of conclusion right here. */ onEditConclusion?: () => void }) {
   const { student, formula, evaluation, payment } = contract;
   const todo = <span className="rounded bg-warning-soft px-1.5 text-warning">À compléter</span>;
   const first = payment.instalments[0];
@@ -89,6 +90,24 @@ function Recap({ contract }: { contract: TrainingContract }) {
           ? `${SPLIT_LABELS[payment.split]} (${formatCurrency(toEuros(first.amount))} à la signature)${payment.method ? ` · ${CONTRACT_PAYMENT_METHOD_LABELS[payment.method]}` : ""}`
           : todo,
     },
+    {
+      label: "Mode de conclusion",
+      value: contract.conclusionMode ? (
+        <>
+          {CONCLUSION_MODE_LABELS[contract.conclusionMode]}
+          {contract.withdrawalApplicable && " · rétractation 14 jours"}
+          {onEditConclusion && (
+            <button type="button" onClick={onEditConclusion} className="ml-2 font-semibold text-brand underline-offset-2 hover:underline">
+              Modifier<span className="sr-only"> le mode de conclusion</span>
+            </button>
+          )}
+        </>
+      ) : (
+        todo
+      ),
+    },
+    ...(contract.compliance?.place ? [{ label: "Lieu", value: contract.compliance.place }] : []),
+    { label: "Signataires", value: ["L'auto-école", `${student.firstName} ${student.lastName}`, ...(student.isMinor ? [contract.guardian?.name ?? "Représentant légal"] : [])].join(", ") },
   ];
   return (
     <dl className="divide-y divide-line rounded-xl border border-line bg-subtle/40 px-3.5 text-[13px]">
@@ -108,12 +127,15 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
   const { formRef, alertRef } = useFocusOnError(state);
   const [channel, setChannel] = useState<ContractSignatureChannel>("face_a_face");
   const [rereadVersion, setRereadVersion] = useState<string | null>(null);
+  const conclusion = useConclusion(contract);
+  const [editingConclusion, setEditingConclusion] = useState(false);
   const reasonId = useId();
 
   const draft = contract.status === "brouillon";
   const frozen = contract.status === "a_signer" || contract.status === "signe_verrouille";
   const checks = checksOf(contract, mentions);
-  const missing = checks.filter((c) => !c.ok).length;
+  const todo = checks.filter((c) => !c.ok);
+  const missing = todo.length;
   const reread = draft ? rereadVersion === version : frozen;
   const { student, guardian } = contract;
   const badges = (
@@ -146,11 +168,17 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
 
   const reason = !can.edit
     ? "Votre espace est en lecture seule : la signature reprendra après régularisation."
-    : missing > 0
-      ? `Bouton indisponible : ${missing} rubrique${missing > 1 ? "s" : ""} à compléter ci-dessus.`
-      : !reread
-        ? "Bouton indisponible : relisez le contrat, puis cochez la case."
-        : null;
+    : conclusion.failed
+      ? "Le mode de conclusion n'est pas enregistré : réessayez avant de continuer."
+      : conclusion.saving
+        ? "Enregistrement du mode de conclusion…"
+        : missing === 1 && !contract.conclusionMode
+          ? CONCLUSION_REQUIRED
+          : missing > 0
+            ? `À compléter avant de continuer : ${todo.map((c) => c.label.toLowerCase()).join(", ")}.`
+            : !reread
+              ? "Relisez le contrat, puis cochez la case ci-dessus pour continuer."
+              : null;
   const recipients = [student.email, ...(student.isMinor && guardian ? [guardian.email] : [])].filter(Boolean).join(" et ");
 
   return (
@@ -159,8 +187,11 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
       <input type="hidden" name="version" value={rereadVersion ?? ""} />
       {badges}
       <ActionMessage state={state} alertRef={alertRef} />
-      <Recap contract={contract} />
+      <Recap contract={contract} onEditConclusion={can.edit ? () => setEditingConclusion((open) => !open) : undefined} />
       <MissingLinks contract={contract} mentions={mentions} />
+      {(!contract.conclusionMode || editingConclusion || conclusion.failed) && (
+        <ConclusionPicker conclusion={conclusion} editable={can.edit} suggestRemote={contract.quote?.remoteSale === true} />
+      )}
 
       <ChoiceCards<ContractSignatureChannel>
         name="channel"
@@ -205,7 +236,7 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
       <div className="space-y-2 border-t border-line pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StepLink href={previousHref} />
-          <SubmitButton disabled={reason !== null} aria-describedby={reason ? reasonId : undefined} className="ml-auto" icon={<PenLine className="size-4" aria-hidden />}>
+          <SubmitButton disabled={reason !== null} aria-describedby={reason ? reasonId : undefined} className="ml-auto bg-vif! hover:bg-brand!" icon={<PenLine className="size-4" aria-hidden />}>
             Valider le contrat &amp; lancer la signature
           </SubmitButton>
         </div>

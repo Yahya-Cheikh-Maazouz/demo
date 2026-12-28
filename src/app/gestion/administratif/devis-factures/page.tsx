@@ -4,8 +4,8 @@ import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BillingOverview, DocumentList, DocumentListSkeleton } from "@/features/administratif/devis/document-list";
-import { LIST_PATH, parseListParams } from "@/features/administratif/devis/meta";
+import { BillingOverview, DocumentList, DocumentListSkeleton, QuoteOverview } from "@/features/administratif/devis/document-list";
+import { LIST_PATH, newQuoteHref, parseListParams } from "@/features/administratif/devis/meta";
 import { AdministratifHeader } from "@/features/administratif/header";
 import { getBillingList, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
@@ -21,6 +21,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   const [list, readOnly] = await Promise.all([getBillingList(parseListParams(await searchParams)), isReadOnly()]);
   return (
     <>
+      <QuoteOverview list={list} readOnly={readOnly} />
       {list.summary && <BillingOverview summary={list.summary} />}
       <DocumentList list={list} readOnly={readOnly} />
     </>
@@ -33,7 +34,7 @@ async function CreateActions() {
   if (!can(user, "administratif.gerer") || readOnly) return null;
   return (
     <>
-      <ButtonLink href={`${LIST_PATH}/nouveau?type=devis`} icon={<FilePlus2 className="size-4" aria-hidden />}>
+      <ButtonLink href={newQuoteHref()} icon={<FilePlus2 className="size-4" aria-hidden />}>
         Nouveau devis
       </ButtonLink>
       <ButtonLink href={`${LIST_PATH}/nouveau?type=facture`} variant="secondary" icon={<ReceiptText className="size-4" aria-hidden />}>

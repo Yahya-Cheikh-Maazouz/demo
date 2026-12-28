@@ -57,11 +57,10 @@ async function NewStudentContent({ searchParams }: { searchParams: SearchParams 
 
 function NewStudentSkeleton() {
   return (
-    <div className="space-y-3">
+    <div className="grid items-start gap-3 lg:grid-cols-[minmax(13.5rem,1fr)_minmax(0,3.2fr)] lg:gap-4">
       <LoadingLabel>Chargement du formulaire…</LoadingLabel>
-      <Skeleton className="h-96 rounded-3xl" />
-      <Skeleton className="h-96 rounded-3xl" />
-      <Skeleton className="h-[30rem] rounded-3xl" />
+      <Skeleton className="h-80 rounded-2xl" />
+      <Skeleton className="h-[34rem] rounded-2xl" />
     </div>
   );
 }

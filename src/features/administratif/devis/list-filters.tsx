@@ -21,9 +21,11 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
       {query.unit !== "mois" && <input type="hidden" name="unite" value={query.unit} />}
       {query.unit === "annee" && query.month && <input type="hidden" name="mois" value={query.month} />}
       <input type="hidden" name="date" value={query.date} />
+      {query.status && <input type="hidden" name="type" value="devis" />}
+      {query.status && <input type="hidden" name="statut" value={query.status} />}
       <div>
         <label htmlFor="recherche-documents" className="text-sm font-semibold text-ink">
-          Client ou numéro
+          Client, numéro ou formule
         </label>
         <div className="mt-1.5 flex gap-2">
           <div className="relative min-w-0 flex-1">
@@ -35,7 +37,7 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
               defaultValue={query.q}
               maxLength={80}
               autoComplete="off"
-              placeholder="Nom de l'élève, F202611-…"
+              placeholder="Nom de l'élève, D202611-…, Formule B"
               className={cn(inputStyles, "pl-10")}
             />
           </div>
@@ -45,7 +47,7 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
           </Button>
         </div>
       </div>
-      <div>
+      {!query.status && <div>
         <label htmlFor="type-documents" className="text-sm font-semibold text-ink">
           Type
         </label>
@@ -56,11 +58,11 @@ export function ListFilters({ query }: { query: BillingListQuery }) {
             </option>
           ))}
         </select>
-      </div>
-      <label className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl px-1 text-sm font-semibold text-ink sm:col-span-2 lg:col-span-1">
+      </div>}
+      {!query.status && <label className="flex min-h-(--button-height) cursor-pointer items-center gap-2.5 rounded-xl px-1 text-sm font-semibold text-ink sm:col-span-2 lg:col-span-1">
         <input type="checkbox" name="annulees" value="1" defaultChecked={query.showCancelled} onChange={submit} className="size-5 accent-brand" />
         Afficher les factures annulées
-      </label>
+      </label>}
     </Form>
   );
 }

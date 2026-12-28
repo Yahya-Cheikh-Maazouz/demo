@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { KIND_LABEL, STATUS_META, staffDocumentHref } from "@/features/administratif/devis/meta";
+import { quoteHref } from "@/features/evaluation/staff/meta";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { compact } from "@/features/relances/compact";
 import { Tag } from "@/features/relances/ui";
@@ -52,10 +53,13 @@ function Table({ title, head, empty, children }: { title: string; head: [string,
   );
 }
 
-function Row({ title, href, detail, amount, note, children }: { title: string; href?: string; detail: string; amount: string; note?: string | null; children: ReactNode }) {
+const KIND_TONE = { devis: "info", facture: "neutral", avoir: "warning" } as const;
+
+function Row({ kind, title, href, detail, amount, note, children }: { kind?: BillingDocument["kind"]; title: string; href?: string; detail: string; amount: string; note?: string | null; children: ReactNode }) {
   return (
     <tr className="align-middle">
       <th scope="row" className="px-3.5 py-2.5 font-normal">
+        {kind && <Tag strong tone={KIND_TONE[kind]} className="mr-1.5 align-[1px]">{KIND_LABEL[kind]}</Tag>}
         {href ? <Link href={href} className="font-semibold text-ink hover:text-brand hover:underline">{title}</Link> : <span className="font-semibold text-ink">{title}</span>}
         <span className="mt-0.5 block text-xs text-ink-muted">{detail}</span>
       </th>
@@ -93,6 +97,7 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/gestion/eleves/${id}/releve`} className={compact()}>Imprimer le relevé</Link>
+          {rights.invoice && !profile.archived && <Link href={quoteHref(profile.id)} className={compact()}>+ Nouveau devis</Link>}
           {rights.invoice && !profile.archived && <Link href={`/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${id}`} className={compact()}>+ Nouvelle facture</Link>}
           {(rights.invoice || cashHref) && !profile.archived && (account.left > 0
             ? <PaymentButton invoices={rights.invoice ? invoicesToSettle(documents) : []} cashHref={cashHref}>Enregistrer un règlement</PaymentButton>
@@ -128,7 +133,7 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
       {view === "documents" && (
         <Table title="Documents" head={["Document", "Montant TTC", "État"]} empty={documents.length ? null : "Aucun document enregistré pour cet élève."}>
           {documents.map((d) => (
-            <Row key={d.id} title={d.title} href={linkTo(d.number)} detail={`${KIND_LABEL[d.kind]} · ${d.number} · ${formatDateShort(d.issuedAt)}`} amount={money(d.totals.totalTtc)} note={d.payments && d.left ? `Reste ${money(d.left)}` : null}><DocumentState doc={d} now={now} /></Row>
+            <Row key={d.id} kind={d.kind} title={d.title} href={linkTo(d.number)} detail={`${d.number} · ${formatDateShort(d.issuedAt)}`} amount={money(d.totals.totalTtc)} note={d.payments && d.left ? `Reste ${money(d.left)}` : null}><DocumentState doc={d} now={now} /></Row>
           ))}
         </Table>
       )}

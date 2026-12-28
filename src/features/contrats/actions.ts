@@ -10,10 +10,13 @@
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import {
+  autofillContractCompliance,
   cancelContract,
+  chooseContractConclusionMode,
   chooseContractFormula,
   createContract,
   getContract,
+  keepContractTexts,
   resolveContractHoursGap,
   revertContractToDraft,
   saveContractControl,
@@ -29,7 +32,6 @@ import {
 import { parseEuros, parseQuantity } from "@/lib/billing-amounts";
 import { GRID_MAX } from "@/lib/school-grid";
 import {
-  CONCLUSION_MODES,
   CONTRACT_PAYMENT_METHODS,
   CONTRACT_SPLITS,
   FOLLOW_UPS,
@@ -46,6 +48,7 @@ import type {
   ContractSignatureChannel,
   ContractSignerRole,
   ContractSplit,
+  EvaluationSupport,
   FieldSignature,
   GuardianQuality,
   LineUnit,
@@ -61,7 +64,7 @@ const STUDENT_ID = /^[\w-]{1,64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 type Failure = { ok: false; code: string; error: string; fieldErrors?: Record<string, string> };
-type Outcome = { ok: true } | Failure;
+type Outcome = { ok: true; message?: string } | Failure;
 
 function read(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -102,7 +105,15 @@ async function run(
   const next = read(formData, "next");
   if (read(formData, "intent") === "continuer" && isStepId(next)) redirect(contractHref(id, next));
   refresh();
-  return { status: "success", message: success, attempt };
+  return { status: "success", message: result.message ?? success, attempt };
+}
+
+/** The mode of conclusion, saved on its own: `rev` counts the choices, an older one never replaces a newer one. */
+export async function chooseConclusionModeAction(contractId: string, conclusionMode: ContractConclusionMode, rev: number): Promise<{ ok: boolean; message?: string }> {
+  if (!CONTRACT_ID_PATTERN.test(contractId)) return { ok: false, message: "Contrat introuvable. Rechargez la page." };
+  const result = await chooseContractConclusionMode(contractId, { conclusionMode, rev });
+  if (result.ok || result.code === "perime") refresh();
+  return result.ok ? { ok: true } : { ok: false, message: result.error };
 }
 
 // ---------------------------------------------------------------------------
@@ -367,9 +378,35 @@ export async function saveControlStepAction(prev: ContractActionState, formData:
     prev,
     formData,
     async (id) => {
-      const mode = read(formData, "conclusionMode") as ContractConclusionMode;
-      if (!CONCLUSION_MODES.includes(mode)) return invalid({ conclusionMode: "Choisissez le mode de conclusion du contrat." });
-      return saveContractControl(id, { conclusionMode: mode, specialConditions: read(formData, "specialConditions") });
+      const support = read(formData, "support") as EvaluationSupport;
+      const saved = await saveContractControl(id, {
+        specialConditions: read(formData, "specialConditions"),
+        compliance: {
+          place: read(formData, "place"),
+          support: support || null,
+          evaluator: read(formData, "evaluator"),
+          evaluatorLicence: read(formData, "evaluatorLicence"),
+          evaluatorLicenceDate: read(formData, "evaluatorLicenceDate") || null,
+          theory: read(formData, "theory"),
+          practice: read(formData, "practice"),
+          examRegistration: read(formData, "examRegistration"),
+          rulesAnnexed: read(formData, "rulesAnnexed") === "1",
+        },
+      });
+      const intent = read(formData, "intent");
+      // What is typed is saved first: neither button works on an older text.
+      if (saved.ok && intent === "modele") {
+        const kept = await keepContractTexts(id);
+        return kept.ok ? { ok: true, message: "Textes gardés comme modèle pour les prochains contrats." } : kept;
+      }
+      if (saved.ok && intent === "completer") {
+        const filled = await autofillContractCompliance(id);
+        if (!filled.ok) return filled;
+        const { filled: count, missing } = filled.data;
+        const done = count === 0 ? "Aucun champ vide à compléter depuis vos réglages." : `${count} champ${count > 1 ? "s complétés" : " complété"}.`;
+        return { ok: true, message: `${done}${missing.length > 0 ? ` Sans source, à saisir : ${missing.join(", ")}.` : ""}` };
+      }
+      return saved;
     },
     "Conformité enregistrée.",
   );

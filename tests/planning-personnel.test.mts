@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { readStudentCodeSessions } from "@/lib/mock/code-sessions";
 import { readInstructorCalendar } from "@/lib/mock/instructor-space";
-import { readLessons, tenantState, type TenantState } from "@/lib/mock/store";
+import { findUserById, readLessons, tenantState, type TenantState } from "@/lib/mock/store";
 import { studentCalendarEvents } from "@/lib/mock/student-calendar";
 import type { Lesson, StudentCodeSession } from "@/lib/types";
 
@@ -90,4 +91,10 @@ test("le calendrier de l'élève ne projette que ses leçons et ses cours de cod
   assert.equal(events[1]?.status, null);
   assert.equal("studentId" in events[0]!, false);
   assert.equal("phone" in events[0]!, false);
+});
+
+test("le planning d'un élève sans compte se lit depuis sa fiche", () => {
+  const ids = [...tenant.students.keys()];
+  assert.ok(ids.some((id) => !findUserById(id)));
+  for (const id of ids) assert.doesNotThrow(() => readStudentCodeSessions(SCHOOL, id, NOW), id);
 });

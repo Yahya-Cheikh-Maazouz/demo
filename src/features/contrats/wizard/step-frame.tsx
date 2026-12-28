@@ -32,12 +32,12 @@ export function StepFrame({
   return (
     <section aria-labelledby={STEP_TITLE_ID} className="rounded-2xl border border-line/80 bg-surface shadow-card">
       <header className="px-4 pt-4 sm:px-5">
-        {eyebrow && <p className="text-xs font-bold tracking-wide text-brand uppercase">{eyebrow}</p>}
+        {eyebrow && <p className="text-xs font-bold tracking-wide text-gold-strong uppercase">{eyebrow}</p>}
         <h2 id={STEP_TITLE_ID} className="mt-0.5 text-lg leading-snug font-bold tracking-[-0.01em] text-ink">
           Étape {number} — {title}
         </h2>
         <p className="mt-1 text-sm text-ink-muted">{description}</p>
-        {notice && <div className="mt-3">{notice}</div>}
+        {notice && <div className="mt-3 empty:hidden">{notice}</div>}
       </header>
       <div className="space-y-6 px-4 py-4 sm:px-5">{children}</div>
     </section>

@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
+import { DOCUMENT_NUMBER_PATTERN, newQuoteHref } from "@/features/administratif/devis/meta";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { GridHeader, SchoolGridForm } from "@/features/evaluation/grid/school-grid-form";
 import { SchoolGridDetail, SchoolGridReport } from "@/features/evaluation/grid/school-grid-report";
@@ -85,11 +86,25 @@ async function GridContent({ params }: { params: Params }) {
   );
 }
 
+/** Opened by « Faire l'évaluation » of a quote (?devis=): the way back to its draft. */
+async function BackToQuote({ searchParams }: { searchParams: PageProps<"/gestion/evaluations/[id]/grille">["searchParams"] }) {
+  const { devis } = await searchParams;
+  if (typeof devis !== "string" || !DOCUMENT_NUMBER_PATTERN.test(devis)) return null;
+  return (
+    <Alert tone="info" className="mb-4 print:hidden" title={`Le devis ${devis} est gardé en brouillon`} action={<ButtonLink href={newQuoteHref({ devis })} variant="secondary">Revenir au devis</ButtonLink>}>
+      Une fois la fiche signée par l&apos;élève et validée, elle se rattache au devis à sa réouverture.
+    </Alert>
+  );
+}
+
 /** « Fiche d'évaluation de départ »: the school's grid in 8 domains, its restitution, « Valider et verrouiller ». */
-export default function EvaluationGridPage({ params }: PageProps<"/gestion/evaluations/[id]/grille">) {
+export default function EvaluationGridPage({ params, searchParams }: PageProps<"/gestion/evaluations/[id]/grille">) {
   return (
     <div data-evaluation-bilan className="w-full">
       <style>{SHEET_PRINT_CSS}</style>
+      <Suspense>
+        <BackToQuote searchParams={searchParams} />
+      </Suspense>
       <Suspense
         fallback={
           <div>

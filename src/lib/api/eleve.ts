@@ -100,7 +100,7 @@ export async function getStudentPersonalCalendar(fromIso: string, toIso: string)
     throw new Error("Période de planning invalide.");
   }
   const lessons = lessonFile.hideHeldReports(tenant, store.readLessons(userId, now), now);
-  const code = codeSessions.readStudentCodeSessions(userId, now);
+  const code = codeSessions.readStudentCodeSessions(tenant, userId, now);
   return studentCalendarEvents(lessons, [...code.upcoming, ...code.history], fromIso, toIso);
 }
 
@@ -325,8 +325,8 @@ export async function requestLesson(
 
 /** Sessions of the school not over yet (section 2) and the ones the student attended (history of section 3). */
 export async function getCodeSessions(): Promise<StudentCodeSessions> {
-  const { userId, now } = await context();
-  return codeSessions.readStudentCodeSessions(userId, now);
+  const { userId, tenant, now } = await context();
+  return codeSessions.readStudentCodeSessions(tenant, userId, now);
 }
 
 /** « S'inscrire ». Codes: "introuvable", "passe", "deja_inscrit", "complet", "conflit", "formation_suspendue", "lecture_seule". */

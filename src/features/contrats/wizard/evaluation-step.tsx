@@ -127,7 +127,9 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
               <dl className="mt-3 grid grid-cols-3 gap-3">
                 <div>
                   <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Heures évaluées</dt>
-                  <dd className="mt-0.5 text-2xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(saved.hours)}</dd>
+                  <dd className="mt-1">
+                    <span className="inline-block rounded-lg bg-gold px-2 text-lg font-extrabold text-ink tabular-nums">{formatHours(saved.hours)}</span>
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Date</dt>

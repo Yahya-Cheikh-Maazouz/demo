@@ -19,6 +19,8 @@ import { StudentLivretOverview } from "@/features/eleves/student-livret-overview
 import { StudentTimeline } from "@/features/eleves/student-timeline";
 import { TheoryHistoryCard, TheoryHistoryCardSkeleton } from "@/features/cours-code/theory-history";
 import { FieldRecordCard } from "@/features/moniteur/staff/field-record-card";
+import { StudentQuoteCard } from "@/features/administratif/devis/student-quote-card";
+import { quoteHref } from "@/features/evaluation/staff/meta";
 import { StudentContractCard, StudentContractCardSkeleton } from "@/features/contrats/student/contract-card";
 import { CONTRACTS_PATH, contractHref } from "@/features/contrats/meta";
 import { compact } from "@/features/relances/compact";
@@ -122,6 +124,15 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
 
           {activeTab === "dossier" && <>
             <DossierWorkspace dossier={dossier} name={name} events={events.filter((e) => e.kind === "dossier" || e.pieces)} mail={mail && { address: mail.mailAddress, directSend: mail.directSend }} rights={{ edit: canEdit, reveal: canManage, check: can(user, "documents.valider") && !profile.archived && !readOnly }} />
+            {canInvoice && (
+              <section aria-labelledby="devis-titre" className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 id="devis-titre" className="text-base! font-bold text-ink">Devis</h2>
+                  {!profile.archived && !readOnly && <Link href={quoteHref(profile.id)} className={compact()}>+ Nouveau devis</Link>}
+                </div>
+                <Suspense fallback={<StudentContractCardSkeleton label="Chargement du devis…" />}><StudentQuoteCard studentId={profile.id} contractSigned={file.contract.state === "signe_verrouille"} canWrite={!profile.archived && !readOnly} /></Suspense>
+              </section>
+            )}
             {canManageContracts && (
               <section aria-labelledby="contrats-titre" className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -17,7 +17,7 @@ export function QuoteSignatureNotice({ doc, signing, child }: PanelProps) {
   return (
     <Card className="mb-6 border-warning/30 print:hidden" data-quote-signature={doc.number}>
       <CardHeader
-        title={signing.canSign ? `Ce devis attend votre signature${child ? ` pour ${child.firstName}` : ""}` : "Ce devis attend une signature"}
+        title={signing.canSign ? `Ce devis attend votre signature${child ? ` pour ${child.firstName}` : ""}` : signing.waiting ? "Votre signature est enregistrée" : "Ce devis attend une signature"}
         description={doc.validUntil ? `Valable jusqu'au ${formatDate(doc.validUntil)}. Lisez-le en entier avant de le signer.` : "Lisez-le en entier avant de le signer."}
         icon={<FilePen className="size-5" aria-hidden />}
       />
@@ -28,7 +28,11 @@ export function QuoteSignatureNotice({ doc, signing, child }: PanelProps) {
           </ButtonLink>
         ) : (
           <p className="text-sm text-ink">
-            {signing.role === "eleve"
+            {signing.waiting
+              ? `Il manque encore : ${signing.waiting.join(", ")}. Le devis sera scellé à la dernière signature.`
+              : signing.linkClosed
+              ? "Le lien de signature est fermé : demandez-en un nouveau à l'auto-école, ou signez sur place."
+              : signing.role === "eleve"
               ? `${signing.signerName} est majeur(e) et signe ce devis depuis son espace élève.`
               : `Vous êtes mineur(e) : ${signing.signerName} signe ce devis depuis son espace parent.`}
           </p>
@@ -62,6 +66,7 @@ export function QuoteSignaturePanel({ doc, signing, child }: PanelProps) {
       signerName={signing.signerName}
       signerTitle=""
       child={child}
+      version={signing.version}
       code={signing.code}
       demoCode={process.env.NODE_ENV === "production" ? null : MOCK_SIGNATURE_CODE}
     />

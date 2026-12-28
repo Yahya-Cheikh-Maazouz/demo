@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, ReceiptText } from "lucide-react";
+import { ChevronLeft, ChevronRight, FilePlus2, FileSpreadsheet, FileText, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
@@ -8,10 +8,10 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { dayKey, formatCurrency, formatDateShort } from "@/lib/format";
-import type { BillingList, BillingListQuery, BillingPeriodUnit, BillingSummary } from "@/lib/types";
+import type { BillingList, BillingListQuery, BillingPeriodUnit, BillingSummary, QuoteStatus } from "@/lib/types";
 import { DocumentActions } from "./document-actions";
 import { ListFilters } from "./list-filters";
-import { actionTarget, exportFileName, KIND_LABEL, LIST_PATH, listHref, listSearch, periodLabel, shiftPeriod, STATUS_META, staffDocumentHref, UNIT_LABEL } from "./meta";
+import { actionTarget, exportFileName, KIND_LABEL, LIST_PATH, listHref, listSearch, newQuoteHref, periodLabel, shiftPeriod, STATUS_META, staffDocumentHref, UNIT_LABEL } from "./meta";
 
 const UNITS: BillingPeriodUnit[] = ["jour", "mois", "annee"];
 const PREVIOUS: Record<BillingPeriodUnit, string> = { jour: "Jour précédent", mois: "Mois précédent", annee: "Année précédente" };
@@ -75,6 +75,79 @@ function PeriodNav({ query, today }: { query: BillingListQuery; today: string })
   );
 }
 
+const QUOTE_TILES: Array<{ label: string; statuses: QuoteStatus[] }> = [
+  { label: "À signer", statuses: ["a_signer"] },
+  { label: "Signés", statuses: ["signe"] },
+  { label: "Brouillons", statuses: ["brouillon"] },
+  { label: "Expirés ou refusés", statuses: ["expire", "refuse"] },
+];
+const QUOTE_STATUS_PLURAL: Record<QuoteStatus, string> = { brouillon: "Devis en brouillon", a_signer: "Devis à signer", signe: "Devis signés", refuse: "Devis refusés", expire: "Devis expirés" };
+
+function FormulaShortcuts({ label, formulas }: { label: string; formulas: BillingList["formulas"] }) {
+  return (
+    <ul aria-label={label} className="flex flex-wrap gap-1.5">
+      {formulas.map((f) => (
+        <li key={f.id}>
+          <Link href={newQuoteHref({ formule: f.id })} className="az-btn border border-line-strong bg-surface text-ink hover:border-brand hover:bg-brand-soft hover:text-brand">
+            <FilePlus2 className="size-4 text-brand" aria-hidden />
+            {f.name}
+            <span className="font-normal text-ink-muted tabular-nums">{formatCurrency(toEuros(f.totalTtc))}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** « Devis »: a formula to start from, then the quotes by status with their amounts; each count opens its list. */
+export function QuoteOverview({ list, readOnly }: { list: BillingList; readOnly: boolean }) {
+  const of = (status: QuoteStatus) => list.quotes.find((q) => q.status === status)!;
+  return (
+    <Card className="mb-4">
+      <section aria-labelledby="suivi-devis" className="space-y-3 p-3">
+        <h2 id="suivi-devis" className="text-lg font-extrabold tracking-[-0.02em] text-ink">
+          Devis
+        </h2>
+        {!readOnly && list.formulas.length > 0 && (
+          <div className="space-y-1.5">
+            <FormulaShortcuts label="Nouveau devis à partir des formules les plus utilisées" formulas={list.formulas.slice(0, 4)} />
+            {list.formulas.length > 4 && (
+              <details>
+                <summary className="az-btn w-fit cursor-pointer text-brand hover:bg-brand-soft">Toutes les formules ({list.formulas.length})</summary>
+                <div className="mt-1.5">
+                  <FormulaShortcuts label="Autres formules" formulas={list.formulas.slice(4)} />
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+        <dl className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+          {QUOTE_TILES.map(({ label, statuses }) => {
+            const quotes = statuses.map(of);
+            const sealed = quotes.reduce((sum, q) => sum + q.sealed, 0);
+            return (
+              <div key={label} className="rounded-xl border border-line bg-surface px-3 py-2">
+                <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
+                <dd>
+                  <span className="text-xl leading-tight font-extrabold tracking-tight text-ink tabular-nums">{formatCurrency(toEuros(quotes.reduce((sum, q) => sum + q.totalTtc, 0)))}</span>
+                  <span className="flex flex-wrap gap-x-3 text-sm">
+                    {quotes.map((q) => (
+                      <Link key={q.status} href={listHref({ ...list.query, type: "devis", status: q.status, q: "", page: 1 })} aria-current={list.query.status === q.status ? "true" : undefined} className="inline-flex min-h-6 items-center font-semibold text-brand hover:underline aria-current:underline">
+                        {q.count} {statuses.length > 1 ? (q.status === "expire" ? `expiré${q.count > 1 ? "s" : ""}` : `refusé${q.count > 1 ? "s" : ""}`) : "devis"}
+                      </Link>
+                    ))}
+                    {statuses[0] === "signe" && <span className="inline-flex items-center text-ink-muted">dont {sealed} scellé{sealed > 1 ? "s" : ""}</span>}
+                  </span>
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      </section>
+    </Card>
+  );
+}
+
 /** « Vue d'ensemble »: the money of every invoice, whatever the period shown below. */
 export function BillingOverview({ summary }: { summary: BillingSummary }) {
   const tiles = [
@@ -121,8 +194,19 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
   return (
     <Card>
       <div className="space-y-3 border-b border-line p-3">
-        <PeriodNav query={query} today={today} />
-        {query.unit === "annee" && <nav aria-label="Filtrer par mois" className="flex flex-wrap gap-1.5">
+        {query.status ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold tracking-[-0.02em] text-ink sm:text-xl">
+              {QUOTE_STATUS_PLURAL[query.status]} <span className="text-sm font-semibold text-ink-muted">toutes périodes</span>
+            </h2>
+            <Link href={listHref({ ...query, status: undefined, page: 1 })} className="az-btn text-brand hover:bg-brand-soft">
+              Revenir à la période
+            </Link>
+          </div>
+        ) : (
+          <PeriodNav query={query} today={today} />
+        )}
+        {!query.status && query.unit === "annee" && <nav aria-label="Filtrer par mois" className="flex flex-wrap gap-1.5">
           <Link href={listHref({ ...query, month: undefined, page: 1 })} aria-current={!query.month ? "true" : undefined} className={cn("az-btn", !query.month ? "bg-brand text-on-brand" : "bg-subtle text-ink-muted hover:bg-brand-soft hover:text-brand")}>Toute l’année <span className={!query.month ? "text-on-brand/80" : "text-ink-subtle"}>{list.monthCounts?.reduce((sum, value) => sum + value, 0) ?? count}</span></Link>
           {Array.from({ length: 12 }, (_, index) => {
             const month = index + 1;
@@ -144,19 +228,19 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
         </p>
         <a
           href={`${LIST_PATH}/export${listSearch(query)}`}
-          download={exportFileName(query.unit, query.date)}
+          download={exportFileName(query)}
           className={buttonStyles({ variant: "secondary" })}
         >
           <FileSpreadsheet className="size-4" aria-hidden />
           Exporter
-          <span className="sr-only"> la liste de la période (CSV)</span>
+          <span className="sr-only"> cette liste (CSV)</span>
         </a>
       </div>
 
       {count === 0 ? (
         <EmptyState
           icon={FileText}
-          title="Rien sur cette période"
+          title={query.status ? "Aucun devis" : "Rien sur cette période"}
           description={query.q ? "Aucun document ne correspond à cette recherche. Essayez une autre période ou effacez la recherche." : "Changez de période, ou créez un devis ou une facture."}
         />
       ) : (
@@ -191,6 +275,8 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
                     <span className="block truncate sm:inline">{doc.title}</span>
                     <span className="hidden sm:inline"> · </span>
                     <span className="tabular-nums">{doc.number}</span>
+                    {doc.status === "a_signer" && (doc.signers?.length ?? 0) > 1 && ` · ${doc.signers!.filter((s) => s.signature).length}/${doc.signers!.length} signatures`}
+                    {doc.quote?.funding === "cpf" && (doc.cpfValidated ? " · CPF validé" : " · CPF à valider")}
                   </p>
                 </div>
                 {/* Phone: amount and status under the text, the "…" menu top right. From `sm`, one row. */}

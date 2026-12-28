@@ -9,6 +9,7 @@ import { formatGridScore } from "@/lib/school-grid";
 import {
   CONTRACT_PAYMENT_METHOD_LABELS,
   CONTRACT_STATUS_LABELS,
+  EVALUATION_SUPPORT_LABELS,
   FOLLOW_UP_LABELS,
   GUARDIAN_QUALITY_LABELS,
   NEPH_STATUS_LABELS,
@@ -305,6 +306,7 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
   }
 
   // Article 2
+  const info = contract.compliance;
   const trackText =
     training.profile === "AAC"
       ? "filière AAC — apprentissage anticipé de la conduite (conduite accompagnée)"
@@ -321,6 +323,8 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
             `${formatHours(evaluation.hours)} évaluées`,
             `${day(evaluation.date)}${evaluation.practicalScore ? ` — score ${formatGridScore(evaluation.practicalScore.points)}/${evaluation.practicalScore.max}` : ""}`,
             evaluation.estimated ? "Estimation, à confirmer au bilan pratique" : evaluation.sourceLabel,
+            ...(info?.support ? [`Moyen : ${EVALUATION_SUPPORT_LABELS[info.support].toLowerCase()}`] : []),
+            ...(info?.evaluator ? [`Évaluateur : ${info.evaluator}${info.evaluatorLicence ? `, autorisation d'enseigner n° ${info.evaluatorLicence}${info.evaluatorLicenceDate ? ` du ${day(info.evaluatorLicenceDate)}` : ""}` : ""}`] : []),
             ...(contract.evaluationSheet ? ["Fiche d'évaluation jointe en annexe"] : []),
           ]
         : [or(null, "À reporter")],
@@ -334,6 +338,13 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
     },
   ];
   if (affi) boxes.push({ title: "Attestation de fin de formation initiale (AFFI)", lines: ["Arrêté du 29 juillet 2013", ...affi] });
+  const course = [
+    info?.theory && `Théorie : ${info.theory}`,
+    info?.practice && `Pratique : ${info.practice}`,
+    info?.examRegistration && `Inscription aux épreuves : ${info.examRegistration}`,
+    info?.rulesAnnexed && "Règlement intérieur remis et annexé",
+  ].filter((l): l is string => Boolean(l));
+  if (course.length > 0) boxes.push({ title: "Déroulement de la formation", rubric: "controle", lines: course });
   const hoursText = evaluation ? ` (${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(evaluation.hours)} heures)` : "";
   const forecast = [
     `Conformément à l'arrêté du 29 mai 2020, le volume d'heures issu de l'évaluation préalable${hoursText} revêt un caractère prévisionnel.`,
@@ -361,7 +372,7 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
   const conclusion =
     contract.conclusionMode === "distance" ? "à distance" : contract.conclusionMode === "hors_etablissement" ? "hors établissement" : "dans les locaux de l'auto-école";
   const validityText = [
-    `Le contrat est conclu pour une durée de ${training.durationMonths} mois${training.startDate && training.endDate ? `, du ${day(training.startDate)} au ${day(training.endDate)}` : ""}.`,
+    `Le contrat est conclu${info?.place ? ` à ${info.place},` : ""} pour une durée de ${training.durationMonths} mois${training.startDate && training.endDate ? `, du ${day(training.startDate)} au ${day(training.endDate)}` : ""}.`,
     "Chaque partie peut le résilier à tout moment par lettre recommandée avec avis de réception ; les prestations payées et non consommées sont remboursées sous 30 jours.",
     draft && contract.conclusionMode === null
       ? `Mode de conclusion : ${TO_COMPLETE} (il décide du délai légal de rétractation de 14 jours).`

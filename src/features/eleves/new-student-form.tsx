@@ -1,5 +1,6 @@
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import type { StudentFormOptions } from "@/lib/types";
 import { createStudentAction } from "./actions";
 import type { QuoteEnrolment } from "./quote-prefill";
@@ -9,24 +10,27 @@ import { StudentForm } from "./student-form";
 export function NewStudentForm({ options, today, fromQuote }: { options: StudentFormOptions; today: string; fromQuote: QuoteEnrolment | null }) {
   if (options.quota.used >= options.quota.limit) {
     return (
-      <Alert
-        tone="info"
-        title="Limite de votre formule atteinte"
-        action={
-          <ButtonLink href="/gestion/abonnement#formules" variant="secondary">
-            Voir les formules
-          </ButtonLink>
-        }
-      >
-        {options.quota.label} : {options.quota.used} sur {options.quota.limit}. Pour inscrire un nouvel élève, passez à la formule{" "}
-        {options.upgradePlan?.name ?? "supérieure"}. Les élèves déjà inscrits ne sont pas concernés.
-      </Alert>
+      <>
+        <PageHeader title="Nouvel élève" />
+        <Alert
+          tone="info"
+          title="Limite de votre formule atteinte"
+          action={
+            <ButtonLink href="/gestion/abonnement#formules" variant="secondary">
+              Voir les formules
+            </ButtonLink>
+          }
+        >
+          {options.quota.label} : {options.quota.used} sur {options.quota.limit}. Pour inscrire un nouvel élève, passez à la formule{" "}
+          {options.upgradePlan?.name ?? "supérieure"}. Les élèves déjà inscrits ne sont pas concernés.
+        </Alert>
+      </>
     );
   }
 
   return (
     <StudentForm
-      mode="creation" title="Informations générales de l’élève" description="Tous les renseignements de la fiche d’origine sont repris avant la création du dossier."
+      mode="creation" title="Nouvel élève" description="Remplissez les six rubriques, puis créez le dossier. Les champs marqués d’un astérisque sont obligatoires."
       options={options} today={today} action={createStudentAction} cancelHref="/gestion/eleves"
       defaults={fromQuote ? { ...fromQuote.values, training: fromQuote.training, gearbox: fromQuote.gearbox } : {}}
     >

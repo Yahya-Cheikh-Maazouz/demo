@@ -5,8 +5,8 @@ import type { Accompagnateur, ContactChannel, ContactPersonInput, StudentInput, 
 import { CONTACT_CHANNELS, parentsOf } from "@/lib/student-contact";
 
 export const FORM_SECTIONS = [
-  { id: "identite", label: "Identité", fields: ["firstName", "lastName", "birthDate", "gender", "nationality", "neph", "birthPlace", "photo"] },
-  { id: "inscription", label: "Inscription", fields: ["enrolledOn", "studentType", "financer", "office", "training", "gearbox", "packageId", "nephStatus"] },
+  { id: "identite", label: "Identité", fields: ["firstName", "lastName", "birthDate", "gender", "nationality", "neph", "nephStatus", "birthPlace", "photo"] },
+  { id: "inscription", label: "Inscription", fields: ["enrolledOn", "studentType", "financer", "office", "training", "gearbox", "packageId"] },
   { id: "entourage", label: "Entourage", fields: ["legalGuardian", "parents", "companion"] },
   { id: "adresse", label: "Adresse", fields: ["address"] },
   { id: "contact", label: "Contact", fields: ["phone", "email", "phoneSecondary", "emailSecondary", "contactChannels", "contactConsent"] },

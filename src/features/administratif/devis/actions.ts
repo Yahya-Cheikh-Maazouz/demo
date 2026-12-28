@@ -2,15 +2,15 @@
 
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { applyBillingOperation, createBillingDocument, issueDepositInvoice, type BillingOperation } from "@/lib/api/gestion";
+import { applyBillingOperation, createBillingDocument, getBillingDocument, issueDepositInvoice, type BillingOperation } from "@/lib/api/gestion";
 import { createContractFromQuote } from "@/lib/api/contrats";
-import { parseEuros, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
-import { formatCurrency } from "@/lib/format";
-import type { BillingClientKind, PaymentMethod, QuoteLicence } from "@/lib/types";
+import { parseEuros } from "@/lib/billing-amounts";
+import { formatCurrency, formatDate } from "@/lib/format";
+import type { BillingClientKind, PaymentMethod } from "@/lib/types";
 import { contractHref } from "@/features/contrats/meta";
 import { readLines } from "../lines-form-data";
 import type { DocumentFormState, OperationState } from "./action-state";
-import { DOCUMENT_NUMBER_PATTERN, staffDocumentHref } from "./meta";
+import { DOCUMENT_NUMBER_PATTERN, newQuoteHref, staffDocumentHref } from "./meta";
 
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
 const REF_ID = /^[\w-]{1,64}$/;
@@ -23,17 +23,12 @@ function read(formData: FormData, name: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/** New quote (draft or "à signer") or new invoice; opens the document once created. */
+/** New invoice; opens it once issued. A quote goes through its own editor (quote-actions.ts). */
 export async function createDocumentAction(prev: DocumentFormState, formData: FormData): Promise<DocumentFormState> {
   const attempt = (prev.attempt ?? 0) + 1;
-  const kind = read(formData, "kind");
-  if (kind !== "devis" && kind !== "facture") {
-    return { status: "error", code: "invalide", message: "Type de document inconnu. Rechargez la page.", attempt };
-  }
   const clientKind = read(formData, "clientKind") as BillingClientKind;
   const refId = read(formData, "clientRef");
   const issuedOn = read(formData, "issuedOn");
-  const validity = read(formData, "validityDays");
   const { lines, fieldErrors } = readLines(formData);
 
   if (!CLIENT_KINDS.includes(clientKind) || (clientKind !== "manuel" && !REF_ID.test(refId))) {
@@ -45,7 +40,6 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
   }
   if (!DAY.test(issuedOn)) fieldErrors.issuedOn = "Saisissez la date d'émission.";
   if (read(formData, "title").length < 2) fieldErrors.title = "Saisissez le titre du document, par exemple le nom de la formule.";
-  if (kind === "devis" && (!/^\d{1,3}$/.test(validity) || Number(validity) < QUOTE_VALIDITY_MIN_DAYS)) fieldErrors.validityDays = QUOTE_VALIDITY_ERROR;
   if (Object.keys(fieldErrors).length > 0) {
     return { status: "error", code: "champs", message: "Vérifiez les champs signalés.", fieldErrors, attempt };
   }
@@ -53,7 +47,7 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
   let number: string;
   try {
     const result = await createBillingDocument({
-      kind,
+      kind: "facture",
       client: {
         kind: clientKind,
         refId: clientKind === "manuel" ? null : refId,
@@ -61,17 +55,13 @@ export async function createDocumentAction(prev: DocumentFormState, formData: Fo
         address: read(formData, "clientAddress"),
         email: read(formData, "clientEmail") || null,
         phone: read(formData, "clientPhone") || null,
-        birthDate: read(formData, "clientBirthDate") || null,
-        licence: (read(formData, "clientLicence") || null) as QuoteLicence | null,
       },
       issuedOn,
       title: read(formData, "title"),
       lines,
-      validityDays: kind === "devis" ? Number(validity) : null,
+      validityDays: null,
       note: read(formData, "note") || null,
-      draft: kind === "devis" && read(formData, "intent") === "brouillon",
-      // « Préparer le devis »: the API links the quote to the student's signed evaluation.
-      fromEvaluation: kind === "devis" && read(formData, "source") === "evaluation",
+      draft: false,
     });
     if (!result.ok) {
       return {
@@ -112,12 +102,13 @@ export async function issueDepositAction(prev: DocumentFormState, formData: Form
   redirect(`${staffDocumentHref(number)}?cree=1`);
 }
 
-const OPERATIONS = ["envoyer", "finaliser", "signer", "refuser", "facturer", "payer", "remettre", "annuler", "contrat"] as const;
+const OPERATIONS = ["envoyer", "revoquer", "modifier", "dupliquer", "signer", "refuser", "valider_cpf", "facturer", "payer", "remettre", "annuler", "contrat", "verifier"] as const;
 type Op = (typeof OPERATIONS)[number];
 
 /**
- * Send, sign, refuse, make the contract (opens it), convert into an invoice (opens it), record a payment, take a cheque to the bank, cancel by a credit note
- * (opens the credit note: from the list, the cancelled invoice leaves the default view).
+ * Send, revoke the link, sign, refuse, take back or copy a quote (opens the editor), make the contract (opens it), convert into an
+ * invoice (opens it), record a payment, take a cheque to the bank, cancel by a credit note (opens the credit note: from the
+ * list, the cancelled invoice leaves the default view), check the seal again.
  */
 export async function documentOperationAction(prev: OperationState, formData: FormData): Promise<OperationState> {
   const attempt = (prev.attempt ?? 0) + 1;
@@ -128,6 +119,7 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
   }
 
   if (op === "contrat") return createContractFrom(number, attempt);
+  if (op === "verifier") return verifySeal(number, attempt);
 
   let operation: BillingOperation;
   if (op === "payer") {
@@ -156,6 +148,8 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
       };
     }
     operation = { op, reason };
+  } else if (op === "refuser") {
+    operation = { op, reason: read(formData, "reason").replace(/\s+/g, " ") };
   } else {
     operation = { op };
   }
@@ -171,19 +165,23 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
     // A new document was issued (the invoice of a quote, the credit note of a cancelled
     // invoice): open it, like a created quote or invoice.
     if (op === "facturer" || op === "annuler") {
-      created = doc.number;
+      created = `${staffDocumentHref(doc.number)}?cree=1`;
+    } else if (op === "modifier" || op === "dupliquer") {
+      created = newQuoteHref({ devis: doc.number });
     } else {
       refresh();
       const kind = number.startsWith("D") ? "devis" : "facture";
-      const messages: Record<Exclude<Op, "facturer" | "annuler" | "contrat">, string> = {
+      const messages: Record<Exclude<Op, "facturer" | "annuler" | "modifier" | "dupliquer" | "contrat" | "verifier">, string> = {
         envoyer:
-          doc.status === "a_signer"
-            ? `Devis ${number} déposé pour signature : l'élève le signe en ligne depuis son espace (pour un mineur, son représentant légal depuis l'espace parent).`
+          // Every message is built whatever the operation: a quote may have no link yet.
+          doc.status === "a_signer" && doc.linkExpiresAt
+            ? `Lien de signature du devis ${number} ouvert jusqu'au ${formatDate(doc.linkExpiresAt)} dans l'espace de ${doc.client.name} (pour un mineur, aussi dans l'espace parent). Aucun e-mail ni SMS n'est envoyé : prévenez le signataire.`
             : kind === "devis"
               ? `Devis ${number} renvoyé : l'élève le retrouve dans son espace.`
               : `Facture ${number} envoyée : ${doc.client.name} la retrouve dans son espace.`,
-        finaliser: `Devis ${number} finalisé : il est prêt à être signé.`,
-        signer: `Devis ${number} marqué comme signé. Vous pouvez maintenant le transformer en facture.`,
+        revoquer: `Lien de signature du devis ${number} révoqué : plus personne ne peut le signer en ligne.`,
+        valider_cpf: `Validation CPF du devis ${number} enregistrée.`,
+        signer: `Devis ${number} déclaré signé sur papier. Gardez l'original : préparez maintenant le contrat.`,
         refuser: `Devis ${number} marqué comme refusé.`,
         payer: doc.left ? `Règlement enregistré sur la facture ${number}. Reste à payer : ${formatCurrency(doc.left / 100)}.` : `Règlement enregistré : la facture ${number} est soldée.`,
         remettre: "Chèque remis en banque.",
@@ -194,10 +192,24 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
     unstable_rethrow(error);
     return { status: "error", op, code: "reseau", message: NETWORK_ERROR, attempt };
   }
-  redirect(`${staffDocumentHref(created)}?cree=1`);
+  redirect(created);
 }
 
-/** « Créer un contrat »: opens the contract made from the quote (the same one if it already exists). */
+/** « Vérifier le scellé »: the fingerprint computed again from the quote kept, compared with the one of the signature. */
+async function verifySeal(number: string, attempt: number): Promise<OperationState> {
+  try {
+    const seal = (await getBillingDocument(number))?.seal;
+    if (!seal) return { status: "error", op: "verifier", code: "introuvable", message: "Ce document n'est pas scellé.", attempt };
+    return seal.verified
+      ? { status: "success", op: "verifier", message: `Scellé vérifié : le devis ${number} est identique à celui qui a été signé (SHA-256 ${seal.sha256.slice(0, 16)}…).`, attempt }
+      : { status: "error", op: "verifier", code: "scelle", message: `Le devis ${number} ne correspond plus à celui qui a été signé : ne l'utilisez pas et contactez l'assistance.`, attempt };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", op: "verifier", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+}
+
+/** « Préparer le contrat »: opens the contract made from the quote (the same one if it already exists). */
 async function createContractFrom(number: string, attempt: number): Promise<OperationState> {
   let id: string;
   try {

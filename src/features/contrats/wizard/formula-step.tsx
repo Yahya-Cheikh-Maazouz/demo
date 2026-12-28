@@ -20,7 +20,8 @@ import { centsToInput, formatVatRate, parseEuros, parseQuantity, quantityToInput
 import { cancellationText, contractLines, discountLine, drivingHoursOf, LINE_UNIT_LABELS, LINE_UNITS, UNIT_PRICE_KINDS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
-import type { ContractDetail, ContractFormula, ContractFormulaChoice, LineUnit, TrainingContract, UnitPriceKind } from "@/lib/types";
+import { staffDocumentHref } from "@/features/administratif/devis/meta";
+import type { ContractDetail, ContractFormula, ContractFormulaChoice, ContractQuote, LineUnit, TrainingContract, UnitPriceKind } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { chooseFormulaAction, resolveHoursGapAction, saveFormulaStepAction, setDiscountAction } from "../actions";
 import { rubricAnchor } from "../meta";
@@ -50,6 +51,7 @@ export function FormulaStep({ contract, choices, defaults, editable, manager, pr
           </ul>
         </Alert>
       )}
+      {contract.quote && <AcceptedQuote contract={contract} quote={contract.quote} />}
       <FormulaChoices contract={contract} choices={choices} editable={editable} />
       {contract.hoursGap ? (
         <HoursGap contract={contract} editable={editable} />
@@ -72,6 +74,22 @@ export function FormulaStep({ contract, choices, defaults, editable, manager, pr
         </Alert>
       )}
     </div>
+  );
+}
+
+/** What the client signed, next to what the contract says now. */
+function AcceptedQuote({ contract, quote }: { contract: TrainingContract; quote: ContractQuote }) {
+  const total = contract.formula?.totals.totalTtc ?? 0;
+  const amount = (cents: number) => formatCurrency(toEuros(cents));
+  return (
+    <Alert tone={quote.differs ? "warning" : "info"} title={quote.differs ? `Le contrat ne correspond plus au devis ${quote.number}` : `Repris du devis ${quote.number}`}>
+      {quote.supplementTtc !== 0 && `${amount(quote.baseTtc)} de formule + ${amount(quote.supplementTtc)} de suppléments = `}
+      {amount(quote.totalTtc)} TTC acceptés{quote.signedAt ? ` le ${formatDate(quote.signedAt)}` : ""}.
+      {quote.differs && ` Le contrat est à ${amount(total)} : l'élève doit accepter ces nouvelles prestations.`}{" "}
+      <Link href={staffDocumentHref(quote.number)} className="font-semibold text-brand underline-offset-2 hover:underline">
+        Voir le devis
+      </Link>
+    </Alert>
   );
 }
 
@@ -100,7 +118,7 @@ function FormulaCardButton({ value, selected, disabled, children }: { value: str
       aria-busy={mine || undefined}
       className={cn(
         "group relative flex h-full w-full flex-col items-start gap-0.5 rounded-xl border px-3.5 py-2.5 text-left transition-[border-color,background-color,box-shadow]",
-        selected ? "border-brand bg-brand-soft/60 ring-2 ring-brand" : "border-line-strong bg-surface hover:border-brand/50 hover:bg-subtle",
+        selected ? "border-gold bg-gold-soft ring-1 ring-gold" : "border-line-strong bg-surface hover:border-brand/50 hover:bg-subtle",
         "disabled:cursor-not-allowed",
         disabled && !selected && "opacity-60",
       )}
@@ -138,7 +156,7 @@ function FormulaChoices({ contract, choices, editable }: { contract: TrainingCon
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink">
               {card.name}
               {selectedId === card.id && (
-                <Badge tone="brand" icon={CircleCheck}>
+                <Badge icon={CircleCheck} className="bg-gold! text-ink!">
                   Retenue
                 </Badge>
               )}
@@ -295,8 +313,8 @@ function DiscountButton({ value, selected, disabled, children }: { value: string
       aria-pressed={selected}
       disabled={disabled || pending}
       className={cn(
-        "az-btn border transition-colors disabled:cursor-not-allowed",
-        selected ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface text-ink hover:bg-subtle",
+        "az-btn rounded-full! border transition-colors disabled:cursor-not-allowed",
+        selected ? "border-brand bg-brand text-on-brand" : "border-line-strong bg-surface text-ink hover:bg-subtle",
         disabled && !selected && "opacity-60",
       )}
     >
@@ -387,7 +405,7 @@ function HoursGap({ contract, editable }: { contract: TrainingContract; editable
 type LineDraft = { key: string; label: string; quantity: string; unit: LineUnit; price: string; vat: string; driving: boolean };
 
 /** The contract prints the full wording; three narrow fields only have room for this one. */
-const UNIT_PRICE_SHORT: Record<UnitPriceKind, string> = { heure_conduite: "Heure sup.", heure_evaluation: "Heure d'évaluation", accompagnement_examen: "Accompagnement examen" };
+const UNIT_PRICE_SHORT: Record<UnitPriceKind, string> = { heure_conduite: "Heure sup. (€/h)", heure_evaluation: "Évaluation (€/h)", accompagnement_examen: "Accompagnement (€/examen)" };
 
 /** As on the step: the two prices the last sentence compares side by side. */
 const UNIT_PRICE_ORDER: UnitPriceKind[] = ["heure_conduite", "accompagnement_examen", "heure_evaluation"];
@@ -491,7 +509,7 @@ function LinesForm({
             </Field>
           ))}
         </div>
-        <p className="text-xs text-ink-muted">L&apos;accompagnement à l&apos;examen pratique ne peut pas dépasser le prix d&apos;une heure de conduite.</p>
+        <p className="text-xs text-ink-muted">Prix TTC d&apos;une unité en plus du forfait, repris de Réglages : ils ne s&apos;ajoutent pas au total. L&apos;accompagnement à l&apos;examen pratique ne peut pas dépasser le prix d&apos;une heure de conduite.</p>
       </section>
 
       <section aria-label="Prestations du contrat" className="@container space-y-3">

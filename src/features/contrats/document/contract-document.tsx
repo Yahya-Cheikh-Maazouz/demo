@@ -1,6 +1,6 @@
 // The training contract as a document (C11): the same content, in the same order, as the model
-// « Contrat d'enseignement de la conduite V1 » — legal header, title and track, the Établissement /
-// Référence / Statut / Validité table, the school's identity lines, Articles 1 to 6, the special
+// « Contrat d'enseignement de la conduite V1 » — legal header, title and the box Référence / Statut /
+// Validité, the school's identity lines, the track, Articles 1 to 6, the special
 // conditions, the signatures (2 or 3 columns, « Lu et approuvé », server timestamps), the
 // certification block (reference, SHA-256, device), then the avenants. Everything comes already
 // worded from the view-model (@/lib/contract-document): this component only lays it out.
@@ -36,10 +36,10 @@ import { amendmentAnchor } from "./meta";
 
 /** Small capitals of the table headings (« ÉTABLISSEMENT », « CODE »…). */
 const caps = "text-[0.76em] font-bold tracking-[0.08em] uppercase print:text-[0.8em]";
-/** Label cells: the brand's soft tint, like the model's light green. */
-const labelCell = "bg-brand-soft text-ink print:bg-[#e1f1eb] print:text-[#142c25]";
+/** Label cells: light grey, like the tables of the model. */
+const labelCell = "bg-subtle text-ink";
 /** Grid whose 1px gaps draw the cell borders (gap on a `bg-line` grid). */
-const ruledGrid = "grid gap-px overflow-hidden rounded-xl border border-line bg-line print:rounded-none print:border-[#8bb9a8] print:bg-[#8bb9a8]";
+const ruledGrid = "grid gap-px overflow-hidden border border-line-strong bg-line-strong";
 const cellPad = "px-3 py-2 print:px-[0.4rem] print:py-[0.35rem]";
 
 /** Where each rubric is completed; given only to those who can edit the draft. */
@@ -81,7 +81,7 @@ function ArticleTitle({ id, children }: { id: string; children: ReactNode }) {
   return (
     <h2
       id={id}
-      className="mt-8 rounded-lg bg-sidebar px-3.5 py-2 text-[0.82em] leading-snug font-bold tracking-[0.06em] text-white uppercase break-after-avoid print:mt-2.5 print:rounded-none print:bg-[#174f3f] print:px-2 print:py-[0.28rem] print:text-[0.9em] print:text-white"
+      className="mt-8 bg-brand px-3 py-1.5 text-[0.82em] leading-snug font-bold tracking-[0.06em] text-white uppercase break-after-avoid print:mt-2.5 print:px-2 print:py-[0.28rem] print:text-[0.9em]"
     >
       {children}
     </h2>
@@ -143,7 +143,7 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
           </li>
         ))}
       </ul>
-      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:mt-1 print:block print:rounded-none print:border-[#8bb9a8]">
+      <div className="mt-3 hidden border border-line-strong sm:block print:mt-1 print:block">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -168,7 +168,7 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line print:divide-[#8bb9a8]">
+          <tbody className="divide-y divide-line-strong">
             {rows.map((row) => (
               <tr key={row.code} className="break-inside-avoid align-top">
                 <td className={cn(cellPad, "whitespace-nowrap text-ink-muted")}>{row.code}</td>
@@ -191,11 +191,11 @@ function LinesTable({ rows, caption }: { rows: DocumentLineRow[]; caption: strin
 function TotalsTable({ totals, label }: { totals: DocumentTotalRow[]; label: string }) {
   if (totals.length === 0) return null;
   return (
-    <dl aria-label={label} className="mt-3 ml-auto w-full max-w-sm overflow-hidden rounded-xl border border-line break-inside-avoid sm:w-80 print:mt-1 print:w-[42%] print:rounded-none print:border-[#8bb9a8]">
+    <dl aria-label={label} className="mt-3 ml-auto w-full max-w-sm border border-line-strong break-inside-avoid sm:w-80 print:mt-1 print:w-[42%]">
       {totals.map((row) => (
         <div
           key={row.label}
-          className={cn("flex items-baseline justify-between gap-4 border-b border-line last:border-b-0", cellPad, row.emphasis && cn(labelCell, "font-extrabold"))}
+          className={cn("flex items-baseline justify-between gap-4 border-b border-line-strong last:border-b-0", cellPad, row.emphasis && cn(labelCell, "font-extrabold"))}
         >
           <dt className={cn(row.emphasis ? "uppercase" : "font-semibold text-ink-muted")}>{row.label}</dt>
           <dd className="font-bold whitespace-nowrap tabular-nums">{row.value}</dd>
@@ -274,7 +274,7 @@ function InstalmentsTable({ rows, caption, href }: { rows: DocumentInstalmentRow
           </li>
         ))}
       </ul>
-      <div className="mt-3 hidden overflow-hidden rounded-xl border border-line sm:block print:mt-1 print:block print:rounded-none print:border-[#8bb9a8]">
+      <div className="mt-3 hidden border border-line-strong sm:block print:mt-1 print:block">
         <table className="w-full border-collapse text-left">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -293,7 +293,7 @@ function InstalmentsTable({ rows, caption, href }: { rows: DocumentInstalmentRow
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line print:divide-[#8bb9a8]">
+          <tbody className="divide-y divide-line-strong">
             {rows.map((row) => (
               <tr key={row.instalment} className="break-inside-avoid align-top">
                 <th scope="row" className={cn(cellPad, "font-bold tabular-nums")}>
@@ -355,7 +355,7 @@ function SignatureColumns({ columns, label }: { columns: DocumentSignatureColumn
 function Certification({ certification, reference, id }: { certification: DocumentCertification | null; reference: string; id: string }) {
   if (!certification) {
     return (
-      <section aria-labelledby={id} className="mt-4 rounded-xl border border-dashed border-line-strong px-3 py-3 break-inside-avoid print:mt-2 print:rounded-none print:border-[#8bb9a8]">
+      <section aria-labelledby={id} className="mt-4 border border-dashed border-line-strong px-3 py-3 break-inside-avoid print:mt-2">
         <h3 id={id} className={cn(caps, "text-ink-muted")}>
           Certification numérique et scellement d&apos;intégrité — {reference}
         </h3>
@@ -367,11 +367,11 @@ function Certification({ certification, reference, id }: { certification: Docume
   }
   const Verified = certification.verified ? ShieldCheck : ShieldAlert;
   return (
-    <section aria-labelledby={id} className="mt-4 overflow-hidden rounded-xl border border-brand/40 break-inside-avoid print:mt-2 print:rounded-none print:border-[#8bb9a8]">
+    <section aria-labelledby={id} className="mt-4 border border-brand/40 break-inside-avoid print:mt-2">
       <h3 id={id} className={cn(cellPad, labelCell, caps)}>
         {certification.title}
       </h3>
-      <div className={cn(cellPad, "border-b border-line print:border-[#8bb9a8]")}>
+      <div className={cn(cellPad, "border-b border-line-strong")}>
         <p className="font-bold">Empreinte SHA-256 :</p>
         <p className="font-mono text-[0.88em] leading-relaxed break-all">{certification.sha256}</p>
       </div>
@@ -390,6 +390,7 @@ function Certification({ certification, reference, id }: { certification: Docume
 // ---------------------------------------------------------------------------
 // Status and watermark
 
+const STATUS_COLOR: Record<ContractStatus, string> = { brouillon: "text-warning", a_signer: "text-warning", signe_verrouille: "text-success", annule: "text-danger" };
 const STATUS_ICONS: Record<ContractStatus, LucideIcon> = { brouillon: FilePen, a_signer: FilePen, signe_verrouille: Lock, annule: Ban };
 
 function statusIconOf(label: string): LucideIcon {
@@ -399,11 +400,11 @@ function statusIconOf(label: string): LucideIcon {
 
 /**
  * « BROUILLON » across the document until it is signed and verrouillé. On paper it is fixed, so
- * it is printed on every page. Decorative: the status is written in the summary table.
+ * it is printed on every page. Decorative: the status is written in the reference box.
  */
 function Watermark({ text }: { text: string }) {
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around overflow-hidden select-none print:fixed">
+    <div aria-hidden data-watermark="" className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-around overflow-hidden select-none print:fixed">
       {[0, 1, 2, 3].map((i) => (
         <span
           key={i}
@@ -439,7 +440,7 @@ export function ContractDocument({ model, status, links, className }: { model: C
   const [firstLine, ...otherLines] = model.schoolLines;
 
   return (
-    <div className={cn("space-y-6", className)}>
+    <div className={cn("az-acte space-y-6", className)}>
     <article
       data-print-scope="contract"
       aria-labelledby="contrat-titre"
@@ -450,66 +451,58 @@ export function ContractDocument({ model, status, links, className }: { model: C
     >
       {watermark && <Watermark text={watermark} />}
 
-      <header className="text-center">
-        <p className="text-[0.74em] font-semibold tracking-widest text-ink-muted uppercase">{model.legalHeader}</p>
+      <header className="flow-root border-b-2 border-brand pb-4 print:pb-2">
+        {/* Floated: the identity lines run beside the box, then under it on the full width. */}
+        <ul aria-label="Référence, statut et validité du contrat" className="mb-3 rounded-lg border-[1.5px] border-brand px-3 py-2 text-[0.86em] sm:float-right sm:mb-2 sm:ml-4 sm:max-w-[15rem] print:float-right print:mb-1 print:ml-4 print:max-w-[15rem]">
+          <li>
+            <strong className="font-bold">Réf. contrat :</strong> <span className="whitespace-nowrap tabular-nums">{summary.reference}</span>
+          </li>
+          <li>
+            <strong className="font-bold">Statut :</strong>{" "}
+            <span className={cn("font-bold", STATUS_COLOR[status])}>
+              <StatusIcon className="mr-1 inline size-[1em] align-[-0.12em]" aria-hidden />
+              {summary.status}
+            </span>
+          </li>
+          <li>
+            <strong className="font-bold">Validité :</strong>{" "}
+            {summary.validity.map((line, i) => (
+              <Fragment key={line}>
+                {i > 0 && " · "}
+                <Filled text={line} href={links?.evaluation} />
+              </Fragment>
+            ))}
+          </li>
+        </ul>
         {model.logoUrl && (
           // eslint-disable-next-line @next/next/no-img-element -- served by the school's own route, any size
-          <img src={model.logoUrl} alt={`Logo de ${legalName}`} className="mx-auto mt-4 h-12 w-auto max-w-40 object-contain print:mt-2 print:h-10" />
+          <img src={model.logoUrl} alt={`Logo de ${legalName}`} className="mb-3 h-12 w-auto max-w-40 object-contain print:mb-1.5 print:h-10" />
         )}
-        <Title id="contrat-titre" className="mt-3 text-[1.75em] leading-tight font-extrabold tracking-tight text-balance uppercase sm:text-[1.95em] print:mt-2 print:text-[1.7em]">
+        <p className="text-[0.74em] font-semibold tracking-wider text-ink-muted uppercase">{model.legalHeader}</p>
+        <Title id="contrat-titre" className="mt-1.5 text-[1.6em] leading-tight font-extrabold tracking-tight text-balance uppercase print:mt-1">
           {model.title}
         </Title>
-        <p className="mt-1.5 font-bold text-balance text-ink-muted print:mt-1">{model.subtitle}</p>
+        <div className="mt-2 space-y-1 text-[0.9em] text-ink-muted print:mt-1.5 print:space-y-0">
+          {firstLine && (
+            <p>
+              {legalName && firstLine.startsWith(legalName) ? (
+                <>
+                  <strong className="font-bold text-ink uppercase">{legalName}</strong>
+                  <Filled text={firstLine.slice(legalName.length)} href={links?.auto_ecole} />
+                </>
+              ) : (
+                <Filled text={firstLine} href={links?.auto_ecole} />
+              )}
+            </p>
+          )}
+          {otherLines.map((line) => (
+            <p key={line}>
+              <Filled text={line} href={links?.auto_ecole} />
+            </p>
+          ))}
+        </div>
+        <p className="mt-3 font-bold print:mt-1.5">{model.subtitle}</p>
       </header>
-
-      <dl
-        aria-label="Établissement, référence, statut et validité du contrat"
-        className={cn(ruledGrid, "mt-6 grid-cols-2 sm:grid-cols-[1.6fr_1fr_1.15fr_1fr] print:mt-2.5 print:grid-cols-[1.6fr_1fr_1.15fr_1fr]")}
-      >
-        <div className="col-span-2 bg-surface sm:col-span-1 print:col-span-1">
-          <dt className={cn(cellPad, labelCell, caps)}>Établissement</dt>
-          <dd className={cellPad}>
-            <Lines lines={summary.establishment} />
-          </dd>
-        </div>
-        <div className="bg-surface">
-          <dt className={cn(cellPad, labelCell, caps)}>Référence</dt>
-          <dd className={cn(cellPad, "font-semibold whitespace-nowrap tabular-nums")}>{summary.reference}</dd>
-        </div>
-        <div className="bg-surface">
-          <dt className={cn(cellPad, labelCell, caps)}>Statut</dt>
-          <dd className={cn(cellPad, "flex items-start gap-1.5 font-bold uppercase")}>
-            <StatusIcon className="mt-[0.2em] size-[1em] shrink-0" aria-hidden />
-            {summary.status}
-          </dd>
-        </div>
-        <div className="col-span-2 bg-surface sm:col-span-1 print:col-span-1">
-          <dt className={cn(cellPad, labelCell, caps)}>Validité</dt>
-          <dd className={cellPad}>
-            <Lines lines={summary.validity} href={links?.evaluation} />
-          </dd>
-        </div>
-      </dl>
-
-      <div className="mt-4 space-y-1 text-[0.9em] text-ink-muted print:mt-1.5 print:space-y-0">
-        {firstLine && (
-          <p>
-            {legalName && firstLine.startsWith(legalName) ? (
-              <>
-                <strong className="font-bold text-ink uppercase">{legalName}</strong>
-                <Filled text={firstLine.slice(legalName.length)} href={links?.auto_ecole} />
-              </>
-            ) : (
-              <Filled text={firstLine} href={links?.auto_ecole} />
-            )}
-          </p>
-        )}
-        {otherLines.map((line) => (
-          <p key={line}>
-            <Filled text={line} href={links?.auto_ecole} />
-          </p>
-        ))}
-      </div>
 
       <section aria-labelledby="contrat-article-1">
         <ArticleTitle id="contrat-article-1">{model.article1.title}</ArticleTitle>
@@ -526,7 +519,7 @@ export function ContractDocument({ model, status, links, className }: { model: C
           className={cn(
             ruledGrid,
             "mt-3 break-inside-avoid print:mt-1",
-            model.article2.boxes.length >= 3 ? "sm:grid-cols-3 print:grid-cols-3" : "sm:grid-cols-2 print:grid-cols-2",
+            model.article2.boxes.length === 3 ? "sm:grid-cols-3 print:grid-cols-3" : "sm:grid-cols-2 print:grid-cols-2",
           )}
         >
           {model.article2.boxes.map((box) => (
@@ -554,7 +547,7 @@ export function ContractDocument({ model, status, links, className }: { model: C
         <TotalsTable totals={model.article3.totals} label="Décompte financier" />
       </section>
 
-      <section aria-labelledby="contrat-article-4" className="print:break-before-page">
+      <section aria-labelledby="contrat-article-4" className="break-inside-avoid">
         <ArticleTitle id="contrat-article-4">{model.article4.title}</ArticleTitle>
         <InstalmentsTable rows={model.article4.rows} caption="Échéancier de paiement" href={links?.echeancier} />
         <p className="mt-2 text-[0.85em] text-ink-muted print:mt-1">{model.article4.note}</p>
@@ -657,9 +650,9 @@ export function ContractDocumentSkeleton() {
   return (
     <div className="rounded-3xl border border-line bg-surface px-4 py-6 shadow-card sm:px-8 sm:py-9 lg:px-10">
       <LoadingLabel>Chargement du contrat…</LoadingLabel>
-      <Skeleton className="mx-auto h-3 w-80 max-w-full" />
-      <Skeleton className="mx-auto mt-4 h-9 w-md max-w-full" />
-      <Skeleton className="mx-auto mt-2 h-5 w-96 max-w-full" />
+      <Skeleton className="h-3 w-80 max-w-full" />
+      <Skeleton className="mt-4 h-9 w-md max-w-full" />
+      <Skeleton className="mt-2 h-5 w-96 max-w-full" />
       <Skeleton className="mt-7 h-20 w-full rounded-xl" />
       <div className="mt-4 space-y-1.5">
         <Skeleton className="h-4 w-full" />

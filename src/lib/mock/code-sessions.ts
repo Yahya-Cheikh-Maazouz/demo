@@ -217,9 +217,9 @@ function studentBusy(t: TenantState, sessions: SessionRecord[], studentId: strin
 // ---------------------------------------------------------------------------
 // Student
 
-/** Section 2 « Cours de code en salle » and the code sessions of « Mes réservations ». */
-export function readStudentCodeSessions(userId: string, now: Date): StudentCodeSessions {
-  const { t } = studentContext(userId, now);
+/** Section 2 « Cours de code en salle » and the code sessions of « Mes réservations ». The staff also reads it, for students without a login. */
+export function readStudentCodeSessions(tenantSlug: string, userId: string, now: Date): StudentCodeSessions {
+  const t = tenantState(tenantSlug, now);
   const sessions = sessionsOf(t, now);
   return {
     now: now.toISOString(),

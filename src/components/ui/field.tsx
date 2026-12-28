@@ -15,6 +15,8 @@ export const inputStyles = cn(
 );
 
 type FieldProps = {
+  /** Fixed id of the control, when a link elsewhere has to reach it. */
+  id?: string;
   label: ReactNode;
   /** Persistent help text under the input. */
   hint?: ReactNode;
@@ -31,8 +33,9 @@ type FieldProps = {
 };
 
 /** Label + control + hint/error, wired with ids and aria attributes. */
-export function Field({ label, hint, error, required, labelAside, className, children }: FieldProps) {
-  const id = useId();
+export function Field({ id: fixedId, label, hint, error, required, labelAside, className, children }: FieldProps) {
+  const ownId = useId();
+  const id = fixedId ?? ownId;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
@@ -70,9 +73,9 @@ export function Field({ label, hint, error, required, labelAside, className, chi
 type TextFieldProps = Omit<ComponentProps<"input">, "children"> &
   Pick<FieldProps, "label" | "hint" | "error" | "labelAside">;
 
-export function TextField({ label, hint, error, labelAside, required, className, ...props }: TextFieldProps) {
+export function TextField({ id: fixedId, label, hint, error, labelAside, required, className, ...props }: TextFieldProps) {
   return (
-    <Field label={label} hint={hint} error={error} required={required} labelAside={labelAside} className={className}>
+    <Field id={fixedId} label={label} hint={hint} error={error} required={required} labelAside={labelAside} className={className}>
       {({ id, describedBy, invalid }) => (
         <input
           id={id}

@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(normalized.unit, normalized.date)}"`,
+      "Content-Disposition": `attachment; filename="${exportFileName(normalized)}"`,
       "Cache-Control": "private, no-store",
     },
   });

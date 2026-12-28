@@ -30,12 +30,14 @@ import { createHash } from "node:crypto";
 import {
   CONCLUSION_MODES,
   CONCLUSION_MODE_LABELS,
+  CONCLUSION_REQUIRED,
   CONTRACT_PAYMENT_METHODS,
   CONTRACT_PAYMENT_METHOD_LABELS,
   CONTRACT_RUBRICS,
   CONTRACT_SPLITS,
   CONTRACT_STATUS_LABELS,
   CONTRACT_STEPS,
+  EVALUATION_SUPPORTS,
   FOLLOW_UPS,
   FOLLOW_UP_LABELS,
   LINE_UNITS,
@@ -57,11 +59,13 @@ import {
   guardianTitle,
   legalMinimumOf,
   priceHtOf,
+  quantityLabel,
   splitHours,
   withdrawalApplies,
 } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, formatDateShort, formatHours, maskPhone } from "@/lib/format";
 import { addDays, parisDateTime, parisTime } from "@/lib/paris-time";
+import { categoryOf, DRIVING_CATEGORIES, QUOTE_FUNDING_LABELS } from "@/lib/quote-rules";
 import { GRID_MAX } from "@/lib/school-grid";
 import type {
   ActionResult,
@@ -73,6 +77,7 @@ import type {
   ContractAmendmentKind,
   ContractCancellationRule,
   ContractCompleteness,
+  ContractCompliance,
   ContractConclusionMode,
   ContractDetail,
   ContractDiscountKind,
@@ -92,6 +97,7 @@ import type {
   ContractPayment,
   ContractPaymentInput,
   ContractPaymentMethod,
+  ContractQuote,
   ContractRemoteSignatureInput,
   ContractRubric,
   ContractSchoolSnapshot,
@@ -189,8 +195,9 @@ type ContractRecord = {
   id: string;
   reference: string;
   studentId: string;
-  /** « Créer un contrat » from a quote: this quote. */
+  /** « Préparer le contrat » from a quote: this quote, and what was accepted (never read again from the quote nor the catalogue). */
   quoteNumber?: string;
+  quoteSnapshot?: { remoteSale?: boolean; signedAt: string | null; sha256: string | null; baseTtc: number; totalTtc: number; lines: string };
   status: ContractStatus;
   createdAt: string;
   createdBy: string;
@@ -210,6 +217,8 @@ type ContractRecord = {
   gapAck: { by: string; at: string; evaluatedHours: number; drivingHours: number } | null;
   payment: PaymentRecord;
   conclusionMode: ContractConclusionMode | null;
+  conclusionRev?: number;
+  compliance?: ContractCompliance;
   specialConditions: string;
   /** Set at the submission (roles by age); empty while "brouillon". */
   signers: SignerRecord[];
@@ -219,7 +228,10 @@ type ContractRecord = {
   events: ContractEvent[];
 };
 
-type ContractsState = { contracts: ContractRecord[]; seq: number };
+/** « Garder ces textes comme modèle »: the school's wording, never a person's details. */
+type ContractTexts = Pick<ContractCompliance, "theory" | "practice" | "examRegistration" | "rulesAnnexed">;
+
+type ContractsState = { contracts: ContractRecord[]; seq: number; texts?: ContractTexts };
 
 const g = globalThis as unknown as { __aeContractsV1?: WeakMap<TenantState, ContractsState> };
 const states = (g.__aeContractsV1 ??= new WeakMap<TenantState, ContractsState>());
@@ -726,6 +738,8 @@ export type SealSource = {
   cancellationRule: ContractCancellationRule;
   payment: ContractPayment;
   conclusionMode: ContractConclusionMode | null;
+  compliance?: ContractCompliance | null;
+  quote?: ContractQuote | null;
   specialConditions: string;
   signers: ContractSigner[];
 };
@@ -789,6 +803,9 @@ export function contractSealText(x: SealSource): string {
     payment: schedulePayload(x.payment),
     conclusionMode: x.conclusionMode,
     withdrawalApplicable: withdrawalApplies(x.conclusionMode),
+    // Left out when absent: the fingerprint of the contracts sealed before these fields does not move.
+    compliance: x.compliance ?? undefined,
+    quote: x.quote ? { number: x.quote.number, sha256: x.quote.sha256, totalTtc: x.quote.totalTtc } : undefined,
     specialConditions: x.specialConditions,
     signatures: signaturesPayload(x.signers),
   });
@@ -868,6 +885,25 @@ function amendmentView(c: ContractRecord, a: AmendmentRecord, s: StudentRecord |
   return view;
 }
 
+/** The lines that make the price: what the client signed, compared to what the contract says now. */
+const linesKey = (lines: ReadonlyArray<Pick<ContractLineInput, "label" | "quantity" | "unitPriceHt" | "vatRate">>) =>
+  JSON.stringify(lines.map((l) => [l.label, l.quantity, l.unitPriceHt, l.vatRate]));
+
+function quoteOf(c: ContractRecord): ContractQuote | null {
+  const q = c.quoteSnapshot;
+  if (!c.quoteNumber || !q) return null;
+  return {
+    number: c.quoteNumber,
+    signedAt: q.signedAt,
+    sha256: q.sha256,
+    remoteSale: q.remoteSale === true,
+    baseTtc: q.baseTtc,
+    supplementTtc: q.totalTtc - q.baseTtc,
+    totalTtc: q.totalTtc,
+    differs: linesKey(billedLines(c)) !== q.lines,
+  };
+}
+
 function build(t: TenantState, c: ContractRecord, now: Date): Built {
   const s = t.students.get(c.studentId)!;
   const contractDate = c.frozen?.contractDate ?? today(now);
@@ -914,6 +950,9 @@ function build(t: TenantState, c: ContractRecord, now: Date): Built {
     hoursGap,
     payment,
     conclusionMode: c.conclusionMode,
+    conclusionRev: c.conclusionRev ?? 0,
+    compliance: c.compliance ? { ...c.compliance } : null,
+    quote: quoteOf(c),
     withdrawalApplicable: withdrawalApplies(c.conclusionMode),
     specialConditions: c.specialConditions,
     signers,
@@ -1262,7 +1301,7 @@ export function writeCreateContract(
   actor: User,
   studentId: string,
   now: Date,
-  quote?: Pick<BillingDocument, "number" | "lines">,
+  quote?: AcceptedQuote,
 ): ActionResult<{ contract: TrainingContract }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
@@ -1283,17 +1322,23 @@ export function writeCreateContract(
     addEvent(t, c, fullName(actor), `Brouillon créé pour ${fullName(s.profile)}`, now);
   }
   if (quote) {
-    retainQuote(t, c, s, quote, now);
+    retainQuote(t, actor, c, s, quote, now);
     addEvent(t, c, fullName(actor), `Formule et prix repris du devis ${quote.number}`, now);
   }
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
-/** The quote's lines become the contract's: under the catalogue formula they come from, else as a custom one. */
-function retainQuote(t: TenantState, c: ContractRecord, s: StudentRecord, quote: Pick<BillingDocument, "number" | "lines">, now: Date): void {
+type AcceptedQuote = Pick<BillingDocument, "number" | "lines" | "totals" | "signature" | "seal" | "quote">;
+
+/**
+ * The quote's lines become the contract's: under the catalogue formula they come from, else as a
+ * custom one. With them, what the client accepted: discount, schedule, evaluation, funding.
+ */
+function retainQuote(t: TenantState, actor: User, c: ContractRecord, s: StudentRecord, quote: AcceptedQuote, now: Date): void {
   const catalogue = readFormulaCatalogue(t.slug, now);
   const keyOf = (l: { label: string; quantity: number; unitPriceHt: number; vatRate: number }) => `${l.label}|${l.quantity}|${l.unitPriceHt}|${l.vatRate}`;
-  const wanted = quote.lines.map(keyOf).join("\n");
+  const accepted = quote.lines.filter((l) => l.unitPriceHt >= 0);
+  const wanted = accepted.map(keyOf).join("\n");
   const { training, gearbox } = s.profile;
   const formula = catalogue.find((f) => f.lines.map(keyOf).join("\n") === wanted && incompatibility(f, training, gearbox) === null);
   // A quote line has no unit nor « Conduite » flag: those of the same catalogue line, else from its label.
@@ -1301,11 +1346,48 @@ function retainQuote(t: TenantState, c: ContractRecord, s: StudentRecord, quote:
   c.quoteNumber = quote.number;
   c.formula = formula
     ? { formulaId: formula.id, name: formula.name, code: formula.code || null, tracks: [...formula.tracks], gearbox: formula.gearbox }
-    : { formulaId: null, name: `Formule du devis ${quote.number}`, code: null, tracks: [training], gearbox };
-  c.lines = quote.lines.map(({ label, quantity, unitPriceHt, vatRate }) => {
+    : { formulaId: null, name: quote.quote?.formula?.name ?? `Formule du devis ${quote.number}`, code: null, tracks: [training], gearbox };
+  c.lines = accepted.map(({ label, quantity, unitPriceHt, vatRate, category }) => {
     const { unit, driving } = known.find((l) => l.label === label) ?? inferLine({ label });
-    return { label, quantity, unit, unitPriceHt, vatRate, driving };
+    // The category of the quote survives a change of label: it decides what counts as driving hours.
+    const drives = category ? DRIVING_CATEGORIES.includes(category) : driving;
+    return { label, quantity, unit: drives ? "heure" : unit === "heure" ? "prestation" : unit, unitPriceHt, vatRate, driving: drives };
   });
+  const details = quote.quote;
+  const reduction = details?.discount ? discountLine(details.discount, c.lines) : null;
+  c.discount = details?.discount && reduction ? { kind: details.discount, line: reduction, by: quote.signature?.signedBy ? `Devis ${quote.number}` : fullName(actor), at: quote.signature?.signedAt ?? now.toISOString() } : null;
+  c.quoteSnapshot = {
+    signedAt: quote.signature?.signedAt ?? null,
+    sha256: quote.seal?.sha256 ?? null,
+    remoteSale: details?.remoteSale,
+    baseTtc: quote.lines.filter((l) => !l.added).reduce((sum, l) => sum + l.totalTtc, 0),
+    totalTtc: quote.totals.totalTtc,
+    lines: linesKey(billedLines(c)),
+  };
+  if (details) {
+    const { payment, evaluation, funding, funder } = details;
+    // « Encaissement manuel » is chosen at step 3: the quote only says how and when the client pays.
+    c.payment = {
+      split: payment.split,
+      method: payment.method,
+      followUp: c.payment.followUp ?? "lien_relances",
+      customDates: payment.custom,
+      instalments: payment.instalments.map((i) => ({ dueDate: i.dueDate, offsetDays: null, amount: i.amount })),
+    };
+    if (evaluation) {
+      const signed = readContractEvaluationSource(t.slug, c.studentId, now).attached !== null;
+      if (evaluation.source === "papier" && !signed) {
+        c.evaluationMode = "bureau";
+        c.manualEvaluation = { date: evaluation.date, hours: evaluation.hours, practicalPoints: null };
+      }
+      c.compliance = { ...EMPTY_CONTRACT_COMPLIANCE, ...c.compliance, support: evaluation.support, evaluator: evaluation.evaluator };
+    }
+    const terms = [
+      `Devis ${quote.number}${quote.signature ? ` accepté le ${formatDateShort(quote.signature.signedAt)}` : ""}.`,
+      funding === "sans_tiers" ? "" : `Financement : ${QUOTE_FUNDING_LABELS[funding]}${funder ? ` (${funder})` : ""}.`,
+    ];
+    if (!c.specialConditions) c.specialConditions = terms.filter(Boolean).join(" ");
+  }
   refreshSchedule(c, now);
 }
 
@@ -1674,12 +1756,148 @@ export function writeSaveContractPayment(
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
-/** Step 4: mode of conclusion (decides the 14-day withdrawal) and special conditions (2 000 characters at most). */
+/**
+ * The mode of conclusion alone, saved as soon as it is chosen (steps 4 and 5). `rev` counts the
+ * choices: one that arrives after a newer choice is refused (code "perime"), whatever the order of
+ * the network.
+ */
+export function writeChooseConclusionMode(
+  tenantSlug: string,
+  actor: User,
+  id: string,
+  input: { conclusionMode: ContractConclusionMode; rev: number },
+  now: Date,
+): ActionResult<{ contract: TrainingContract }> {
+  const t = tenantState(tenantSlug, now);
+  const found = draftOf(t, id);
+  if ("ok" in found) return found;
+  const { c } = found;
+  if (!CONCLUSION_MODES.includes(input?.conclusionMode)) return invalid({ conclusionMode: CONCLUSION_REQUIRED });
+  if (!Number.isInteger(input.rev) || input.rev <= (c.conclusionRev ?? 0)) {
+    return { ok: false, code: "perime", error: "Un choix plus récent est déjà enregistré : c'est lui qui est affiché." };
+  }
+  c.conclusionRev = input.rev;
+  if (c.conclusionMode !== input.conclusionMode) {
+    c.conclusionMode = input.conclusionMode;
+    addEvent(t, c, fullName(actor), `Mode de conclusion : ${CONCLUSION_MODE_LABELS[input.conclusionMode].toLowerCase()}${withdrawalApplies(input.conclusionMode) ? " (rétractation de 14 jours)" : ""}`, now);
+  }
+  return { ok: true, data: { contract: build(t, c, now).contract } };
+}
+
+const EMPTY_CONTRACT_COMPLIANCE: ContractCompliance = {
+  place: "",
+  support: null,
+  evaluator: "",
+  evaluatorLicence: "",
+  evaluatorLicenceDate: null,
+  theory: "",
+  practice: "",
+  examRegistration: "",
+  rulesAnnexed: false,
+};
+
+/** « Informations du contrat » as typed at step 4. */
+function checkCompliance(input: ContractCompliance, now: Date, fieldErrors: Record<string, string>): ContractCompliance {
+  const line = (key: "place" | "evaluator" | "evaluatorLicence" | "examRegistration", max: number) => {
+    const value = String(input[key] ?? "").replace(/\s+/g, " ").trim();
+    if (value.length > max) fieldErrors[`compliance.${key}`] = `${max} caractères au plus.`;
+    return value;
+  };
+  const text = (key: "theory" | "practice") => {
+    const value = String(input[key] ?? "").replace(/\r\n/g, "\n").trim();
+    if (value.length > 600) fieldErrors[`compliance.${key}`] = "600 caractères au plus.";
+    return value;
+  };
+  const date = input.evaluatorLicenceDate ? normalizeDate(String(input.evaluatorLicenceDate)) : null;
+  if (input.evaluatorLicenceDate && (!date || date > today(now))) fieldErrors["compliance.evaluatorLicenceDate"] = "Date de délivrance invalide ou dans le futur.";
+  if (input.support !== null && !EVALUATION_SUPPORTS.includes(input.support)) fieldErrors["compliance.support"] = "Choisissez le moyen d'évaluation dans la liste.";
+  return {
+    place: line("place", 80),
+    support: input.support,
+    evaluator: line("evaluator", 80),
+    evaluatorLicence: line("evaluatorLicence", 40),
+    evaluatorLicenceDate: date,
+    theory: text("theory"),
+    practice: text("practice"),
+    examRegistration: line("examRegistration", 160),
+    rulesAnnexed: input.rulesAnnexed === true,
+  };
+}
+
+/**
+ * « Compléter automatiquement »: fills only what is empty, from the school's settings, the
+ * validated evaluation, the lines of the contract and the texts the school kept. What has no
+ * source stays empty and is named in `missing`: nothing is made up.
+ */
+export function writeAutofillCompliance(tenantSlug: string, actor: User, id: string, now: Date): ActionResult<{ filled: number; missing: string[] }> {
+  const t = tenantState(tenantSlug, now);
+  const found = draftOf(t, id);
+  if ("ok" in found) return found;
+  const { c } = found;
+  const { contract } = build(t, c, now);
+  const texts = stateOf(t).texts;
+  const listed = (driving: boolean) => (contract.formula?.lines ?? []).filter((l) => l.unitPriceHt >= 0 && (driving ? l.driving : categoryOf(l.label) === "code")).map((l) => `${l.label} (${quantityLabel(l.quantity, l.unit)})`).join(", ");
+  const before = { ...EMPTY_CONTRACT_COMPLIANCE, ...c.compliance };
+  const next: ContractCompliance = {
+    ...before,
+    place: before.place || contract.school.address.city,
+    evaluator: before.evaluator || (contract.evaluationSheet?.validation?.validatedBy ?? ""),
+    theory: before.theory || texts?.theory || listed(false).slice(0, 600),
+    practice: before.practice || texts?.practice || listed(true).slice(0, 600),
+    examRegistration: before.examRegistration || (texts?.examRegistration ?? ""),
+    rulesAnnexed: before.rulesAnnexed || (texts?.rulesAnnexed ?? false),
+  };
+  const filled = (Object.keys(next) as Array<keyof ContractCompliance>).filter((k) => next[k] !== before[k]).length;
+  const labels: Array<[boolean, string]> = [
+    [!next.support, "moyen d'évaluation"],
+    [!next.evaluator, "évaluateur"],
+    [!next.evaluatorLicence, "autorisation d'enseigner"],
+    [!next.examRegistration, "responsable de l'inscription aux épreuves"],
+  ];
+  if (filled > 0) {
+    c.compliance = next;
+    addEvent(t, c, fullName(actor), "Informations du contrat complétées depuis les réglages, l'évaluation et les modèles", now);
+  }
+  return { ok: true, data: { filled, missing: labels.filter(([empty]) => empty).map(([, label]) => label) } };
+}
+
+/** « Garder ces textes comme modèle »: refused when a text names the student or their guardian (code "nominatif"). */
+export function writeKeepContractTexts(tenantSlug: string, actor: User, id: string, now: Date): ActionResult {
+  const t = tenantState(tenantSlug, now);
+  const c = record(t, id);
+  if (!c) return NOT_FOUND;
+  const { theory, practice, examRegistration, rulesAnnexed } = c.compliance ?? EMPTY_CONTRACT_COMPLIANCE;
+  const all = normalize(`${theory} ${practice} ${examRegistration}`);
+  if (!all) return { ok: false, code: "vide", error: "Renseignez et enregistrez d'abord les textes à garder." };
+  const { student, guardian } = build(t, c, now).contract;
+  const personal = [student.firstName, student.lastName, student.email, student.phone, student.neph, ...(guardian ? [...guardian.name.split(/\s+/), guardian.email, guardian.phone] : [])]
+    .map((v) => normalize(v ?? ""))
+    .filter((v) => v.length > 2);
+  const words = new Set(all.split(/[^\p{L}\p{N}@.+-]+/u));
+  if (personal.some((v) => (/\s/.test(v) ? all.includes(v) : words.has(v)))) {
+    return { ok: false, code: "nominatif", error: "Ces textes citent l'élève ou son représentant : retirez les données personnelles avant de les garder comme modèle." };
+  }
+  stateOf(t).texts = { theory, practice, examRegistration, rulesAnnexed };
+  logAudit(t, fullName(actor), "contrats", "Textes du contrat gardés comme modèle", now);
+  return { ok: true };
+}
+
+/** The contract made from a quote, and whether the student has a contract signed by everybody (billing opens then). */
+export function readQuoteContract(t: TenantState, quoteNumber: string, studentId: string | null): { contract: { id: string; reference: string; status: ContractStatus } | null; billable: boolean } {
+  const { contracts } = stateOf(t);
+  const c = contracts.find((x) => x.quoteNumber === quoteNumber && x.status !== "annule");
+  return {
+    contract: c ? { id: c.id, reference: c.reference, status: c.status } : null,
+    billable: c ? c.status === "signe_verrouille" : contracts.some((x) => x.studentId === studentId && x.status === "signe_verrouille"),
+  };
+}
+
+/** Step 4: special conditions (2 000 characters at most), printed details, and the mode of conclusion when it is given. */
 export function writeSaveContractControl(
   tenantSlug: string,
   actor: User,
   id: string,
-  input: { conclusionMode: ContractConclusionMode; specialConditions: string },
+  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance },
   now: Date,
 ): ActionResult<{ contract: TrainingContract }> {
   const t = tenantState(tenantSlug, now);
@@ -1687,19 +1905,15 @@ export function writeSaveContractControl(
   if ("ok" in found) return found;
   const { c } = found;
   const fieldErrors: Record<string, string> = {};
-  if (!CONCLUSION_MODES.includes(input?.conclusionMode)) fieldErrors.conclusionMode = "Choisissez le mode de conclusion du contrat.";
+  if (input?.conclusionMode !== undefined && !CONCLUSION_MODES.includes(input.conclusionMode)) fieldErrors.conclusionMode = CONCLUSION_REQUIRED;
+  const compliance = input?.compliance ? checkCompliance(input.compliance, now, fieldErrors) : undefined;
   const conditions = String(input?.specialConditions ?? "").replace(/\r\n/g, "\n").trim();
   if (conditions.length > 2000) fieldErrors.specialConditions = "2 000 caractères au plus.";
   if (Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
-  c.conclusionMode = input.conclusionMode;
+  if (input.conclusionMode) c.conclusionMode = input.conclusionMode;
+  if (compliance) c.compliance = compliance;
   c.specialConditions = conditions;
-  addEvent(
-    t,
-    c,
-    fullName(actor),
-    `Contrôle : ${CONCLUSION_MODE_LABELS[input.conclusionMode].toLowerCase()}${withdrawalApplies(input.conclusionMode) ? " (rétractation de 14 jours)" : ""}`,
-    now,
-  );
+  addEvent(t, c, fullName(actor), `Conformité enregistrée${c.conclusionMode ? ` : ${CONCLUSION_MODE_LABELS[c.conclusionMode].toLowerCase()}${withdrawalApplies(c.conclusionMode) ? " (rétractation de 14 jours)" : ""}` : ""}`, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };
 }
 
@@ -1720,6 +1934,7 @@ export function writeSubmitContract(tenantSlug: string, actor: User, id: string,
   const { contract } = build(t, c, now);
   if (!contract.completeness.complete) {
     const todo = contract.completeness.rubrics.filter((r) => r.applicable && !r.complete).map((r) => r.label);
+    if (!c.conclusionMode && todo.length === 1) return { ok: false, code: "incomplet", error: CONCLUSION_REQUIRED };
     return { ok: false, code: "incomplet", error: `Le contrat est complet à ${contract.completeness.percent} % : complétez ${todo.join(", ")} avant de passer à la signature.` };
   }
   if (input?.reread !== true) return { ok: false, code: "relecture", error: "Relisez le contrat et ses annexes, puis cochez la case avant de lancer la signature." };
@@ -1949,6 +2164,7 @@ function addInstalments(
       dueAt: endOfDay(i.dueDate),
       status: "a_venir",
       contractReference: reference,
+      ...(payment.followUp === "manuel" && { manual: true as const }),
     };
     s.installments.push(installment);
     if (i.index === 1 && payment.followUp === "prelevement_auto" && payment.method === "carte" && !pay) {

@@ -133,6 +133,8 @@ type Motive = {
   reference?: string | null;
   /** Tells apart two instalments, or two quotes: each has its own calendar. */
   ref?: string;
+  /** « Encaissement manuel »: listed for the staff, never sent by itself. */
+  manual?: boolean;
 };
 
 type Facts = { t: TenantState; now: Date; overdue: Map<string, { amount: number; since: string; reference: string | null }>; quotes: Map<string, BillingDocument[]> };
@@ -170,6 +172,7 @@ function motivesOf({ t, now, overdue, quotes }: Facts, s: StudentRecord, rules: 
     found.push({
       reason: "impaye", label: `Impayé · ${euros(debt.amount)}`, elements: [`Paiement en retard de ${euros(debt.amount)}`],
       triggerAt: later(debt.since, days("impaye"), fromHour), amount: debt.amount, date: debt.since, reference: debt.reference,
+      manual: s.installments.some((x) => x.manual && x.status !== "payee" && Date.parse(x.dueAt) <= now.getTime()),
     });
   }
   const instalment = s.installments
@@ -178,7 +181,7 @@ function motivesOf({ t, now, overdue, quotes }: Facts, s: StudentRecord, rules: 
   if (instalment) {
     found.push({
       reason: "echeance", label: `Échéance à venir · ${euros(instalment.amount)}`, elements: [`Échéance de ${euros(instalment.amount)} le ${formatDateShort(instalment.dueAt)}`],
-      triggerAt: later(instalment.dueAt, -days("echeance"), fromHour), amount: instalment.amount, date: instalment.dueAt, ref: instalment.id,
+      triggerAt: later(instalment.dueAt, -days("echeance"), fromHour), amount: instalment.amount, date: instalment.dueAt, ref: instalment.id, manual: instalment.manual,
     });
   }
 
@@ -326,6 +329,7 @@ function scenariosOf(facts: Facts, s: StudentRecord, rules: ReminderRules, slot:
     // A minor's call goes to the guardian.
     if (step.kind === "appel" && !acceptsChannel(s.profile, "telephone") && ageAt(s.profile.birthDate, now) >= 18) return { ...base, state: "decision", problem: "Appel refusé par l’élève" };
     if (step.kind === "appel") return { ...base, state: "appel" };
+    if (motives.some((m) => m.manual)) return { ...base, state: "decision", problem: "Encaissement manuel : à suivre avec l’élève" };
     if (emailToday) return { ...base, state: "reportee" };
     emailToday = true;
     const { problem } = recipientsOf(t, s, motives.map((m) => m.reason), "email", now);

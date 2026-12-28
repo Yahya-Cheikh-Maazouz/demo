@@ -189,7 +189,8 @@ function PaperFiles({ studentId, id, label, status, copies, canSend, ready = tru
   );
 }
 
-function Summary({ formula, hours, total }: { formula: string | null; hours: number | null; total: number | null }) {
+/** Also in the « Devis » card. */
+export function Summary({ formula, hours, total }: { formula: string | null; hours: number | null; total: number | null }) {
   return (
     <dl className={cn("grid gap-2 rounded-xl border border-line p-3 text-sm sm:grid-cols-3")}>
       <div className="min-w-0">
@@ -208,10 +209,10 @@ function Summary({ formula, hours, total }: { formula: string | null; hours: num
   );
 }
 
-export function StudentContractCardSkeleton() {
+export function StudentContractCardSkeleton({ label = "Chargement du contrat…" }: { label?: string }) {
   return (
     <Card>
-      <LoadingLabel>Chargement du contrat…</LoadingLabel>
+      <LoadingLabel>{label}</LoadingLabel>
       <div className="flex items-start gap-3 px-5 pt-5">
         <Skeleton className="size-9 rounded-xl" />
         <div className="flex-1 space-y-2">

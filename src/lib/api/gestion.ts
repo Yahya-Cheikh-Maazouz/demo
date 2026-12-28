@@ -32,7 +32,10 @@ import { can } from "@/lib/permissions";
 import { requireGestionUser, requireStaff } from "@/lib/session";
 import { subscriptionBlock } from "./subscription-status";
 import type {
-  FieldCancellationNotice, FreeSlotQuery, FreeSlotResult } from "@/lib/types";
+  FieldCancellationNotice, FreeSlotQuery, FreeSlotResult,
+  QuoteDraft,
+  QuoteSignerRole,
+} from "@/lib/types";
 import type {
   ImpactedLesson,
   LessonDraft,
@@ -262,7 +265,7 @@ export async function getStudentCalendar(studentId: string, fromIso: string, toI
   }
   const file = store.readStudentFile(tenant, studentId, now);
   if (!file) return null;
-  const code = codeSessions.readStudentCodeSessions(studentId, now);
+  const code = codeSessions.readStudentCodeSessions(tenant, studentId, now);
   return {
     name: `${file.profile.firstName} ${file.profile.lastName}`.trim(),
     events: studentCalendarEvents([...file.upcoming, ...file.history], [...code.upcoming, ...code.history], fromIso, toIso),
@@ -281,6 +284,14 @@ export async function getStudentBillingDocuments(studentId: string): Promise<imp
   return administratif.readAllBillingDocuments(tenant, now)
     .filter((document) => document.client.kind === "eleve" && document.client.refId === studentId)
     .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt) || b.number.localeCompare(a.number));
+}
+
+/** A student's quotes, oldest first (« Devis » card of the file). */
+export async function getStudentQuotes(studentId: string): Promise<import("@/lib/types").BillingDocument[]> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readAllBillingDocuments(tenant, now)
+    .filter((d) => d.kind === "devis" && d.client.kind === "eleve" && d.client.refId === studentId)
+    .sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
 }
 
 /** Message to the student's in-app inbox. This does not send an external e-mail or SMS. */
@@ -1107,6 +1118,12 @@ export async function getSchoolIdentity(): Promise<SchoolIdentity> {
   return settings.readSchoolIdentity(tenant, now);
 }
 
+/** The school as printed on a student's statement: what every invoice already shows, so seeing the finances is enough. */
+export async function getStatementIssuer(): Promise<import("@/lib/types").BillingIssuer> {
+  const { tenant, now } = await readContext("finances.voir");
+  return settings.readSchoolIdentity(tenant, now);
+}
+
 /** Code "invalide" with `fieldErrors` ("siret", "address.postalCode"…). */
 export async function updateSchoolIdentity(input: SchoolIdentityInput): Promise<ActionResult<{ identity: SchoolIdentity }>> {
   const { user, tenant, now } = await context();
@@ -1224,14 +1241,44 @@ export async function getBillingFormOptions(): Promise<BillingFormOptions> {
   return administratif.readBillingFormOptions(tenant, now);
 }
 
-/** Codes: "invalide" (with `fieldErrors`), "identite_incomplete". */
-export async function createBillingDocument(input: BillingDocumentInput): Promise<ActionResult<{ document: BillingDocument }>> {
+/** Invoices only: a quote is created by saveQuote, with the checks of its editor. Codes: "invalide" (with `fieldErrors`), "identite_incomplete". */
+export async function createBillingDocument(input: BillingDocumentInput & { kind: "facture" }): Promise<ActionResult<{ document: BillingDocument }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  if (input.kind !== "facture") return { ok: false, code: "invalide", error: "Un devis se crée depuis son éditeur." };
+  await settle();
+  return administratif.writeCreateBillingDocument(tenant, user, input, now);
+}
+
+/** The draft of a quote, as the editor left it (rebuilt from the document for an older one). Null: not a draft of this school. */
+export async function getQuoteDraft(number: string): Promise<QuoteDraft | null> {
+  const { tenant, now } = await readContext("administratif.gerer");
+  return administratif.readQuoteDraftOf(tenant, number, now);
+}
+
+/** « Brouillon » and « Créer le devis » of the editor. Codes of writeSaveQuote, "interdit", "lecture_seule". */
+export async function saveQuote(input: { number: string | null; draft: unknown; intent: "brouillon" | "creer"; requestId: string }): Promise<ActionResult<{ document: BillingDocument }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return administratif.writeCreateBillingDocument(tenant, user, input, now);
+  return administratif.writeSaveQuote(tenant, user, input, now);
+}
+
+/** « Signer sur place »: one signer, on the school's device. Codes of writeSignQuoteOnSite. */
+export async function signQuoteOnSite(
+  number: string,
+  input: { role: QuoteSignerRole; signature: unknown; acknowledged: boolean; device?: string; version: number },
+): Promise<ActionResult<{ document: BillingDocument }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeSignQuoteOnSite(tenant, number, input, now);
 }
 
 /** « Facture d'acompte »: the instalment it would ask for, or why none can be issued. Codes "introuvable", "deja_emise", "deja_regle", "contrat", "avenant". */

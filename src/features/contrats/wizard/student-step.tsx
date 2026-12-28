@@ -127,7 +127,7 @@ export function StudentStep({ contract, profile, editable, canEditFile, training
       value: (
         <span className="flex flex-wrap items-center gap-2">
           {student.age} ans
-          <Badge tone={student.isMinor ? "brand" : "neutral"}>
+          <Badge className="bg-brand! text-on-brand!">
             {student.isMinor ? (student.gender === "Femme" ? "Mineure" : "Mineur") : student.gender === "Femme" ? "Majeure" : "Majeur"}
           </Badge>
         </span>

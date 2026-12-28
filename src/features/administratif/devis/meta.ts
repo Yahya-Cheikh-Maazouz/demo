@@ -14,7 +14,7 @@ import {
 import type { Tone } from "@/components/ui/tone";
 import { formatDateLong, formatMonthYear } from "@/lib/format";
 import { addDays } from "@/lib/paris-time";
-import type { BillingDocument, BillingIssuer, BillingKind, BillingListQuery, BillingPeriodUnit, BillingStatus, BillingTypeFilter, SchoolQuality } from "@/lib/types";
+import type { BillingDocument, BillingIssuer, BillingKind, BillingListQuery, BillingPeriodUnit, BillingStatus, BillingTypeFilter, QuoteStatus, SchoolQuality } from "@/lib/types";
 
 export const KIND_LABEL: Record<BillingKind, string> = { devis: "Devis", facture: "Facture", avoir: "Avoir" };
 
@@ -50,11 +50,18 @@ export function staffDocumentHref(number: string): string {
   return `${LIST_PATH}/${encodeURIComponent(number)}`;
 }
 
+/** The editor: a draft to resume, a formula to start from, or an empty quote. */
+export const newQuoteHref = (params: { devis?: string; formule?: string } = {}) => `${LIST_PATH}/nouveau?${new URLSearchParams({ type: "devis", ...params })}`;
+
+/** « Signer sur place ». */
+export const quoteSignHref = (number: string) => `${staffDocumentHref(number)}/signer`;
+
 export const UNIT_LABEL: Record<BillingPeriodUnit, string> = { jour: "Jour", mois: "Mois", annee: "Année" };
 export const TYPE_LABEL: Record<BillingTypeFilter, string> = { tous: "Devis et factures", devis: "Devis", factures: "Factures et avoirs" };
 
 const UNITS: BillingPeriodUnit[] = ["jour", "mois", "annee"];
 const TYPES: BillingTypeFilter[] = ["tous", "devis", "factures"];
+const QUOTE_STATUSES: QuoteStatus[] = ["brouillon", "a_signer", "signe", "refuse", "expire"];
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
@@ -70,6 +77,7 @@ export function parseListParams(params: Params): BillingListQuery {
     page: /^[1-9]\d*$/.test(one(params.page)) ? Number(one(params.page)) : 1,
     q: one(params.q).slice(0, 80),
     type: TYPES.includes(type) ? type : "tous",
+    status: QUOTE_STATUSES.find((s) => s === one(params.statut)),
     showCancelled: one(params.annulees) === "1",
   };
 }
@@ -83,6 +91,7 @@ export function listSearch(query: BillingListQuery): string {
   if (query.page && query.page > 1) params.set("page", String(query.page));
   if (query.q) params.set("q", query.q);
   if (query.type !== "tous") params.set("type", query.type);
+  if (query.status) params.set("statut", query.status);
   if (query.showCancelled) params.set("annulees", "1");
   const search = params.toString();
   return search ? `?${search}` : "";
@@ -109,8 +118,9 @@ export function shiftPeriod(unit: BillingPeriodUnit, date: string, delta: number
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
 }
 
-/** File name of the export of a period: "devis-factures-2026-11.csv". */
-export function exportFileName(unit: BillingPeriodUnit, date: string): string {
+/** File name of an export: "devis-factures-2026-11.csv", "devis-a_signer.csv". */
+export function exportFileName({ unit, date, status }: BillingListQuery): string {
+  if (status) return `devis-${status}.csv`;
   const period = unit === "jour" ? date : unit === "mois" ? date.slice(0, 7) : date.slice(0, 4);
   return `devis-factures-${period}.csv`;
 }
@@ -118,8 +128,18 @@ export function exportFileName(unit: BillingPeriodUnit, date: string): string {
 /** What the actions need to know about a document. */
 export type ActionTarget = Pick<
   BillingDocument,
-  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals" | "left"
-> & { clientName: string; hasSpace: boolean };
+  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals" | "left" | "contract" | "billable"
+> & {
+  clientName: string;
+  hasSpace: boolean;
+  sealed: boolean;
+  /** The « lien de signature » can be revoked. */
+  linkOpen: boolean;
+  /** Sent, or signed by someone: taking the quote back cancels that. */
+  started: boolean;
+  /** A quote paid with the CPF, not accepted yet. */
+  cpfPending: boolean;
+};
 
 /** « Inscrire puis créer le contrat »: the enrolment form filled in from the quote. */
 export function enrolFromQuoteHref(number: string): string {
@@ -137,8 +157,14 @@ export function actionTarget(doc: BillingDocument): ActionTarget {
     creditNoteNumber: doc.creditNoteNumber,
     totals: doc.totals,
     left: doc.left,
+    contract: doc.contract,
+    billable: doc.billable,
     clientName: doc.client.name,
     hasSpace: doc.client.kind === "eleve",
+    sealed: doc.seal !== undefined,
+    linkOpen: doc.linkOpen === true,
+    started: doc.sentAt !== null || (doc.signers ?? []).some((s) => s.signature),
+    cpfPending: doc.quote?.funding === "cpf" && !doc.cpfValidated,
   };
 }
 
