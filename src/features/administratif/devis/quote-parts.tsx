@@ -68,6 +68,34 @@ export function QuoteSchedule({ quote }: { quote: QuoteDetails }) {
   );
 }
 
+/** « Le coût total réaliste »: only when the training needs something this quote leaves out. */
+export function QuoteRealisticCost({ total, extras }: { total: number; extras: NonNullable<QuoteDetails["extras"]> }) {
+  if (extras.length === 0) return null;
+  const euros = (cents: number) => formatCurrency(toEuros(cents));
+  const priced = extras.every((e) => e.amount !== null);
+  const rows = [{ label: "Ce devis", amount: total as number | null }, ...extras];
+  return (
+    <section aria-label="Le coût total réaliste" className="mt-6 break-inside-avoid rounded-lg bg-brand-soft p-4 text-sm print:mt-4 print:p-3 print:[print-color-adjust:exact]">
+      <h2 className="font-bold">Le coût total réaliste</h2>
+      <dl className="mt-1.5 space-y-0.5">
+        {rows.map((row) => (
+          <div key={row.label} className="flex items-baseline justify-between gap-4">
+            <dt className="min-w-0">{row.label}</dt>
+            <dd className="shrink-0 font-semibold tabular-nums">{row.amount === null ? "tarif à préciser" : euros(row.amount)}</dd>
+          </div>
+        ))}
+        {priced && (
+          <div className="flex items-baseline justify-between gap-4 border-t border-line-strong pt-1 font-bold">
+            <dt>Total estimé</dt>
+            <dd className="shrink-0 tabular-nums">{euros(rows.reduce((sum, row) => sum + (row.amount ?? 0), 0))}</dd>
+          </div>
+        )}
+      </dl>
+      <p className="mt-1.5 text-xs text-ink-muted">Estimation donnée pour information. Seul le total de ce devis vous engage.</p>
+    </section>
+  );
+}
+
 function proof(signature: QuoteSignature): string {
   const how = signature.method === "en_ligne" ? "en ligne, code reçu par SMS" : signature.method === "tablette" ? "sur l'appareil de l'auto-école" : "sur papier, à l'agence";
   return [`Signé le ${formatDate(signature.signedAt)} à ${formatTime(signature.signedAt)}`, how, signature.device].filter(Boolean).join(" · ");

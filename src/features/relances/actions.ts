@@ -38,8 +38,9 @@ export async function manualDraftAction(studentId: string, piecesOnly = false) {
 export async function sendManualAction(studentId: string, input: { message: string; requestId: string }, piecesOnly = false) {
   return answer(() => relances.sendManualReminder(studentId, { message: String(input.message), requestId: String(input.requestId) }, piecesOnly === true));
 }
-export async function pauseAction(studentId: string, paused: boolean) {
-  return answer(() => relances.setRemindersPaused(studentId, paused === true));
+/** `refreshed` false: from a form being typed in, which a refresh would empty. */
+export async function pauseAction(studentId: string, paused: boolean, refreshed = true) {
+  return answer(() => relances.setRemindersPaused(studentId, paused === true), refreshed);
 }
 
 /** The message to review, with how it can leave: directly, or from the school's own mailbox. */
@@ -116,8 +117,9 @@ export async function pieceStatusAction(studentId: string, pieceId: string, stat
 export async function requirePieceAction(studentId: string, pieceId: ConditionalPieceId) {
   return answer(() => dossier.requirePiece(studentId, pieceId));
 }
-export async function situationAction(studentId: string, key: keyof StudentSituation, value: boolean) {
-  return answer(() => dossier.setSituation(studentId, key, value === true));
+/** `refreshed`: see pauseAction. */
+export async function situationAction(studentId: string, key: keyof StudentSituation, value: boolean, refreshed = true) {
+  return answer(() => dossier.setSituation(studentId, key, value === true), refreshed);
 }
 export async function birthDateAction(studentId: string, birthDate: string) {
   return answer(() => dossier.saveBirthDate(studentId, String(birthDate)));

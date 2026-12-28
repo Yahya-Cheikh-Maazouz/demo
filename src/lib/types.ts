@@ -2882,7 +2882,7 @@ export type BillingClientChoice = {
   /** "Élève · Forfait B — 20 h". */
   detail: string;
   /** Students only: what the quote takes from the file. */
-  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; /** The paper report joined to the file, latest version. */ evaluationCopy: { id: string; fileName: string } | null; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
+  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; /** The paper report joined to the file, latest version. */ evaluationCopy: { id: string; fileName: string } | null; /** Hosted by someone; null: nobody answered yet. */ lodged: boolean | null; remindersPaused: boolean; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
 };
 
 /** Who pays with the client; the CPF and the third parties never sign the quote, a company does. */
@@ -2968,7 +2968,14 @@ export type QuoteDetails = {
   remoteSale: boolean;
   qualiopi: boolean;
   confirmed: string[];
+  /** What a training costs besides this quote, in cents TTC (null: no price in the settings). Absent on the older quotes. */
+  extras?: Array<{ label: string; amount: number | null }>;
+  /** The wording at the foot of the quote, kept as it was signed. Absent on the older quotes. */
+  mentions?: string[];
 };
+
+/** What the school's settings bring to a new quote: prices outside the package (cents TTC, 0: not set), free cancellation, mediator. */
+export type QuoteTerms = { hourTtc: number; examTtc: number; noticeHours: number; mediator: string };
 
 /** How a quote was signed: on paper at the agency, or online (drawing and SMS code). */
 export type QuoteSignature = {
@@ -3141,6 +3148,7 @@ export type BillingFormOptions = {
   identityComplete: boolean;
   /** The identity printed on the documents, for the live preview of a quote. */
   issuer: BillingIssuer;
+  terms: QuoteTerms;
 };
 
 /** A document as its client (student, parent) reads it. */

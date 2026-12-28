@@ -23,6 +23,7 @@ import type {
   QuoteLineCategory,
   QuotePaymentPlan,
   QuoteSignerRole,
+  QuoteTerms,
 } from "@/lib/types";
 
 export const QUOTE_CATEGORY_LABELS: Record<QuoteLineCategory, string> = {
@@ -133,6 +134,8 @@ export type QuoteReading = {
   lines: BillingLine[];
   totals: BillingTotals;
   drivingHours: number;
+  /** A training formula, not an hour pack nor a single service. */
+  training: boolean;
   evaluation: QuoteEvaluation | null;
   payment: QuotePaymentPlan;
   checks: QuoteCheck[];
@@ -262,6 +265,7 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
     lines: computed,
     totals,
     drivingHours,
+    training,
     evaluation,
     payment: { split, method: draft.method || null, custom: typed !== null, instalments },
     checks,
@@ -384,8 +388,31 @@ export function suggestFormula(draft: QuoteDraft, formulas: CatalogueFormula[]):
     .sort((a, b) => a.drivingHours - b.drivingHours || a.totals.totalTtc - b.totals.totalTtc)[0];
 }
 
+/** « Le coût total réaliste »: what the training needs and this quote leaves out. */
+function extrasOf({ lines, training, evaluation, drivingHours }: QuoteReading, terms: QuoteTerms): NonNullable<QuoteDetails["extras"]> {
+  if (!training) return [];
+  const gap = Math.round(((evaluation?.hours ?? 0) - drivingHours) * 100) / 100;
+  return [
+    ...(gap > 0 ? [{ label: `${formatHours(gap)} de conduite de plus, selon l'évaluation`, amount: Math.round(gap * terms.hourTtc) || null }] : []),
+    ...(lines.some((l) => l.category === "accompagnement") ? [] : [{ label: "Accompagnement à l'examen", amount: terms.examTtc || null }]),
+  ];
+}
+
+/** Wording of the client's model; the figures come from the settings. */
+function mentionsOf({ drivingHours }: QuoteReading, { hourTtc, noticeHours, mediator }: QuoteTerms): string[] {
+  const driving = drivingHours > 0;
+  return [
+    "Aucuns frais de présentation à l'examen, de transfert ou de restitution du dossier (article L. 213-2 du Code de la route).",
+    driving && "Le nombre d'heures est prévisionnel et s'ajuste à votre progression, jamais sans votre accord.",
+    driving && hourTtc > 0 && `Heure de conduite hors forfait : ${formatCurrency(hourTtc / 100)} TTC.`,
+    driving && noticeHours > 0 && `Une leçon se reporte ou s'annule sans frais jusqu'à ${formatHours(noticeHours)} avant.`,
+    "Délai de rétractation : 14 jours pour un contrat conclu à distance ou hors établissement, sans motif. Si vous demandez à commencer avant, seules les leçons déjà prises restent dues.",
+    mediator && `Médiateur de la consommation : ${mediator}.`,
+  ].filter((m): m is string => Boolean(m));
+}
+
 /** What is printed and kept besides the lines: the same in the preview and in the quote. */
-export function quoteDetailsOf(draft: QuoteDraft, reading: QuoteReading, formula: Pick<CatalogueFormula, "id" | "name"> | undefined, issuer: Pick<BillingIssuer, "certifications">): QuoteDetails {
+export function quoteDetailsOf(draft: QuoteDraft, reading: QuoteReading, formula: Pick<CatalogueFormula, "id" | "name"> | undefined, issuer: Pick<BillingIssuer, "certifications">, terms: QuoteTerms): QuoteDetails {
   return {
     formula: formula ? { id: formula.id, name: formula.name } : null,
     evaluation: reading.evaluation,
@@ -400,6 +427,8 @@ export function quoteDetailsOf(draft: QuoteDraft, reading: QuoteReading, formula
     // Never a label the school does not hold.
     qualiopi: draft.qualiopi && hasQualiopi(issuer),
     confirmed: reading.checks.filter((c) => !c.blocking && draft.confirmed.includes(c.key)).map((c) => c.message),
+    extras: extrasOf(reading, terms),
+    mentions: mentionsOf(reading, terms),
   };
 }
 

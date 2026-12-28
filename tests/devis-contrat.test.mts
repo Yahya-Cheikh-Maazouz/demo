@@ -6,7 +6,7 @@ import { buildContractDocument } from "@/lib/contract-document";
 import { canonicalJson, CONCLUSION_REQUIRED } from "@/lib/contract-rules";
 import * as administratif from "@/lib/mock/administratif";
 import * as contracts from "@/lib/mock/contracts";
-import { writeFormula } from "@/lib/mock/school-identity";
+import { readContractDefaults, writeContractDefaults, writeFormula } from "@/lib/mock/school-identity";
 import { findTenantBySlug, findUserById, tenantState } from "@/lib/mock/store";
 import { readDossier } from "@/lib/mock/student-dossier";
 import { readFile, writeFile } from "@/lib/mock/student-files";
@@ -425,4 +425,32 @@ test("évaluation papier : le justificatif va au dossier de l'élève, chaque ve
   const content = (version: string | null) => new TextDecoder().decode(readFile(SCHOOL, "s-camille", PAPER_EVALUATION_KEY, version, NOW)!.bytes!);
   assert.deepEqual([content(null), content(first.id)], ["%PDF-fiche-2.pdf", "%PDF-fiche.pdf"]);
   assert.equal(readFile(SCHOOL, "s-jules", PAPER_EVALUATION_KEY, null, NOW), null);
+});
+
+test("coût total réaliste et mentions : ce qui manque au devis, aux tarifs des réglages, figé dans le devis", () => {
+  const quoteOf = (draft: QuoteDraft) => ok(save(confirmAll(draft))).data.document.quote!;
+  // The exam is a line of the reference quote: nothing is left out.
+  const whole = quoteOf(reference());
+  assert.deepEqual(whole.extras, []);
+  assert.equal(whole.mentions!.length, 6);
+  assert.ok(whole.mentions!.some((m) => /hors forfait : 60,00\s€ TTC/.test(m)) && whole.mentions!.some((m) => /jusqu'à 48\sh avant/.test(m)));
+  // Without it, and with an evaluation above the hours of the formula.
+  const base = reference();
+  const short = { ...base, lines: base.lines.filter((l) => !l.added), evaluation: { ...base.evaluation, hours: "25" } };
+  const { number, quote } = ok(save(confirmAll(short))).data.document;
+  assert.deepEqual(quote!.extras!.map((e) => e.amount), [30_000, 7_000]);
+  // No price in the settings: said, never guessed; the quote already made keeps its own.
+  const { unitPrices, durationMonths } = readContractDefaults(SCHOOL, NOW);
+  ok(writeContractDefaults(SCHOOL, gerant, { unitPrices: unitPrices.map(({ kind, priceTtc }) => ({ kind, priceTtc: kind === "accompagnement_examen" ? 0 : priceTtc })), durationMonths }, NOW));
+  assert.deepEqual(quoteOf({ ...base, lines: base.lines.filter((l) => !l.added) }).extras, [{ label: "Accompagnement à l'examen", amount: null }]);
+  assert.equal(doc(number).quote!.extras![1].amount, 7_000);
+  // An hour pack is not a training.
+  const pack = options().pricingFormulas.find((f) => f.tracks.length === 0)!;
+  assert.deepEqual(quoteOf({ ...withFormula(reference(), pack, formula("f-b20")), lines: withFormula(emptyQuoteDraft(TODAY, 30), pack, undefined).lines }).extras, []);
+});
+
+test("filigrane : sur un brouillon ou un contrat annulé, jamais sur un contrat envoyé à signer", () => {
+  const { contract } = detail(ok(contractFrom(signedQuote())).data.contract.id);
+  const mark = (status: typeof contract.status) => buildContractDocument({ ...contract, status }, NOW.toISOString()).watermark;
+  assert.deepEqual((["brouillon", "a_signer", "signe_verrouille", "annule"] as const).map(mark), ["Brouillon", null, null, "Annulé"]);
 });

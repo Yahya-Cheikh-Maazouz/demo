@@ -399,7 +399,7 @@ function statusIconOf(label: string): LucideIcon {
 }
 
 /**
- * « BROUILLON » across the document until it is signed and verrouillé. On paper it is fixed, so
+ * « BROUILLON » or « ANNULÉ » across the document. On paper it is fixed, so
  * it is printed on every page. Decorative: the status is written in the reference box.
  */
 function Watermark({ text }: { text: string }) {
@@ -431,7 +431,7 @@ function schoolWords(name: string): [string, string] {
 }
 
 export function ContractDocument({ model, status, links, className }: { model: ContractDocumentModel; status: ContractStatus; links?: DocumentLinks; className?: string }) {
-  const watermark = status === "annule" ? CONTRACT_STATUS_LABELS.annule : model.watermark;
+  const { watermark } = model;
   const StatusIcon = STATUS_ICONS[status];
   const { summary } = model;
   const legalName = summary.establishment[0] ?? "";

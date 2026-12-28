@@ -48,6 +48,8 @@ import {
 } from "@/lib/quote-rules";
 import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, studentFileHref } from "@/lib/student-dossier";
 import { FileActions } from "@/features/eleves/file-actions";
+import { pauseAction, situationAction } from "@/features/relances/actions";
+import { useRun } from "@/features/relances/ui";
 import type { BillingClientChoice, BillingFormOptions, CatalogueFormula, QuoteDraft, QuoteDraftLine, QuoteLineCategory } from "@/lib/types";
 import { ClientPicker } from "../client-picker";
 import { STATUS_META, staffDocumentHref } from "./meta";
@@ -306,7 +308,48 @@ const FILE_FIELDS = [
 
 type TextKey = "name" | "email" | "phone" | "neph" | "guardianName" | "guardianPhone" | "companion";
 
-export function StudentSection({ draft, setDraft, reading, options, errorOf, say }: SectionProps) {
+export type FileFollowUp = Pick<NonNullable<BillingClientChoice["file"]>, "lodged" | "remindersPaused">;
+
+/** « Hébergement et relances »: saved in the student's file at once, whatever becomes of the quote. */
+function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentId: string; value: FileFollowUp; canEdit: boolean; onChange: (next: FileFollowUp) => void }) {
+  const { pending, error, run } = useRun();
+  const choices = (legend: string, name: string, options: Array<{ label: string; checked: boolean; choose: () => void }>) => (
+    <fieldset disabled={!canEdit || pending} className="min-w-0">
+      <legend className="mb-1 text-sm font-semibold text-ink">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label key={o.label} className={choiceStyles}>
+            <input type="radio" name={name} checked={o.checked} onChange={o.choose} className={boxStyles} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+  const lodge = (lodged: boolean) => () => run(() => situationAction(studentId, "lodged", lodged, false), () => onChange({ ...value, lodged }));
+  const pause = (remindersPaused: boolean) => () => run(() => pauseAction(studentId, remindersPaused, false), () => onChange({ ...value, remindersPaused }));
+  return (
+    <section aria-labelledby="devis-hebergement" className="space-y-2 rounded-xl border border-line p-3">
+      <h3 id="devis-hebergement" className="text-sm font-bold text-ink">
+        Hébergement et relances
+      </h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {choices("Logement de l'élève", "devis-hebergement", [
+          { label: "Non hébergé", checked: value.lodged === false, choose: lodge(false) },
+          { label: "Hébergé chez un tiers", checked: value.lodged === true, choose: lodge(true) },
+        ])}
+        {choices("Relances", "devis-relances", [
+          { label: "Actives", checked: !value.remindersPaused, choose: pause(false) },
+          { label: "Suspendues", checked: value.remindersPaused, choose: pause(true) },
+        ])}
+      </div>
+      <Hint>{value.lodged ? "L'attestation d'hébergement est demandée à l'élève. " : ""}Enregistré tout de suite dans la fiche de l&apos;élève.</Hint>
+      {error && <Alert tone="danger" role="alert" title={error} />}
+    </section>
+  );
+}
+
+export function StudentSection({ draft, setDraft, reading, options, errorOf, say, followUp, canEditFile, onFollowUp }: SectionProps & { followUp: FileFollowUp | null; canEditFile: boolean; onFollowUp: (next: FileFollowUp) => void }) {
   const [compared, setCompared] = useState<QuoteDraft | null>(null);
   const client = chosenClient({ draft, options });
   const minor = isMinorDraft(draft, options.today);
@@ -388,6 +431,7 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
               .join(", ")}.`}
         {reading.checks.some((c) => c.id === "ants") && " La démarche ANTS sera à confirmer au contrôle."}
       </Hint>
+      {client && followUp && <HousingAndReminders key={client.id} studentId={client.id} value={followUp} canEdit={canEditFile} onChange={onFollowUp} />}
       {(client?.file?.quotes.length ?? 0) > 0 && (
         <section aria-labelledby="devis-historique">
           <h3 id="devis-historique" className="mb-1 text-sm font-bold text-ink">

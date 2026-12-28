@@ -53,12 +53,14 @@ import type {
   QuoteSignerRole,
   QuoteSigning,
   QuoteStatus,
+  QuoteTerms,
   SchoolIdentity,
+  UnitPriceKind,
   User,
 } from "@/lib/types";
 import { checkDrawing, checkSmsCode, isBeingRescheduled, readQuoteContract } from "./contracts";
 import { readContractEvaluationSource, readQuotableEvaluationAttempt } from "./evaluation";
-import { readFormulaCatalogue, readSchoolIdentity, validateLines } from "./school-identity";
+import { readContractDefaults, readFormulaCatalogue, readSchoolCompliance, readSchoolIdentity, validateLines } from "./school-identity";
 import { allocateInvoiceNumber, findTenantBySlug, fullName, settleInstallment, shareOfHours, tenantState, type StudentRecord, type TenantState } from "./store";
 import { cleanText, normalizeDate, normalizeEmail, normalizePhone } from "./validators";
 
@@ -497,6 +499,8 @@ function fileOf(tenantSlug: string, s: StudentRecord, now: Date): BillingClientC
     guardian: legalGuardian && { name: legalGuardian.name, phone: legalGuardian.phone },
     evaluation: evaluationOf(tenantSlug, id, now),
     evaluationCopy: copy ? { id: copy.id, fileName: copy.fileName } : null,
+    lodged: s.situation?.lodged ?? null,
+    remindersPaused: Boolean(s.remindersPaused),
     quotes: readStudentQuotes(tenantSlug, id, now).map(({ number, status, title }) => ({ number, status, title })),
   };
 }
@@ -700,6 +704,14 @@ function pricingFormulas(t: TenantState, catalogue: CatalogueFormula[], vatRate:
   ];
 }
 
+/** What the settings bring to a new quote, on the screen and on the paper. */
+function quoteTermsOf(t: TenantState, now: Date): QuoteTerms {
+  const { unitPrices } = readContractDefaults(t.slug, now);
+  const { mediatorName, mediatorWebsite } = readSchoolCompliance(t.slug, now);
+  const price = (kind: UnitPriceKind) => unitPrices.find((u) => u.kind === kind)?.priceTtc ?? 0;
+  return { hourTtc: price("heure_conduite"), examTtc: price("accompagnement_examen"), noticeHours: t.settings.rules.booking.freeCancellationHours, mediator: [mediatorName, mediatorWebsite].filter(Boolean).join(", ") };
+}
+
 export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFormOptions {
   const t = tenantState(tenantSlug, now);
   const b = stateOf(tenantSlug, now);
@@ -718,6 +730,7 @@ export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFo
     defaultQuoteValidityDays: identity.defaultQuoteValidityDays,
     identityComplete: identity.complete,
     issuer: issuerOf(identity),
+    terms: quoteTermsOf(t, now),
   };
 }
 
@@ -1373,7 +1386,7 @@ export function writeSaveQuote(
     validityDays,
     validUntil: validUntilOf(issuedAt, validityDays),
     issuer: issuerOf(identity),
-    quote: quoteDetailsOf(draft, reading, formula, identity),
+    quote: quoteDetailsOf(draft, reading, formula, identity, quoteTermsOf(t, now)),
     draft,
     requestId: input.requestId,
     // « Préparer le devis »: linked to the evaluation attempt it relies on.

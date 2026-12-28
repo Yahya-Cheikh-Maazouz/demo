@@ -9,7 +9,7 @@ import type { ClientBillingDocument } from "@/lib/types";
 import { hasQualiopi } from "@/lib/quote-rules";
 import { TotalsSummary } from "../totals";
 import { KIND_LABEL, legalFooter, STATUS_META } from "./meta";
-import { QuoteAcceptance, QuoteSchedule, QuoteTraining } from "./quote-parts";
+import { QuoteAcceptance, QuoteRealisticCost, QuoteSchedule, QuoteTraining } from "./quote-parts";
 
 const amount = (cents: number) => formatCurrency(toEuros(cents));
 const quantity = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
@@ -245,9 +245,10 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
       </div>
       </div>
 
+      {quote?.extras && <QuoteRealisticCost total={doc.totals.totalTtc} extras={quote.extras} />}
       {isQuote && <QuoteAcceptance doc={doc} titleId={titleId} />}
 
-      <footer className="mt-10 border-t border-line pt-5 print:mt-4 print:pt-3 text-center text-xs leading-5 text-ink-subtle print:break-inside-avoid">
+      <footer className="mt-10 border-t border-line pt-5 print:mt-4 print:pt-3 text-center text-xs leading-5 text-ink-subtle print:leading-4 print:break-inside-avoid">
         {certifications.length > 0 && (
           <ul aria-label="Labels et certifications" className="mb-4 flex flex-wrap items-center justify-center gap-2 print:mb-2">
             {certifications.map((c) =>
@@ -267,6 +268,16 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
               ),
             )}
           </ul>
+        )}
+        {quote?.mentions && (
+          <div className="mb-2 text-ink-muted">
+            {/* One after the other on paper, to hold on one page. */}
+            {quote.mentions.map((line) => (
+              <p key={line} className="print:inline">
+                {line}{" "}
+              </p>
+            ))}
+          </div>
         )}
         {issuer.footerText && <p className="mb-2 whitespace-pre-line text-ink-muted">{issuer.footerText}</p>}
         {legalFooter(issuer).map((line) => (

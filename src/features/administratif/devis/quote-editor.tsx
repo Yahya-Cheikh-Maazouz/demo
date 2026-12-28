@@ -30,6 +30,7 @@ import {
   StudentSection,
   VolumeSection,
   type EvaluationCopy,
+  type FileFollowUp,
   type SectionProps,
 } from "./quote-sections";
 
@@ -85,7 +86,7 @@ function previewOf(draft: QuoteDraft, reading: QuoteReading, options: BillingFor
     cancellation: null,
     payment: null,
     issuer: options.issuer,
-    quote: quoteDetailsOf(draft, reading, catalogueOf(options).find((f) => f.id === draft.formulaId), options.issuer),
+    quote: quoteDetailsOf(draft, reading, catalogueOf(options).find((f) => f.id === draft.formulaId), options.issuer, options.terms),
     signers: quoteSignersOf(draft, options.today).map((s) => ({ ...s, name: s.name || "Nom à renseigner", signature: null })),
   };
 }
@@ -106,7 +107,11 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
   const [pending, startTransition] = useTransition();
   /** Paper reports joined since the page was opened, by student. */
   const [copies, setCopies] = useState<Record<string, EvaluationCopy>>({});
-  const copy = copies[draft.clientRef] ?? options.clients.find((c) => c.kind === "eleve" && c.id === draft.clientRef)?.file?.evaluationCopy ?? null;
+  /** Housing and reminders changed in the file since the page was opened, by student. */
+  const [followUps, setFollowUps] = useState<Record<string, FileFollowUp>>({});
+  const file = options.clients.find((c) => c.kind === "eleve" && c.id === draft.clientRef)?.file;
+  const copy = copies[draft.clientRef] ?? file?.evaluationCopy ?? null;
+  const followUp = followUps[draft.clientRef] ?? file ?? null;
   // One id for the whole edit: a second click, or a retry after a lost answer, gives the same quote.
   const requestId = useRef<string | null>(null);
 
@@ -277,7 +282,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
               {index + 1}. {QUOTE_SECTIONS[index].label}
             </h2>
             {section === "formule" && <FormulaSection {...props} />}
-            {section === "eleve" && <StudentSection {...props} />}
+            {section === "eleve" && <StudentSection {...props} followUp={followUp} canEditFile={canEvaluate} onFollowUp={(next) => setFollowUps((all) => ({ ...all, [draft.clientRef]: next }))} />}
             {section === "evaluation" && <EvaluationSection {...props} canEvaluate={canEvaluate} busy={pending} copy={copy} onCopy={(file) => setCopies((all) => ({ ...all, [draft.clientRef]: file }))} />}
             {section === "options" && <OptionsSection {...props} />}
             {section === "echeancier" && <ScheduleSection {...props} />}

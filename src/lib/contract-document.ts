@@ -114,7 +114,7 @@ export type DocumentAmendment = {
 };
 
 export type ContractDocumentModel = {
-  /** « Brouillon » until the contract is signed and verrouillé (print it as a watermark). */
+  /** « Brouillon » or « Annulé »: never on a contract sent for signature (print it as a watermark). */
   watermark: string | null;
   legalHeader: string;
   title: string;
@@ -387,7 +387,7 @@ export function buildContractDocument(contract: ContractDocumentSource, nowIso: 
     `Ces enregistrements horodatés font foi pour le décompte des heures réalisées${affi ? " et la délivrance de l'AFFI" : ""}.`;
 
   return {
-    watermark: signed ? null : "Brouillon",
+    watermark: draft || contract.status === "annule" ? CONTRACT_STATUS_LABELS[contract.status] : null,
     legalHeader: "République française — Code de la route (art. R. 213-2) — Arrêté du 29 mai 2020",
     title: "Contrat d'enseignement de la conduite",
     subtitle: trackTitle(training.profile),

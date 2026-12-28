@@ -51,7 +51,7 @@ function StatusNotice({ detail }: { detail: ContractDetail }) {
           ) : undefined
         }
       >
-        Le filigrane « Brouillon » reste jusqu&apos;à la dernière signature.
+        Le filigrane « Brouillon » disparaît quand le contrat est envoyé à la signature.
         {missing.length > 0 && (
           <>
             {" "}
