@@ -32,6 +32,7 @@ import {
   isMinorDraft,
   lineFieldId,
   needsCompanion,
+  NO_COMPANY,
   QUOTE_CATEGORY_LABELS,
   QUOTE_CHECK_GROUPS,
   QUOTE_FUNDING_LABELS,
@@ -45,6 +46,8 @@ import {
   type QuoteCheck,
   type QuoteReading,
 } from "@/lib/quote-rules";
+import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, studentFileHref } from "@/lib/student-dossier";
+import { FileActions } from "@/features/eleves/file-actions";
 import type { BillingClientChoice, BillingFormOptions, CatalogueFormula, QuoteDraft, QuoteDraftLine, QuoteLineCategory } from "@/lib/types";
 import { ClientPicker } from "../client-picker";
 import { STATUS_META, staffDocumentHref } from "./meta";
@@ -454,7 +457,9 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
 // ---------------------------------------------------------------------------
 // 3. Évaluation de départ
 
-export function EvaluationSection({ draft, setDraft, reading, options, errorOf, canEvaluate, busy }: SectionProps & { canEvaluate: boolean; busy: boolean }) {
+export type EvaluationCopy = { id: string; fileName: string };
+
+export function EvaluationSection({ draft, setDraft, reading, options, errorOf, canEvaluate, busy, copy, onCopy }: SectionProps & { canEvaluate: boolean; busy: boolean; /** The paper report joined to the student's file. */ copy: EvaluationCopy | null; onCopy: (copy: EvaluationCopy) => void }) {
   const sheet = chosenClient({ draft, options })?.file?.evaluation ?? null;
   const e = draft.evaluation;
   const none = withClient(draft, null).evaluation;
@@ -500,6 +505,26 @@ export function EvaluationSection({ draft, setDraft, reading, options, errorOf, 
             J&apos;ai le compte rendu papier de cette évaluation.
           </label>
           {errorOf("devis-evaluation-confirmation") && <p className="text-sm font-medium text-danger sm:col-span-2">{errorOf("devis-evaluation-confirmation")}</p>}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-subtle/70 px-3 py-2 text-sm sm:col-span-2">
+            <p className="min-w-0 flex-1 basis-48">
+              <span className="font-semibold text-ink">Justificatif</span>{" "}
+              <span className="break-words text-ink-muted">
+                {draft.clientKind !== "eleve" ? "· à joindre une fois l'élève inscrit" : copy ? `· ${copy.fileName}` : "· aucun fichier joint (PDF, JPG ou PNG)"}
+              </span>
+            </p>
+            {draft.clientKind === "eleve" && canEvaluate && (
+              <FileActions
+                studentId={draft.clientRef}
+                documentId={PAPER_EVALUATION_KEY}
+                label={PAPER_EVALUATION_LABEL}
+                current={copy?.id ?? null}
+                download={copy && { href: studentFileHref(draft.clientRef, PAPER_EVALUATION_KEY), name: copy.fileName }}
+                locked={null}
+                why="Aucun fichier joint."
+                onSent={onCopy}
+              />
+            )}
+          </div>
         </div>
       )}
       {e.source === "fiche" && !sheet?.support && <Support value={e.support} onChange={(support) => set({ support })} />}
@@ -738,12 +763,16 @@ const DISCOUNTS: Array<[QuoteDraft["discount"], string]> = [
 
 export function FundingSection({ draft, setDraft, options, errorOf, canDiscount }: SectionProps & { canDiscount: boolean }) {
   const set = (patch: Partial<QuoteDraft>) => setDraft({ ...draft, ...patch });
-  const named = draft.funding === "opco" || draft.funding === "aide_locale";
+  const company = draft.funding === "entreprise";
+  const named = company || draft.funding === "opco" || draft.funding === "aide_locale";
+  const companyField = (name: keyof QuoteDraft["company"], id: string, label: string, extra: object = {}) => (
+    <TextField id={id} label={label} autoComplete="off" maxLength={300} value={draft.company[name]} onChange={(e) => set({ company: { ...draft.company, [name]: e.target.value } })} error={errorOf(id)} {...extra} />
+  );
   return (
     <div className="grid gap-2.5 sm:grid-cols-2">
       <Field label="Financement" className={named ? undefined : "sm:col-span-2"}>
         {({ id }) => (
-          <select id={id} value={draft.funding} onChange={(e) => set({ funding: e.target.value as QuoteDraft["funding"], funder: "" })} className={inputStyles}>
+          <select id={id} value={draft.funding} onChange={(e) => set({ funding: e.target.value as QuoteDraft["funding"], funder: "", company: NO_COMPANY })} className={inputStyles}>
             {Object.entries(QUOTE_FUNDING_LABELS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -752,8 +781,19 @@ export function FundingSection({ draft, setDraft, options, errorOf, canDiscount 
           </select>
         )}
       </Field>
-      {named && <TextField id="devis-financeur" label="Nom du financeur" autoComplete="off" maxLength={120} value={draft.funder} onChange={(e) => set({ funder: e.target.value })} error={errorOf("devis-financeur")} />}
-      {draft.funding !== "sans_tiers" && <p className="text-sm text-ink-muted sm:col-span-2">Le financeur ne signe pas le devis : son accord se suit à part.</p>}
+      {named && <TextField id="devis-financeur" label={company ? "Raison sociale" : "Nom du financeur"} autoComplete="off" maxLength={120} value={draft.funder} onChange={(e) => set({ funder: e.target.value })} error={errorOf("devis-financeur")} />}
+      {company && (
+        <>
+          {companyField("siret", "devis-entreprise-siret", "SIRET", { inputMode: "numeric", maxLength: 20, placeholder: "14 chiffres" })}
+          {companyField("contact", "devis-entreprise-representant", "Signataire pour l'entreprise", { maxLength: 120 })}
+          {companyField("address", "devis-entreprise-adresse", "Adresse de l'entreprise", { className: "sm:col-span-2" })}
+        </>
+      )}
+      {draft.funding !== "sans_tiers" && (
+        <p className="text-sm text-ink-muted sm:col-span-2">
+          {company ? "L'entreprise signe aussi le devis, sur place. L'élève reste le bénéficiaire." : "Le financeur ne signe pas le devis : son accord se suit à part."}
+        </p>
+      )}
       <TextField id="devis-emission" label="Date d'émission" type="date" max={options.today} value={draft.issuedOn} onChange={(e) => set({ issuedOn: e.target.value })} error={errorOf("devis-emission")} />
       <TextField id="devis-validite" label="Validité (jours)" inputMode="numeric" autoComplete="off" value={draft.validity} onChange={(e) => set({ validity: e.target.value })} error={errorOf("devis-validite")} hint={`${QUOTE_VALIDITY_MIN_DAYS} jours au moins.`} />
       <Field id="devis-remise" label="Remise" error={errorOf("devis-remise")} hint={canDiscount ? undefined : "Accordée par le gérant."} className="sm:col-span-2">

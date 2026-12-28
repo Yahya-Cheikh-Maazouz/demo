@@ -7,14 +7,15 @@ import { studentPaperOf } from "@/lib/mock/contracts";
 import { fullName, tenantState } from "@/lib/mock/store";
 import * as files from "@/lib/mock/student-files";
 import { can } from "@/lib/permissions";
+import { PAPER_EVALUATION_KEY } from "@/lib/student-dossier";
 import type { ActionResult, ContractDetail, Permission, PieceVersion, User } from "@/lib/types";
 import { forbidden, ID, readContext, write } from "./staff";
 
-/** Contracts have their own right; an identity document is for who checks the documents. */
+/** Contracts have their own right; an identity document is for who checks the documents; an evaluation report goes with the file. */
 function rightFor(user: User, studentId: string, key: string, now: Date, base: Permission): Permission | null {
   const needed: Permission[] = key.startsWith("doc-")
     ? [base, ...(files.isSensitiveFile(user.tenantSlug, studentId, key, now) ? ["documents.valider" as const] : [])]
-    : [base, "contrats.gerer"];
+    : key === PAPER_EVALUATION_KEY ? [base] : [base, "contrats.gerer"];
   return needed.find((permission) => !can(user, permission)) ?? null;
 }
 
@@ -44,6 +45,13 @@ export async function openStudentFile(studentId: string, key: string, version: s
   }
   const file = files.readFile(tenant, studentId, key, version, now);
   return file && { kind: "file", ...file };
+}
+
+/** Every version of the paper evaluation report, latest first. */
+export async function getEvaluationCopies(studentId: string): Promise<PieceVersion[]> {
+  const { tenant, now } = await readContext("eleves.voir");
+  const s = tenantState(tenant, now).students.get(studentId);
+  return s ? files.versionsOf(s, PAPER_EVALUATION_KEY).toReversed() : [];
 }
 
 /** Copies joined to a contract and its amendments, latest first, by document id. */

@@ -694,12 +694,12 @@ function completenessOf(c: ContractRecord, x: Pieces): ContractCompleteness {
     if (x.hoursGap && !x.hoursGap.resolved) missing.formule.push(`${x.hoursGap.message} Ajoutez un complément ou confirmez la formule.`);
   }
   for (const u of c.unitPrices) if (u.priceTtc <= 0) missing.formule.push(`Tarif hors forfait : ${UNIT_PRICE_LABELS[u.kind]}`);
-  if (!Number.isInteger(c.cancellationRule.noticeHours) || c.cancellationRule.noticeHours < 0) missing.formule.push("Délai de prévenance");
-  if (!c.cancellationRule.text.trim()) missing.formule.push("Conditions de facturation (annulation et absence)");
 
   missing.echeancier.push(...scheduleMissing(x.payment, x.totalTtc, c.formula !== null && c.lines.length > 0));
   for (const m of x.mentions) if (m.required && !m.ok) missing.auto_ecole.push(m.label);
   if (!c.conclusionMode) missing.controle.push("Mode de conclusion");
+  if (!Number.isInteger(c.cancellationRule.noticeHours) || c.cancellationRule.noticeHours < 0) missing.controle.push("Délai d'annulation d'une leçon");
+  if (!c.cancellationRule.text.trim()) missing.controle.push("Conditions de facturation (annulation et absence)");
 
   const rubrics: ContractRubric[] = CONTRACT_RUBRICS.map((r) => {
     const applicable = r.id !== "representant_legal" || st.isMinor;
@@ -1365,7 +1365,7 @@ function retainQuote(t: TenantState, actor: User, c: ContractRecord, s: StudentR
     lines: linesKey(billedLines(c)),
   };
   if (details) {
-    const { payment, evaluation, funding, funder } = details;
+    const { payment, evaluation, funding, funder, company } = details;
     // « Encaissement manuel » is chosen at step 3: the quote only says how and when the client pays.
     c.payment = {
       split: payment.split,
@@ -1384,7 +1384,7 @@ function retainQuote(t: TenantState, actor: User, c: ContractRecord, s: StudentR
     }
     const terms = [
       `Devis ${quote.number}${quote.signature ? ` accepté le ${formatDateShort(quote.signature.signedAt)}` : ""}.`,
-      funding === "sans_tiers" ? "" : `Financement : ${QUOTE_FUNDING_LABELS[funding]}${funder ? ` (${funder})` : ""}.`,
+      funding === "sans_tiers" ? "" : `Financement : ${QUOTE_FUNDING_LABELS[funding]}${funder ? ` (${funder}${company ? `, SIRET ${company.siret}` : ""})` : ""}.`,
     ];
     if (!c.specialConditions) c.specialConditions = terms.filter(Boolean).join(" ");
   }
@@ -1543,11 +1543,10 @@ export function writeChooseContractFormula(
 
 /**
  * Step 2: the lines (« Ajouter / Retirer une prestation », edited quantities and prices), the
- * unit prices outside the package, the cancellation rule, and the formula's name (custom formula).
+ * unit prices outside the package, and the formula's name (custom formula).
  * Each line: label, quantity (2 decimals), unit, unit price HT (cents), VAT rate, « Conduite »
  * (a driving line is counted in hours). Code "formule_requise" before a formula is chosen;
- * "invalide" with fieldErrors "lines.<i>.<field>", "unitPrices.<kind>", "cancellationRule.noticeHours",
- * "cancellationRule.text", "name".
+ * "invalide" with fieldErrors "lines.<i>.<field>", "unitPrices.<kind>", "name".
  */
 export function writeSaveContractFormula(
   tenantSlug: string,
@@ -1557,7 +1556,6 @@ export function writeSaveContractFormula(
     name?: string;
     lines: ContractLineInput[];
     unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number }>;
-    cancellationRule: ContractCancellationRule;
   },
   now: Date,
 ): ActionResult<{ contract: TrainingContract }> {
@@ -1592,17 +1590,11 @@ export function writeSaveContractFormula(
   if (priceOf("accompagnement_examen") > priceOf("heure_conduite")) {
     fieldErrors["unitPrices.accompagnement_examen"] ??= "Au plus le prix d'une heure de conduite.";
   }
-  const notice = input?.cancellationRule?.noticeHours;
-  if (!Number.isInteger(notice) || notice < 0 || notice > 168) fieldErrors["cancellationRule.noticeHours"] = "Délai entre 0 et 168 h.";
-  const text = String(input?.cancellationRule?.text ?? "").replace(/\r\n/g, "\n").trim();
-  if (!text) fieldErrors["cancellationRule.text"] = "Saisissez les conditions de facturation (annulation et absence).";
-  else if (text.length > 1500) fieldErrors["cancellationRule.text"] = "1 500 caractères au plus.";
   if (Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
 
   c.formula = { ...c.formula, name };
   c.lines = lines;
   c.unitPrices = prices;
-  c.cancellationRule = { noticeHours: notice, text };
   refreshSchedule(c, now);
   const { totals } = contractLines(billedLines(c));
   addEvent(t, c, fullName(actor), `Prestations et tarifs enregistrés : ${formatCurrency(totals.totalTtc / 100)} TTC, ${formatHours(drivingHoursOf(lines))} de conduite`, now);
@@ -1892,12 +1884,12 @@ export function readQuoteContract(t: TenantState, quoteNumber: string, studentId
   };
 }
 
-/** Step 4: special conditions (2 000 characters at most), printed details, and the mode of conclusion when it is given. */
+/** Step 4: special conditions (2 000 characters at most), printed details, and the mode of conclusion and the cancellation rule when they are given. */
 export function writeSaveContractControl(
   tenantSlug: string,
   actor: User,
   id: string,
-  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance },
+  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance; cancellationRule?: ContractCancellationRule },
   now: Date,
 ): ActionResult<{ contract: TrainingContract }> {
   const t = tenantState(tenantSlug, now);
@@ -1909,9 +1901,16 @@ export function writeSaveContractControl(
   const compliance = input?.compliance ? checkCompliance(input.compliance, now, fieldErrors) : undefined;
   const conditions = String(input?.specialConditions ?? "").replace(/\r\n/g, "\n").trim();
   if (conditions.length > 2000) fieldErrors.specialConditions = "2 000 caractères au plus.";
+  const rule = input?.cancellationRule && { noticeHours: input.cancellationRule.noticeHours, text: String(input.cancellationRule.text ?? "").replace(/\r\n/g, "\n").trim() };
+  if (rule) {
+    if (!Number.isInteger(rule.noticeHours) || rule.noticeHours < 0 || rule.noticeHours > 168) fieldErrors["cancellationRule.noticeHours"] = "Choisissez le délai d'annulation.";
+    if (!rule.text) fieldErrors["cancellationRule.text"] = "Saisissez les conditions de facturation (annulation et absence).";
+    else if (rule.text.length > 1500) fieldErrors["cancellationRule.text"] = "1 500 caractères au plus.";
+  }
   if (Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
   if (input.conclusionMode) c.conclusionMode = input.conclusionMode;
   if (compliance) c.compliance = compliance;
+  if (rule) c.cancellationRule = rule;
   c.specialConditions = conditions;
   addEvent(t, c, fullName(actor), `Conformité enregistrée${c.conclusionMode ? ` : ${CONCLUSION_MODE_LABELS[c.conclusionMode].toLowerCase()}${withdrawalApplies(c.conclusionMode) ? " (rétractation de 14 jours)" : ""}` : ""}`, now);
   return { ok: true, data: { contract: build(t, c, now).contract } };

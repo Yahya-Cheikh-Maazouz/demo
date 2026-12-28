@@ -8,7 +8,7 @@
 
 import { dayKey, formatCurrency, formatDate, formatTime } from "@/lib/format";
 import { addDays, mondayOf, parisDateTime, weekdayOf } from "@/lib/paris-time";
-import { DRAFT_DURATIONS, instructorLabel, motifsOf, PLANNING_ALERT_LABELS } from "@/lib/planning-motifs";
+import { DRAFT_DURATIONS, instructorLabel, motifsOf, PLANNING_ALERT_LABELS, shownStatus } from "@/lib/planning-motifs";
 import type {
   Lesson,
   Planning,
@@ -470,7 +470,7 @@ export function readPlanningBoard(
     .filter((group) => group.lessons.length > 0);
   const view = (l: Lesson): PlanningLesson => ({
     ...structuredClone(l),
-    displayStatus: l.status === "confirme" && !l.presence && Date.parse(l.end) <= now.getTime() ? "effectue" : l.status,
+    displayStatus: shownStatus(l, now),
     student: summary(l.studentId),
     unavailableRuleIds: unavailabilityConflicts.filter((g) => g.lessons.some((x) => x.lessonId === l.id)).map((g) => g.ruleId),
     unavailableLabel: unavailabilityConflicts.find((g) => g.lessons.some((x) => x.lessonId === l.id))?.label,

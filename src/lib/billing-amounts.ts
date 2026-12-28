@@ -93,3 +93,18 @@ export function centsToInput(cents: number): string {
 export function quantityToInput(quantity: number): string {
   return String(quantity).replace(".", ",");
 }
+
+/** SIRET: 14 digits whose Luhn sum is a multiple of 10. */
+export function isValidSiret(siret: string): boolean {
+  if (!/^\d{14}$/.test(siret)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    let digit = Number(siret[13 - i]);
+    if (i % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}

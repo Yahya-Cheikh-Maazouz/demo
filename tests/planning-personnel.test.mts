@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { readStudentCodeSessions } from "@/lib/mock/code-sessions";
+import { planningCodeSessions, readStudentCodeSessions } from "@/lib/mock/code-sessions";
 import { readInstructorCalendar } from "@/lib/mock/instructor-space";
 import { findUserById, readLessons, tenantState, type TenantState } from "@/lib/mock/store";
 import { studentCalendarEvents } from "@/lib/mock/student-calendar";
@@ -97,4 +97,34 @@ test("le planning d'un élève sans compte se lit depuis sa fiche", () => {
   const ids = [...tenant.students.keys()];
   assert.ok(ids.some((id) => !findUserById(id)));
   for (const id of ids) assert.doesNotThrow(() => readStudentCodeSessions(SCHOOL, id, NOW), id);
+});
+
+test("le moniteur voit les cours de code qu'il anime, et ceux-là seulement, comme le gérant", () => {
+  const [from, to] = ["2026-12-01T00:00:00.000Z", "2027-01-31T00:00:00.000Z"];
+  const all = planningCodeSessions(tenant, NOW, Date.parse(from), Date.parse(to));
+  assert.ok(all.length > 0);
+  for (const { id } of tenant.staff.instructors) {
+    const own = readInstructorCalendar(SCHOOL, id, from, to, NOW).filter((e) => e.kind === "cours_code");
+    assert.deepEqual(own.map((e) => e.id).sort(), all.filter((s) => s.instructorId === id).map((s) => `cours-code:${s.id}`).sort());
+    assert.ok(own.every((e) => e.instructions && e.studentName === null));
+  }
+});
+
+test("les statuts du moniteur sont ceux du planning du gérant, sans la facturation", () => {
+  const [instructor] = tenant.staff.instructors;
+  const [studentId] = [...tenant.students.keys()];
+  assert.ok(instructor && studentId);
+  const add = (id: string, hour: number, patch: Partial<Lesson>) => tenant.lessons.push({
+    id, studentId, type: "conduite", status: "confirme", start: `2026-12-22T${hour}:00:00.000Z`, end: `2026-12-22T${hour + 1}:00:00.000Z`,
+    durationHours: 1, instructor, vehicle: null, meetingPoint: "Agence", freeCancellationUntil: "2026-12-20T08:00:00.000Z", ...patch,
+  });
+  add("st-passee", 10, {});
+  add("st-signee", 11, { status: "effectue", presence: { kind: "signee", declaredBy: "Sophie", declaredAt: NOW.toISOString() } });
+  add("st-absent", 12, { status: "annule", noShow: true, chargedHours: 1 });
+  add("st-annulee", 13, { status: "annule" });
+  add("st-venir", 14, { start: "2026-12-24T14:00:00.000Z", end: "2026-12-24T15:00:00.000Z" });
+  const events = readInstructorCalendar(SCHOOL, instructor.id, "2026-12-22T00:00:00.000Z", "2026-12-25T00:00:00.000Z", NOW);
+  const label = (id: string) => events.find((e) => e.id === id)?.statusLabel;
+  assert.deepEqual(["st-passee", "st-signee", "st-absent", "st-annulee", "st-venir"].map(label), ["À signer", "Effectué · signé", "Absent", "Annulé", "Confirmé"]);
+  assert.equal(events.some((e) => "chargedHours" in e), false);
 });

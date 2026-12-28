@@ -152,6 +152,13 @@ export function planningCodeSessions(t: TenantState, now: Date, from: number, to
     }));
 }
 
+/** The sessions an instructor teaches, overlapping [from, to): their personal calendar. */
+export function instructorCodeSessions(t: TenantState, instructorId: string, now: Date, from: number, to: number): CodeSession[] {
+  return sessionsOf(t, now)
+    .filter((r) => r.instructorId === instructorId && overlaps(r, from, to))
+    .map((r) => baseView(t, r));
+}
+
 // ---------------------------------------------------------------------------
 // Views
 

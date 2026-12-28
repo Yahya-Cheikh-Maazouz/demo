@@ -20,7 +20,8 @@ import { createHash } from "node:crypto";
 import { CASH_LIMIT, CASH_LIMIT_ERROR, computeLines, computeTotals, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
 import { canonicalJson, REMOTE_SIGNATURE_DAYS } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
-import { draftLineOf, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft } from "@/lib/quote-rules";
+import { draftLineOf, NO_COMPANY, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft } from "@/lib/quote-rules";
+import { PAPER_EVALUATION_KEY } from "@/lib/student-dossier";
 import { addressLines } from "@/lib/student-contact";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import type {
@@ -490,10 +491,12 @@ function evaluationOf(tenantSlug: string, studentId: string, now: Date): QuoteEv
 /** What the editor of a quote takes from a student's file. */
 function fileOf(tenantSlug: string, s: StudentRecord, now: Date): BillingClientChoice["file"] {
   const { neph, legalGuardian, id } = s.profile;
+  const copy = s.files?.[PAPER_EVALUATION_KEY]?.at(-1);
   return {
     neph,
     guardian: legalGuardian && { name: legalGuardian.name, phone: legalGuardian.phone },
     evaluation: evaluationOf(tenantSlug, id, now),
+    evaluationCopy: copy ? { id: copy.id, fileName: copy.fileName } : null,
     quotes: readStudentQuotes(tenantSlug, id, now).map(({ number, status, title }) => ({ number, status, title })),
   };
 }
@@ -784,7 +787,7 @@ export function readStudentBillingDocument(tenantSlug: string, studentId: string
   if (doc.kind !== "devis" || read.status !== "a_signer") return read;
   const t = tenantState(tenantSlug, now);
   const signers = signersOf(t, doc);
-  const remote = signers.filter((s): s is QuoteSigner & { role: QuoteSigning["role"] } => s.role !== "accompagnateur");
+  const remote = signers.filter((s): s is QuoteSigner & { role: QuoteSigning["role"] } => s.role === "eleve" || s.role === "representant_legal");
   const own = remote.find((s) => s.role === reader);
   const signer = own ?? remote[0];
   const canSign = own !== undefined && !own.signature && own.phone !== null && linkOpen(doc, now);
@@ -1251,7 +1254,8 @@ function addSignature(t: TenantState, doc: DocRecord, role: QuoteSignerRole, sig
 
 /** The editor's state of a quote: as it was left, else rebuilt from the document. */
 function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
-  if (doc.draft) return structuredClone(doc.draft);
+  // A draft older than the company profile has none.
+  if (doc.draft) return { ...structuredClone(doc.draft), company: { ...(doc.draft.company ?? NO_COMPANY) } };
   const { client, quote } = doc;
   const s = client.kind === "eleve" && client.refId ? t.students.get(client.refId) : undefined;
   const formula = readFormulaCatalogue(t.slug, new Date(doc.issuedAt)).find((f) => doc.title.startsWith(f.name));
@@ -1278,6 +1282,7 @@ function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
     instalments: null,
     funding: "sans_tiers",
     funder: "",
+    company: { ...NO_COMPANY },
     discount: "",
     validity: String(doc.validityDays ?? ""),
     note: doc.note ?? "",

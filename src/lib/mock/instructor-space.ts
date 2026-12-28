@@ -7,7 +7,7 @@
 
 import { dayKey, formatDateLong, formatTimeRange } from "@/lib/format";
 import { addDays, parisDateTime, parisWeekKey, weekdayOf } from "@/lib/paris-time";
-import { isDriving } from "@/lib/planning-motifs";
+import { isDriving, shownStatus, staffStatusLabel } from "@/lib/planning-motifs";
 import type {
   ActionResult,
   InstructorDay,
@@ -36,6 +36,7 @@ import {
   type StudentRecord,
   type TenantState,
 } from "./store";
+import { instructorCodeSessions } from "./code-sessions";
 import { guardianConsent } from "./guardian";
 import { instructorRuleLeaves, instructorUnavailable } from "./unavailability";
 import { readLivretFor, writeLivretUpdate } from "./student-space";
@@ -307,7 +308,13 @@ export function readInstructorDay(tenantSlug: string, instructorId: string, date
   };
 }
 
-/** Personal calendar events only: lessons assigned to this instructor and their own unavailable time. */
+/** The words of the staff planning's cards; « facturé » stays out: charged hours are not for the instructor. */
+function calendarStatus(lesson: Lesson, now: Date): string {
+  const status = shownStatus(lesson, now);
+  return status === "effectue" && !lesson.presence ? "À signer" : staffStatusLabel({ ...lesson, status });
+}
+
+/** Personal calendar events only: lessons and code sessions of this instructor, and their own unavailable time. */
 export function readInstructorCalendar(
   tenantSlug: string,
   instructorId: string,
@@ -328,6 +335,7 @@ export function readInstructorCalendar(
         id: safe.id,
         kind: safe.type,
         status: safe.status,
+        statusLabel: calendarStatus(lesson, now),
         start: safe.start,
         end: safe.end,
         durationHours: safe.durationHours,
@@ -338,6 +346,19 @@ export function readInstructorCalendar(
         instructions: safe.objective ?? null,
       };
     });
+  const sessions = instructorCodeSessions(t, instructorId, now, from, to).map((session): PersonalCalendarEvent => ({
+    id: `cours-code:${session.id}`,
+    kind: "cours_code",
+    status: null,
+    start: session.start,
+    end: session.end,
+    durationHours: session.durationHours,
+    instructorName: null,
+    studentName: null,
+    vehicleLabel: null,
+    meetingPoint: `${session.office} · ${session.room}`,
+    instructions: session.theme,
+  }));
   const leaves: PersonalCalendarEvent[] = [
     ...t.leaves.filter((leave) => leave.instructorId === instructorId && intersects(leave)),
     ...instructorRuleLeaves(t, instructorId, from, to),
@@ -354,7 +375,7 @@ export function readInstructorCalendar(
     meetingPoint: null,
     instructions: leave.reason,
   }));
-  return [...lessons, ...leaves].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
+  return [...lessons, ...sessions, ...leaves].sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
 }
 
 /** One lesson of the instructor (null when it is not theirs), with the student's livret. */

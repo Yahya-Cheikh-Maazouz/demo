@@ -21,7 +21,7 @@ import {
   quantityLabel,
   trackTitle,
 } from "@/lib/contract-rules";
-import { formatCurrency, formatDateShort, formatHours, formatTime } from "@/lib/format";
+import { formatCurrency, formatDateShort, formatHours, formatTime, formatUtc } from "@/lib/format";
 import { parisDateTime } from "@/lib/paris-time";
 import { addressLines } from "@/lib/student-contact";
 import type {
@@ -232,7 +232,7 @@ function certificationOf(reference: string, seal: ContractSeal | null): Document
     title: `Certification numérique et scellement d'intégrité — ${reference}`,
     sha256: seal.sha256,
     device: `${seal.device} · IP ${seal.ip}`,
-    sealedAt: `Scellé le ${at(seal.sealedAt)} (heure de Paris)`,
+    sealedAt: `Scellé le ${at(seal.sealedAt)} (heure de Paris), ${formatUtc(seal.sealedAt)}`,
     verified: seal.verified,
     verification: seal.verified
       ? "Empreinte vérifiée : le contenu est celui qui a été signé."

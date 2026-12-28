@@ -3,8 +3,7 @@
 // Step 2 « Formule & Tarifs »: a formula of the catalogue compatible with the student's track and
 // gearbox (the others stay visible with the reason), or the custom formula; its lines copied into
 // the contract and editable (unit, « Conduite »), the totals HT / TVA / TTC, the alert when the
-// driving hours are below the evaluated hours (two ways out), the unit prices outside the package
-// and the cancellation rule.
+// driving hours are below the evaluated hours (two ways out) and the unit prices outside the package.
 
 import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
@@ -17,7 +16,7 @@ import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TotalsSummary } from "@/features/administratif/totals";
 import { centsToInput, formatVatRate, parseEuros, parseQuantity, quantityToInput, toEuros, VAT_RATES } from "@/lib/billing-amounts";
-import { cancellationText, contractLines, discountLine, drivingHoursOf, LINE_UNIT_LABELS, LINE_UNITS, UNIT_PRICE_KINDS } from "@/lib/contract-rules";
+import { contractLines, discountLine, drivingHoursOf, LINE_UNIT_LABELS, LINE_UNITS, UNIT_PRICE_KINDS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
 import { staffDocumentHref } from "@/features/administratif/devis/meta";
@@ -405,7 +404,11 @@ function HoursGap({ contract, editable }: { contract: TrainingContract; editable
 type LineDraft = { key: string; label: string; quantity: string; unit: LineUnit; price: string; vat: string; driving: boolean };
 
 /** The contract prints the full wording; three narrow fields only have room for this one. */
-const UNIT_PRICE_SHORT: Record<UnitPriceKind, string> = { heure_conduite: "Heure sup. (€/h)", heure_evaluation: "Évaluation (€/h)", accompagnement_examen: "Accompagnement (€/examen)" };
+const UNIT_PRICE_SHORT: Record<UnitPriceKind, { label: string; per: string }> = {
+  heure_conduite: { label: "Heure sup.", per: "h" },
+  heure_evaluation: { label: "Évaluation", per: "h" },
+  accompagnement_examen: { label: "Accompagnement", per: "examen" },
+};
 
 /** As on the step: the two prices the last sentence compares side by side. */
 const UNIT_PRICE_ORDER: UnitPriceKind[] = ["heure_conduite", "accompagnement_examen", "heure_evaluation"];
@@ -451,9 +454,11 @@ function LinesForm({
     }
     return out;
   });
-  const [notice, setNotice] = useState(String(contract.cancellationRule.noticeHours));
-  const [text, setText] = useState(contract.cancellationRule.text);
   const listId = useId();
+  /** The school's own prices, where the contract has another one. */
+  const otherThanDefault = defaults.unitPrices
+    .filter((u) => parseEuros(prices[u.kind]) !== u.priceTtc)
+    .map((u) => `${UNIT_PRICE_SHORT[u.kind].label.toLocaleLowerCase("fr")} ${formatCurrency(toEuros(u.priceTtc))}/${UNIT_PRICE_SHORT[u.kind].per}`);
 
   const typed = lines.map((l) => ({
     label: l.label,
@@ -473,7 +478,6 @@ function LinesForm({
     ...(custom ? { name } : {}),
     lines: lines.map((l) => ({ label: l.label, quantity: l.quantity, unit: l.unit, unitPriceHt: l.price, vatRate: l.vat, driving: l.driving })),
     unitPrices: UNIT_PRICE_KINDS.map((kind) => ({ kind, priceTtc: prices[kind] })),
-    cancellationRule: { noticeHours: notice, text },
   });
 
   return (
@@ -493,7 +497,7 @@ function LinesForm({
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-end gap-2.5 [&_label]:text-xs!">
           {UNIT_PRICE_ORDER.map((kind) => (
-            <Field key={kind} label={UNIT_PRICE_SHORT[kind]} error={errors[`unitPrices.${kind}`]} required>
+            <Field key={kind} label={`${UNIT_PRICE_SHORT[kind].label} (€/${UNIT_PRICE_SHORT[kind].per})`} error={errors[`unitPrices.${kind}`]} required>
               {({ id, describedBy, invalid }) => (
                 <input
                   id={id}
@@ -509,7 +513,8 @@ function LinesForm({
             </Field>
           ))}
         </div>
-        <p className="text-xs text-ink-muted">Prix TTC d&apos;une unité en plus du forfait, repris de Réglages : ils ne s&apos;ajoutent pas au total. L&apos;accompagnement à l&apos;examen pratique ne peut pas dépasser le prix d&apos;une heure de conduite.</p>
+        <p className="text-xs text-ink-muted">Un prix en euros, pas une durée : ce que coûte une unité en plus du forfait. Il ne s&apos;ajoute pas au total. L&apos;accompagnement à l&apos;examen est plafonné au prix d&apos;une heure de conduite.</p>
+        <p className="text-xs font-semibold text-ink-muted">{otherThanDefault.length === 0 ? "Prix repris de Réglages." : `Dans Réglages : ${otherThanDefault.join(", ")}.`}</p>
       </section>
 
       <section aria-label="Prestations du contrat" className="@container space-y-3">
@@ -724,55 +729,6 @@ function LinesForm({
           </div>
         </details>
       </section>
-
-      <details open={Object.keys(errors).some((k) => k.startsWith("cancellationRule")) || undefined} className="@container">
-        <Summary>Annulation et absence (article 5.1 · {notice || "…"} h de prévenance)</Summary>
-        <div className="mt-3 grid gap-3 @xl:grid-cols-[12rem_minmax(0,1fr)]">
-          <Field label="Délai de prévenance (h)" error={errors["cancellationRule.noticeHours"]} required>
-            {({ id, describedBy, invalid }) => (
-              <input
-                id={id}
-                type="number"
-                min={0}
-                max={168}
-                value={notice}
-                onChange={(e) => setNotice(e.target.value)}
-                disabled={!editable}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                className={cn(inputStyles, "tabular-nums")}
-              />
-            )}
-          </Field>
-          <Field
-            label="Conditions de facturation"
-            error={errors["cancellationRule.text"]}
-            required
-            labelAside={
-              editable && /^\d{1,3}$/.test(notice) ? (
-                <button type="button" onClick={() => setText(cancellationText(Number(notice)))} className="text-sm font-semibold text-brand hover:underline">
-                  Reprendre le texte type
-                </button>
-              ) : undefined
-            }
-            hint={`Règle de l'auto-école : annulation gratuite jusqu'à ${defaults.cancellationRule.noticeHours} h avant.`}
-          >
-            {({ id, describedBy, invalid }) => (
-              <textarea
-                id={id}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={5}
-                maxLength={1500}
-                disabled={!editable}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                className={cn(inputStyles, "h-auto min-h-32 py-3 leading-relaxed")}
-              />
-            )}
-          </Field>
-        </div>
-      </details>
 
       {editable && <StepActions previousHref={previousHref} next="paiement" />}
     </form>

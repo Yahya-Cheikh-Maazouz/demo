@@ -14,6 +14,7 @@ import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { TrainingEditButton } from "@/features/parcours/training-form";
 import { getContract } from "@/lib/api/contrats";
 import { getStaffUser, getStudentTraining } from "@/lib/api/gestion";
+import { getEvaluationCopies } from "@/lib/api/student-files";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
@@ -151,6 +152,8 @@ export async function ContractWizard({ id, stepParam }: { id: string; stepParam:
           evaluationStatus={detail.evaluationStatus}
           manualAllowed={detail.evaluationManualAllowed}
           editable={editable}
+          copies={can(user, "eleves.voir") ? await getEvaluationCopies(contract.student.id) : null}
+          canEditFile={canEditFile}
           today={today}
           previousHref={previousHref}
         />
@@ -163,7 +166,7 @@ export async function ContractWizard({ id, stepParam }: { id: string; stepParam:
       body = <PaymentStep contract={contract} editable={editable} today={today} previousHref={previousHref} />;
       break;
     case "controle":
-      body = <ControlStep contract={contract} mentions={detail.mentions} editable={editable} previousHref={previousHref} />;
+      body = <ControlStep contract={contract} mentions={detail.mentions} schoolNotice={detail.defaults.cancellationRule.noticeHours} editable={editable} previousHref={previousHref} />;
       break;
     case "validation":
       body = <ValidationStep detail={detail} previousHref={previousHref} />;

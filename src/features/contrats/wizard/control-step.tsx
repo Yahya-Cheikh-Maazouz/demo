@@ -2,7 +2,8 @@
 
 // Step 4 « Conformité »: the school's mentions taken from the Réglages (a missing one blocks the
 // « Auto-école » rubric, with a link to complete it), the reminder of an hours gap kept, the mode
-// of conclusion (decides the 14-day withdrawal clause) and the special conditions.
+// of conclusion (decides the 14-day withdrawal clause), the notice to cancel a lesson (unrelated to
+// that withdrawal) and the special conditions.
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, inputStyles, TextField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
-import { EVALUATION_SUPPORT_LABELS, EVALUATION_SUPPORTS } from "@/lib/contract-rules";
+import { cancellationText, EVALUATION_SUPPORT_LABELS, EVALUATION_SUPPORTS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
 import type { ContractCompliance, ContractMention, TrainingContract } from "@/lib/types";
@@ -21,10 +22,12 @@ import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { revertToDraftAction, saveControlStepAction } from "../actions";
 import { contractHref, rubricAnchor } from "../meta";
 import { ConclusionPicker, useConclusion } from "./conclusion-picker";
-import { ActionMessage, StepActions, useFocusOnError } from "./form-bits";
+import { ActionMessage, ChoiceCards, StepActions, useFocusOnError } from "./form-bits";
 import { SubSection } from "./step-frame";
 
 const MAX_CONDITIONS = 2000;
+/** The two usual notices; the school's own rule and the one of the draft are offered too. */
+const USUAL_NOTICES = [48, 72];
 
 const infoOf = (contract: TrainingContract): ContractCompliance =>
   contract.compliance ?? { place: "", support: null, evaluator: "", evaluatorLicence: "", evaluatorLicenceDate: null, theory: "", practice: "", examRegistration: "", rulesAnnexed: false };
@@ -32,6 +35,8 @@ const infoOf = (contract: TrainingContract): ContractCompliance =>
 type ControlStepProps = {
   contract: TrainingContract;
   mentions: ContractMention[];
+  /** Notice of the school's booking rules, in hours: the one the app applies. */
+  schoolNotice: number;
   editable: boolean;
   previousHref: string | null;
 };
@@ -73,12 +78,20 @@ function MentionList({ mentions }: { mentions: ContractMention[] }) {
   );
 }
 
-export function ControlStep({ contract, mentions, editable, previousHref }: ControlStepProps) {
+export function ControlStep({ contract, mentions, schoolNotice, editable, previousHref }: ControlStepProps) {
   const [state, formAction] = useActionState(saveControlStepAction, INITIAL_CONTRACT_STATE);
   const { formRef, alertRef } = useFocusOnError(state);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
   const conclusion = useConclusion(contract);
   const [conditions, setConditions] = useState(contract.specialConditions);
+  const [notice, setNotice] = useState(contract.cancellationRule.noticeHours);
+  const [ruleText, setRuleText] = useState(contract.cancellationRule.text);
+  const notices = [...new Set([...USUAL_NOTICES, schoolNotice, contract.cancellationRule.noticeHours])].sort((a, b) => a - b);
+  function chooseNotice(hours: number) {
+    // The standard text follows the notice; a text written by the school stays as it is.
+    if (ruleText.trim() === cancellationText(notice)) setRuleText(cancellationText(hours));
+    setNotice(hours);
+  }
   const [info, setInfo] = useState(() => infoOf(contract));
   // « Compléter automatiquement » fills fields on the server: the form follows what is saved.
   const saved = JSON.stringify(contract.compliance);
@@ -119,6 +132,56 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
         )}
       </section>
 
+      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
+        <input type="hidden" name="contractId" value={contract.id} />
+        <ActionMessage state={state} alertRef={alertRef} />
+        <SubSection title="Annulation d'une leçon" description="Imprimée à l'article 5.1. Sans rapport avec le délai de rétractation.">
+          <ChoiceCards
+            name="noticeHours"
+            legend="Annulation gratuite jusqu'à"
+            required
+            columns={3}
+            value={String(notice)}
+            onChange={(value) => chooseNotice(Number(value))}
+            disabled={!editable}
+            error={errors["cancellationRule.noticeHours"]}
+            options={notices.map((hours) => ({ value: String(hours), label: `${hours} h avant`, hint: hours === schoolNotice ? "Règle de l'auto-école" : undefined }))}
+          />
+          {notice !== schoolNotice && (
+            <Alert tone="warning">
+              Les réservations suivent toujours la règle de l&apos;auto-école ({schoolNotice} h) : ce choix ne change que le texte du contrat.
+            </Alert>
+          )}
+          <Field
+            label="Conditions de facturation"
+            error={errors["cancellationRule.text"]}
+            required
+            hint={ruleText.includes(`${notice} heures`) ? undefined : `Ce texte ne mentionne pas « ${notice} heures » : vérifiez-le.`}
+            labelAside={
+              editable && ruleText.trim() !== cancellationText(notice) ? (
+                <button type="button" onClick={() => setRuleText(cancellationText(notice))} className="text-sm font-semibold text-brand hover:underline">
+                  Reprendre le texte type
+                </button>
+              ) : undefined
+            }
+          >
+            {({ id, describedBy, invalid }) => (
+              <textarea
+                id={id}
+                name="cancellationText"
+                value={ruleText}
+                onChange={(e) => setRuleText(e.target.value)}
+                rows={4}
+                maxLength={1500}
+                readOnly={!editable}
+                aria-describedby={describedBy}
+                aria-invalid={invalid || undefined}
+                className={cn(inputStyles, "h-auto min-h-28 py-3 leading-relaxed")}
+              />
+            )}
+          </Field>
+        </SubSection>
+
       <SubSection
         id={rubricAnchor("auto_ecole")}
         title="Mentions de l'auto-école"
@@ -144,9 +207,6 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
         </Alert>
       )}
 
-      <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-6" noValidate>
-        <input type="hidden" name="contractId" value={contract.id} />
-        <ActionMessage state={state} alertRef={alertRef} />
         <SubSection
           title="Informations imprimées au contrat"
           description="Facultatives : un champ vide n'est pas imprimé, et aucun n'en remplit un autre."
@@ -183,12 +243,6 @@ export function ControlStep({ contract, mentions, editable, previousHref }: Cont
             <input type="checkbox" name="rulesAnnexed" value="1" checked={info.rulesAnnexed} onChange={(e) => setInfo({ ...info, rulesAnnexed: e.target.checked })} disabled={!editable} className="size-5 accent-brand" />
             Règlement intérieur remis à l&apos;élève et annexé au contrat
           </label>
-          <p className="text-sm text-ink-muted">
-            Délai d&apos;annulation d&apos;une leçon : <strong className="font-semibold text-ink">{contract.cancellationRule.noticeHours} h</strong>, sans rapport avec le délai de rétractation.{" "}
-            <Link href={contractHref(contract.id, "formule")} className="font-semibold text-brand underline-offset-2 hover:underline">
-              Modifier à l&apos;étape 2
-            </Link>
-          </p>
           {editable && (
             <SubmitButton name="intent" value="modele" variant="ghost" className="-ml-2" icon={<BookmarkPlus className="size-4" aria-hidden />}>
               Garder ces textes comme modèle

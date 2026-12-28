@@ -126,6 +126,7 @@ export default function NewDocumentPage({ searchParams }: PageProps<"/gestion/ad
     <>
       <BackLink href={LIST_PATH}>Devis et factures</BackLink>
       <PageHeader
+        className="print:hidden"
         eyebrow="Administratif"
         title={
           <Suspense fallback={<Skeleton inline className="h-[1em] w-64 max-w-full" />}>

@@ -228,6 +228,8 @@ export type PersonalCalendarEvent = {
   id: string;
   kind: LessonType | "cours_code" | "indisponibilite";
   status: LessonStatus | null;
+  /** The status in the staff planning's own words (instructor only); absent: the general label of `status`. */
+  statusLabel?: string;
   start: string;
   end: string;
   durationHours: number | null;
@@ -2880,11 +2882,14 @@ export type BillingClientChoice = {
   /** "Élève · Forfait B — 20 h". */
   detail: string;
   /** Students only: what the quote takes from the file. */
-  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
+  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; /** The paper report joined to the file, latest version. */ evaluationCopy: { id: string; fileName: string } | null; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
 };
 
-/** Who pays with the client; the CPF and the third parties never sign the quote. */
-export type QuoteFunding = "sans_tiers" | "cpf" | "permis_1_euro" | "opco" | "aide_locale";
+/** Who pays with the client; the CPF and the third parties never sign the quote, a company does. */
+export type QuoteFunding = "sans_tiers" | "cpf" | "permis_1_euro" | "opco" | "aide_locale" | "entreprise";
+
+/** The company that pays for the student (funding "entreprise"); its name is the `funder`. */
+export type QuoteCompany = { siret: string; address: string; /** Who signs for it. */ contact: string };
 
 /** The starting evaluation a quote relies on: the student's signed sheet, or a paper report typed in. */
 export type QuoteEvaluation = {
@@ -2906,7 +2911,7 @@ export type QuotePaymentPlan = {
   instalments: Array<{ dueDate: string; amount: number }>;
 };
 
-export type QuoteSignerRole = "eleve" | "representant_legal" | "accompagnateur";
+export type QuoteSignerRole = "eleve" | "representant_legal" | "accompagnateur" | "entreprise";
 
 export type QuoteSigner = { role: QuoteSignerRole; name: string; phone: string | null; signature: QuoteSignature | null };
 
@@ -2938,6 +2943,7 @@ export type QuoteDraft = {
   instalments: Array<{ dueDate: string; amount: string }> | null;
   funding: QuoteFunding;
   funder: string;
+  company: QuoteCompany;
   discount: ContractDiscountKind | "";
   validity: string;
   note: string;
@@ -2954,6 +2960,8 @@ export type QuoteDetails = {
   payment: QuotePaymentPlan;
   funding: QuoteFunding;
   funder: string | null;
+  /** Absent on the quotes made before this profile. */
+  company?: QuoteCompany | null;
   discount: ContractDiscountKind | null;
   companion: string | null;
   neph: string | null;

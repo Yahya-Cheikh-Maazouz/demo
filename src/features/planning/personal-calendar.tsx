@@ -111,8 +111,9 @@ function displayedRange(events: PersonalCalendarEvent[], days: string[]) {
 function EventCard({ event, audience, compact = false }: { event: PersonalCalendarEvent; audience: PersonalCalendarProps["audience"]; compact?: boolean }) {
   const style = eventStyle(event);
   const Icon = style.icon;
-  const status = event.status ? LESSON_STATUS_META[event.status].label : null;
+  const status = event.statusLabel ?? (event.status ? LESSON_STATUS_META[event.status].label : null);
   const heading = audience === "instructor" && event.studentName ? event.studentName : eventLabel(event);
+  const title = [heading, formatTimeRange(event.start, event.end), status].filter(Boolean).join(" · ");
   const content = (
     <>
       <div className="flex min-w-0 items-center gap-1.5">
@@ -124,22 +125,24 @@ function EventCard({ event, audience, compact = false }: { event: PersonalCalend
       </p>
       {!compact && (event.instructorName || event.vehicleLabel || event.meetingPoint || event.instructions || status) && (
         <div className="mt-1 space-y-0.5 border-t border-current/10 pt-1 text-[10px] leading-tight text-ink-muted">
+          {/* First: a narrow or short card cuts its last lines. */}
+          {status && <p className="inline-flex rounded-full bg-surface/75 px-1.5 py-0.5 font-bold">{status}</p>}
           {audience === "student" && event.instructorName && <p className="flex items-center gap-1"><UserRound className="size-3 shrink-0" aria-hidden />{event.instructorName}</p>}
           {event.vehicleLabel && <p className="flex items-center gap-1"><CarFront className="size-3 shrink-0" aria-hidden />{event.vehicleLabel}</p>}
           {event.meetingPoint && <p className="flex items-center gap-1"><MapPin className="size-3 shrink-0" aria-hidden />{event.meetingPoint}</p>}
           {event.instructions && <p className="truncate">{event.instructions}</p>}
-          {status && <p className="inline-flex rounded-full bg-surface/75 px-1.5 py-0.5 font-bold">{status}</p>}
         </div>
       )}
     </>
   );
   const className = `block min-w-0 rounded-lg border border-l-4 ${style.card} ${compact ? "px-1.5 py-1" : "h-full overflow-hidden px-2 py-1.5"}`;
-  return audience === "instructor" && event.kind !== "indisponibilite" ? (
-    <Link href={`/moniteur/lecons/${encodeURIComponent(event.id)}`} title={`${heading} · ${formatTimeRange(event.start, event.end)}`} className={`${className} transition-shadow hover:shadow-card focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-brand`}>
+  // Only a lesson has a sheet to open.
+  return audience === "instructor" && event.kind !== "indisponibilite" && event.kind !== "cours_code" ? (
+    <Link href={`/moniteur/lecons/${encodeURIComponent(event.id)}`} title={title} className={`${className} transition-shadow hover:shadow-card focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-brand`}>
       {content}
     </Link>
   ) : (
-    <div title={`${heading} · ${formatTimeRange(event.start, event.end)}`} className={className}>{content}</div>
+    <div title={title} className={className}>{content}</div>
   );
 }
 

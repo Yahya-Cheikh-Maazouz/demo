@@ -3,13 +3,14 @@
 // Editor of a quote: eight short sections on the left, the quote as it will be printed on the right
 // (one or the other below `xl`). Everything is one draft, read by the same rules as the server.
 
-import { CircleAlert, CircleCheck, Eye, FilePlus2, PenLine, RotateCcw, Save, Send } from "lucide-react";
+import { CircleAlert, CircleCheck, Eye, FilePlus2, PenLine, Printer, RotateCcw, Save, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { PrintButton } from "@/components/ui/print-button";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { formatCurrency } from "@/lib/format";
@@ -17,7 +18,7 @@ import { addDays } from "@/lib/paris-time";
 import { catalogueOf, emptyQuoteDraft, QUOTE_SECTIONS, quoteDetailsOf, quoteSignersOf, readQuoteDraft, type QuoteCheck, type QuoteReading, type QuoteSection } from "@/lib/quote-rules";
 import type { BillingFormOptions, ClientBillingDocument, QuoteDraft } from "@/lib/types";
 import { BillingDocumentView } from "./document-view";
-import { LIST_PATH, newQuoteHref } from "./meta";
+import { LIST_PATH, newQuoteHref, PRINT_CSS } from "./meta";
 import { saveQuoteAction, type QuoteIntent } from "./quote-actions";
 import {
   CheckSection,
@@ -28,6 +29,7 @@ import {
   ScheduleSection,
   StudentSection,
   VolumeSection,
+  type EvaluationCopy,
   type SectionProps,
 } from "./quote-sections";
 
@@ -102,6 +104,9 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
   const [leaving, setLeaving] = useState<string | null>(null);
   const [intent, setIntent] = useState<QuoteIntent | null>(null);
   const [pending, startTransition] = useTransition();
+  /** Paper reports joined since the page was opened, by student. */
+  const [copies, setCopies] = useState<Record<string, EvaluationCopy>>({});
+  const copy = copies[draft.clientRef] ?? options.clients.find((c) => c.kind === "eleve" && c.id === draft.clientRef)?.file?.evaluationCopy ?? null;
   // One id for the whole edit: a second click, or a retry after a lost answer, gives the same quote.
   const requestId = useRef<string | null>(null);
 
@@ -189,7 +194,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
     errorOf: (field) => (strict ? reading.checks.find((c) => c.blocking && c.field === field)?.message : undefined),
     say: (text) => setMessage({ tone: "info", text }),
   };
-  const action = (value: QuoteIntent, label: string, icon: React.ReactNode, variant: "primary" | "secondary") => (
+  const action = (value: QuoteIntent, label: React.ReactNode, icon: React.ReactNode, variant: "primary" | "secondary") => (
     <Button type="submit" name="intent" value={value} variant={variant} loading={pending && intent === value} disabled={pending} icon={icon}>
       {label}
     </Button>
@@ -203,8 +208,10 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
       // Enter in a field must not save nor create.
       onKeyDown={(e) => e.key === "Enter" && (e.target as Element).tagName === "INPUT" && e.preventDefault()}
       className="az-acte space-y-3"
+      data-billing-page
     >
-      <header className="flex flex-wrap items-center gap-3 rounded-2xl border border-line az-profil px-3 py-2.5 sm:px-4">
+      <style>{PRINT_CSS}</style>
+      <header className="print:hidden flex flex-wrap items-center gap-3 rounded-2xl border border-line az-profil px-3 py-2.5 sm:px-4">
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-extrabold text-on-brand">
           {initials}
         </span>
@@ -214,7 +221,8 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
           </p>
           <p className="text-xs text-ink-muted">Un seul modèle, adapté à chaque dossier</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <PrintButton fileName={["Devis", number ?? "aperçu", draft.name.trim()].filter(Boolean).join(" - ")} label="Imprimer l'aperçu" variant="secondary" icon={<Printer className="size-4" aria-hidden />} />
           <ButtonLink href={LIST_PATH} variant="secondary">
             Tous les devis
           </ButtonLink>
@@ -224,7 +232,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
         </div>
       </header>
 
-      <div role="group" aria-label="Affichage" className="grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 xl:hidden">
+      <div role="group" aria-label="Affichage" className="grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 xl:hidden print:hidden">
         {(["saisie", "apercu"] as const).map((key) => (
           <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={cn("min-h-(--button-height) rounded-lg text-sm font-semibold", view === key ? "bg-surface text-brand shadow-sm" : "text-ink-muted")}>
             {key === "saisie" ? "Saisie" : "Aperçu du devis"}
@@ -232,8 +240,8 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
         ))}
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
-        <div className={cn("min-w-0 space-y-3", view !== "saisie" && "max-xl:hidden")}>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] print:block">
+        <div className={cn("min-w-0 space-y-3 print:hidden", view !== "saisie" && "max-xl:hidden")}>
           <nav aria-label="Rubriques du devis">
             <ol className="grid grid-cols-2 gap-1 sm:grid-cols-4">
               {QUOTE_SECTIONS.map(({ id, label }, i) => {
@@ -270,7 +278,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
             </h2>
             {section === "formule" && <FormulaSection {...props} />}
             {section === "eleve" && <StudentSection {...props} />}
-            {section === "evaluation" && <EvaluationSection {...props} canEvaluate={canEvaluate} busy={pending} />}
+            {section === "evaluation" && <EvaluationSection {...props} canEvaluate={canEvaluate} busy={pending} copy={copy} onCopy={(file) => setCopies((all) => ({ ...all, [draft.clientRef]: file }))} />}
             {section === "options" && <OptionsSection {...props} />}
             {section === "echeancier" && <ScheduleSection {...props} />}
             {section === "volume" && <VolumeSection {...props} />}
@@ -284,12 +292,20 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
               ) : (
                 <span />
               )}
-              {index < QUOTE_SECTIONS.length - 1 && <Button onClick={() => show(QUOTE_SECTIONS[index + 1].id)}>Suivant : {QUOTE_SECTIONS[index + 1].label}</Button>}
+              {index < QUOTE_SECTIONS.length - 1 && (
+                <Button onClick={() => show(QUOTE_SECTIONS[index + 1].id)}>
+                  <span>
+                    Suivant<span className="max-sm:sr-only"> : {QUOTE_SECTIONS[index + 1].label}</span>
+                  </span>
+                </Button>
+              )}
             </div>
           </section>
         </div>
-        <div role="region" aria-label="Aperçu du devis" className={cn("min-w-0 rounded-2xl bg-[#e7ecef] p-2 sm:p-3", view !== "apercu" && "max-xl:hidden")}>
-          <p className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-ink-muted">
+        <div role="region" aria-label="Aperçu du devis" className={cn("min-w-0 rounded-2xl bg-[#e7ecef] p-2 sm:p-3 print:block! print:rounded-none print:bg-transparent print:p-0", view !== "apercu" && "max-xl:hidden")}>
+          {/* On paper only: nobody takes this page for the quote itself. */}
+          <p className="mb-2 hidden text-center text-xs font-bold text-ink print:block">Aperçu avant création : ce document n&apos;est pas un devis et ne se signe pas.</p>
+          <p className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-ink-muted print:hidden">
             <Eye className="size-3.5" aria-hidden />
             Aperçu à jour de votre saisie
           </p>
@@ -300,7 +316,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
       </div>
 
       {/* Its message shows here too: the button just pressed is in this bar, wherever the page is scrolled. */}
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 space-y-2 lg:bottom-3">
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 space-y-2 lg:bottom-3 print:hidden">
         {message && <Alert tone={message.tone} role={message.tone === "danger" ? "alert" : "status"} title={message.text} />}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/95 px-4 py-2.5 shadow-raised backdrop-blur">
           <div className="max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between">
@@ -321,7 +337,7 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
             {action("brouillon", "Brouillon", <Save className="size-4" aria-hidden />, "secondary")}
             {action("creer", "Créer le devis", <FilePlus2 className="size-4" aria-hidden />, draft.clientKind === "eleve" ? "secondary" : "primary")}
             {action("signer", "Signer sur place", <PenLine className="size-4" aria-hidden />, "secondary")}
-            {draft.clientKind === "eleve" && action("envoyer", "Envoyer pour signature", <Send className="size-4" aria-hidden />, "primary")}
+            {draft.clientKind === "eleve" && action("envoyer", <span>Envoyer<span className="max-sm:sr-only"> pour signature</span></span>, <Send className="size-4" aria-hidden />, "primary")}
           </div>
         </div>
       </div>

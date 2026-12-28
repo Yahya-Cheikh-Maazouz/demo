@@ -6,7 +6,7 @@
 // real API stores them in object storage. Only PNG, JPEG and WebP are accepted, recognised from
 // their first bytes (never SVG: it can carry scripts).
 
-import { computeLines, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
+import { computeLines, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES, isValidSiret } from "@/lib/billing-amounts";
 import { LINE_UNITS, UNIT_PRICE_KINDS, UNIT_PRICE_LABELS, drivingHoursOf, legalMinimumOf, priceHtOf } from "@/lib/contract-rules";
 import { formatCurrency } from "@/lib/format";
 import type {
@@ -450,15 +450,6 @@ export function readPackageChoices(tenantSlug: string, now: Date): Array<{ id: s
 
 // ---------------------------------------------------------------------------
 // Validation shared with the documents (administratif.ts)
-
-/**
- * SIRET: 14 digits whose Luhn sum is a multiple of 10 (same check as the platform's). A function,
- * not `= platform.isValidSiret`: this module is in the store.ts import cycle (store → evaluation →
- * school-identity → platform → store), so it must not read an import while it loads.
- */
-export function isValidSiret(siret: string): boolean {
-  return platform.isValidSiret(siret);
-}
 
 /** French VAT number: "FR" + 2-character key + SIREN (the key is checked when numeric). */
 function normalizeVatNumber(raw: string, siret: string): { value: string | null; error?: string } {

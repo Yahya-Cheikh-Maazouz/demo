@@ -6,7 +6,7 @@ import { Fingerprint, Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatTime, formatUtc } from "@/lib/format";
 import type { ContractSeal } from "@/lib/types";
 
 export function SealSummary({
@@ -38,7 +38,8 @@ export function SealSummary({
             Scellé le{" "}
             <time dateTime={seal.sealedAt} className="font-semibold text-ink">
               {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)}
-            </time>
+            </time>{" "}
+            (Paris), {formatUtc(seal.sealedAt)}
             {seal.device && <> · {seal.device}</>}. Il n&apos;est plus modifiable : les changements passent par un avenant.
           </p>
         </div>

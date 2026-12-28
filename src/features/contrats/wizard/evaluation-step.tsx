@@ -14,7 +14,9 @@ import { Field, inputStyles } from "@/components/ui/field";
 import { affiConditions, contractEndDate } from "@/lib/contract-rules";
 import { formatHours } from "@/lib/format";
 import { GRID_MAX, formatGridScore } from "@/lib/school-grid";
-import type { EvaluationStatus, TrainingContract } from "@/lib/types";
+import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, studentFileHref } from "@/lib/student-dossier";
+import { FileActions, FormerFiles } from "@/features/eleves/file-actions";
+import type { EvaluationStatus, PieceVersion, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { saveEvaluationStepAction } from "../actions";
 import { studentEvaluationHref } from "@/features/evaluation/staff/meta";
@@ -34,12 +36,15 @@ type EvaluationStepProps = {
   evaluationStatus: EvaluationStatus;
   manualAllowed: boolean;
   editable: boolean;
+  /** The paper report joined to the student's file, latest first; null: the reader has no access to it. */
+  copies: PieceVersion[] | null;
+  canEditFile: boolean;
   /** Paris day of the API's now ("YYYY-MM-DD"). */
   today: string;
   previousHref: string | null;
 };
 
-export function EvaluationStep({ contract, evaluationStatus, manualAllowed, editable, today, previousHref }: EvaluationStepProps) {
+export function EvaluationStep({ contract, evaluationStatus, manualAllowed, editable, copies, canEditFile, today, previousHref }: EvaluationStepProps) {
   const [state, formAction] = useActionState(saveEvaluationStepAction, INITIAL_CONTRACT_STATE);
   const { formRef, alertRef } = useFocusOnError(state);
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
@@ -151,6 +156,28 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
               fiche papier ».
             </Alert>
           ))}
+
+        {mode === "bureau" && copies && (
+          // Sent on its own: choosing a file does not make the step « à enregistrer ».
+          <div onInput={(e) => e.stopPropagation()} className="rounded-xl bg-subtle/70 px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 basis-48">
+                <span className="font-semibold text-ink">Justificatif</span>{" "}
+                <span className="break-words text-ink-muted">· {copies[0]?.fileName ?? "aucun fichier joint (PDF, JPG ou PNG)"}</span>
+              </p>
+              <FileActions
+                studentId={contract.student.id}
+                documentId={PAPER_EVALUATION_KEY}
+                label={PAPER_EVALUATION_LABEL}
+                current={copies[0]?.id ?? null}
+                download={copies[0] ? { href: studentFileHref(contract.student.id, PAPER_EVALUATION_KEY), name: copies[0].fileName } : null}
+                locked={editable && canEditFile ? null : undefined}
+                why="Aucun fichier joint."
+              />
+            </div>
+            <FormerFiles studentId={contract.student.id} documentId={PAPER_EVALUATION_KEY} files={copies.slice(1)} title="Versions précédentes" />
+          </div>
+        )}
 
         {mode === "bureau" && (
           <div className="grid gap-3 @xl:grid-cols-3">

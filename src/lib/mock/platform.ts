@@ -7,6 +7,7 @@
 // content (students, notes, payments).
 
 import { PLATFORM_SUBDOMAIN } from "@/lib/auth-constants";
+import { isValidSiret } from "@/lib/billing-amounts";
 import type {
   ActionResult,
   NewSchoolInput,
@@ -286,21 +287,6 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** 3 to 30 characters, lowercase letters, digits and hyphens, no hyphen at either end. */
 const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 const TRIAL_DAYS: readonly number[] = [0, 14, 30];
-
-/** SIRET: 14 digits whose Luhn sum is a multiple of 10. */
-export function isValidSiret(siret: string): boolean {
-  if (!/^\d{14}$/.test(siret)) return false;
-  let sum = 0;
-  for (let i = 0; i < 14; i++) {
-    let digit = Number(siret[13 - i]);
-    if (i % 2 === 1) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return sum % 10 === 0;
-}
 
 function initialsOf(name: string): string {
   const words = name.split(/[\s-]+/).filter((w) => /[a-zà-ÿ0-9]/i.test(w));

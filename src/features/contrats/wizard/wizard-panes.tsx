@@ -84,7 +84,7 @@ export function UnsavedGuard({
   function onClickCapture(event: MouseEvent) {
     if (!active || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-    if (!link || link.target === "_blank") return;
+    if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
     // A refused save leaves its error on screen: what was typed is still not in the draft.
     if (!typed.current && !root.current?.querySelector('form [role="alert"]')) return;
     const url = new URL(link.href);

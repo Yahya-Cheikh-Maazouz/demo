@@ -254,12 +254,11 @@ type FormulaPayload = {
   name?: unknown;
   lines?: unknown;
   unitPrices?: unknown;
-  cancellationRule?: { noticeHours?: unknown; text?: unknown };
 };
 
 const asText = (value: unknown) => (typeof value === "string" ? value : "");
 
-/** Step 2: lines, unit prices outside the package, cancellation rule (and the custom formula's name). */
+/** Step 2: lines, unit prices outside the package (and the custom formula's name). */
 export async function saveFormulaStepAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return run(
     prev,
@@ -296,15 +295,11 @@ export async function saveFormulaStepAction(prev: ContractActionState, formData:
         if (price === null || price < 0) fieldErrors[`unitPrices.${kind}`] = "Prix TTC en euros, par exemple 60,00.";
         else unitPrices.push({ kind, priceTtc: price });
       }
-      const noticeRaw = asText(payload.cancellationRule?.noticeHours).trim();
-      const noticeHours = /^\d{1,3}$/.test(noticeRaw) ? Number(noticeRaw) : NaN;
-      if (!Number.isInteger(noticeHours)) fieldErrors["cancellationRule.noticeHours"] = "Délai en heures, par exemple 48.";
       if (Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
       return saveContractFormula(id, {
         ...(typeof payload.name === "string" ? { name: payload.name } : {}),
         lines,
         unitPrices,
-        cancellationRule: { noticeHours, text: asText(payload.cancellationRule?.text) },
       });
     },
     "Prestations et tarifs enregistrés.",
@@ -372,7 +367,7 @@ export async function savePaymentStepAction(prev: ContractActionState, formData:
   );
 }
 
-/** Step 4: mode of conclusion (decides the 14-day withdrawal) and special conditions. */
+/** Step 4: cancellation of a lesson, printed details and special conditions (the mode of conclusion is saved on its own). */
 export async function saveControlStepAction(prev: ContractActionState, formData: FormData): Promise<ContractActionState> {
   return run(
     prev,
@@ -381,6 +376,7 @@ export async function saveControlStepAction(prev: ContractActionState, formData:
       const support = read(formData, "support") as EvaluationSupport;
       const saved = await saveContractControl(id, {
         specialConditions: read(formData, "specialConditions"),
+        cancellationRule: { noticeHours: Number(read(formData, "noticeHours") || NaN), text: read(formData, "cancellationText") },
         compliance: {
           place: read(formData, "place"),
           support: support || null,

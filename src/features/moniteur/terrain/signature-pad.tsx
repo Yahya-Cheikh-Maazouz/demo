@@ -211,7 +211,7 @@ export function SignaturePad({
         {signed ? (
           <>
             <Check className="size-4 shrink-0" aria-hidden />
-            Signé
+            Signature tracée
           </>
         ) : full ? (
           "Trop de traits : effacez et signez à nouveau."

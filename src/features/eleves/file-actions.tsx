@@ -16,7 +16,7 @@ import type { PieceVersion } from "@/lib/types";
 
 type Sending = { file: File; version: string; percent: number | null; error: string | null };
 
-export function FileActions({ studentId, documentId, label, current, download, locked, why, depositOnly = false, className }: {
+export function FileActions({ studentId, documentId, label, current, download, locked, why, depositOnly = false, onSent, className }: {
   studentId: string;
   documentId: string;
   label: string;
@@ -29,6 +29,8 @@ export function FileActions({ studentId, documentId, label, current, download, l
   why: string;
   /** « Déposer » alone, as on the lines of the administrative file. */
   depositOnly?: boolean;
+  /** Told of the file kept, instead of reading the page again (which would drop a form being typed). */
+  onSent?: (file: { id: string; fileName: string }) => void;
   className?: string;
 }) {
   const router = useRouter();
@@ -38,6 +40,7 @@ export function FileActions({ studentId, documentId, label, current, download, l
   const [note, setNote] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   useEffect(() => () => request.current?.abort(), []);
+  const reread = () => !onSent && router.refresh();
 
   function send(file: File, version: string) {
     const fail = (error: string) => setSending({ file, version, percent: null, error });
@@ -58,9 +61,9 @@ export function FileActions({ studentId, documentId, label, current, download, l
     xhr.onerror = () => fail("Connexion perdue. Le fichier n'a pas été confirmé : réessayez.");
     xhr.onload = () => {
       const answer = xhr.response as { ok?: boolean; error?: string } | null;
-      if (xhr.status === 200 && answer?.ok) { setSending(null); setDone(true); }
+      if (xhr.status === 200 && answer?.ok) { setSending(null); setDone(true); onSent?.({ id: version, fileName: file.name }); }
       else fail(answer?.error ?? "Le serveur n'a pas confirmé l'envoi. Réessayez.");
-      router.refresh();
+      reread();
     };
     xhr.send(body);
   }
@@ -70,7 +73,7 @@ export function FileActions({ studentId, documentId, label, current, download, l
     setSending(null);
     setNote("Envoi annulé.");
     // The whole file may already have been kept: show what is really there.
-    router.refresh();
+    reread();
   }
 
   const verb = depositOnly ? "Déposer" : "Téléverser";

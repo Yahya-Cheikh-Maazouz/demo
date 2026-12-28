@@ -147,6 +147,10 @@ export const STAFF_STATUS_LABELS: Record<LessonStatus, string> = {
   a_replanifier: "À replanifier",
 };
 
+/** Status shown once the lesson is over: still "confirme" but past, it is done and waits for its signature. */
+export const shownStatus = (lesson: Pick<Lesson, "status" | "presence" | "end">, now: Date): LessonStatus =>
+  lesson.status === "confirme" && !lesson.presence && Date.parse(lesson.end) <= now.getTime() ? "effectue" : lesson.status;
+
 /** Badge of a lesson in the staff planning: « Absent » for a no-show, « Effectué · signé » once declared. */
 export function staffStatusLabel(lesson: Pick<Lesson, "status" | "noShow" | "presence">): string {
   if (lesson.status === "annule" && lesson.noShow) return "Absent";

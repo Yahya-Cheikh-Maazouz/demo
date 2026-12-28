@@ -1,6 +1,6 @@
 // From the quote to the signed contract: amounts, checks, signatures, what the contract takes over, billing.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { beforeEach, test } from "node:test";
 import { buildContractDocument } from "@/lib/contract-document";
 import { canonicalJson, CONCLUSION_REQUIRED } from "@/lib/contract-rules";
@@ -9,7 +9,9 @@ import * as contracts from "@/lib/mock/contracts";
 import { writeFormula } from "@/lib/mock/school-identity";
 import { findTenantBySlug, findUserById, tenantState } from "@/lib/mock/store";
 import { readDossier } from "@/lib/mock/student-dossier";
+import { readFile, writeFile } from "@/lib/mock/student-files";
 import { customisedLines, draftLineOf, emptyQuoteDraft, readQuoteDraft, suggestFormula, withClient, withFormula, withOption } from "@/lib/quote-rules";
+import { PAPER_EVALUATION_KEY } from "@/lib/student-dossier";
 import type { ContractConclusionMode, FieldSignature, Permission, QuoteDraft, QuoteSignerRole } from "@/lib/types";
 
 const SCHOOL = "dupont";
@@ -380,4 +382,47 @@ test("les textes gardés comme modèle ne portent aucun nom d'élève", () => {
   assert.equal(code(contracts.writeKeepContractTexts(SCHOOL, gerant, id, NOW)), "nominatif");
   texts("Cours en salle et code en ligne");
   ok(contracts.writeKeepContractTexts(SCHOOL, gerant, id, NOW));
+});
+
+test("entreprise : elle est identifiée, signe le devis avec l'élève, et le contrat la nomme", () => {
+  const company = { siret: "824 157 693 00014", address: "4 rue des Lilas, 75011 Paris", contact: "Nadia Benali" };
+  const base = { ...reference(), funding: "entreprise" as const, funder: "Transports Lilas" };
+  assert.deepEqual(blocking({ ...base, funder: "", company: { siret: "", address: "", contact: "" } }), ["financeur", "entreprise-siret", "entreprise-adresse", "entreprise-representant"]);
+  assert.deepEqual(blocking({ ...base, company: { ...company, siret: "82415769300015" } }), ["entreprise-siret"]);
+  const draft = confirmAll({ ...base, company });
+  const { number } = ok(save(draft)).data.document;
+  assert.deepEqual(doc(number).quote!.company, { ...company, siret: "82415769300014" });
+  assert.deepEqual(doc(number).signers!.map((s) => [s.role, s.name]), [["eleve", doc(number).client.name], ["entreprise", "Nadia Benali"]]);
+  // One signature is not enough.
+  ok(onSite(number, "eleve"));
+  assert.equal(doc(number).status, "a_signer");
+  ok(onSite(number, "entreprise"));
+  assert.equal(doc(number).status, "signe");
+  assert.ok(doc(number).seal!.verified);
+  const { contract } = ok(contractFrom(number)).data;
+  assert.match(contract.specialConditions, /Entreprise \(Transports Lilas, SIRET 82415769300014\)/);
+  assert.deepEqual(contract.student.id, "s-camille");
+  // Another student: the company of the previous one is gone.
+  const other = withClient(draft, person("s-jules"));
+  assert.deepEqual([other.funding, other.funder, other.company.siret], ["sans_tiers", "", ""]);
+});
+
+test("entreprise : un brouillon d'avant ce profil s'ouvre toujours", () => {
+  const { number } = ok(save(reference(), "brouillon")).data.document;
+  delete stored(number).draft.company;
+  const draft = administratif.readQuoteDraftOf(SCHOOL, number, NOW)!;
+  assert.deepEqual(draft.company, { siret: "", address: "", contact: "" });
+  assert.doesNotThrow(() => read(draft));
+});
+
+test("évaluation papier : le justificatif va au dossier de l'élève, chaque version reste", () => {
+  const file = (name: string, replaces: string | null) => writeFile(SCHOOL, { by: "Claire Dupont", origin: "bureau" }, "s-camille", PAPER_EVALUATION_KEY, { version: randomUUID(), replaces, fileName: name, kind: "pdf", bytes: new TextEncoder().encode(`%PDF-${name}`) }, NOW);
+  assert.equal(person("s-camille").file!.evaluationCopy, null);
+  const first = ok(file("fiche.pdf", null)).data.version;
+  assert.equal(code(file("autre.pdf", null)), "modifie");
+  const second = ok(file("fiche-2.pdf", first.id)).data.version;
+  assert.deepEqual(person("s-camille").file!.evaluationCopy, { id: second.id, fileName: "fiche-2.pdf" });
+  const content = (version: string | null) => new TextDecoder().decode(readFile(SCHOOL, "s-camille", PAPER_EVALUATION_KEY, version, NOW)!.bytes!);
+  assert.deepEqual([content(null), content(first.id)], ["%PDF-fiche-2.pdf", "%PDF-fiche.pdf"]);
+  assert.equal(readFile(SCHOOL, "s-jules", PAPER_EVALUATION_KEY, null, NOW), null);
 });

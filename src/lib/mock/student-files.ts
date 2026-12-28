@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
 import { dayKey } from "@/lib/format";
-import { PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
+import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
 import type { ActionResult, PieceVersion, RequiredDocument } from "@/lib/types";
 import { studentPaperOf } from "./contracts";
 import { saveDemoState } from "./persist";
@@ -27,6 +27,7 @@ function storagePath(tenantSlug: string, at: string, studentId: string, category
 
 function categoryOf(key: string, paperLabel?: string): string {
   if (key.startsWith("doc-")) return "justificatifs";
+  if (key === PAPER_EVALUATION_KEY) return "evaluations";
   if (paperLabel?.startsWith("Avenant ")) return "avenants";
   if (paperLabel?.startsWith("Contrat ")) return "contrats";
   return "autres-documents";
@@ -90,9 +91,11 @@ export type FileInput = {
 type Failure = { ok: false; code: string; error: string };
 const refused = (code: string, error: string): Failure => ({ ok: false, code, error });
 
-function whyLocked(s: StudentRecord, doc: RequiredDocument | undefined, paper: ReturnType<typeof studentPaperOf>): Failure | null {
+function whyLocked(s: StudentRecord, key: string, doc: RequiredDocument | undefined, paper: ReturnType<typeof studentPaperOf>): Failure | null {
   if (s.profile.archived) return refused("archive", "Ce dossier est archivé : il se consulte, il ne change plus.");
   if (doc) return doc.status === "valide" ? refused("deja_valide", "Cette pièce est validée. Passez-la « À corriger » pour recevoir une nouvelle version.") : null;
+  // Replaced whenever needed: the earlier versions stay in the file.
+  if (key === PAPER_EVALUATION_KEY) return null;
   if (!paper) return refused("introuvable", "Document introuvable dans ce dossier.");
   if (paper.status === "a_signer") return null;
   return refused("verrouille", paper.status === "signe_verrouille"
@@ -111,7 +114,7 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
   const known = versionsOf(s, key);
   const same = known.find((v) => v.id === input.version);
   if (same) return { ok: true, data: { version: same } };
-  const locked = whyLocked(s, doc, paper);
+  const locked = whyLocked(s, key, doc, paper);
   if (locked) return locked;
   const current = doc ? (doc.fileId ?? null) : (known.at(-1)?.id ?? null);
   if (input.replaces !== undefined && input.replaces !== current) return refused("modifie", "Un autre fichier est arrivé entre-temps pour ce document. Vérifiez-le, puis recommencez si besoin.");
@@ -131,7 +134,7 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
     // As for any document no longer checked: the validation of the whole file falls.
     if (s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
   }
-  const label = `${doc ? publicPieceLabel(doc) : paper!.label} ·${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
+  const label = `${doc ? publicPieceLabel(doc) : (paper?.label ?? PAPER_EVALUATION_LABEL)} ·${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
   const result = doc ? PIECE_STATUS_LABELS.en_verification : "Exemplaire joint";
   s.journal = [{ id: nextId(t, "journal"), date: version.at, category: "Dossier", label, channel: by.origin === "eleve" ? "Espace élève" : "Bureau", author: by.by, result, message: version.fileName }, ...(s.journal ?? [])];
   if (!saveDemoState()) {
@@ -152,9 +155,10 @@ export function readFile(tenantSlug: string, studentId: string, key: string, ver
   const s = t.students.get(studentId);
   if (!s) return null;
   const doc = anyDocumentOf(s, key);
-  const label = doc?.label ?? studentPaperOf(t, studentId, key)?.label;
+  const report = key === PAPER_EVALUATION_KEY;
+  const label = doc?.label ?? (report ? PAPER_EVALUATION_LABEL : studentPaperOf(t, studentId, key)?.label);
   const versions = versionsOf(s, key);
-  const version = versions.find((v) => v.id === (versionId ?? doc?.fileId));
+  const version = versions.find((v) => v.id === (versionId ?? (report ? versions.at(-1)?.id : doc?.fileId)));
   if (!label || !version) return null;
   const bytes = readBytes(version.id, storagePath(tenantSlug, version.at, studentId, categoryOf(key, label), version.id));
   // Only the deposits of the demo data may lack their content; anything else is a loss to report.

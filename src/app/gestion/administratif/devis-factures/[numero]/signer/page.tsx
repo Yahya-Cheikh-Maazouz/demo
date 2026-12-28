@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
@@ -32,6 +32,7 @@ async function Content({ params }: { params: Props["params"] }) {
   const [doc, readOnly, tenant] = await Promise.all([getBillingDocument(numero), isReadOnly(), getTenant()]);
   if (doc?.kind !== "devis") notFound();
   if (readOnly) return <ReadOnlyNotice>L&apos;abonnement de l&apos;auto-école est impayé : aucun devis ne peut être signé.</ReadOnlyNotice>;
+  if (doc.status === "refuse") redirect(staffDocumentHref(numero));
   if (doc.status !== "a_signer") {
     return (
       <Alert tone={doc.status === "signe" ? "success" : "warning"} title={`Ce devis n'est pas à signer : ${STATUS_META[doc.status].label.toLowerCase()}`} action={<ButtonLink href={staffDocumentHref(numero)}>Ouvrir le devis</ButtonLink>}>

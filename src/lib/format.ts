@@ -107,6 +107,11 @@ export function formatTime(iso: string): string {
   return time.format(new Date(iso));
 }
 
+/** "2026-12-28 13:00:00 UTC", next to the Paris time of a seal. */
+export function formatUtc(iso: string): string {
+  return `${new Date(iso).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
+
 /** "14:00 – 16:00" */
 export function formatTimeRange(startIso: string, endIso: string): string {
   return `${formatTime(startIso)} – ${formatTime(endIso)}`;

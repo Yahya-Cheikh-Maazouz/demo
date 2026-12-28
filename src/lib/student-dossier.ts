@@ -151,6 +151,10 @@ export function pieceReminderOf(s: { journal?: JournalEntry[]; requiredDocuments
   return due.length > 0 ? { at: due.map((d) => d.at).sort()[0], pieces: due.map((d) => d.id) } : null;
 }
 
+/** The paper report of the starting evaluation, kept with the student's files: joined to a quote or a contract. */
+export const PAPER_EVALUATION_KEY = "evaluation-papier";
+export const PAPER_EVALUATION_LABEL = "Compte rendu papier de l'évaluation de départ";
+
 /** Address of the file of a document, a contract or an amendment: sent there (POST) and read there (GET). */
 export const studentFileHref = (studentId: string, key: string, version?: string) => `/gestion/eleves/${studentId}/pieces/${key}${version ? `?version=${version}` : ""}`;
 

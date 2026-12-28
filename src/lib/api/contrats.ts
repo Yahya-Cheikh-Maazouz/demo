@@ -195,9 +195,8 @@ export async function chooseContractFormula(id: string, formulaId: string | null
 
 /**
  * Step 2: lines (label, quantity, unit, unit price HT in cents, VAT in basis points, « Conduite »),
- * unit prices outside the package (cents TTC per kind), cancellation rule, name of a custom formula.
- * Codes "formule_requise", "invalide" (fieldErrors "lines.<i>.<field>", "unitPrices.<kind>",
- * "cancellationRule.noticeHours|text", "name").
+ * unit prices outside the package (cents TTC per kind), name of a custom formula.
+ * Codes "formule_requise", "invalide" (fieldErrors "lines.<i>.<field>", "unitPrices.<kind>", "name").
  */
 export async function saveContractFormula(
   id: string,
@@ -205,7 +204,6 @@ export async function saveContractFormula(
     name?: string;
     lines: ContractLineInput[];
     unitPrices: Array<{ kind: UnitPriceKind; priceTtc: number }>;
-    cancellationRule: ContractCancellationRule;
   },
 ): Promise<ActionResult<{ contract: TrainingContract }>> {
   const w = await writeContext();
@@ -278,10 +276,10 @@ export async function keepContractTexts(id: string): Promise<ActionResult> {
   return contracts.writeKeepContractTexts(tenant, user, id, now);
 }
 
-/** Step 4: special conditions and printed details (the mode of conclusion too, when given). Code "invalide". */
+/** Step 4: special conditions and printed details (the mode of conclusion and the cancellation rule too, when given). Code "invalide". */
 export async function saveContractControl(
   id: string,
-  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance },
+  input: { conclusionMode?: ContractConclusionMode; specialConditions: string; compliance?: ContractCompliance; cancellationRule?: ContractCancellationRule },
 ): Promise<ActionResult<{ contract: TrainingContract }>> {
   const w = await writeContext();
   if ("error" in w) return w.error;

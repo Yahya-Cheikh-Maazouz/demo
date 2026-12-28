@@ -1,13 +1,14 @@
 // Rules of a quote (devis), shared by the editor (live preview, checks) and the API, which applies
 // them again to what it receives. Pure: safe on the client and the server.
 
-import { computeLines, computeTotals, parseEuros, parseQuantity, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
+import { computeLines, computeTotals, isValidSiret, parseEuros, parseQuantity, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
 import { buildSchedule, CONTRACT_PAYMENT_METHODS, CONTRACT_SPLITS, discountLine, EVALUATION_SUPPORTS, legalMinimumOf } from "@/lib/contract-rules";
 import { ageAt, formatCurrency, formatHours } from "@/lib/format";
 import type {
   BillingClientChoice,
   BillingFormOptions,
   BillingIssuer,
+  QuoteCompany,
   QuoteDetails,
   BillingLine,
   BillingLineInput,
@@ -44,12 +45,16 @@ export const QUOTE_FUNDING_LABELS: Record<QuoteFunding, string> = {
   permis_1_euro: "Permis à 1 €/jour",
   opco: "OPCO",
   aide_locale: "Aide locale",
+  entreprise: "Entreprise",
 };
+
+export const NO_COMPANY: QuoteCompany = { siret: "", address: "", contact: "" };
 
 export const QUOTE_SIGNER_LABELS: Record<QuoteSignerRole, string> = {
   eleve: "Client",
   representant_legal: "Représentant légal",
   accompagnateur: "Accompagnateur",
+  entreprise: "Représentant de l'entreprise",
 };
 
 /** « Bon pour accord » of a quote, on the school's device. */
@@ -93,13 +98,14 @@ export function isMinorDraft(draft: Pick<QuoteDraft, "birthDate">, today: string
   return isDay(draft.birthDate) && draft.birthDate <= today ? ageAt(draft.birthDate, `${today}T12:00:00Z`) < 18 : null;
 }
 
-/** An adult signs alone, a minor with the legal guardian; the companion of an AAC / CS never stands for the guardian. */
+/** An adult signs alone, a minor with the legal guardian; the companion of an AAC / CS never stands for the guardian. A company that pays signs too. */
 export function quoteSignersOf(draft: QuoteDraft, today: string): Array<{ role: QuoteSignerRole; name: string; phone: string | null }> {
   const minor = isMinorDraft(draft, today) === true;
   return [
     { role: "eleve" as const, name: draft.name.trim(), phone: draft.phone.trim() || null },
     ...(minor ? [{ role: "representant_legal" as const, name: draft.guardianName.trim(), phone: draft.guardianPhone.trim() || null }] : []),
     ...(needsCompanion(draft) ? [{ role: "accompagnateur" as const, name: draft.companion.trim(), phone: null }] : []),
+    ...(draft.funding === "entreprise" ? [{ role: "entreprise" as const, name: draft.company.contact.trim(), phone: null }] : []),
   ];
 }
 
@@ -233,7 +239,14 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
   const validity = Number(draft.validity);
   if (!Number.isInteger(validity) || validity < QUOTE_VALIDITY_MIN_DAYS || validity > 365) block("Prix et échéancier", "financement", "validite", "devis-validite", QUOTE_VALIDITY_ERROR);
   if (draft.note.length > 1000) block("Prix et échéancier", "financement", "note", "devis-note", "Note : 1 000 caractères au plus.");
-  if (draft.funding !== "sans_tiers" && draft.funding !== "permis_1_euro" && draft.funding !== "cpf" && draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Nom du financeur à renseigner.");
+  if ((draft.funding === "opco" || draft.funding === "aide_locale") && draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Nom du financeur à renseigner.");
+  if (draft.funding === "entreprise") {
+    const { siret, address, contact } = draft.company;
+    if (draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Raison sociale de l'entreprise à renseigner.");
+    if (!isValidSiret(siret.replace(/\s/g, ""))) block("Prix et échéancier", "financement", "entreprise-siret", "devis-entreprise-siret", siret.trim() ? "SIRET de l'entreprise à corriger : 14 chiffres valides." : "SIRET de l'entreprise à renseigner.");
+    if (address.trim().length < 5) block("Prix et échéancier", "financement", "entreprise-adresse", "devis-entreprise-adresse", "Adresse de l'entreprise à renseigner.");
+    if (contact.trim().length < 2) block("Prix et échéancier", "financement", "entreprise-representant", "devis-entreprise-representant", "Nom de la personne qui signe pour l'entreprise à renseigner.");
+  }
   const split = splitOf(draft.split);
   const typed = draft.instalments;
   const instalments = typed ? typed.map((i) => ({ dueDate: i.dueDate, amount: parseEuros(i.amount) ?? 0 })) : quoteSchedule(totals.totalTtc, split, isDay(draft.issuedOn) ? draft.issuedOn : ctx.today);
@@ -268,6 +281,7 @@ export function emptyQuoteDraft(today: string, validityDays: number): QuoteDraft
     instalments: null,
     funding: "sans_tiers",
     funder: "",
+    company: NO_COMPANY,
     discount: "",
     validity: String(validityDays),
     note: "",
@@ -294,8 +308,9 @@ const NOBODY = {
   confirmed: [],
 } satisfies Partial<QuoteDraft>;
 
-/** The person's details, from their file; null: « Vider les cases ». */
-export function withClient(draft: QuoteDraft, choice: BillingClientChoice | null): QuoteDraft {
+/** The person's details, from their file; null: « Vider les cases ». Their company leaves with them. */
+export function withClient(previous: QuoteDraft, choice: BillingClientChoice | null): QuoteDraft {
+  const draft: QuoteDraft = previous.funding === "entreprise" ? { ...previous, funding: "sans_tiers", funder: "", company: NO_COMPANY } : previous;
   if (!choice) return { ...draft, ...NOBODY };
   return {
     ...draft,
@@ -377,6 +392,7 @@ export function quoteDetailsOf(draft: QuoteDraft, reading: QuoteReading, formula
     payment: reading.payment,
     funding: draft.funding,
     funder: draft.funder.trim() || null,
+    company: draft.funding === "entreprise" ? { siret: draft.company.siret.replace(/\s/g, ""), address: draft.company.address.replace(/\s+/g, " ").trim(), contact: draft.company.contact.trim() } : null,
     discount: draft.discount || null,
     companion: (needsCompanion(draft) && draft.companion.trim()) || null,
     neph: draft.neph.replace(/\s/g, "") || null,
@@ -409,6 +425,7 @@ export function parseQuoteDraft(value: unknown): QuoteDraft | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   const e = (v.evaluation ?? {}) as Record<string, unknown>;
+  const company = (v.company ?? {}) as Record<string, unknown>;
   if (!Array.isArray(v.lines) || v.lines.length > 60 || !Array.isArray(v.confirmed)) return null;
   const instalments = Array.isArray(v.instalments) ? v.instalments.slice(0, 4) : null;
   return {
@@ -454,6 +471,7 @@ export function parseQuoteDraft(value: unknown): QuoteDraft | null {
     instalments: instalments && instalments.map((raw) => ({ dueDate: text((raw as Record<string, unknown>)?.dueDate, 10), amount: text((raw as Record<string, unknown>)?.amount, 16) })),
     funding: pick(v.funding, Object.keys(QUOTE_FUNDING_LABELS) as QuoteFunding[], "sans_tiers"),
     funder: text(v.funder, 120),
+    company: { siret: text(company.siret, 20), address: text(company.address, 300), contact: text(company.contact, 120) },
     discount: pick(v.discount, ["", "dossier", "parrainage"], ""),
     validity: text(v.validity, 3),
     note: text(v.note, 1200),

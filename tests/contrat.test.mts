@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { buildContractDocument, TO_COMPLETE } from "@/lib/contract-document";
+import { cancellationText } from "@/lib/contract-rules";
 import * as contracts from "@/lib/mock/contracts";
 import { findUserById, tenantState } from "@/lib/mock/store";
 import { writeUpdateStudent } from "@/lib/mock/students-admin";
@@ -115,6 +116,32 @@ test("dernière signature : scellé une seule fois, une seconde validation est r
   const { sha256 } = detail(jules).contract.seal!;
   assert.notEqual(code(sign("eleve")), "ok");
   assert.equal(detail(jules).contract.seal!.sha256, sha256);
+  // Paris time and server time are both printed.
+  assert.match(JSON.stringify(buildContractDocument(detail(jules).contract, NOW.toISOString())), new RegExp(`heure de Paris\\), ${NOW.toISOString().slice(0, 19).replace("T", " ")} UTC`));
+});
+
+test("contrat scellé : la moindre valeur modifiée après coup casse le scellé", () => {
+  ok(submit(jules));
+  for (const role of ["etablissement", "eleve"] as const) ok(contracts.writeSignContractInPerson(SCHOOL, gerant, true, jules, null, { role, signature: drawing, acknowledged: true }, NOW));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the stored record is private to the module
+  const c = (globalThis as any).__aeContractsV1.get(tenantState(SCHOOL, NOW)).contracts.find((x: { id: string }) => x.id === jules);
+  const verified = () => detail(jules).contract.seal!.verified;
+  const { signature } = c.signers.find((x: { role: string }) => x.role === "eleve");
+  for (const [record, key, value] of [
+    [c, "durationMonths", 24],
+    [c, "specialConditions", "Autre condition"],
+    [c.unitPrices[0], "priceTtc", 1],
+    [c.payment.instalments[0], "amount", 1],
+    [c.frozen.signerNames.eleve, "name", "Autre Personne"],
+    [signature, "signedAt", "2026-01-01T00:00:00.000Z"],
+    [signature, "drawing", { format: "strokes", strokes: [[[0, 0], [1, 1]]] }],
+  ]) {
+    const kept = record[key];
+    record[key] = value;
+    assert.equal(verified(), false, key);
+    record[key] = kept;
+    assert.equal(verified(), true, key);
+  }
 });
 
 test("remise du gérant : une ligne datée de l'article 3, que suivent le total, l'échéancier et la formule", () => {
@@ -134,9 +161,9 @@ test("remise du gérant : une ligne datée de l'article 3, que suivent le total,
     assert.deepEqual(discount, { kind, by: "Claire Dupont", at: NOW.toISOString() });
   }
   // Saving the office's lines keeps it; without a file fee there is nothing left to give back.
-  const { formula, unitPrices, cancellationRule } = contract();
+  const { formula, unitPrices } = contract();
   const lines = formula!.lines.filter((l) => l.unit !== "remise").map(({ label, quantity, unit, unitPriceHt, vatRate, driving }) => ({ label, quantity, unit, unitPriceHt, vatRate, driving }));
-  const save = (kept: typeof lines, prices = unitPrices) => contracts.writeSaveContractFormula(SCHOOL, gerant, jules, { lines: kept, unitPrices: prices, cancellationRule }, NOW);
+  const save = (kept: typeof lines, prices = unitPrices) => contracts.writeSaveContractFormula(SCHOOL, gerant, jules, { lines: kept, unitPrices: prices }, NOW);
   ok(save(lines));
   assert.equal(contract().formula!.totals.totalTtc, full - 5000);
   assert.equal(code(save([...lines, { ...lines[0], unit: "remise", unitPriceHt: -100 }])), "invalide");
@@ -176,4 +203,17 @@ test("aperçu : un brouillon montre ce qui manque, un contrat figé n'en parle j
   assert.deepEqual(camille.article2.boxes[0].lines, [TO_COMPLETE]);
   assert.match(camille.article5.validity.text, /Mode de conclusion : À compléter/);
   assert.ok(!text(contractOf("s-mehdi")).includes(TO_COMPLETE));
+});
+
+test("délai d'annulation : choisi à l'étape 4, imprimé à l'article 5.1 ; un délai ou un texte vide est refusé", () => {
+  const contract = () => detail(jules).contract;
+  const save = (cancellationRule: { noticeHours: number; text: string }) => contracts.writeSaveContractControl(SCHOOL, gerant, jules, { specialConditions: "", cancellationRule }, NOW);
+  ok(save({ noticeHours: 72, text: cancellationText(72) }));
+  assert.deepEqual(contract().cancellationRule, { noticeHours: 72, text: cancellationText(72) });
+  assert.match(JSON.stringify(buildContractDocument(contract(), NOW.toISOString())), /moins de 72 heures/);
+  for (const rule of [{ noticeHours: NaN, text: "x" }, { noticeHours: 169, text: "x" }, { noticeHours: 48, text: "  " }]) assert.equal(code(save(rule)), "invalide");
+  assert.equal(contract().cancellationRule.noticeHours, 72);
+  // Saving the step without it (the mode of conclusion alone) keeps it.
+  ok(contracts.writeSaveContractControl(SCHOOL, gerant, jules, { specialConditions: "" }, NOW));
+  assert.equal(contract().cancellationRule.noticeHours, 72);
 });

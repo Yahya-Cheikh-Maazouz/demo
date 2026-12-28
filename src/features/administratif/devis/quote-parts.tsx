@@ -5,7 +5,7 @@ import { BadgeCheck, CircleX, FilePenLine, Fingerprint, ShieldAlert } from "luci
 import { SignatureDrawing } from "@/features/contrats/signature/signature-drawing";
 import { toEuros } from "@/lib/billing-amounts";
 import { CONTRACT_PAYMENT_METHOD_LABELS, EVALUATION_SUPPORT_LABELS, SPLIT_LABELS } from "@/lib/contract-rules";
-import { formatCurrency, formatDate, formatDateShort, formatHours, formatTime } from "@/lib/format";
+import { formatCurrency, formatDate, formatDateShort, formatHours, formatTime, formatUtc } from "@/lib/format";
 import { isDay, QUOTE_FUNDING_LABELS, QUOTE_SIGNER_LABELS } from "@/lib/quote-rules";
 import type { ClientBillingDocument, QuoteDetails, QuoteSignature } from "@/lib/types";
 
@@ -32,6 +32,11 @@ export function QuoteTraining({ doc, quote, titleId }: { doc: ClientBillingDocum
       <p>
         Financement : <span className="font-semibold text-ink">{funding}</span>
       </p>
+      {quote.company && (
+        <p>
+          {[quote.company.siret && `SIRET ${quote.company.siret}`, quote.company.address, quote.company.contact && `représentée par ${quote.company.contact}`].filter(Boolean).join(", ")}
+        </p>
+      )}
       {quote.companion && (
         <p>
           Accompagnateur : <span className="font-semibold text-ink">{quote.companion}</span>
@@ -126,7 +131,7 @@ export function QuoteAcceptance({ doc, titleId }: { doc: ClientBillingDocument; 
           <p className="flex items-start gap-1.5">
             {seal.verified ? <Fingerprint className="mt-px size-3.5 shrink-0" aria-hidden /> : <ShieldAlert className="mt-px size-3.5 shrink-0" aria-hidden />}
             <span>
-              Scellé le {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)} (Paris), {seal.sealedAt.slice(0, 19).replace("T", " ")} UTC.{" "}
+              Scellé le {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)} (Paris), {formatUtc(seal.sealedAt)}.{" "}
               {seal.verified ? "Le contenu est identique à celui qui a été signé." : "Le contenu ne correspond plus à celui qui a été signé."}
             </span>
           </p>

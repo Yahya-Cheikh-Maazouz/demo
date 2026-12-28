@@ -4,7 +4,6 @@
 // The drawing never leaves this page before « Signer », and is kept if the server refuses it.
 
 import { CircleCheck, CircleX, Clock, PenLine } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -17,11 +16,9 @@ import { QUOTE_ON_SITE_ACKNOWLEDGEMENT, QUOTE_SIGNER_LABELS } from "@/lib/quote-
 import type { QuoteSigner, QuoteSignerRole } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { ConfirmDialog } from "./document-actions";
-import { staffDocumentHref } from "./meta";
 import { signQuoteOnSiteAction } from "./quote-actions";
 
 export function QuoteOnSite({ number, version, signers }: { number: string; version: number; signers: QuoteSigner[] }) {
-  const router = useRouter();
   const [state, formAction] = useActionState(signQuoteOnSiteAction, INITIAL_OPERATION_STATE);
   const [chosen, setChosen] = useState<QuoteSignerRole | null>(null);
   const [refusing, setRefusing] = useState(false);
@@ -69,7 +66,8 @@ export function QuoteOnSite({ number, version, signers }: { number: string; vers
       <Button variant="danger-ghost" onClick={() => setRefusing(true)} icon={<CircleX className="size-4" aria-hidden />}>
         Le client refuse le devis…
       </Button>
-      {refusing && <ConfirmDialog kind="refuser" number={number} onClose={() => setRefusing(false)} onDone={() => router.push(staffDocumentHref(number))} />}
+      {/* Once refused, the page itself goes back to the quote. */}
+      {refusing && <ConfirmDialog kind="refuser" number={number} onClose={() => setRefusing(false)} onDone={() => setRefusing(false)} />}
     </section>
   );
 }
