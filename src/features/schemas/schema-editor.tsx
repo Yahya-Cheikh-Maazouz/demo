@@ -15,7 +15,7 @@
 // a SCHEMA_SAVE operation).
 
 import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, CircleAlert, Eraser, Save, Trash2, Undo2 } from "lucide-react";
+import { Check, CircleAlert, Eraser, Save, Shapes, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -80,16 +80,17 @@ export function SchemaEditor({
 }: SchemaEditorProps) {
   const uid = useId();
   const [tool, setTool] = useState<EditorTool>("eleve");
+  const [choosing, setChoosing] = useState(false);
   const [history, setHistory] = useState<Snapshot[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const liveRef = useRef<SVGPolylineElement>(null);
   const drawing = useRef<{ pointerId: number; tool: SchemaTool; points: Point[]; rect: DOMRect } | null>(null);
   const erasing = useRef<{ pointerId: number; before: SchemaStroke[]; strokes: SchemaStroke[]; rect: DOMRect } | null>(null);
 
   const ids = {
-    templates: `${uid}-fonds`,
     tools: `${uid}-outils`,
     help: `${uid}-aide`,
     title: `${uid}-titre`,
@@ -248,34 +249,51 @@ export function SchemaEditor({
 
   return (
     <div className={cn("space-y-4", className)}>
-      <fieldset>
-        <legend id={ids.templates} className="text-sm font-semibold text-ink">
-          Fond du schéma
-        </legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {SCHEMA_TEMPLATES.map((template) => {
-            const checked = template.id === value.templateId;
-            return (
-              <label
-                key={template.id}
-                title={template.description}
-                className={cn(chip, checked ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface text-ink hover:bg-subtle")}
-              >
-                <input
-                  type="radio"
-                  name={`${uid}-fond`}
-                  value={template.id}
-                  checked={checked}
-                  onChange={() => chooseTemplate(template.id)}
-                  className="sr-only"
-                />
-                {checked && <Check className="size-4 shrink-0" aria-hidden />}
-                {template.label}
-              </label>
-            );
-          })}
+      <div>
+        <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
+          <svg viewBox={SCHEMA_VIEWBOX} aria-hidden="true" className="aspect-[8/5] w-20 shrink-0 rounded-lg border border-line bg-subtle">
+            <SchemaBackground templateId={value.templateId} />
+          </svg>
+          <p className="min-w-0 flex-1 text-sm text-ink-muted">
+            <span className="block font-semibold text-ink">{templateLabel}</span>
+            {SCHEMA_TEMPLATES.find((t) => t.id === value.templateId)?.description}
+          </p>
+          <Button variant="secondary" ref={toggleRef} className="shrink-0 scroll-mt-24 max-sm:w-full" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>
+            <Shapes className="size-4" aria-hidden />
+            {choosing ? "Fermer" : "Changer de fond"}
+          </Button>
         </div>
-      </fieldset>
+        {choosing && (
+          <ul aria-label="Fonds de schéma" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {SCHEMA_TEMPLATES.map((template) => {
+              const checked = template.id === value.templateId;
+              return (
+                <li key={template.id}>
+                  <button
+                    type="button"
+                    aria-pressed={checked}
+                    onClick={() => {
+                      chooseTemplate(template.id);
+                      setChoosing(false);
+                      // The grid closes under the finger: back to its button, just above the drawing.
+                      toggleRef.current?.focus();
+                    }}
+                    className={cn(
+                      "flex h-full w-full cursor-pointer flex-col rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+                      checked ? "border-brand bg-brand-soft/60" : "border-line-strong bg-surface hover:bg-subtle",
+                    )}
+                  >
+                    <svg viewBox={SCHEMA_VIEWBOX} aria-hidden="true" className="aspect-[8/5] w-full rounded-lg border border-line bg-subtle">
+                      <SchemaBackground templateId={template.id} />
+                    </svg>
+                    <span className="mt-1.5 block text-[13px] font-bold text-ink">{template.label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-subtle/60 p-3 sm:flex-row sm:items-center sm:justify-between">
         <fieldset className="min-w-0">

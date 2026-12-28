@@ -139,7 +139,7 @@ export function SchoolList({
         </Card>
       ) : (
         <>
-          <div className="hidden overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-card md:block">
+          <div className="hidden overflow-hidden rounded-3xl border border-line/80 bg-surface shadow-card lg:block">
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Auto-écoles de la plateforme</caption>
               <thead className="border-b border-line bg-subtle text-xs font-semibold tracking-wide text-ink-muted uppercase">
@@ -192,7 +192,7 @@ export function SchoolList({
             </table>
           </div>
 
-          <ul className="space-y-3 md:hidden">
+          <ul className="space-y-3 lg:hidden">
             {visible.map((school) => (
               <li key={school.slug}>
                 <Link

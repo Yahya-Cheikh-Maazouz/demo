@@ -262,7 +262,7 @@ export function readSchoolDetail(slug: string, now: Date): Omit<PlatformSchoolDe
 
 /** Whole platform journal, newest first. */
 export function readJournal(limit: number): PlatformAuditEntry[] {
-  return journal.entries.slice(0, limit);
+  return [...journal.entries].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 export function readPlans(): PlatformPlan[] {

@@ -63,7 +63,7 @@ function Signature({ who, signature, drawing }: { who: string; signature: Lesson
 function ReportPdf({ report: { sheet, signatures, school }, schoolName, brand, logo }: { report: LessonReportDocument; schoolName: string; brand: string; logo: Picture | null }) {
   const colors: Record<string, string> = {
     subtle: "#eef3f2", line: LINE, "line-strong": STRONG, surface: "#ffffff", ink: INK, "ink-subtle": SUBTLE, "ink-muted": MUTED,
-    brand, "brand-soft": softOf(brand), info: INFO, success: SUCCESS, danger: DANGER, warning: WARNING,
+    brand, "brand-soft": softOf(brand), info: INFO, success: SUCCESS, danger: DANGER, warning: WARNING, gold: "#c9a227",
   };
   const when = `${formatDate(sheet.start)}, de ${formatTime(sheet.start)} à ${formatTime(sheet.end)}`;
   return (

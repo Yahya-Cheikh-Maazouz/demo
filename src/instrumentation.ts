@@ -3,5 +3,7 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { keepDemoState } = await import("./lib/mock/persist");
     keepDemoState();
+    const { fillDemo } = await import("./lib/mock/demo-fill");
+    fillDemo(new Date());
   }
 }

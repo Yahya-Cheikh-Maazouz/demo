@@ -31,8 +31,9 @@ export const PINNED_ACTIONS =
  * Actions of any other dialog, its last element: they stay in sight when the content scrolls. The
  * scroller itself must have no bottom padding: `sticky` would lift the bar by it, over the last line.
  */
+// The shadow covers the half pixel left under the bar when the window is centred: the content showed through.
 export const DIALOG_ACTIONS =
-  "sticky bottom-0 z-10 mt-1 flex gap-2 bg-surface pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]";
+  "sticky bottom-0 z-10 mt-1 flex gap-2 bg-surface pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_1px_0_var(--color-surface)]";
 
 /**
  * Modal built on the native <dialog>: focus trap, Escape and inert background come for free.

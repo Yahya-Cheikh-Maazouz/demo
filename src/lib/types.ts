@@ -3512,7 +3512,24 @@ export type ObservationInput = {
 };
 
 /** Backgrounds of the pedagogical schemas (labels: SCHEMA_TEMPLATES; drawings: src/features/schemas). */
-export type SchemaTemplateId = "giratoire-2-voies" | "carrefour-feux" | "insertion-voie-rapide" | "rangement-bataille-creneau";
+export type SchemaTemplateId =
+  | "giratoire-2-voies"
+  | "carrefour-feux"
+  | "insertion-voie-rapide"
+  | "rangement-bataille-creneau"
+  | "priorite-droite"
+  | "stop"
+  | "cedez-passage"
+  | "tourne-gauche"
+  | "passage-pieton"
+  | "sas-velo"
+  | "passage-niveau"
+  | "zone-30"
+  | "depassement"
+  | "sortie-voie-rapide"
+  | "corridor-securite"
+  | "rangement-epi"
+  | "demi-tour";
 
 /** « Trajectoire élève » (info), « Trajectoire conseillée » (success), « Point de vigilance » (danger). */
 export type SchemaTool = "eleve" | "conseillee" | "vigilance";

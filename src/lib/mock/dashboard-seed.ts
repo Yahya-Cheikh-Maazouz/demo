@@ -48,7 +48,7 @@ const LESSON_HOURS = [10, 14, 16, 8, 18];
  * First free slot (every rule of the engine checked) among `days` (offsets from today) and
  * `hours`, before now; null when none. Archived students are allowed (a former student's exam).
  */
-function placePast(
+export function placePast(
   t: TenantState,
   now: Date,
   spec: { id: string; studentId: string; instructorId: string; type: "conduite" | "examen"; hours: number; days: number[]; starts: number[] },

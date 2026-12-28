@@ -183,6 +183,19 @@ export const SCHEMA_TEMPLATES: ReadonlyArray<{ id: SchemaTemplateId; label: stri
     label: "Rangement bataille / créneau",
     description: "Rue avec places en créneau et parking en bataille.",
   },
+  { id: "priorite-droite", label: "Priorité à droite", description: "Sans autre signalisation, céder le passage au véhicule qui vient de la droite (art. R415-5)." },
+  { id: "stop", label: "Stop", description: "Marquer l'arrêt à la limite de la chaussée abordée, puis céder le passage (art. R415-6)." },
+  { id: "cedez-passage", label: "Cédez le passage", description: "Céder le passage aux véhicules de l'autre route, s'arrêter si nécessaire (art. R415-7)." },
+  { id: "tourne-gauche", label: "Tourne-à-gauche", description: "Voie du milieu pour tourner à gauche, céder le passage à ceux qui viennent en face (art. R415-4)." },
+  { id: "passage-pieton", label: "Passage piéton", description: "Céder le passage au piéton engagé ou qui manifeste l'intention de traverser (art. R415-11)." },
+  { id: "sas-velo", label: "Sas vélo", description: "Au feu rouge, s'arrêter à la première ligne : l'espace suivant est réservé aux cyclistes (art. R415-2)." },
+  { id: "passage-niveau", label: "Passage à niveau", description: "S'arrêter au feu rouge et ne s'engager que si la voie peut être dégagée (art. R422-3)." },
+  { id: "zone-30", label: "Zone 30", description: "Rue à sens unique où les cyclistes circulent dans les deux sens (art. R412-28-1)." },
+  { id: "depassement", label: "Dépassement", description: "Dépasser un cycliste à 1,50 m hors agglomération, 1 m en ville, et se rabattre avant la ligne continue (art. R414-4)." },
+  { id: "sortie-voie-rapide", label: "Sortie voie rapide", description: "Voie de décélération : se déporter dès le début, ralentir une fois sur la voie." },
+  { id: "corridor-securite", label: "Corridor de sécurité", description: "Véhicule arrêté, feux de détresse allumés : ralentir et changer de voie (art. R412-11-1)." },
+  { id: "rangement-epi", label: "Rangement en épi", description: "Places en épi le long d'une rue à double sens." },
+  { id: "demi-tour", label: "Demi-tour et marche arrière", description: "Marche arrière dans une rue à droite pour repartir en sens inverse." },
 ];
 
 export function isSchemaTemplateId(value: unknown): value is SchemaTemplateId {

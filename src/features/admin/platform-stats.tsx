@@ -43,7 +43,7 @@ export function PlatformStats({ overview }: { overview: PlatformOverview }) {
           {plural(schools.length, "auto-école", "auto-écoles")} par statut
         </dt>
         <dd className="mt-3">
-          <ul className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3 sm:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3 sm:grid-cols-[repeat(5,auto)]">
             {SUBSCRIPTION_STATUSES.map((status) => {
               const meta = SUBSCRIPTION_STATUS_META[status];
               return (

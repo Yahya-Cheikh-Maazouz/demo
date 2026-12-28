@@ -1549,7 +1549,7 @@ function arc(cx: number, cy: number, r: number, fromDeg: number, toDeg: number, 
 const ring = (x: number, y: number, r = 9) => arc(x, y, r, 0, 360, 12);
 
 /** Strokes of the demo schemas, by template (French giratoires turn counter-clockwise). */
-const SEED_STROKES: Record<SchemaTemplateId, SchemaStroke[]> = {
+export const SEED_STROKES: Record<SchemaTemplateId, SchemaStroke[]> = {
   "giratoire-2-voies": [
     { tool: "eleve", points: [...path([[214, 250], [214, 200]]), ...arc(200, 125, 68, 78, -172), ...path([[60, 112], [0, 111]])] },
     { tool: "conseillee", points: [...path([[214, 250], [214, 200]]), ...arc(200, 125, 48, 70, -140), ...arc(200, 125, 62, -150, -172, 3), ...path([[70, 111], [0, 111]])] },
@@ -1569,6 +1569,71 @@ const SEED_STROKES: Record<SchemaTemplateId, SchemaStroke[]> = {
     { tool: "eleve", points: path([[330, 115], [280, 112], [245, 100], [222, 82], [205, 70], [186, 70]]) },
     { tool: "conseillee", points: path([[330, 112], [290, 110], [255, 104], [232, 92], [214, 82], [195, 77], [174, 76]]) },
     { tool: "vigilance", points: ring(210, 64, 8) },
+  ],
+  "priorite-droite": [
+    { tool: "eleve", points: path([[210, 250], [210, 170], [210, 100], [210, 0]]) },
+    { tool: "conseillee", points: path([[220, 250], [220, 200], [220, 164]]) },
+    { tool: "vigilance", points: ring(252, 110) },
+  ],
+  stop: [
+    { tool: "eleve", points: path([[210, 250], [210, 170], [208, 140], [194, 118], [160, 111], [0, 110]]) },
+    { tool: "conseillee", points: path([[220, 250], [220, 200], [220, 166]]) },
+    { tool: "vigilance", points: ring(130, 140) },
+  ],
+  "cedez-passage": [
+    { tool: "eleve", points: path([[208, 250], [208, 175], [216, 140], [246, 121], [300, 128], [400, 137]]) },
+    { tool: "conseillee", points: path([[220, 250], [220, 185], [223, 164], [236, 149], [262, 142], [400, 142]]) },
+    { tool: "vigilance", points: ring(132, 140) },
+  ],
+  "tourne-gauche": [
+    { tool: "eleve", points: path([[0, 158], [90, 157], [146, 150], [176, 120], [186, 84], [188, 0]]) },
+    { tool: "conseillee", points: path([[0, 153], [44, 152], [84, 136], [120, 126], [172, 124], [198, 114], [212, 94], [215, 66], [215, 0]]) },
+    { tool: "vigilance", points: ring(246, 95) },
+  ],
+  "passage-pieton": [
+    { tool: "eleve", points: path([[0, 136], [150, 136], [290, 136], [400, 136]]) },
+    { tool: "conseillee", points: path([[0, 146], [80, 146], [152, 146]]) },
+    { tool: "vigilance", points: ring(198, 84, 11) },
+  ],
+  "sas-velo": [
+    { tool: "eleve", points: path([[232, 250], [232, 200], [232, 138]]) },
+    { tool: "conseillee", points: path([[218, 250], [218, 210], [218, 178]]) },
+    { tool: "vigilance", points: ring(260, 200, 13) },
+  ],
+  "passage-niveau": [
+    { tool: "eleve", points: path([[0, 136], [110, 136], [200, 136], [240, 136]]) },
+    { tool: "conseillee", points: path([[0, 146], [70, 146], [132, 146]]) },
+    { tool: "vigilance", points: ring(200, 140, 13) },
+  ],
+  "zone-30": [
+    { tool: "eleve", points: path([[0, 128], [110, 118], [190, 116], [280, 126], [400, 130]]) },
+    { tool: "conseillee", points: path([[0, 136], [150, 135], [262, 135]]) },
+    { tool: "vigilance", points: ring(315, 168) },
+  ],
+  depassement: [
+    { tool: "eleve", points: path([[0, 143], [44, 140], [78, 131], [118, 131], [190, 140], [270, 144], [400, 144]]) },
+    { tool: "conseillee", points: path([[0, 141], [28, 135], [56, 116], [122, 113], [166, 122], [208, 138], [400, 141]]) },
+    { tool: "vigilance", points: ring(262, 125) },
+  ],
+  "sortie-voie-rapide": [
+    { tool: "eleve", points: path([[0, 126], [130, 126], [236, 138], [272, 162], [320, 190], [400, 236]]) },
+    { tool: "conseillee", points: path([[0, 134], [48, 138], [90, 160], [140, 165], [246, 165], [290, 180], [400, 232]]) },
+    { tool: "vigilance", points: ring(80, 142) },
+  ],
+  "corridor-securite": [
+    { tool: "eleve", points: path([[0, 118], [200, 118], [400, 118]]) },
+    { tool: "conseillee", points: path([[0, 110], [150, 108], [186, 96], [214, 81], [330, 78], [400, 78]]) },
+    { tool: "vigilance", points: ring(146, 78) },
+  ],
+  "rangement-epi": [
+    { tool: "eleve", points: path([[0, 118], [96, 118], [138, 122], [158, 142], [178, 176]]) },
+    { tool: "conseillee", points: path([[0, 106], [106, 105], [138, 112], [158, 138], [176, 168]]) },
+    { tool: "vigilance", points: ring(192, 138) },
+  ],
+  "demi-tour": [
+    { tool: "eleve", points: path([[0, 132], [150, 132], [280, 134], [240, 138], [206, 152], [190, 184], [186, 226]]) },
+    { tool: "conseillee", points: path([[0, 140], [170, 140], [286, 141], [248, 143], [224, 158], [216, 186], [215, 230]]) },
+    { tool: "vigilance", points: ring(158, 206, 11) },
   ],
 };
 
@@ -1661,7 +1726,7 @@ function seedFingerprint(closing: Parameters<typeof closingFingerprintText>[0]):
 }
 
 /** A signature drawn on the tablet, as strokes (seed only). */
-const SEED_SIGNATURE: FieldSignature = {
+export const SEED_SIGNATURE: FieldSignature = {
   format: "strokes",
   strokes: [path([[20, 160], [60, 120], [80, 150], [110, 110], [140, 150], [180, 120], [220, 140]]), path([[230, 100], [240, 170]])],
 };
@@ -1690,7 +1755,7 @@ function lessonBefore(t: TenantState, instructorId: string, studentId: string, a
 const SEED_HOURS = [10, 14, 16, 9, 15, 17, 8, 11];
 
 /** Creates a lesson with the planning's rules at the first free candidate time; null when none. */
-function seedLesson(
+export function seedLesson(
   t: TenantState,
   input: { studentId: string; instructorId: string; type: LessonType; hours: number },
   days: number[],
