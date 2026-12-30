@@ -30,7 +30,7 @@ async function Finance({ searchParams }: { searchParams: Search }) {
     <div className="space-y-4">
       <AccountingTitle title="Finances" description={`Douze mois glissants · ${user.cabinet ? `${user.cabinet} · ` : ""}montants calculés depuis les pièces et règlements disponibles`} scope={data.scope} office={data.scope.selectedOffice} />
       {data.scope.noAssignment ? <NoAssignmentNotice /> : <>{data.scope.invalidSelection && <InvalidOfficeNotice />}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-gradient-to-r from-[#e7f5ef] to-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-gradient-to-r from-[#e7f5ef] to-white p-3 shadow-card">
           <div><p className="text-xs font-bold uppercase tracking-wide text-ink-muted">Présentation des factures</p><p className="text-sm text-ink-muted">Les encaissements sont affichés TTC, selon les règlements confirmés.</p></div>
           <div className="flex flex-wrap items-center gap-2"><div className="flex rounded-xl border border-line bg-surface p-1 text-sm font-semibold"><Link href={href("ht")} aria-current={basis === "ht" ? "true" : undefined} className={`rounded-lg px-3 py-1.5 ${basis === "ht" ? "bg-brand text-on-brand" : "text-ink-muted"}`}>HT</Link><Link href={href("ttc")} aria-current={basis === "ttc" ? "true" : undefined} className={`rounded-lg px-3 py-1.5 ${basis === "ttc" ? "bg-brand text-on-brand" : "text-ink-muted"}`}>TTC</Link></div><ExportControl enabled={can(user, "comptabilite.exporter") && !data.scope.invalidSelection} href={`/gestion/comptabilite/rapports?${reportQuery}`} /></div>
         </div>

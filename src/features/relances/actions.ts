@@ -8,8 +8,9 @@ import * as dossier from "@/lib/api/dossier";
 import { setStudentArchived } from "@/lib/api/gestion";
 import * as relances from "@/lib/api/relances";
 import type { PieceRequestInput } from "@/lib/mock/relances";
+import type { PaperEvaluationInput } from "@/lib/paper-evaluation";
 import type { AntsStatus, ConditionalPieceId, StudentDossier, StudentSituation } from "@/lib/student-dossier";
-import type { ReminderRules } from "@/lib/student-reminders";
+import { reminderDelays, type ReminderRules } from "@/lib/student-reminders";
 import type { ActionResult, DocumentStatus } from "@/lib/types";
 import { answer } from "./answer";
 
@@ -48,16 +49,19 @@ export async function preparationAction(target: { caseId: string } | { studentId
   return answer(async () => {
     const found = "caseId" in target ? await relances.getPreparation(String(target.caseId)) : await relances.getForcedPreparation(String(target.studentId), target.piecesOnly === true);
     if (!found.ok) return found;
+    const { preparation } = found.data;
     const { mailAddress, directSend } = await relances.getReminderRules();
-    return { ok: true as const, data: { preparation: found.data.preparation, mailAddress, directSend } };
+    // The table of the documents asked for, as in « Dossier ».
+    const file = preparation.pieces.length > 0 ? await dossier.getStudentDossier(preparation.studentId) : null;
+    return { ok: true as const, data: { preparation, dossier: file, mailAddress, directSend } };
   }, false);
 }
 
 // ---------------------------------------------------------------------------
 // Queue
 
-export async function saveDraftAction(caseId: string, input: { subject: string; body: string; opened: boolean }) {
-  return answer(() => relances.saveReminderDraft(caseId, { subject: String(input.subject), body: String(input.body), opened: input.opened === true }));
+export async function saveDraftAction(caseId: string, input: { subject: string; body: string; opened: boolean; deposit?: string | null }) {
+  return answer(() => relances.saveReminderDraft(caseId, { subject: String(input.subject), body: String(input.body), opened: input.opened === true, deposit: input.deposit ? String(input.deposit) : null }));
 }
 export async function confirmSentAction(studentId: string, draftId: string) {
   return answer(() => relances.confirmReminderSent(studentId, draftId));
@@ -65,8 +69,8 @@ export async function confirmSentAction(studentId: string, draftId: string) {
 export async function notSentAction(studentId: string, draftId: string, error: string | null) {
   return answer(() => relances.reportReminderNotSent(studentId, draftId, error === null ? null : String(error)));
 }
-export async function sendDirectAction(caseId: string, input: { subject: string; body: string }) {
-  return answer(() => relances.sendReminder(caseId, { subject: String(input.subject), body: String(input.body) }));
+export async function sendDirectAction(caseId: string, input: { subject: string; body: string; deposit?: string | null }) {
+  return answer(() => relances.sendReminder(caseId, { subject: String(input.subject), body: String(input.body), deposit: input.deposit ? String(input.deposit) : null }));
 }
 export async function postponeAction(caseId: string) {
   return answer(() => relances.postponeReminder(caseId));
@@ -124,14 +128,22 @@ export async function situationAction(studentId: string, key: keyof StudentSitua
 export async function birthDateAction(studentId: string, birthDate: string) {
   return answer(() => dossier.saveBirthDate(studentId, String(birthDate)));
 }
+export async function paperEvaluationAction(studentId: string, input: PaperEvaluationInput, refreshed = true) {
+  const text = (key: Exclude<keyof PaperEvaluationInput, "confirmed">) => String(input[key] ?? "");
+  return answer(() => dossier.savePaperEvaluation(studentId, { date: text("date"), hours: text("hours"), evaluator: text("evaluator"), role: text("role"), support: text("support"), confirmed: input.confirmed === true }), refreshed);
+}
 export async function activateLivretAction(studentId: string) {
   return answer(() => dossier.activateLivret(studentId));
 }
 export async function requestPiecesAction(studentId: string, input: PieceRequestInput) {
   return answer(() => relances.requestPieces(studentId, {
     requestId: String(input.requestId), channel: input.channel, pieces: Array.isArray(input.pieces) ? input.pieces.map(String) : [],
-    subject: String(input.subject), message: String(input.message), portal: input.portal === true, remind: input.remind === true,
+    subject: String(input.subject), message: String(input.message), remindIn: reminderDelays.find((days) => days === input.remindIn) ?? null,
+    deposit: input.deposit === null ? null : String(input.deposit),
   }));
+}
+export async function revokeDepositAction(studentId: string, requestId: string) {
+  return answer(() => relances.revokeDeposit(studentId, requestId));
 }
 export async function validateDossierAction(studentId: string) {
   return answer(() => dossier.validateDossier(studentId));

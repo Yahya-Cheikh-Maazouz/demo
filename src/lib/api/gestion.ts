@@ -1281,6 +1281,16 @@ export async function signQuoteOnSite(
   return administratif.writeSignQuoteOnSite(tenant, number, input, now);
 }
 
+/** « Envoyer pour signature »: the secret link of one signer. Codes of writeInviteQuoteSigner. */
+export async function inviteQuoteSigner(number: string, input: Parameters<typeof administratif.writeInviteQuoteSigner>[2]): Promise<ActionResult<{ email: string }>> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "administratif.gerer")) return forbidden("administratif.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeInviteQuoteSigner(tenant, number, input, now);
+}
+
 /** « Facture d'acompte »: the instalment it would ask for, or why none can be issued. Codes "introuvable", "deja_emise", "deja_regle", "contrat", "avenant". */
 export async function getDepositOffer(studentId: string): Promise<ActionResult<DepositOffer>> {
   const { tenant, now } = await readContext("administratif.gerer");

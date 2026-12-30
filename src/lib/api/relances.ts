@@ -11,8 +11,10 @@
 import * as relances from "@/lib/mock/relances";
 import * as store from "@/lib/mock/store";
 import { can } from "@/lib/permissions";
+import { requestMailHtml } from "@/lib/request-mail";
 import type { ManualReminderDraft, ReminderPreparation, ReminderReply, ReminderRules, RemindersDay, ReminderSimulation, StudentFollowUp } from "@/lib/student-reminders";
 import type { ActionResult } from "@/lib/types";
+import { getStudentDossier } from "./dossier";
 import { context, forbidden, ID, INVALID, readContext, write } from "./staff";
 
 /** « Relancer pour les pièces manquantes »: this reason only. */
@@ -96,7 +98,7 @@ export async function saveMailAddress(address: string): Promise<ActionResult> {
 // Queue
 
 /** Saves the reviewed message; `opened`: it is about to open in the school's mail software. */
-export async function saveReminderDraft(caseId: string, input: { subject: string; body: string; opened: boolean }): Promise<ActionResult<{ draftId: string; to: string[] }>> {
+export async function saveReminderDraft(caseId: string, input: { subject: string; body: string; opened: boolean; deposit?: string | null }): Promise<ActionResult<{ draftId: string; to: string[] }>> {
   return write("eleves.gerer", [caseId], ({ tenant, actor, now }) => relances.writeDraft(tenant, caseId, actor, input, now));
 }
 
@@ -105,14 +107,15 @@ export async function confirmReminderSent(studentId: string, draftId: string): P
 }
 
 export async function reportReminderNotSent(studentId: string, draftId: string, error: string | null): Promise<ActionResult> {
-  return write("eleves.gerer", [studentId, draftId], ({ tenant, now }) => relances.writeNotTransmitted(tenant, studentId, draftId, error?.slice(0, 300) ?? null, now));
+  return write("eleves.gerer", [studentId, draftId], ({ tenant, actor, now }) => relances.writeNotTransmitted(tenant, studentId, draftId, actor, error?.slice(0, 300) ?? null, now));
 }
 
 /**
- * Mail provider behind a small HTTP relay: POST { to, subject, body } with MAIL_RELAY_TOKEN as
- * bearer, any 2xx meaning accepted. Returns an error message, or null.
+ * Mail provider behind a small HTTP relay: POST { to, subject, body, html, replyTo } with
+ * MAIL_RELAY_TOKEN as bearer, any 2xx meaning accepted. `body` is the plain text, `html` the same
+ * message with its table when it asks for documents. Returns an error message, or null.
  */
-async function sendThroughRelay(message: { to: string[]; subject: string; body: string; replyTo: string | null }): Promise<string | null> {
+async function sendThroughRelay(message: { to: string[]; subject: string; body: string; html?: string; replyTo: string | null }): Promise<string | null> {
   try {
     const response = await fetch(process.env.MAIL_RELAY_URL!, {
       method: "POST",
@@ -126,18 +129,26 @@ async function sendThroughRelay(message: { to: string[]; subject: string; body: 
   }
 }
 
+/** The e-mail with the table of the documents it asks for; undefined when it asks for none. */
+async function mailHtmlOf(studentId: string, body: string, pieces: string[], now: Date): Promise<string | undefined> {
+  const dossier = pieces.length > 0 ? await getStudentDossier(studentId) : null;
+  return dossier ? requestMailHtml(body, dossier, pieces, now.toISOString()) : undefined;
+}
+
 /** « Envoyer », only when the direct sending is configured. A failure keeps the draft. */
-export async function sendReminder(caseId: string, input: { subject: string; body: string }): Promise<ActionResult> {
+export async function sendReminder(caseId: string, input: { subject: string; body: string; deposit?: string | null }): Promise<ActionResult> {
   return write("eleves.gerer", [caseId], async ({ tenant, actor, now }): Promise<ActionResult> => {
     if (!process.env.MAIL_RELAY_URL) return { ok: false, code: "non_connecte", error: "L'envoi direct n'est pas connecté." };
     const studentId = caseId.split(":")[0];
+    const found = relances.readPreparation(tenant, caseId, now);
+    const html = await mailHtmlOf(studentId, input.body, found.ok ? found.data.preparation.pieces : [], now);
     const saved = relances.writeDraft(tenant, caseId, actor, { ...input, opened: true }, now);
     if (!saved.ok) return saved;
     const { draftId, to } = saved.data;
     if (!relances.claimDirectSend(tenant, draftId, now)) return { ok: false, code: "en_cours", error: "Cet envoi est déjà en cours." };
-    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.body.trim(), replyTo: relances.readMailAddress(tenant, now) });
+    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.body.trim(), html, replyTo: relances.readMailAddress(tenant, now) });
     if (error) {
-      relances.writeNotTransmitted(tenant, studentId, draftId, error, new Date());
+      relances.writeNotTransmitted(tenant, studentId, draftId, actor, error, new Date());
       return { ok: false, code: "echec", error };
     }
     return relances.writeTransmitted(tenant, studentId, draftId, actor, new Date(), "Accepté par la messagerie");
@@ -176,22 +187,26 @@ export async function sendManualReminder(studentId: string, input: { message: st
   });
 }
 /**
- * « Envoyer la demande » (Dossier). An e-mail leaves at once when the direct sending is configured;
+ * « Préparer la demande » (Dossier). An e-mail leaves at once when the direct sending is configured;
  * otherwise, as for every SMS, the message is prepared and the person confirms once it is sent.
  */
-export async function requestPieces(studentId: string, input: relances.PieceRequestInput): Promise<ActionResult> {
-  return write("eleves.gerer", [studentId], async ({ tenant, actor, now }): Promise<ActionResult> => {
+export async function requestPieces(studentId: string, input: relances.PieceRequestInput): Promise<ActionResult<{ to: string[] }>> {
+  return write("eleves.gerer", [studentId], async ({ tenant, actor, now }): Promise<ActionResult<{ to: string[] }>> => {
     const saved = relances.writePieceRequest(tenant, studentId, actor, input, now);
     if (!saved.ok) return saved;
     const { entryId, created, to } = saved.data;
-    if (!created || input.channel !== "email" || !process.env.MAIL_RELAY_URL) return { ok: true };
-    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.message.trim(), replyTo: relances.readMailAddress(tenant, now) });
+    if (!created || input.channel !== "email" || !process.env.MAIL_RELAY_URL) return { ok: true, data: { to } };
+    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.message.trim(), html: await mailHtmlOf(studentId, input.message, input.pieces, now), replyTo: relances.readMailAddress(tenant, now) });
     if (error) {
-      relances.writeNotTransmitted(tenant, studentId, entryId, error, new Date());
+      relances.writeNotTransmitted(tenant, studentId, entryId, actor, error, new Date());
       return { ok: false, code: "echec", error };
     }
-    return relances.writeTransmitted(tenant, studentId, entryId, actor, new Date(), "Accepté par la messagerie");
+    const sent = relances.writeTransmitted(tenant, studentId, entryId, actor, new Date(), "Accepté par la messagerie");
+    return sent.ok ? { ok: true, data: { to } } : sent;
   });
+}
+export async function revokeDeposit(studentId: string, requestId: string): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId, requestId], ({ tenant, actor, now }) => relances.writeRevokeDeposit(tenant, studentId, requestId, actor, now));
 }
 export async function markReplyHandled(replyId: string): Promise<ActionResult> {
   return write("eleves.gerer", [replyId], ({ tenant, actor, now }) => relances.writeReplyHandled(tenant, replyId, actor, now));

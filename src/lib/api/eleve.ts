@@ -511,6 +511,15 @@ export async function signMyQuote(number: string, input: ContractRemoteSignature
   return administratif.writeSignQuote(tenant, userId, "eleve", number, input, now);
 }
 
+/** « Refuser le devis ». Codes "introuvable", "statut", "lien", "deja_signe", "non_requis", "invalide", "lecture_seule". */
+export async function refuseMyQuote(number: string, reason: string): Promise<ActionResult> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return administratif.writeRefuseQuote(tenant, userId, "eleve", number, reason, now);
+}
+
 // ---------------------------------------------------------------------------
 // Training contract (« contrat d'enseignement de la conduite »): read it once signed, or sign it
 // remotely when the school asked for it (drawing, « Lu et approuvé », SMS code — mock: 123456).

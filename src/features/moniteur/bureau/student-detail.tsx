@@ -97,8 +97,8 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
     <DetailPanel focus={focus} labelledBy={PANEL_TITLE_ID}>
       {back}
       <Card className="p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-[1_1_12rem]">
             <p className="eyebrow">Dossier pédagogique</p>
             <h2 id={PANEL_TITLE_ID} className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-ink">
               {name}

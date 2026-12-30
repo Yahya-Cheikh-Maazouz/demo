@@ -28,6 +28,7 @@ export const REGISTER_STATES = {
   signee: "À valider",
   a_envoyer: "Validée, à envoyer",
   envoyee: "Envoyée à l'élève",
+  papier: "Compte rendu papier",
 } as const;
 
 /** Search of /gestion/evaluations (`?q=&etat=&permis=`); empty strings: no filter. */
@@ -53,6 +54,9 @@ export const studentEvaluationHref = (studentId: string) => `/gestion/eleves/${e
 /** The school's grid (8 domains, « Valider et verrouiller ») of a student. */
 export const evaluationGridHref = (studentId: string) => `/gestion/evaluations/${encodeURIComponent(studentId)}/grille`;
 
+/** The same, opened from the quote that waits for it: a draft (`devis`), else the student's new quote. */
+export const evaluationForQuoteHref = (studentId: string, number: string | null) => `${evaluationGridHref(studentId)}?${number ? `devis=${number}` : "retour=devis"}`;
+
 // The staff shell (side bar, top bar, tab bar) is outside this route: hide it when printing,
 // only while this page is displayed. The sheet's own <header> is kept.
 export const SHEET_PRINT_CSS = `@media print{
@@ -62,16 +66,8 @@ body:has([data-evaluation-bilan]) :is(aside,header,nav):not([data-evaluation-bil
 body:has([data-evaluation-bilan]) main{max-width:none!important;padding:0!important}
 }`;
 
-/** Query value of the quote form opened by « Préparer le devis ». */
-export const QUOTE_FROM_EVALUATION = "evaluation";
-
-/**
- * « Préparer le devis »: the quote form with the student preselected. The page then asks the API
- * for the catalogue formula matching the signed sheet (getEvaluationQuoteSuggestion): nothing
- * about the formula travels in the URL.
- */
-export const quoteHref = (studentId: string) =>
-  `/gestion/administratif/devis-factures/nouveau?type=devis&eleve=${encodeURIComponent(studentId)}&depuis=${QUOTE_FROM_EVALUATION}`;
+/** « Préparer le devis »: the editor for this student. Their evaluation leads to the formula there: nothing about it travels in the URL. */
+export const quoteHref = (studentId: string) => `/gestion/administratif/devis-factures/nouveau?type=devis&eleve=${encodeURIComponent(studentId)}`;
 
 /** "0 point", "1 point", "2 points". */
 export const pointsLabel = (points: number) => `${points} ${points > 1 ? "points" : "point"}`;

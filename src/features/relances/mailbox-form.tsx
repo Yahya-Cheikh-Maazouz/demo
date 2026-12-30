@@ -6,6 +6,7 @@ import { useState } from "react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { saveMailAddressAction } from "./actions";
+import { MailboxSelect } from "./mailbox-choice";
 import { CompactButton, DialogFooter, ErrorNote, useRun } from "./ui";
 
 export function MailboxForm({ address, directSend, canEdit, onClose }: { address: string | null; directSend: boolean; canEdit: boolean; onClose?: () => void }) {
@@ -15,9 +16,14 @@ export function MailboxForm({ address, directSend, canEdit, onClose }: { address
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); setSaved(false); run(() => saveMailAddressAction(value), onClose ?? (() => setSaved(true))); }}>
       <p className={cn("rounded-lg px-3 py-2 text-[13px]", directSend ? "bg-success-soft text-brand" : "bg-info-soft text-ink-muted")}>
-        {directSend ? "Envoi direct connecté : chaque message part après votre clic sur « Envoyer »." : "Envoi direct non connecté : il demande une configuration technique du serveur. Gmail reste utilisable tout de suite."}
+        {directSend ? "Envoi direct connecté : chaque message part après votre clic sur « Envoyer »." : "Envoi direct non connecté : il demande une configuration technique du serveur. Votre messagerie reste utilisable tout de suite."}
       </p>
-      <label className="mt-3 block text-[13px] font-semibold text-ink">Adresse Gmail de l’école
+      <div className="mt-3 text-[13px]">
+        <span className="block font-semibold text-ink">Ma messagerie</span>
+        <MailboxSelect className="mt-1" />
+        <span className="mt-1 block text-ink-muted">Retenue sur cet ordinateur dès que vous la choisissez.</span>
+      </div>
+      <label className="mt-3 block text-[13px] font-semibold text-ink">Adresse e-mail de l’école <span className="font-normal text-ink-muted">(Gmail s’ouvre sur ce compte)</span>
         <input data-autofocus type="email" autoComplete="email" value={value} disabled={!canEdit} onChange={(e) => setValue(e.target.value)} placeholder="contact@votre-ecole.fr" className={cn(inputStyles, "mt-1 font-normal")} />
       </label>
       {!canEdit && <p className="mt-2 text-[13px] text-ink-muted">Seul le gérant peut modifier cette adresse.</p>}

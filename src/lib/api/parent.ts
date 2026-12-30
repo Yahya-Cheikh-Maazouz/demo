@@ -237,6 +237,17 @@ export async function signChildQuote(childId: string, number: string, input: Con
   return administratif.writeSignQuote(tenant, child.id, "representant_legal", number, input, now);
 }
 
+/** Refuses the child's quote as legal guardian. Codes as refuseMyQuote (eleve.ts). */
+export async function refuseChildQuote(childId: string, number: string, reason: string): Promise<ActionResult> {
+  const { userId, tenant, now } = await context();
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  const child = childId ? linkedChild(userId, childId, now) : null;
+  if (!child) return UNLINKED;
+  await settle();
+  return administratif.writeRefuseQuote(tenant, child.id, "representant_legal", number, reason, now);
+}
+
 // ---------------------------------------------------------------------------
 // The child's training contract: the parent reads it once signed and signs it remotely as legal
 // guardian when the school asked for it (drawing, « Lu et approuvé », SMS code — mock: 123456).

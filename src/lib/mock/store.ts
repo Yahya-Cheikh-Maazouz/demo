@@ -10,9 +10,9 @@
 
 import { CASH_LIMIT, CASH_LIMIT_ERROR } from "@/lib/billing-amounts";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
-import { allPieces, antsPieces, claimsOf, conditionalPieces, extraPieceApplies, pieceNeed, pieceOf, type StudentSituation } from "@/lib/student-dossier";
+import { allPieces, antsPieces, claimsOf, conditionalPieces, extraPieceApplies, pieceNeed, pieceOf, requestWording, type StudentSituation } from "@/lib/student-dossier";
 import { mergeAddress } from "@/lib/student-contact";
-import { isEffectiveContact } from "@/lib/student-reminders";
+import { isEffectiveContact, isPieceRequest } from "@/lib/student-reminders";
 import type {
   BookingDayState,
   BookingMonth,
@@ -117,7 +117,7 @@ import { licenceLabel, phaseOf, seedTrainingTracks, trackOf, welcomeGuardianAsAc
 // administratif.ts and school-identity.ts, which import it as well). Every module of the cycle
 // only calls the others from inside functions, never at module load, which ES modules allow.
 import { codeSessionConflicts, ensureCodeSessions } from "./code-sessions";
-import { readEvaluationStatus } from "./evaluation";
+import { readEvaluationStatus, readPaperEvaluation } from "./evaluation";
 // Training contracts (contracts.ts imports this file too): seeded with the school's state, read by
 // the student list and file.
 import { readStudentContractSummary, seedContracts } from "./contracts";
@@ -346,7 +346,7 @@ export function verifyTotp(userId: string, code: string): boolean {
 // ---------------------------------------------------------------------------
 // Tenant state
 
-/** Package of a student, frozen at enrolment: later changes of the offer do not affect them. */
+/** Package of a student, frozen when it is agreed: later changes of the offer do not affect them. */
 export type StudentPackage = { id: string; name: string; hours: number; price: number };
 
 export type StudentRecord = {
@@ -354,7 +354,8 @@ export type StudentRecord = {
   /** Private staff memos; never exposed through the student mailbox. */
   internalNotes?: import("@/lib/types").StudentInternalNote[];
   profile: StudentProfile;
-  package: StudentPackage;
+  /** Null from the enrolment until a formula is agreed, after the starting evaluation. */
+  package: StudentPackage | null;
   payments: Payment[];
   lowBalanceNotified?: boolean;
   installments: Installment[];
@@ -382,6 +383,8 @@ export type StudentRecord = {
   inactive?: { by: string; at: string };
   /** « Actif » chosen at the enrolment, before the file is complete. */
   markedActive?: boolean;
+  /** « Reporter un compte rendu papier »; read through readPaperEvaluation (evaluation.ts). */
+  paperEvaluation?: import("@/lib/paper-evaluation").PaperEvaluation;
   /** Profile photo: its bytes are kept with the files (student-files.ts). */
   photo?: { id: string; contentType: string };
   /** Administrative file (student-dossier.ts). `status`: as set by the office, ignored once the NEPH is known. */
@@ -525,19 +528,26 @@ function syncAllPieces(state: TenantState, now: Date): void {
   for (const s of state.students.values()) {
     if (first) {
       for (const d of [...s.requiredDocuments, ...(s.formerPieces ?? [])]) d.label = pieceOf(d.id)?.label ?? d.label;
-      datePieceRequests(s);
+      updateOldRequests(s);
     }
     if (!s.profile.archived) syncPieces(s, now);
   }
 }
 
-/**
- * Reminders sent before requests were followed document by document: what is still missing today was
- * in them. Written once on the entry itself, so a later pass finds it done.
- */
-function datePieceRequests(s: StudentRecord): void {
+/** Requests saved by an earlier version. Written once on the entry itself, so a later pass finds it done. */
+function updateOldRequests(s: StudentRecord): void {
   for (const e of s.journal ?? []) {
-    if (e.request || e.reason !== "pieces" || !isEffectiveContact(e)) continue;
+    const { request } = e;
+    if (request && isPieceRequest(e)) {
+      // A message only prepared was already called « réclamée ». One put in the student's space at once did reach them, whatever became of the SMS.
+      const wording = requestWording(request);
+      if (e.label === wording.label || (request.published && request.external === "non_transmis")) continue;
+      Object.assign(e, wording);
+      if (request.external === "a_confirmer") Object.assign(e, { delivery: "ouvert", channel: request.channel, request: { ...request, remindAt: null, ...(request.remindAt && { remindIn: 3 }) } });
+      continue;
+    }
+    // Sent before requests were followed document by document: what is still missing today was in them.
+    if (request || e.reason !== "pieces" || !isEffectiveContact(e)) continue;
     const pieces = s.requiredDocuments.filter((d) => (d.status === "manquant" || d.status === "refuse") && (d.requestedAt ?? "") <= e.date).map((d) => d.id);
     e.request = { pieces, channel: e.channel, external: "transmis", published: false, remindAt: null, legacy: true };
   }
@@ -1084,8 +1094,8 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
   if (f.scripted) {
     const d = (offset: number, hour = 10) => parisTime(now, offset, hour);
     seedPayment(t, s, d(-40), "Frais de dossier", t.settings.pricing.registrationFee, 0, "carte");
-    seedPayment(t, s, d(-40, 11), `${s.package.name} · 1ᵉʳ versement`, 600, 10, "carte");
-    seedPayment(t, s, d(-12), `${s.package.name} · 2ᵉ versement`, 300, 5, "klarna");
+    seedPayment(t, s, d(-40, 11), `${packageNameOf(s)} · 1ᵉʳ versement`, 600, 10, "carte");
+    seedPayment(t, s, d(-12), `${packageNameOf(s)} · 2ᵉ versement`, 300, 5, "klarna");
     // Hours bought online after the late cancellation: 20 h paid, 4 h of credit after reservations.
     const pack = t.settings.pricing.hourPacks.find((p) => p.id === "pack-5");
     seedPayment(t, s, d(-3, 19), pack?.label ?? "Pack 5 heures", pack?.price ?? 300, pack?.hours ?? 5, "carte");
@@ -1129,7 +1139,7 @@ function seedPayments(t: TenantState, f: StudentFixture, now: Date) {
     }
     const span = Math.max(1, Math.round((now.getTime() - enrolled.getTime()) / (24 * HOUR_MS)));
     const date = new Date(enrolled.getTime() + Math.round((span * index) / Math.max(chunks.length, 1)) * 24 * HOUR_MS + HOUR_MS);
-    seedPayment(t, s, date, `${s.package.name} · heures de conduite`, hours * hourlyRate, hours, index % 3 === 2 ? "klarna" : "carte");
+    seedPayment(t, s, date, `${packageNameOf(s)} · heures de conduite`, hours * hourlyRate, hours, index % 3 === 2 ? "klarna" : "carte");
   });
 
   // Booked lessons that the payments do not cover wait for a payment.
@@ -1410,7 +1420,8 @@ export function computeBalance(t: TenantState, studentId: string, now: Date): Ba
   const toCoverHours = Math.max(0, reservedHours - availableHours);
 
   let state: BalanceState = "ok";
-  if (availableHours < 0) state = "overdrawn";
+  if (!s?.package && paidHours === 0 && consumedHours === 0 && reservedHours === 0) state = "undetermined";
+  else if (availableHours < 0) state = "overdrawn";
   else if (afterReservationsHours < 0) state = "uncovered";
   else if (afterReservationsHours === 0) state = "exhausted";
   else if (afterReservationsHours <= lowThresholdHours) state = "low";
@@ -1459,6 +1470,9 @@ export function withHourBalanceChange(t: TenantState, studentId: string, now: Da
 // of a contract: hours × amount ÷ price, contract-rules.ts splitHours; an hour pack: its hours; the
 // registration fee: none), and paidHours is their sum. The bookable hours are paid − consumed −
 // reserved (Balance.afterReservationsHours): nothing is recomputed elsewhere.
+
+/** Named on a payment or an invoice; « Formation » until a package is agreed. */
+export const packageNameOf = (s: StudentRecord): string => s.package?.name ?? "Formation";
 
 export function remainingPackageAmount(s: StudentRecord, balance: Balance): number {
   return Math.max(0, balance.packagePrice - balance.paidAmount);
@@ -1525,7 +1539,7 @@ export function amountDueOf(s: StudentRecord, now: Date): { amount: number; olde
 
 /** « Solde non renseigné »: no package and nothing paid (a student created without a formula). */
 function balanceUnknown(s: StudentRecord, balance: Balance): boolean {
-  return s.package.hours === 0 && balance.paidHours === 0 && balance.consumedHours === 0 && balance.reservedHours === 0;
+  return !s.package?.hours && balance.paidHours === 0 && balance.consumedHours === 0 && balance.reservedHours === 0;
 }
 
 const hoursLeft = (hours: number) => `${formatDuration(hours)} ${hours > 1 ? "restantes" : "restante"}`;
@@ -2026,7 +2040,7 @@ function evaluationBlock(
   s: StudentRecord,
   now: Date,
 ): { code: Extract<BookingBlockCode, "evaluation_a_realiser" | "evaluation_a_signer" | "evaluation_en_attente">; message: string } | null {
-  if (!t.settings.rules.booking.requireValidatedEvaluation) return null;
+  if (!t.settings.rules.booking.requireValidatedEvaluation || readPaperEvaluation(t.slug, s.profile.id, now)) return null;
   const status = readEvaluationStatus(t.slug, s.profile.id, now);
   switch (status) {
     case "validee":
@@ -2634,7 +2648,7 @@ export function settleInstallment(
   now: Date,
   method: PaymentMethod,
   {
-    label = `${s.package.name} · ${installment.label}`,
+    label = `${packageNameOf(s)} · ${installment.label}`,
     amount = installment.amount,
     hours = shareOfHours(installment, amount),
   }: { label?: string; amount?: number; hours?: number } = {},
@@ -3351,11 +3365,10 @@ export const detailsOf = ({ emailSecondary = null, nationality = null, addressHi
 
 /**
  * Creates the student record of an already validated input (callers check rights, quota,
- * duplicates and fields first). Every required document starts as "manquant".
+ * duplicates and fields first). Every required document starts as "manquant"; no package, price or
+ * volume: they follow the starting evaluation.
  */
 export function insertStudent(t: TenantState, input: InsertStudentInput, now: Date, origin: { importId?: string } = {}): StudentRecord {
-  const offer = t.settings.pricing.packages.find((p) => p.id === input.packageId);
-  if (!offer) throw new Error(`Unknown package ${input.packageId}`);
   const referent = t.staff.instructors.find((i) => i.id === input.referentInstructorId) ?? t.staff.instructors[0];
   const id = nextId(t, "s");
   const record: StudentRecord = {
@@ -3388,7 +3401,8 @@ export function insertStudent(t: TenantState, input: InsertStudentInput, now: Da
       availabilities: input.availabilities,
       archived: false,
     },
-    package: { id: offer.id, name: offer.name, hours: offer.hours, price: offer.price },
+    package: null,
+    situation: input.lodged ? { lodged: true } : undefined,
     payments: [],
     installments: [],
     requiredDocuments: [],

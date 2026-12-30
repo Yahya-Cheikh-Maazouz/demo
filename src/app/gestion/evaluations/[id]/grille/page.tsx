@@ -25,7 +25,15 @@ const ID = /^[\w-]{1,64}$/;
 
 type Params = PageProps<"/gestion/evaluations/[id]/grille">["params"];
 
-async function GridContent({ params }: { params: Params }) {
+type Search = PageProps<"/gestion/evaluations/[id]/grille">["searchParams"];
+
+/** Opened from a quote that waits for the evaluation: the way back to it. */
+function quoteOf(id: string, { devis, retour }: Awaited<Search>): string | undefined {
+  if (typeof devis === "string" && DOCUMENT_NUMBER_PATTERN.test(devis)) return newQuoteHref({ devis });
+  return retour === "devis" ? newQuoteHref({ eleve: id }) : undefined;
+}
+
+async function GridContent({ params, searchParams }: { params: Params; searchParams: Search }) {
   const { id } = await params;
   const user = await getStaffUser();
   if (!can(user, "eleves.voir")) return <AccessDenied what="aux dossiers élèves" />;
@@ -39,7 +47,7 @@ async function GridContent({ params }: { params: Params }) {
 
   if (!validation && !readOnly) {
     // The key: a page left open keeps what was typed, so an erased draft would come back.
-    return <SchoolGridForm key={`${id}-${evaluation.gridForm.draftVersion}`} studentId={id} form={evaluation.gridForm} description={description} />;
+    return <SchoolGridForm key={`${id}-${evaluation.gridForm.draftVersion}`} studentId={id} form={evaluation.gridForm} description={description} returnTo={quoteOf(id, await searchParams)} />;
   }
 
   return (
@@ -71,8 +79,8 @@ async function GridContent({ params }: { params: Params }) {
             {formatHours(validation.finalHours)} retenues en boîte {validation.gearbox}, par {validation.grid.decision.validator}. La fiche n&apos;est plus modifiable.
             {evaluation.lockedGrid && ` ${student.firstName} doit encore ${evaluation.result ? "signer sa fiche" : "passer son questionnaire et signer sa fiche"} : le contrat reste verrouillé jusque-là.`}
           </Alert>
-          <SchoolGridReport result={validation.result} planned={validation.grid.general.plannedGearbox} className="rounded-2xl border border-line bg-surface p-4 sm:p-6 print:border-0 print:p-0" />
-          <section aria-labelledby="grille-detail" className="rounded-2xl border border-line bg-surface p-4 sm:p-6 print:border-0 print:p-0">
+          <SchoolGridReport result={validation.result} planned={validation.grid.general.plannedGearbox} className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6 print:border-0 print:p-0" />
+          <section aria-labelledby="grille-detail" className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:p-6 print:border-0 print:p-0">
             <h2 id="grille-detail" className="mb-4 text-lg font-extrabold text-ink">
               Détail de la grille
             </h2>
@@ -86,13 +94,12 @@ async function GridContent({ params }: { params: Params }) {
   );
 }
 
-/** Opened by « Faire l'évaluation » of a quote (?devis=): the way back to its draft. */
-async function BackToQuote({ searchParams }: { searchParams: PageProps<"/gestion/evaluations/[id]/grille">["searchParams"] }) {
-  const { devis } = await searchParams;
-  if (typeof devis !== "string" || !DOCUMENT_NUMBER_PATTERN.test(devis)) return null;
+async function BackToQuote({ params, searchParams }: { params: Params; searchParams: Search }) {
+  const href = quoteOf((await params).id, await searchParams);
+  if (!href) return null;
   return (
-    <Alert tone="info" className="mb-4 print:hidden" title={`Le devis ${devis} est gardé en brouillon`} action={<ButtonLink href={newQuoteHref({ devis })} variant="secondary">Revenir au devis</ButtonLink>}>
-      Une fois la fiche signée par l&apos;élève et validée, elle se rattache au devis à sa réouverture.
+    <Alert tone="info" className="mb-4 print:hidden" title="Le devis attend cette évaluation" action={<ButtonLink href={href} variant="secondary">Revenir au devis</ButtonLink>}>
+      Une fois la grille validée, le devis s&apos;ouvre avec le volume retenu.
     </Alert>
   );
 }
@@ -103,7 +110,7 @@ export default function EvaluationGridPage({ params, searchParams }: PageProps<"
     <div data-evaluation-bilan className="w-full">
       <style>{SHEET_PRINT_CSS}</style>
       <Suspense>
-        <BackToQuote searchParams={searchParams} />
+        <BackToQuote params={params} searchParams={searchParams} />
       </Suspense>
       <Suspense
         fallback={
@@ -115,7 +122,7 @@ export default function EvaluationGridPage({ params, searchParams }: PageProps<"
           </div>
         }
       >
-        <GridContent params={params} />
+        <GridContent params={params} searchParams={searchParams} />
       </Suspense>
     </div>
   );

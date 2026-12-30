@@ -92,7 +92,7 @@ export function ObservationList({ observations, audience, headingLevel: Heading 
           <li key={observation.id}>
             <article
               aria-labelledby={`observation-${observation.id}`}
-              className="rounded-2xl border border-line bg-surface p-3.5 sm:p-4"
+              className={cn("rounded-2xl border border-line bg-surface p-3.5 sm:p-4", audience === "student" && "shadow-card")}
             >
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
                 <div className="flex min-w-0 items-start gap-2.5">

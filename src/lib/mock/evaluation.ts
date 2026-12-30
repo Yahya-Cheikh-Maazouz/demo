@@ -22,13 +22,13 @@
 
 import { EVALUATION_SUPPORTS } from "@/lib/contract-rules";
 import { dayKey, formatHours } from "@/lib/format";
+import type { PaperEvaluation } from "@/lib/paper-evaluation";
 import { parisTime } from "@/lib/paris-time";
 import { DECISION_OPTIONS, GRID_DOMAINS, checkGrid, emptyGrid, formatGridScore, gridResult, optionLabel, parseGrid, qcmFor, withoutHealth } from "@/lib/school-grid";
 import type {
   EvaluationSupport,
   ActionResult,
   BillingIssuer,
-  CatalogueFormula,
   EvaluationAccompanimentStep,
   EvaluationAnswer,
   EvaluationBilan,
@@ -40,7 +40,6 @@ import type {
   EvaluationLevel,
   EvaluationLevelId,
   EvaluationQuoteInfo,
-  EvaluationQuoteSuggestion,
   EvaluationResetAttempt,
   EvaluationResult,
   EvaluationScoringBand,
@@ -70,7 +69,7 @@ import type {
 } from "@/lib/types";
 import { readStudentQuotes } from "./administratif";
 import { USERS } from "./data";
-import { readFormulaCatalogue, readSchoolIdentity } from "./school-identity";
+import { readSchoolIdentity } from "./school-identity";
 import { fullName, logAudit, nextId, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
 import { notifyStudent } from "./student-space";
 
@@ -820,6 +819,13 @@ function seedEvaluations(t: TenantState, records: Map<string, EvaluationRecord>,
   }
 }
 
+const TEMPLATE_GEARBOX: Record<EvaluationTemplateId, TrainingGearbox | null> = {
+  permis_b: "manuelle",
+  permis_bea: "automatique",
+  moto_a1_a2: null,
+  remorque_poids_lourds: null,
+};
+
 const isAutomatic = (templateId: EvaluationTemplateId) => TEMPLATE_GEARBOX[templateId] === "automatique";
 
 /** The school's grid prefilled from the student file (« Ces informations orientent l'entretien »). */
@@ -1006,6 +1012,13 @@ export function hasLockedGrid(tenantSlug: string, studentId: string, now: Date):
   return recordsOf(tenantState(tenantSlug, now), now).get(studentId)?.lockedGrid !== undefined;
 }
 
+/** The paper report copied into the file, until a sheet is signed or locked in the application: that one prevails. */
+export function readPaperEvaluation(tenantSlug: string, studentId: string, now: Date): PaperEvaluation | null {
+  const t = tenantState(tenantSlug, now);
+  const record = recordsOf(t, now).get(studentId);
+  return record?.lockedGrid || isSigned(statusOf(record?.current ?? null)) ? null : (t.students.get(studentId)?.paperEvaluation ?? null);
+}
+
 /** The signed-in student's evaluation: the questionnaire while "a_realiser", then the locked result. */
 export function readStartingEvaluation(userId: string, now: Date): StartingEvaluation {
   const { t, s } = studentContext(userId, now);
@@ -1107,8 +1120,8 @@ function instructorEvaluationView(t: TenantState, s: StudentRecord, permissions:
 }
 
 /**
- * « Heures évaluées » (M3): the hours retained at the school's validation, else the package of the
- * result (estimate), else null while the student has not submitted the questionnaire.
+ * « Heures évaluées » (M3): the hours retained at the school's validation or on the paper report, else the
+ * package of the result (estimate), else null while the student has not submitted the questionnaire.
  */
 export function readEvaluatedHours(
   tenantSlug: string,
@@ -1120,9 +1133,23 @@ export function readEvaluatedHours(
   const attempt = record?.current ?? null;
   const validation = attempt?.validation ?? record?.lockedGrid;
   if (validation) return { hours: validation.finalHours, source: "validation" };
+  const paper = readPaperEvaluation(tenantSlug, studentId, now);
+  if (paper) return { hours: paper.hours, source: "validation" };
   if (!attempt) return null;
   return { hours: attempt.result.packageHours, source: "estimation" };
 }
+
+type EvaluationSource = { source: "validation" | "estimation"; hours: number; at: string; practical: { points: number; max: number } | null; evaluator: string; support: EvaluationSupport | null; gearbox: TrainingGearbox | null };
+
+const validated = (v: EvaluationValidation): EvaluationSource => ({
+  source: "validation",
+  hours: v.finalHours,
+  at: v.validatedAt,
+  practical: { points: Math.round(v.result.total * 10) / 10, max: v.result.max },
+  evaluator: v.grid.general.instructor || v.validatedBy,
+  support: EVALUATION_SUPPORTS.find((s) => s === v.grid.general.support) ?? null,
+  gearbox: (["manuelle", "automatique"] as const).find((g) => g === v.grid.decision.gearbox) ?? null,
+});
 
 /**
  * What the training contract attaches (C5): the validated evaluation (retained hours, validation
@@ -1135,17 +1162,20 @@ export function readContractEvaluationSource(
   now: Date,
 ): {
   status: EvaluationStatus;
-  attached: { source: "validation" | "estimation"; hours: number; at: string; practical: { points: number; max: number } | null; evaluator: string; support: EvaluationSupport | null } | null;
+  attached: EvaluationSource | null;
 } {
   const t = tenantState(tenantSlug, now);
   const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
   const status = statusOf(attempt);
   if (!attempt || !isSigned(status)) return { status, attached: null };
-  if (attempt.validation) {
-    const v = attempt.validation;
-    return { status, attached: { source: "validation", hours: v.finalHours, at: v.validatedAt, practical: { points: Math.round(v.result.total * 10) / 10, max: v.result.max }, evaluator: v.grid.general.instructor || v.validatedBy, support: EVALUATION_SUPPORTS.find((s) => s === v.grid.general.support) ?? null } };
-  }
-  return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null, evaluator: "", support: null } };
+  if (attempt.validation) return { status, attached: validated(attempt.validation) };
+  return { status, attached: { source: "estimation", hours: attempt.result.packageHours, at: attempt.signature!.signedAt, practical: null, evaluator: "", support: null, gearbox: TEMPLATE_GEARBOX[attempt.templateId] } };
+}
+
+/** What a quote and its contract rely on: the same, else the grid the school locked before the student signed. */
+export function readQuoteEvaluationSource(tenantSlug: string, studentId: string, now: Date): EvaluationSource | null {
+  const locked = recordsOf(tenantState(tenantSlug, now), now).get(studentId)?.lockedGrid;
+  return readContractEvaluationSource(tenantSlug, studentId, now).attached ?? (locked ? validated(locked) : null);
 }
 
 /**
@@ -1173,6 +1203,7 @@ export function readStaffEvaluation(tenantSlug: string, studentId: string, permi
     previousAttempts: (record?.cancelled ?? []).map(cancelledView),
     gridForm: gridFormOf(t, s, template, record, now),
     lockedGrid: record?.lockedGrid ? structuredClone(record.lockedGrid) : null,
+    paper: readPaperEvaluation(tenantSlug, studentId, now),
     canValidate: permissions.includes("eleves.gerer") && view.status !== "validee" && !record?.lockedGrid,
     canReset: permissions.includes("evaluations.reinitialiser") && (view.status !== "a_realiser" || record?.lockedGrid !== undefined),
     canPrepareQuote: canQuote && isSigned(view.status),
@@ -1196,6 +1227,7 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
       const status = statusOf(attempt);
       const { hasQuote, quoteToPrepare } = quoteStateOf(tenantSlug, s.profile.id, attempt, now);
       const locked = attempt?.validation ?? record?.lockedGrid;
+      const paper = readPaperEvaluation(tenantSlug, s.profile.id, now);
       return {
         studentId: s.profile.id,
         firstName: s.profile.firstName,
@@ -1211,7 +1243,8 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
         packageHours: attempt?.result.packageHours ?? null,
         validatedAt: attempt?.validation?.validatedAt ?? null,
         finalHours: attempt?.validation?.finalHours ?? null,
-        saved: locked ? { date: locked.grid.general.date, instructor: locked.grid.general.instructor, hours: locked.finalHours, gearbox: locked.gearbox } : null,
+        saved: locked ? { date: locked.grid.general.date, instructor: locked.grid.general.instructor, hours: locked.finalHours, gearbox: locked.gearbox } : paper ? { date: paper.date, instructor: paper.evaluator, hours: paper.hours, gearbox: s.profile.gearbox } : null,
+        paper: paper !== null,
         hasDraft: record?.gridDraft !== undefined,
         sheetHref: isSigned(status) ? staffSheetHref(s.profile.id) : null,
         hasQuote,
@@ -1238,119 +1271,6 @@ export function readEvaluationsOverview(tenantSlug: string, now: Date): Evaluati
 /** The template library (read-only), sent with the overview. */
 function readEvaluationTemplates(): EvaluationTemplate[] {
   return structuredClone(TEMPLATES);
-}
-
-// ---------------------------------------------------------------------------
-// Quote suggestion (« Préparer le devis »)
-
-type FormulaFamily = "B" | "moto" | "lourd";
-
-const TEMPLATE_FAMILY: Record<EvaluationTemplateId, FormulaFamily> = {
-  permis_b: "B",
-  permis_bea: "B",
-  moto_a1_a2: "moto",
-  remorque_poids_lourds: "lourd",
-};
-
-const TEMPLATE_GEARBOX: Record<EvaluationTemplateId, TrainingGearbox | null> = {
-  permis_b: "manuelle",
-  permis_bea: "automatique",
-  moto_a1_a2: null,
-  remorque_poids_lourds: null,
-};
-
-const normalizeText = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-
-/**
- * What a catalogue formula is for. Since the structured catalogue (30 Nov 2026) the training, the
- * gearbox and the driving hours come from its fields (tracks, gearbox, lines marked « Conduite »);
- * only the licence family (moto, remorque / poids lourds) is still read from the name. A formula
- * that is not a training package (no track: an extra hour) is read as B; null hours: no driving line.
- */
-function formulaTraits(formula: CatalogueFormula) {
-  const name = normalizeText(formula.name);
-  const lessons = formula.lines.filter((l) => l.driving);
-  const text = `${name} ${lessons.map((l) => normalizeText(l.label)).join(" ")}`;
-  const hours = formula.drivingHours > 0 ? formula.drivingHours : null;
-  const gearbox: TrainingGearbox | null = formula.gearbox;
-  const family: FormulaFamily = /\bmoto\b|\ba[12]\b/.test(text) ? "moto" : /remorque|poids lourds?|\bbe\b|permis (?:c|d)\b/.test(text) ? "lourd" : "B";
-  const training: TrainingProfile = formula.tracks[0] ?? "B";
-  return { family, training, gearbox, hours };
-}
-
-/** Legal minimum of the licence a formula is for (B manual 20 h, BEA 13 h, moto 20 h); null when unknown or none. */
-function formulaLegalMinimum(traits: ReturnType<typeof formulaTraits>): number | null {
-  const template = TEMPLATES.find((t) => TEMPLATE_FAMILY[t.id] === traits.family && TEMPLATE_GEARBOX[t.id] === traits.gearbox);
-  return template?.legalMinimumHours ?? null;
-}
-
-/** 0: same training; 1: the other accompanied one (AAC ↔ CS: both have the rendez-vous préalable); 2: otherwise. */
-function trainingDistance(a: TrainingProfile, b: TrainingProfile): number {
-  if (a === b) return 0;
-  return needsAccompaniment(a) && needsAccompaniment(b) ? 1 : 2;
-}
-
-/**
- * The catalogue formula for the student's package: the one matching the licence, the training
- * (B, AAC, CS), the gearbox and the hours (the hours retained at validation, else the package of
- * the result); else the closest one (same criteria in that order, a CS student falling back on
- * the AAC formulas, then the nearest hours, the larger one on a tie). Null until the student
- * signed, or without any formula with driving lessons.
- */
-export function readEvaluationQuoteSuggestion(tenantSlug: string, studentId: string, now: Date): EvaluationQuoteSuggestion | null {
-  const t = tenantState(tenantSlug, now);
-  const s = t.students.get(studentId);
-  if (!s) return null;
-  const attempt = recordsOf(t, now).get(studentId)?.current ?? null;
-  if (!attempt || !isSigned(statusOf(attempt))) return null;
-  const target = {
-    family: TEMPLATE_FAMILY[attempt.templateId],
-    training: attempt.training,
-    gearbox: TEMPLATE_GEARBOX[attempt.templateId],
-    hours: attempt.validation?.finalHours ?? attempt.result.packageHours,
-  };
-  const candidates = readFormulaCatalogue(tenantSlug, now).filter((formula) => formula.active).flatMap((formula) => {
-    const traits = formulaTraits(formula);
-    if (traits.hours === null || traits.hours <= 0) return [];
-    const hours = traits.hours;
-    const legalMinimum = formulaLegalMinimum(traits);
-    const key = [
-      traits.family === target.family ? 0 : 1,
-      trainingDistance(traits.training, target.training),
-      traits.gearbox === target.gearbox ? 0 : 1,
-      Math.abs(hours - target.hours),
-      hours < target.hours ? 1 : 0,
-    ];
-    return [{ formula, hours, key, atLegalMinimum: legalMinimum !== null && hours <= legalMinimum }];
-  });
-  if (candidates.length === 0) return null;
-  // Formulas that fit: same licence and gearbox, the closest training (a CS student falls back on
-  // the AAC formulas only without any CS one), from the low end of the estimate up, never the minimum.
-  const fitting = candidates.filter((c) => c.key[0] === 0 && c.key[2] === 0 && !c.atLegalMinimum);
-  const closestTraining = Math.min(...fitting.map((c) => c.key[1]));
-  const lowest = Math.min(attempt.result.range.min, target.hours);
-  const matching = fitting.filter((c) => c.key[1] === closestTraining && c.key[1] < 2 && c.hours >= lowest);
-  const compare = (a: number[], b: number[]) => {
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
-    return 0;
-  };
-  // The first best one in the catalogue's order.
-  const best = candidates.reduce((winner, c) => (compare(c.key, winner.key) < 0 ? c : winner));
-  const guardian = s.profile.isMinor && s.profile.legalGuardian !== null;
-  return {
-    formulaId: best.formula.id,
-    formulaName: best.formula.name,
-    packageHours: target.hours,
-    formulaHours: best.hours,
-    exact: best.key.every((k) => k === 0),
-    title: guardian ? `${best.formula.name} — ${fullName(s.profile)}` : best.formula.name,
-    matchingFormulaIds: matching.map((c) => c.formula.id),
-    legalMinimumFormulaIds: candidates.filter((c) => c.atLegalMinimum).map((c) => c.formula.id),
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1505,7 +1425,10 @@ export function writeSubmitEvaluation(
  * "D'Almeida" and "Coeur" matches "Cœur". Contract for the backend: apply the same rule.
  */
 function normalizeName(value: string): string {
-  return normalizeText(value)
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
     .replace(/['’‘ʼ`´]/g, "")
     .replace(/œ/g, "oe")
     .replace(/æ/g, "ae")

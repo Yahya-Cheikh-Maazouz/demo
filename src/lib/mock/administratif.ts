@@ -20,7 +20,7 @@ import { createHash } from "node:crypto";
 import { CASH_LIMIT, CASH_LIMIT_ERROR, computeLines, computeTotals, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS } from "@/lib/billing-amounts";
 import { canonicalJson, REMOTE_SIGNATURE_DAYS } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
-import { draftLineOf, NO_COMPANY, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft } from "@/lib/quote-rules";
+import { draftLineOf, NO_COMPANY, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft, withFileEvaluation } from "@/lib/quote-rules";
 import { PAPER_EVALUATION_KEY } from "@/lib/student-dossier";
 import { addressLines } from "@/lib/student-contact";
 import { addDays, parisDateTime } from "@/lib/paris-time";
@@ -49,6 +49,7 @@ import type {
   QuoteEvaluation,
   QuoteLicence,
   QuoteSignature,
+  QuoteInvitation,
   QuoteSigner,
   QuoteSignerRole,
   QuoteSigning,
@@ -59,9 +60,11 @@ import type {
   User,
 } from "@/lib/types";
 import { checkDrawing, checkSmsCode, isBeingRescheduled, readQuoteContract } from "./contracts";
-import { readContractEvaluationSource, readQuotableEvaluationAttempt } from "./evaluation";
+import { trackOf } from "./parcours-seed";
+import { hasLockedGrid, readPaperEvaluation, readQuotableEvaluationAttempt, readQuoteEvaluationSource } from "./evaluation";
 import { readContractDefaults, readFormulaCatalogue, readSchoolCompliance, readSchoolIdentity, validateLines } from "./school-identity";
-import { allocateInvoiceNumber, findTenantBySlug, fullName, settleInstallment, shareOfHours, tenantState, type StudentRecord, type TenantState } from "./store";
+import { allocateInvoiceNumber, findTenantBySlug, fullName, packageNameOf, settleInstallment, shareOfHours, tenantState, type StudentRecord, type TenantState } from "./store";
+import { writePaperEvaluation } from "./student-dossier";
 import { cleanText, normalizeDate, normalizeEmail, normalizePhone } from "./validators";
 
 type StoredStatus = Exclude<QuoteStatus, "expire"> | BillingInvoiceStatus | "emis";
@@ -81,8 +84,12 @@ type DocRecord = Omit<BillingDocument, "status" | "origin" | "seal" | "contract"
   codes?: Partial<Record<QuoteSignerRole, { codeSentAt: string; attempts: number }>>;
   draft?: QuoteDraft;
   requestId?: string;
+  links?: SignLink[];
   sealed?: { sha256: string; sealedAt: string; signedAs?: Pick<BillingClient, "kind" | "refId"> };
 };
+
+/** The secret link of one signer, for one version of the quote. Kept once closed: its page says why. */
+type SignLink = { token: string; role: QuoteSignerRole; version: number; createdAt: string; expiresAt: string; email?: { to: string; file: string }; preparedAt?: string; openedAt?: string; revokedAt?: string };
 
 type ProspectRecord = Omit<BillingClientChoice, "kind" | "detail">;
 
@@ -133,12 +140,13 @@ function statusOf(doc: DocRecord, now: Date): BillingStatus {
 }
 
 function publicDoc(doc: DocRecord, now: Date): BillingDocument {
-  const { stored, evaluationAttempt, codes, draft, requestId, sealed, ...rest } = doc;
+  const { stored, evaluationAttempt, codes, draft, requestId, links, sealed, ...rest } = doc;
   void stored;
   void evaluationAttempt;
   void codes;
   void draft;
   void requestId;
+  void links;
   const seal = sealed && { sha256: sealed.sha256, sealedAt: sealed.sealedAt, verified: quoteFingerprint(doc) === sealed.sha256 };
   return { ...structuredClone(rest), ...(seal && { seal }), origin: "administratif", status: statusOf(doc, now), ...(doc.kind === "devis" && { linkOpen: doc.sentAt !== null && statusOf(doc, now) === "a_signer" && linkOpen(doc, now) }), dueAt: dueAtOf(doc), left: leftOf(doc) };
 }
@@ -150,10 +158,11 @@ function quoteFingerprint(doc: DocRecord): string {
   return createHash("sha256").update(canonicalJson({ number, title, issuedAt, validUntil, client, lines, totals, note, issuer, school, quote, version, signers })).digest("hex");
 }
 
-/** The staff also reads the contract made from a quote: it opens the billing. */
+/** The staff also reads the contract made from a quote: it opens the billing; and why a draft cannot go on. */
 function staffDoc(t: TenantState, doc: DocRecord, now: Date): BillingDocument {
   const read = publicDoc(doc, now);
-  return doc.kind === "devis" ? { ...read, ...readQuoteContract(t, doc.number, doc.client.kind === "eleve" ? doc.client.refId : null) } : read;
+  if (doc.kind !== "devis") return read;
+  return { ...read, ...readQuoteContract(t, doc.number, doc.client.kind === "eleve" ? doc.client.refId : null), ...(read.status === "a_signer" && { invitations: invitationsOf(t, doc, now) }), ...(doc.stored === "brouillon" && lacksEvaluation(t, doc, now) && { evaluationMissing: true }) };
 }
 
 /** What is still to pay on an invoice, in cents. */
@@ -484,20 +493,39 @@ function licenceOf(s: StudentRecord): QuoteLicence {
   return s.profile.gearbox === "automatique" ? "b_auto" : "b";
 }
 
-/** The evaluation a quote can be attached to: the hours validated by the school, else the signed sheet's estimate. */
+/** The only evaluation a student's quote relies on: the hours validated by the school, else the signed sheet's estimate, else the paper report of the file. A lesson booked for it, or its price on a quote, is not one. */
 function evaluationOf(tenantSlug: string, studentId: string, now: Date): QuoteEvaluation | null {
-  const { attached } = readContractEvaluationSource(tenantSlug, studentId, now);
-  return attached && { source: "fiche", date: dayKey(attached.at), evaluator: attached.evaluator, support: attached.support, hours: attached.hours, estimated: attached.source === "estimation" };
+  const sheet = readQuoteEvaluationSource(tenantSlug, studentId, now);
+  if (sheet) return { source: "fiche", date: dayKey(sheet.at), evaluator: sheet.evaluator, support: sheet.support, hours: sheet.hours, estimated: sheet.source === "estimation", ...(sheet.gearbox && { gearbox: sheet.gearbox }) };
+  const paper = readPaperEvaluation(tenantSlug, studentId, now);
+  return paper && { source: "papier", date: paper.date, evaluator: paper.evaluator, role: paper.role, support: paper.support, hours: paper.hours, estimated: false };
+}
+
+const EVALUATION_FIRST = "Ce devis n'a pas d'évaluation de départ : elle décide des heures et du prix. Faites-la, ou reportez son compte rendu papier, avant de continuer.";
+
+/** The student's evaluation is read in their file, never in the quote; somebody not enrolled only has the report typed in it. */
+function lacksEvaluation(t: TenantState, doc: DocRecord, now: Date): boolean {
+  const student = findClient(t, doc.client.kind, doc.client.refId);
+  if (student) return evaluationOf(t.slug, student.profile.id, now) === null;
+  return readQuoteDraft(draftOfDocument(t, doc), { today: dayKey(now.toISOString()), identityComplete: true, formulas: [] }).evaluation === null;
 }
 
 /** What the editor of a quote takes from a student's file. */
 function fileOf(tenantSlug: string, s: StudentRecord, now: Date): BillingClientChoice["file"] {
-  const { neph, legalGuardian, id } = s.profile;
+  const { neph, legalGuardian, id, gearbox, office, financer, referentInstructor } = s.profile;
   const copy = s.files?.[PAPER_EVALUATION_KEY]?.at(-1);
+  const evaluation = evaluationOf(tenantSlug, id, now);
+  const sheets = `/gestion/evaluations/${encodeURIComponent(id)}`;
   return {
     neph,
     guardian: legalGuardian && { name: legalGuardian.name, phone: legalGuardian.phone },
-    evaluation: evaluationOf(tenantSlug, id, now),
+    companion: trackOf(s).accompagnateurs[0]?.name ?? "",
+    gearbox,
+    office,
+    financer,
+    instructor: fullName(referentInstructor),
+    evaluation,
+    sheet: evaluation?.source !== "fiche" ? null : hasLockedGrid(tenantSlug, id, now) ? { href: `${sheets}/grille`, pdf: null } : { href: `${sheets}/bilan`, pdf: `${sheets}/bilan/pdf` },
     evaluationCopy: copy ? { id: copy.id, fileName: copy.fileName } : null,
     lodged: s.situation?.lodged ?? null,
     remindersPaused: Boolean(s.remindersPaused),
@@ -514,7 +542,7 @@ export function readBillingClients(tenantSlug: string, now: Date): BillingClient
     .map((s): BillingClientChoice => {
       const client = studentClient(s);
       const guardian = s.profile.isMinor && s.profile.legalGuardian ? ` · mineur, représentant légal : ${s.profile.legalGuardian.name}` : "";
-      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, birthDate: s.profile.birthDate ? dayKey(s.profile.birthDate) : null, licence: licenceOf(s), detail: `Élève · forfait actuel : ${s.package.name}${guardian}`, file: fileOf(tenantSlug, s, now) };
+      return { kind: "eleve", id: s.profile.id, name: client.name, address: client.address, email: client.email, phone: client.phone, birthDate: s.profile.birthDate ? dayKey(s.profile.birthDate) : null, licence: licenceOf(s), detail: `Élève · ${s.package ? `forfait actuel : ${s.package.name}` : "formule à déterminer après l’évaluation"}${guardian}`, file: fileOf(tenantSlug, s, now) };
     });
   const prospects = stateOf(tenantSlug, now).prospects.map((p): BillingClientChoice => ({
     ...p,
@@ -533,12 +561,17 @@ export function readProspects(tenantSlug: string, now: Date) {
 /** Their documents move with them (enrolment from the « Prospect » tab, with or without a quote). */
 export function writeProspectEnrolled(tenantSlug: string, prospectId: string, studentId: string, now: Date): void {
   const b = stateOf(tenantSlug, now);
-  for (const d of b.docs) if (d.client.kind === "prospect" && d.client.refId === prospectId) moveToStudent(d, studentId);
+  for (const d of b.docs) if (d.client.kind === "prospect" && d.client.refId === prospectId) moveToStudent(tenantSlug, d, studentId, now);
   b.prospects = b.prospects.filter((p) => p.id !== prospectId);
 }
 
 /** The person enrolled: the document is theirs. A signed quote keeps its seal, read with the file it was signed under. */
-function moveToStudent(d: DocRecord, studentId: string): void {
+function moveToStudent(tenantSlug: string, d: DocRecord, studentId: string, now: Date): void {
+  // The paper report typed for their quote goes to their file, where the next ones read it.
+  const e = d.draft?.evaluation;
+  if (e?.source === "papier" && evaluationOf(tenantSlug, studentId, now) === null) {
+    writePaperEvaluation(tenantSlug, d.createdBy, studentId, { date: e.date, hours: e.hours, evaluator: e.evaluator, role: e.role ?? "", support: e.support, confirmed: e.confirmed }, now);
+  }
   if (d.sealed) d.sealed.signedAs ??= { kind: d.client.kind, refId: d.client.refId };
   d.client = { ...d.client, kind: "eleve", refId: studentId };
   if (d.draft) d.draft = { ...d.draft, clientKind: "eleve", clientRef: studentId };
@@ -718,6 +751,7 @@ export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFo
   const identity = readSchoolIdentity(tenantSlug, now);
   const last = lastInvoiceAt(t, b);
   const formulas = readFormulaCatalogue(tenantSlug, now);
+  const manager = [...t.team.values()].find((m) => m.role === "gerant" && m.status === "actif");
   return {
     now: now.toISOString(),
     today: dayKey(now.toISOString()),
@@ -731,6 +765,7 @@ export function readBillingFormOptions(tenantSlug: string, now: Date): BillingFo
     identityComplete: identity.complete,
     issuer: issuerOf(identity),
     terms: quoteTermsOf(t, now),
+    manager: manager ? `${manager.firstName} ${manager.lastName}` : "",
   };
 }
 
@@ -1004,7 +1039,7 @@ export function writeIssueDeposit(tenantSlug: string, actor: User, studentId: st
   const last = lastInvoiceAt(t, b);
   const issuedAt = last && last >= now.toISOString() ? new Date(Date.parse(last) + 1000).toISOString() : now.toISOString();
   const line = lineFromTtc(`Acompte sur ${installment.label}, contrat ${installment.contractReference}`, amount, identity.defaultVatRate);
-  const invoice = newInvoice(t, b, { client: studentClient(s), title: `Facture d'acompte · ${s.package.name}`, lines: [line], note: null }, issuedAt, identity, fullName(actor));
+  const invoice = newInvoice(t, b, { client: studentClient(s), title: `Facture d'acompte · ${packageNameOf(s)}`, lines: [line], note: null }, issuedAt, identity, fullName(actor));
   Object.assign(invoice, { lines: [line], totals: computeTotals([line]), installmentId: asked.id, dueAt: asked.dueAt });
   asked.depositInvoice = invoice.number;
   return { ok: true, data: { document: publicDoc(invoice, now) } };
@@ -1076,19 +1111,24 @@ export function writeBillingOperation(
     case "envoyer": {
       if (doc.kind === "avoir") return refuse("Un avoir est envoyé avec la facture qu'il annule.");
       if (status === "expire" || status === "refuse" || status === "annulee") return refuse(`${label} n'est plus valable : il ne peut pas être envoyé.`);
+      if (doc.kind === "devis" && doc.stored === "brouillon" && lacksEvaluation(t, doc, now)) return refuse(EVALUATION_FIRST);
       if (doc.kind === "devis" && doc.stored === "brouillon" && doc.draft) return refuse(UNFINISHED);
-      if (!findClient(t, doc.client.kind, doc.client.refId)) {
+      if (!doc.links?.length && !findClient(t, doc.client.kind, doc.client.refId)) {
         return { ok: false, code: "sans_espace", error: "Ce client n'a pas d'espace élève : téléchargez le document et remettez-le lui ou envoyez-le par e-mail." };
       }
       doc.sentAt = now.toISOString();
       if (doc.stored === "brouillon") doc.stored = "a_signer";
-      if (doc.stored === "a_signer") doc.linkExpiresAt = linkEnd(doc, now);
+      if (doc.stored === "a_signer") {
+        doc.linkExpiresAt = linkEnd(doc, now);
+        for (const link of doc.links ?? []) if (link.version === versionOf(doc) && !link.revokedAt) link.expiresAt = doc.linkExpiresAt;
+      }
       break;
     }
     case "revoquer":
       if (status !== "a_signer" || !doc.sentAt) return refuse("Aucun lien de signature n'est ouvert sur ce devis.");
       doc.linkExpiresAt = null;
       doc.codes = {};
+      for (const link of doc.links ?? []) link.revokedAt ??= now.toISOString();
       break;
     case "valider_cpf":
       if (doc.kind !== "devis" || doc.quote?.funding !== "cpf" || (status !== "a_signer" && status !== "signe")) return refuse("Seul un devis financé par le CPF attend cette validation.");
@@ -1103,10 +1143,12 @@ export function writeBillingOperation(
       break;
     case "dupliquer": {
       if (doc.kind !== "devis") return refuse("Seul un devis peut être dupliqué.");
+      if (lacksEvaluation(t, doc, now)) return { ok: false, code: "evaluation", error: EVALUATION_FIRST };
       const copy: DocRecord = structuredClone(doc);
       const issuedAt = now.toISOString();
-      const { requestId, evaluationAttempt, version, refusal, cpfValidated, ...rest } = copy;
+      const { requestId, evaluationAttempt, version, refusal, cpfValidated, links, ...rest } = copy;
       void requestId;
+      void links;
       void cpfValidated;
       void version;
       void refusal;
@@ -1129,6 +1171,7 @@ export function writeBillingOperation(
     }
     case "signer":
       if (doc.kind !== "devis" || (status !== "a_signer" && status !== "brouillon")) return refuse("Seul un devis à signer peut être marqué comme signé.");
+      if (doc.stored === "brouillon" && lacksEvaluation(t, doc, now)) return refuse(EVALUATION_FIRST);
       if (doc.stored === "brouillon" && doc.draft) return refuse(UNFINISHED);
       doc.stored = "signe";
       doc.signature = { signedAt: now.toISOString(), signedBy: doc.client.name, method: "agence", declaredBy: author };
@@ -1140,10 +1183,7 @@ export function writeBillingOperation(
       if (doc.kind !== "devis" || (status !== "a_signer" && status !== "brouillon")) return refuse("Seul un devis à signer peut être marqué comme refusé.");
       const reason = operation.reason?.trim() ? cleanText(operation.reason, 300) : "";
       if (reason === null) return { ok: false, code: "invalide", error: "Motif trop long.", fieldErrors: { reason: "300 caractères au plus." } };
-      doc.stored = "refuse";
-      doc.refusal = { at: now.toISOString(), by: author, reason };
-      doc.linkExpiresAt = null;
-      delete doc.codes;
+      refuseQuote(doc, author, reason, now);
       break;
     }
     case "facturer": {
@@ -1229,6 +1269,15 @@ function linkEnd(doc: DocRecord, now: Date): string {
 /** Quotes sent before the links had an end stay open until their validity. */
 const linkOpen = (doc: DocRecord, now: Date) => doc.linkExpiresAt === undefined || (doc.linkExpiresAt !== null && Date.parse(doc.linkExpiresAt) > now.getTime());
 
+const versionOf = (doc: DocRecord) => doc.version ?? 1;
+
+function refuseQuote(doc: DocRecord, by: string, reason: string, now: Date): void {
+  doc.stored = "refuse";
+  doc.refusal = { at: now.toISOString(), by, reason };
+  doc.linkExpiresAt = null;
+  delete doc.codes;
+}
+
 function clearSignatures(doc: DocRecord): void {
   doc.signature = null;
   doc.sentAt = null;
@@ -1267,10 +1316,11 @@ function addSignature(t: TenantState, doc: DocRecord, role: QuoteSignerRole, sig
 
 /** The editor's state of a quote: as it was left, else rebuilt from the document. */
 function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
-  // A draft older than the company profile has none.
-  if (doc.draft) return { ...structuredClone(doc.draft), company: { ...(doc.draft.company ?? NO_COMPANY) } };
   const { client, quote } = doc;
   const s = client.kind === "eleve" && client.refId ? t.students.get(client.refId) : undefined;
+  // Read again: an older draft lacks the latest fields.
+  const draft = parseQuoteDraft(doc.draft);
+  if (draft) return { ...draft, gearbox: draft.gearbox || (s?.profile.gearbox ?? "") };
   const formula = readFormulaCatalogue(t.slug, new Date(doc.issuedAt)).find((f) => doc.title.startsWith(f.name));
   return {
     clientKind: client.kind,
@@ -1281,6 +1331,7 @@ function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
     phone: s?.profile.phone ?? client.phone ?? "",
     birthDate: client.birthDate ?? (s?.profile.birthDate ? dayKey(s.profile.birthDate) : ""),
     licence: client.licence ?? (s ? licenceOf(s) : ""),
+    gearbox: s?.profile.gearbox ?? "",
     neph: quote?.neph ?? s?.profile.neph ?? "",
     guardianName: s?.profile.legalGuardian?.name ?? "",
     guardianPhone: s?.profile.legalGuardian?.phone ?? "",
@@ -1289,7 +1340,7 @@ function draftOfDocument(t: TenantState, doc: DocRecord): QuoteDraft {
     title: doc.title,
     issuedOn: dayKey(doc.issuedAt),
     lines: doc.lines.filter((l) => l.unitPriceHt >= 0).map((l, i) => draftLineOf(l, `r${i}`, l.added === true)),
-    evaluation: { source: "", date: "", evaluator: "", support: "", hours: "", estimated: false, confirmed: false },
+    evaluation: { source: "", date: "", evaluator: "", role: "", support: "", hours: "", estimated: false, gearbox: "", confirmed: false },
     split: "1",
     method: "",
     instalments: null,
@@ -1316,7 +1367,7 @@ export function readQuoteDraftOf(tenantSlug: string, number: string, now: Date):
  * new quote. `requestId`: the same one twice gives the same quote back (double click). The API reads
  * the draft again with the rules of the editor: nothing it says about amounts or readiness is
  * trusted. Codes "identite_incomplete", "invalide", "introuvable", "etat", "interdit" (discount),
- * "evaluation" (no signed sheet), "controle" (first point to settle).
+ * "evaluation" (none, even for a draft; or it changed meanwhile), "controle" (first point to settle).
  */
 export function writeSaveQuote(
   tenantSlug: string,
@@ -1342,20 +1393,21 @@ export function writeSaveQuote(
   const prospect = draft.clientKind === "prospect" ? b.prospects.find((p) => p.id === draft.clientRef) : undefined;
   if (draft.clientKind !== "manuel" && !student && !prospect) return { ok: false, code: "invalide", error: "Cette personne n'est plus dans la liste : choisissez-la de nouveau ou saisissez-la à la main." };
   if (draft.discount && actor.role !== "gerant" && doc?.draft?.discount !== draft.discount) return { ok: false, code: "interdit", error: "Seul le gérant accorde une remise." };
-  const sheet = student && evaluationOf(tenantSlug, student.profile.id, now);
-  if (sheet && draft.evaluation.source === "papier" && input.intent === "creer") {
-    // Same rule as the contract, which would print other hours than the signed quote.
-    return { ok: false, code: "evaluation", error: "Cet élève a signé sa fiche d'évaluation dans l'application, et le contrat la reprend : choisissez-la à la rubrique « Évaluation de départ »." };
-  }
-  if (draft.evaluation.source === "fiche") {
-    // The sheet is the one of this student, read now: never what the browser says of it.
-    if (!sheet) return { ok: false, code: "evaluation", error: "Cet élève n'a pas d'évaluation de départ signée : saisissez le compte rendu papier, ou faites l'évaluation." };
-    Object.assign(draft.evaluation, { date: sheet.date, evaluator: sheet.evaluator, support: sheet.support ?? draft.evaluation.support, hours: String(sheet.hours).replace(".", ","), estimated: sheet.estimated });
-  }
+  // The evaluation is the one of this student's file, read now: never what the browser says of it.
+  const typed = draft.evaluation;
+  if (student) draft.evaluation = withFileEvaluation(draft, evaluationOf(tenantSlug, student.profile.id, now)).evaluation;
+  else if (typed.source === "fiche") typed.source = "";
 
   const today = dayKey(now.toISOString());
   const formulas = readFormulaCatalogue(tenantSlug, now);
   const reading = readQuoteDraft(draft, { today, identityComplete: identity.complete, formulas });
+  if (!reading.evaluation) {
+    const { message, field } = reading.checks.find((c) => c.section === "evaluation")!;
+    return { ok: false, code: "evaluation", error: message, fieldErrors: { [field]: message } };
+  }
+  if (input.intent === "creer" && (["source", "date", "hours"] as const).some((key) => typed[key] !== draft.evaluation[key])) {
+    return { ok: false, code: "evaluation", error: "L'évaluation de cet élève a changé depuis l'ouverture du devis. Enregistrez le brouillon puis rechargez la page : il reprendra celle de son dossier." };
+  }
   if (input.intent === "creer" && !reading.ready) {
     const first = reading.checks.find((c) => c.blocking) ?? reading.checks.find((c) => !draft.confirmed.includes(c.key))!;
     return { ok: false, code: "controle", error: first.blocking ? first.message : `À confirmer : ${first.message}`, fieldErrors: { [first.field]: first.message } };
@@ -1434,15 +1486,176 @@ export function writeSignQuoteOnSite(
   const doc = stateOf(tenantSlug, now).docs.find((d) => d.number === number && d.kind === "devis");
   if (!doc) return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
   if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "etat", error: "Ce devis n'est plus à signer. Rechargez la page." };
-  if (input.version !== (doc.version ?? 1)) return { ok: false, code: "perime", error: "Le devis a changé depuis son affichage : relisez-le avant de signer." };
+  const refused = drawSignature(t, doc, input.role, input, "tablette", now);
+  return refused ?? { ok: true, data: { document: staffDoc(t, doc, now) } };
+}
+
+type DrawnConsent = { signature: unknown; acknowledged: boolean; device?: string; version: number };
+
+/** One person draws and accepts the version they read. Null once done, else why not. */
+function drawSignature(t: TenantState, doc: DocRecord, role: QuoteSignerRole, input: DrawnConsent, method: "tablette" | "lien", now: Date): QuoteFailure | null {
+  if (input.version !== versionOf(doc)) return { ok: false, code: "perime", error: "Le devis a changé depuis son affichage : relisez-le avant de signer." };
+  const signer = signersOf(t, doc).find((s) => s.role === role);
+  if (!signer) return { ok: false, code: "introuvable", error: "Cette personne ne signe pas ce devis." };
+  if (signer.signature) return { ok: false, code: "deja_signe", error: `${signer.name} a déjà signé ce devis.` };
+  if (input.acknowledged !== true) return { ok: false, code: "acquittement", error: "Cochez « Lu et approuvé, bon pour accord » pour accepter le devis." };
+  const drawing = checkDrawing(input.signature);
+  if (!drawing) return { ok: false, code: "signature_invalide", error: "La signature est vide ou illisible : tracez-la dans le cadre." };
+  addSignature(t, doc, role, { signedAt: now.toISOString(), signedBy: signer.name, method, drawing, device: input.device?.slice(0, 80) });
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// « Envoyer pour signature »: one secret link per signer, without an account
+
+const SIGN_TOKEN = /^[\w-]{32}$/;
+
+/** The link of this signer that still opens this version. */
+const activeLink = (doc: DocRecord, role: QuoteSignerRole, now: Date) =>
+  doc.links?.find((l) => l.role === role && l.version === versionOf(doc) && !l.revokedAt && Date.parse(l.expiresAt) > now.getTime());
+
+/** A second signer's link ends with the first one's. */
+const newLinkEnd = (doc: DocRecord, now: Date) => (doc.sentAt && doc.linkExpiresAt && linkOpen(doc, now) ? doc.linkExpiresAt : linkEnd(doc, now));
+
+/** The address of a signer in the student's file as it is now: the one printed on the quote may be older. */
+function fileEmailOf(t: TenantState, doc: DocRecord, role: QuoteSignerRole): string {
+  const profile = doc.client.kind === "eleve" && doc.client.refId ? t.students.get(doc.client.refId)?.profile : undefined;
+  if (role === "eleve") return profile?.email ?? doc.client.email ?? "";
+  return (role === "representant_legal" && profile?.legalGuardian?.email) || "";
+}
+
+/** Everybody still to sign. */
+function invitationsOf(t: TenantState, doc: DocRecord, now: Date): QuoteInvitation[] {
+  return signersOf(t, doc).filter((s) => !s.signature).map(({ role }) => {
+    const link = activeLink(doc, role, now);
+    const fileEmail = fileEmailOf(t, doc, role);
+    return {
+      role,
+      fileEmail,
+      // Corrected in the file since the last message: the file wins.
+      email: link?.email?.file === fileEmail ? link.email.to : fileEmail,
+      until: link?.expiresAt ?? newLinkEnd(doc, now),
+      link: link ? { path: `/devis/${link.token}`, createdAt: link.createdAt, preparedAt: link.preparedAt ?? null, openedAt: link.openedAt ?? null } : null,
+    };
+  });
+}
+
+/**
+ * Creates the link of one signer, or keeps the one that is open: a second message carries the same
+ * address. Nothing is sent from here, and `email` never changes the student's file. `token`: the link
+ * displayed, a new one being drawn by the browser, so that the message read is the one prepared.
+ * Codes "introuvable", "etat", "perime", "deja_signe", "invalide".
+ */
+export function writeInviteQuoteSigner(
+  tenantSlug: string,
+  number: string,
+  input: { role: QuoteSignerRole; version: number; token: string; how: "email" | "copie" | "lien"; email: string },
+  now: Date,
+): ActionResult<{ email: string }> {
+  const t = tenantState(tenantSlug, now);
+  const b = stateOf(tenantSlug, now);
+  const doc = b.docs.find((d) => d.number === number && d.kind === "devis");
+  if (!doc) return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
+  if (statusOf(doc, now) !== "a_signer") return { ok: false, code: "etat", error: "Ce devis n'est plus à signer. Rechargez la page." };
+  if (input.version !== versionOf(doc)) return { ok: false, code: "perime", error: "Le devis a changé depuis son affichage. Rechargez la page." };
   const signer = signersOf(t, doc).find((s) => s.role === input.role);
   if (!signer) return { ok: false, code: "introuvable", error: "Cette personne ne signe pas ce devis." };
   if (signer.signature) return { ok: false, code: "deja_signe", error: `${signer.name} a déjà signé ce devis.` };
-  if (input.acknowledged !== true) return { ok: false, code: "acquittement", error: "Cochez « Bon pour accord » pour accepter le devis." };
-  const drawing = checkDrawing(input.signature);
-  if (!drawing) return { ok: false, code: "signature_invalide", error: "La signature est vide ou illisible : tracez-la dans le cadre." };
-  addSignature(t, doc, signer.role, { signedAt: now.toISOString(), signedBy: signer.name, method: "tablette", drawing, device: input.device?.slice(0, 80) });
-  return { ok: true, data: { document: staffDoc(t, doc, now) } };
+  const email = normalizeEmail(input.email) ?? "";
+  if (input.how === "email" && !email) {
+    const error = input.email.trim() ? "Cette adresse n'est pas valide : vérifiez-la, par exemple prenom.nom@exemple.fr." : `Aucune adresse pour ${signer.name} : saisissez-la.`;
+    return { ok: false, code: "invalide", error, fieldErrors: { email: error } };
+  }
+  let link = activeLink(doc, input.role, now);
+  if (link && link.token !== input.token) return { ok: false, code: "perime", error: "Un lien vient d'être créé pour ce signataire : relisez le message, puis recommencez." };
+  if (!link) {
+    if (!SIGN_TOKEN.test(input.token) || linkOf(b, input.token)) return { ok: false, code: "invalide", error: "Le lien n'a pas pu être créé. Rechargez la page." };
+    doc.linkExpiresAt = newLinkEnd(doc, now);
+    doc.sentAt ??= now.toISOString();
+    link = { token: input.token, role: input.role, version: input.version, createdAt: now.toISOString(), expiresAt: doc.linkExpiresAt };
+    doc.links = [...(doc.links ?? []), link];
+  }
+  if (input.how !== "lien") link.preparedAt = now.toISOString();
+  if (input.how === "email") link.email = { to: email, file: fileEmailOf(t, doc, input.role) };
+  return { ok: true, data: { email } };
+}
+
+function linkOf(b: BillingState, token: string): { doc: DocRecord; link: SignLink } | null {
+  for (const doc of b.docs) {
+    const link = doc.links?.find((l) => l.token === token);
+    if (link) return { doc, link };
+  }
+  return null;
+}
+
+export type ClosedQuoteLink = "inconnu" | "expire" | "revoque" | "remplace";
+/** Why the link opens nothing. The same words on the page and after a signature refused. */
+export const QUOTE_LINK_CLOSED: Record<ClosedQuoteLink, string> = {
+  inconnu: "Ce lien de signature n'existe pas. Vérifiez que l'adresse est complète.",
+  expire: "Ce lien de signature a expiré.",
+  revoque: "Ce lien de signature a été désactivé par votre auto-école.",
+  remplace: "Votre auto-école a modifié ce devis : ce lien ouvrait l'ancienne version.",
+};
+
+/** After the signature the link still opens the accepted quote, until its own end. */
+function openLink(tenantSlug: string, token: string, now: Date): { t: TenantState; doc: DocRecord; link: SignLink } | { closed: ClosedQuoteLink } {
+  const t = tenantState(tenantSlug, now);
+  const found = linkOf(stateOf(tenantSlug, now), token);
+  if (!found) return { closed: "inconnu" };
+  const { doc, link } = found;
+  if (link.revokedAt || (doc.client.kind === "eleve" && !findClient(t, "eleve", doc.client.refId))) return { closed: "revoque" };
+  if (doc.stored === "brouillon" || link.version !== versionOf(doc)) return { closed: "remplace" };
+  if (Date.parse(link.expiresAt) <= now.getTime()) return { closed: "expire" };
+  return { t, doc, link };
+}
+
+export type QuoteLinkPage = { document: ClientBillingDocument; role: QuoteSignerRole; signerName: string; signed: boolean; until: string };
+
+/** What the holder of a link reads: this quote only, never the rest of the file. */
+export function readQuoteLink(tenantSlug: string, token: string, now: Date): QuoteLinkPage | { closed: ClosedQuoteLink } {
+  const open = openLink(tenantSlug, token, now);
+  if ("closed" in open) return open;
+  const { t, doc, link } = open;
+  const signer = signersOf(t, doc).find((s) => s.role === link.role);
+  if (!signer) return { closed: "remplace" };
+  return { document: forClient(publicDoc(doc, now)), role: link.role, signerName: signer.name, signed: signer.signature !== null, until: link.expiresAt };
+}
+
+/** Displayed once by a browser. Says nothing of who looked. */
+export function writeQuoteLinkOpened(tenantSlug: string, token: string, now: Date): void {
+  const open = openLink(tenantSlug, token, now);
+  if (!("closed" in open)) open.link.openedAt ??= now.toISOString();
+}
+
+function toAnswer(tenantSlug: string, token: string, now: Date): { t: TenantState; doc: DocRecord; link: SignLink } | QuoteFailure {
+  const open = openLink(tenantSlug, token, now);
+  if ("closed" in open) return { ok: false, code: open.closed, error: QUOTE_LINK_CLOSED[open.closed] };
+  if (statusOf(open.doc, now) !== "a_signer") return { ok: false, code: "etat", error: "Ce devis n'est plus à signer." };
+  return open;
+}
+
+/** Signs through the link, in the name of its signer. Codes of the closed links, "etat", and those of writeSignQuoteOnSite. */
+export function writeSignQuoteByLink(tenantSlug: string, token: string, input: DrawnConsent, now: Date): ActionResult {
+  const open = toAnswer(tenantSlug, token, now);
+  if ("ok" in open) return open;
+  return drawSignature(open.t, open.doc, open.link.role, input, "lien", now) ?? { ok: true };
+}
+
+/** « Refuser le devis »: closes it for everybody. Codes of the closed links, "etat", "deja_signe", "invalide". */
+export function writeRefuseQuoteByLink(tenantSlug: string, token: string, reason: string, now: Date): ActionResult {
+  const open = toAnswer(tenantSlug, token, now);
+  if ("ok" in open) return open;
+  const { t, doc, link } = open;
+  const signer = signersOf(t, doc).find((s) => s.role === link.role);
+  if (!signer || signer.signature) return { ok: false, code: "deja_signe", error: "Vous avez déjà signé ce devis : contactez votre auto-école." };
+  return refuseAs(doc, signer.name, reason, now);
+}
+
+function refuseAs(doc: DocRecord, name: string, reason: string, now: Date): ActionResult {
+  const why = reason.trim() ? cleanText(reason, 300) : "";
+  if (why === null) return { ok: false, code: "invalide", error: "Motif trop long : 300 caractères au plus." };
+  refuseQuote(doc, name, why, now);
+  return { ok: true };
 }
 
 /** Who signs a student's quote: the student, or the legal guardian of a minor. */
@@ -1482,6 +1695,12 @@ export function writeRequestQuoteCode(tenantSlug: string, studentId: string, rea
   return { ok: true, data: { sentTo: maskPhone(found.signer.phone), sentAt: now.toISOString() } };
 }
 
+/** « Refuser le devis » from the space of its signer. Codes of quoteToSign, "invalide". */
+export function writeRefuseQuote(tenantSlug: string, studentId: string, reader: QuoteSigning["role"], number: string, reason: string, now: Date): ActionResult {
+  const found = quoteToSign(tenantSlug, studentId, reader, number, now);
+  return "ok" in found ? found : refuseAs(found.doc, found.signer.name, reason, now);
+}
+
 /**
  * Signs a quote online: the drawing, « Bon pour accord » ticked and the SMS code. Codes of
  * quoteToSign, plus "acquittement", "signature_invalide", "code_requis", "code_invalide", "code_bloque".
@@ -1519,7 +1738,7 @@ export function writeAttachQuote(tenantSlug: string, number: string, studentId: 
   const { kind, refId } = doc.client;
   if (kind === "eleve") return { ok: false, code: "etat", error: "Ce devis est déjà rattaché à un élève." };
   const documents = kind === "prospect" ? b.docs.filter((d) => d.client.kind === "prospect" && d.client.refId === refId) : [doc];
-  for (const d of documents) moveToStudent(d, studentId);
+  for (const d of documents) moveToStudent(tenantSlug, d, studentId, now);
   if (kind === "prospect") b.prospects = b.prospects.filter((p) => p.id !== refId);
   return { ok: true };
 }

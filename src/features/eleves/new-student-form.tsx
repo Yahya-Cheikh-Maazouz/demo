@@ -30,7 +30,7 @@ export function NewStudentForm({ options, today, fromQuote }: { options: Student
 
   return (
     <StudentForm
-      mode="creation" title="Nouvel élève" description="Remplissez les six rubriques, puis créez le dossier. Les champs marqués d’un astérisque sont obligatoires."
+      mode="creation" title="Nouvel élève" description="Avancez étape par étape : le dossier se crée à la fin. Les champs marqués d’un astérisque (*) sont obligatoires."
       options={options} today={today} action={createStudentAction} cancelHref="/gestion/eleves"
       defaults={fromQuote ? { ...fromQuote.values, training: fromQuote.training, gearbox: fromQuote.gearbox } : {}}
     >

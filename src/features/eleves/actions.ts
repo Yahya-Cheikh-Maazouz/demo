@@ -49,7 +49,7 @@ export async function createStudentAction(prev: NewStudentActionState, formData:
   try {
     const prospect = read(formData, "prospect");
     result = await createStudent({
-      ...input, availabilities: [], packageId: read(formData, "packageId"), enrolledOn: read(formData, "enrolledOn"),
+      ...input, availabilities: [], enrolledOn: read(formData, "enrolledOn"), lodged: read(formData, "lodged") === "1",
       initialState: read(formData, "initialState") as NewStudentInput["initialState"], photo: await readPhoto(formData),
     }, ID.test(prospect) ? prospect : undefined);
   } catch (error) {

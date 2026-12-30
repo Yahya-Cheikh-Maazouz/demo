@@ -28,17 +28,17 @@ const tel = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
 export function StudentFileHeader({ profile, photo, stage, toComplete, rights }: { profile: StudentProfile; photo: string | null; stage: StudentDossier["stage"]; toComplete: boolean; rights: { edit: boolean; plan: boolean; viewPlanning: boolean; invoice: boolean } }) {
   const name = `${profile.firstName} ${profile.lastName}`;
   const id = encodeURIComponent(profile.id);
-  const separator = <span aria-hidden className="h-3.5 w-px bg-line-strong max-sm:hidden" />;
+  const separator = <span aria-hidden className="h-3.5 w-px bg-line-strong max-sm:hidden xl:max-[90rem]:hidden" />;
   return (
     <section aria-labelledby="fiche-nom" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card">
       <StudentPhoto src={photo} initials={initials(profile.firstName, profile.lastName)} className="size-12 bg-brand-soft text-[15px] font-bold text-brand" />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1 id="fiche-nom" className="text-xl! leading-tight font-bold tracking-tight text-ink">{name}</h1>
             <span className={cn("rounded-md px-2 py-0.5 text-xs font-semibold", toComplete ? "bg-warning-soft text-warning" : stage === "archive" || stage === "inactif" ? "bg-subtle text-ink-muted" : "bg-brand-soft text-brand")}>{toComplete ? "À compléter" : STAGE_LABELS[stage]}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 xl:gap-1 xl:[&>a]:px-2 xl:[&>button]:px-2">
             {rights.edit && <StudentMessageDialog studentId={profile.id} firstName={profile.firstName} />}
             {profile.phone && (acceptsChannel(profile, "telephone")
               ? <a href={tel(profile.phone)} aria-label={`Appeler ${name}`} className={compact()}><Phone className="size-4" aria-hidden />Appeler</a>
@@ -49,7 +49,7 @@ export function StudentFileHeader({ profile, photo, stage, toComplete, rights }:
             {rights.invoice && <Link href={`/gestion/administratif/devis-factures/nouveau?type=facture&eleve=${id}`} className={compact()}><FileText className="size-4" aria-hidden />Facturer</Link>}
           </div>
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-muted">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-muted xl:max-[90rem]:text-[13px]">
           {profile.phone && <><MaskedContact icon={<Phone className="size-3.5" aria-hidden />} href={tel(profile.phone)} value={profile.phone} masked={maskPhone(profile.phone)} noun="le téléphone" />{separator}</>}
           {profile.email && <><MaskedContact icon={<Mail className="size-3.5" aria-hidden />} href={`mailto:${profile.email}`} value={profile.email} masked={maskEmail(profile.email)} noun="l’e-mail" />{separator}</>}
           <span className="inline-flex items-center gap-1"><UsersRound className="size-3.5" aria-hidden />Moniteur : {profile.referentInstructor.firstName} {profile.referentInstructor.lastName}</span>
@@ -64,7 +64,7 @@ export function StudentFileHeader({ profile, photo, stage, toComplete, rights }:
 /** `counts`: lessons, documents not checked yet, events; `late`: a red dot on « Finances ». */
 export function StudentFileTabs({ studentId, active, counts, late, summary, action }: { studentId: string; active: StudentTab; counts: Partial<Record<StudentTab, number>>; late: boolean; summary: string | null; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
+    <div className="@container flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
       <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
         {STUDENT_TABS.map(({ key, label, icon: Icon }) => {
           const count = counts[key];
@@ -76,7 +76,7 @@ export function StudentFileTabs({ studentId, active, counts, late, summary, acti
                 active === key ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink",
               )}
             >
-              <Icon className="size-4" aria-hidden />{label}
+              <Icon className="size-4 xl:@max-[44rem]:hidden" aria-hidden />{label}
               {key === "finances" && late && <span className="size-2 rounded-full bg-danger" role="img" aria-label="un paiement est en retard" />}
               {count !== undefined && (key !== "dossier" || count > 0) && (
                 <span className={cn("rounded-full px-1.5 text-xs leading-5 tabular-nums", key === "dossier" ? "bg-warning-soft text-warning" : "bg-subtle text-ink-muted")}>

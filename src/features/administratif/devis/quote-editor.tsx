@@ -1,36 +1,34 @@
 "use client";
 
-// Editor of a quote: eight short sections on the left, the quote as it will be printed on the right
+// Editor of a quote: seven short sections on the left, the quote as it will be printed on the right
 // (one or the other below `xl`). Everything is one draft, read by the same rules as the server.
+// The person first, then their evaluation: without it, no price, no preview and nothing to save.
 
-import { CircleAlert, CircleCheck, Eye, FilePlus2, PenLine, Printer, RotateCcw, Save, Send } from "lucide-react";
+import { CircleAlert, CircleCheck, ClipboardCheck, Eye, FilePlus2, Info, PenLine, Printer, RotateCcw, Save, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { PrintButton } from "@/components/ui/print-button";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatHours } from "@/lib/format";
 import { addDays } from "@/lib/paris-time";
-import { catalogueOf, emptyQuoteDraft, QUOTE_SECTIONS, quoteDetailsOf, quoteSignersOf, readQuoteDraft, type QuoteCheck, type QuoteReading, type QuoteSection } from "@/lib/quote-rules";
-import type { BillingFormOptions, ClientBillingDocument, QuoteDraft } from "@/lib/types";
+import { catalogueOf, emptyQuoteDraft, QUOTE_SECTIONS, quoteDetailsOf, quoteFor, quoteSignersOf, readQuoteDraft, refit, withTotal, type QuoteCheck, type QuoteReading, type QuoteSection } from "@/lib/quote-rules";
+import type { BillingClientChoice, BillingFormOptions, ClientBillingDocument, QuoteDraft, QuoteStudentFile } from "@/lib/types";
 import { BillingDocumentView } from "./document-view";
 import { LIST_PATH, newQuoteHref, PRINT_CSS } from "./meta";
 import { saveQuoteAction, type QuoteIntent } from "./quote-actions";
 import {
   CheckSection,
+  confirmId,
   EvaluationSection,
   FormulaSection,
   FundingSection,
   OptionsSection,
   ScheduleSection,
   StudentSection,
-  VolumeSection,
-  type EvaluationCopy,
-  type FileFollowUp,
   type SectionProps,
 } from "./quote-sections";
 
@@ -39,17 +37,21 @@ type QuoteEditorProps = {
   /** The draft being resumed, else null. */
   number: string | null;
   initial: QuoteDraft;
-  /** Why the editor opens filled in (the evaluation, a formula). */
+  /** What changed in the draft since it was saved. */
   notice?: string;
+  /** The formula of a shortcut: taken when the evaluation leads to it. */
+  wanted?: string;
   schoolName: string;
   initials: string;
   /** Only the manager grants a discount. */
   canDiscount: boolean;
   canEditIdentity: boolean;
   canEvaluate: boolean;
+  canPlan: boolean;
 };
 
 type Message = { tone: "success" | "info" | "danger"; text: string };
+const MESSAGE_META = { success: { icon: CircleCheck, className: "text-success" }, info: { icon: Info, className: "text-brand" }, danger: { icon: CircleAlert, className: "text-danger" } };
 
 /** The quote as it would be printed now. */
 function previewOf(draft: QuoteDraft, reading: QuoteReading, options: BillingFormOptions, number: string | null): ClientBillingDocument {
@@ -91,34 +93,47 @@ function previewOf(draft: QuoteDraft, reading: QuoteReading, options: BillingFor
   };
 }
 
-export function QuoteEditor({ options, number: resumed, initial, notice, schoolName, initials, canDiscount, canEditIdentity, canEvaluate }: QuoteEditorProps) {
+/** Why a new quote opens with a formula, or without the one asked for. */
+function proposalOf(draft: QuoteDraft, reading: QuoteReading, options: BillingFormOptions, wanted?: string): Message | null {
+  const asked = catalogueOf(options).find((f) => f.id === wanted);
+  if (draft.formulaId && reading.evaluation) {
+    const instead = asked && asked.id !== draft.formulaId ? ` « ${asked.name} » n'est pas reprise.` : "";
+    return { tone: "info", text: `Formule proposée d'après l'évaluation (${formatHours(reading.evaluation.hours)}) : « ${draft.title} ».${instead}` };
+  }
+  return asked ? { tone: "info", text: `« ${asked.name} » : la formule se choisit après l'élève et son évaluation.` } : null;
+}
+
+export function QuoteEditor({ options: given, number: resumed, initial, notice, wanted, schoolName, initials, canDiscount, canEditIdentity, canEvaluate, canPlan }: QuoteEditorProps) {
   const router = useRouter();
+  /** Saved in the students' files since the page was opened: reading it again would drop what is typed. */
+  const [files, setFiles] = useState<Record<string, Partial<QuoteStudentFile>>>({});
+  const options = useMemo(() => ({ ...given, clients: given.clients.map((c) => (c.kind === "eleve" && c.file && files[c.id] ? { ...c, file: { ...c.file, ...files[c.id] } } : c)) }), [given, files]);
+  const read = (value: QuoteDraft) => readQuoteDraft(value, options);
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [number, setNumber] = useState(resumed);
-  const [section, setSection] = useState<QuoteSection>("formule");
+  const [section, setSection] = useState<QuoteSection>("eleve");
   const [view, setView] = useState<"saisie" | "apercu">("saisie");
   /** The errors show under the fields once a creation was asked. */
   const [strict, setStrict] = useState(false);
-  const [message, setMessage] = useState<Message | null>(notice ? { tone: "info", text: notice } : null);
-  const [resetting, setResetting] = useState(false);
+  const [message, setMessage] = useState<Message | null>(() => (notice ? { tone: "info", text: notice } : resumed ? null : proposalOf(initial, read(initial), options, wanted)));
+  /** Another quote is asked for: this person's, or an empty one. */
+  const [starting, setStarting] = useState<{ choice: BillingClientChoice | null } | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [intent, setIntent] = useState<QuoteIntent | null>(null);
   const [pending, startTransition] = useTransition();
-  /** Paper reports joined since the page was opened, by student. */
-  const [copies, setCopies] = useState<Record<string, EvaluationCopy>>({});
-  /** Housing and reminders changed in the file since the page was opened, by student. */
-  const [followUps, setFollowUps] = useState<Record<string, FileFollowUp>>({});
-  const file = options.clients.find((c) => c.kind === "eleve" && c.id === draft.clientRef)?.file;
-  const copy = copies[draft.clientRef] ?? file?.evaluationCopy ?? null;
-  const followUp = followUps[draft.clientRef] ?? file ?? null;
   // One id for the whole edit: a second click, or a retry after a lost answer, gives the same quote.
   const requestId = useRef<string | null>(null);
+  /** The draft as it is now, for an answer that comes after another change. */
+  const latest = useRef(initial);
 
-  const reading = useMemo(() => readQuoteDraft(draft, { today: options.today, identityComplete: options.identityComplete, formulas: options.formulas }), [draft, options]);
+  const reading = useMemo(() => readQuoteDraft(draft, options), [draft, options]);
   const open = reading.checks.filter((c) => c.blocking || !draft.confirmed.includes(c.key));
   const blocking = open.filter((c) => c.blocking).length;
   const dirty = draft !== saved;
+  const locked = reading.evaluation === null;
+  const named = draft.clientRef !== "" || draft.name.trim().length >= 2;
+  const reachable = (id: QuoteSection) => id === "eleve" || (id === "evaluation" ? named : !locked);
 
   useEffect(() => {
     if (!dirty) return;
@@ -140,43 +155,91 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
     };
   }, [dirty]);
 
-  function show(next: QuoteSection, field?: string) {
+  /** Opens a section on a control, or on its title. */
+  function show(next: QuoteSection, field = "devis-rubrique") {
     flushSync(() => {
       setSection(next);
       setView("saisie");
     });
-    if (!field) return;
-    const control = document.getElementById(field);
-    control?.scrollIntoView({ block: "center" });
-    control?.focus({ preventScroll: true });
+    const target = document.getElementById(field) ?? document.getElementById("devis-rubrique")!;
+    target.closest("details")?.setAttribute("open", "");
+    target.scrollIntoView({ block: target.id === "devis-rubrique" ? "nearest" : "center" });
+    target.focus({ preventScroll: true });
+  }
+  /** Another section: what was said about the previous one leaves. */
+  function go(next: QuoteSection) {
+    setMessage(null);
+    show(next);
   }
   function goTo(check: QuoteCheck) {
     setStrict(true);
     show(check.section, check.field);
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const asked = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value as QuoteIntent | undefined;
-    if (!asked || pending) return;
+  /** What is typed. The instalments whose dates were chosen by hand follow the total. */
+  function change(next: QuoteDraft): QuoteDraft {
+    const total = read(next).totals.totalTtc;
+    const follows = next.instalments !== null && next.instalments === draft.instalments && total > 0 && total !== reading.totals.totalTtc;
+    const kept = follows ? withTotal(next, total) : next;
+    latest.current = kept;
+    setDraft(kept);
+    setMessage(follows ? { tone: "info", text: "Échéances réparties sur le nouveau total, à vos dates." } : null);
+    return kept;
+  }
+  function setTraining(patch: Partial<QuoteDraft>, savedFor?: string) {
+    const before = latest.current;
+    // Saved for somebody else than the person chosen meanwhile: it is in their file, not in this quote.
+    if (savedFor !== undefined && before.clientRef !== savedFor) return;
+    const next = change(refit({ ...before, ...patch }, before, options.formulas));
+    if (savedFor !== undefined && before === saved) setSaved(next);
+    // The form just left: back to the top, where the evaluation kept is read.
+    if (patch.evaluation) show("evaluation");
+    if (next.formulaId === before.formulaId) return;
+    setMessage(proposalOf(next, read(next), options) ?? { tone: "info", text: `« ${before.title} » ne convient plus : choisissez la formule.` });
+  }
+
+  /** Another quote, from nothing: no price, hours, option nor confirmation of the previous one is left. */
+  function start(choice: BillingClientChoice | null) {
+    const next = choice ? quoteFor(choice, options, wanted) : emptyQuoteDraft(options.today, options.defaultQuoteValidityDays);
+    const proposal = proposalOf(next, read(next), options, wanted);
+    latest.current = next;
+    setDraft(next);
+    setSaved(next);
+    setNumber(null);
+    requestId.current = null;
+    setStrict(false);
+    setStarting(null);
+    setMessage(number ? { tone: "info", text: `Nouveau devis. Le brouillon ${number} reste dans la liste. ${proposal?.text ?? ""}`.trim() } : proposal);
+    window.history.replaceState(null, "", newQuoteHref(choice?.kind === "eleve" ? { eleve: choice.id } : {}));
+    show("eleve");
+  }
+
+  /** Not ready: the exact point, on its control. */
+  function refuse() {
+    const first = open.find((c) => c.blocking) ?? open[0];
+    setStrict(true);
+    if (first.blocking) show(first.section, first.field);
+    else show("controle", confirmId(first));
+    const others = open.length - 1;
+    setMessage({ tone: "danger", text: `${first.message}${others > 0 ? ` Puis ${others} autre${others > 1 ? "s" : ""} point${others > 1 ? "s" : ""} à régler.` : ""}` });
+  }
+
+  function submit(asked: QuoteIntent) {
+    if (pending) return;
     setMessage(null);
-    if (asked !== "brouillon" && asked !== "evaluation" && !reading.ready) {
-      setStrict(true);
-      show("controle", "devis-controle");
-      setMessage({ tone: "danger", text: blocking > 0 ? `${blocking} point${blocking > 1 ? "s" : ""} à corriger avant de créer le devis.` : "Confirmez les points signalés avant de créer le devis." });
-      return;
-    }
-    requestId.current ??= crypto.randomUUID();
+    if (asked !== "brouillon" && !reading.ready) return refuse();
+    const id = (requestId.current ??= crypto.randomUUID());
     setIntent(asked);
     const sent = draft;
     startTransition(async () => {
-      const result = await saveQuoteAction({ number, draft: sent, intent: asked, requestId: requestId.current! });
-      // Nothing comes back when the next page opens.
-      if (!result) return;
+      const result = await saveQuoteAction({ number, draft: sent, intent: asked, requestId: id });
+      // Nothing comes back when the next page opens; another quote may have been started meanwhile.
+      if (!result || requestId.current !== id) return;
       if (!result.ok) {
-        setMessage({ tone: "danger", text: result.message });
         const check = result.field && reading.checks.find((c) => c.field === result.field);
         if (check) goTo(check);
+        else if (result.field === "devis-evaluation") show("evaluation", result.field);
+        setMessage({ tone: "danger", text: result.message });
         return;
       }
       setSaved(sent);
@@ -189,32 +252,36 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
 
   const props: SectionProps = {
     draft,
-    // A refusal is about what was typed before: the next change drops it.
-    setDraft: (next) => {
-      setDraft(next);
-      setMessage((m) => (m?.tone === "danger" ? null : m));
-    },
+    setDraft: change,
     reading,
     options,
     errorOf: (field) => (strict ? reading.checks.find((c) => c.blocking && c.field === field)?.message : undefined),
     say: (text) => setMessage({ tone: "info", text }),
+    setTraining,
+    onFile: (patch) => setFiles((all) => ({ ...all, [draft.clientRef]: { ...all[draft.clientRef], ...patch } })),
   };
   const action = (value: QuoteIntent, label: React.ReactNode, icon: React.ReactNode, variant: "primary" | "secondary") => (
-    <Button type="submit" name="intent" value={value} variant={variant} loading={pending && intent === value} disabled={pending} icon={icon}>
+    <Button variant={variant} onClick={() => submit(value)} loading={pending && intent === value} disabled={pending} icon={icon}>
       {label}
     </Button>
   );
   const index = QUOTE_SECTIONS.findIndex((s) => s.id === section);
+  const next = QUOTE_SECTIONS.at(index + 1);
+  const MessageIcon = MESSAGE_META[message?.tone ?? "info"].icon;
+  const messageLine = message && (
+    <p role={message.tone === "danger" ? "alert" : "status"} className={cn("flex basis-full items-start gap-2 text-sm font-semibold", message.tone === "info" && "mb-3", MESSAGE_META[message.tone].className)}>
+      <MessageIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0">{message.text}</span>
+    </p>
+  );
+  const toEvaluation = (
+    <Button onClick={() => go(named ? "evaluation" : "eleve")} icon={<ClipboardCheck className="size-4" aria-hidden />}>
+      {named ? "Voir l'évaluation" : "Choisir l'élève"}
+    </Button>
+  );
 
   return (
-    <form
-      onSubmit={submit}
-      noValidate
-      // Enter in a field must not save nor create.
-      onKeyDown={(e) => e.key === "Enter" && (e.target as Element).tagName === "INPUT" && e.preventDefault()}
-      className="az-acte space-y-3"
-      data-billing-page
-    >
+    <div className="az-acte @container space-y-3" data-billing-page>
       <style>{PRINT_CSS}</style>
       <header className="print:hidden flex flex-wrap items-center gap-3 rounded-2xl border border-line az-profil px-3 py-2.5 sm:px-4">
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-extrabold text-on-brand">
@@ -227,17 +294,17 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
           <p className="text-xs text-ink-muted">Un seul modèle, adapté à chaque dossier</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <PrintButton fileName={["Devis", number ?? "aperçu", draft.name.trim()].filter(Boolean).join(" - ")} label="Imprimer l'aperçu" variant="secondary" icon={<Printer className="size-4" aria-hidden />} />
+          {!locked && <PrintButton fileName={["Devis", number ?? "aperçu", draft.name.trim()].filter(Boolean).join(" - ")} label="Imprimer l'aperçu" variant="secondary" icon={<Printer className="size-4" aria-hidden />} />}
           <ButtonLink href={LIST_PATH} variant="secondary">
             Tous les devis
           </ButtonLink>
-          <Button variant="secondary" onClick={() => setResetting(true)} disabled={pending} icon={<RotateCcw className="size-4" aria-hidden />}>
+          <Button variant="secondary" onClick={() => setStarting({ choice: null })} disabled={pending} icon={<RotateCcw className="size-4" aria-hidden />}>
             Réinitialiser
           </Button>
         </div>
       </header>
 
-      <div role="group" aria-label="Affichage" className="grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 xl:hidden print:hidden">
+      <div role="group" aria-label="Affichage" className="grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 @[66rem]:hidden print:hidden">
         {(["saisie", "apercu"] as const).map((key) => (
           <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={cn("min-h-(--button-height) rounded-lg text-sm font-semibold", view === key ? "bg-surface text-brand shadow-sm" : "text-ink-muted")}>
             {key === "saisie" ? "Saisie" : "Aperçu du devis"}
@@ -245,22 +312,20 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
         ))}
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] print:block">
-        <div className={cn("min-w-0 space-y-3 print:hidden", view !== "saisie" && "max-xl:hidden")}>
+      <div className="grid items-start gap-4 @[66rem]:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] print:block">
+        <div className={cn("min-w-0 space-y-3 print:hidden", view !== "saisie" && "@max-[66rem]:hidden")}>
           <nav aria-label="Rubriques du devis">
             <ol className="grid grid-cols-2 gap-1 sm:grid-cols-4">
               {QUOTE_SECTIONS.map(({ id, label }, i) => {
-                const left = id === "controle" ? open : open.filter((c) => c.section === id);
+                const left = !reachable(id) ? [] : id === "controle" ? open : open.filter((c) => c.section === id);
                 return (
                   <li key={id}>
                     <button
                       type="button"
                       aria-current={section === id ? "step" : undefined}
-                      onClick={() => {
-                        setMessage(null);
-                        show(id);
-                      }}
-                      className={cn("flex h-full min-h-10 w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-xs leading-tight font-semibold", section === id ? "border-brand bg-brand-soft text-brand" : "border-line bg-surface text-ink-muted hover:bg-subtle")}
+                      disabled={!reachable(id)}
+                      onClick={() => go(id)}
+                      className={cn("flex h-full min-h-10 w-full items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-xs leading-tight font-semibold disabled:cursor-not-allowed disabled:opacity-50", section === id ? "border-brand bg-brand-soft text-brand" : "border-line bg-surface text-ink-muted hover:bg-subtle")}
                     >
                       <span className="min-w-0 flex-1">
                         {i + 1}. {label}
@@ -278,96 +343,108 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
             </ol>
           </nav>
           <section aria-labelledby="devis-rubrique" className="rounded-2xl border border-line bg-surface p-3 shadow-card sm:p-4">
-            <h2 id="devis-rubrique" className="mb-3 text-base font-bold text-ink">
+            <h2 id="devis-rubrique" tabIndex={-1} className="mb-3 scroll-mt-[calc(var(--staff-bar-height)+1.5rem)] scroll-mb-[50vh] text-base font-bold text-ink outline-none">
               {index + 1}. {QUOTE_SECTIONS[index].label}
             </h2>
+            {message?.tone === "info" && messageLine}
+            {section === "eleve" && <StudentSection {...props} canEditFile={canEvaluate} onChoose={(choice) => (dirty || !choice ? setStarting({ choice }) : start(choice))} />}
+            {section === "evaluation" && <EvaluationSection {...props} number={number} canEvaluate={canEvaluate} canPlan={canPlan} />}
             {section === "formule" && <FormulaSection {...props} />}
-            {section === "eleve" && <StudentSection {...props} followUp={followUp} canEditFile={canEvaluate} onFollowUp={(next) => setFollowUps((all) => ({ ...all, [draft.clientRef]: next }))} />}
-            {section === "evaluation" && <EvaluationSection {...props} canEvaluate={canEvaluate} busy={pending} copy={copy} onCopy={(file) => setCopies((all) => ({ ...all, [draft.clientRef]: file }))} />}
             {section === "options" && <OptionsSection {...props} />}
             {section === "echeancier" && <ScheduleSection {...props} />}
-            {section === "volume" && <VolumeSection {...props} />}
             {section === "financement" && <FundingSection {...props} canDiscount={canDiscount} />}
             {section === "controle" && <CheckSection {...props} goTo={goTo} canEditIdentity={canEditIdentity} />}
             <div className="mt-4 flex justify-between gap-2 border-t border-line pt-3">
               {index > 0 ? (
-                <Button variant="secondary" onClick={() => show(QUOTE_SECTIONS[index - 1].id)}>
+                <Button variant="secondary" onClick={() => go(QUOTE_SECTIONS[index - 1].id)}>
                   Précédent
                 </Button>
               ) : (
                 <span />
               )}
-              {index < QUOTE_SECTIONS.length - 1 && (
-                <Button onClick={() => show(QUOTE_SECTIONS[index + 1].id)}>
+              {next && (
+                <Button disabled={!reachable(next.id)} onClick={() => go(next.id)}>
                   <span>
-                    Suivant<span className="max-sm:sr-only"> : {QUOTE_SECTIONS[index + 1].label}</span>
+                    Suivant<span className="max-sm:sr-only"> : {next.label}</span>
                   </span>
                 </Button>
               )}
             </div>
           </section>
         </div>
-        <div role="region" aria-label="Aperçu du devis" className={cn("min-w-0 rounded-2xl bg-[#e7ecef] p-2 sm:p-3 print:block! print:rounded-none print:bg-transparent print:p-0", view !== "apercu" && "max-xl:hidden")}>
-          {/* On paper only: nobody takes this page for the quote itself. */}
-          <p className="mb-2 hidden text-center text-xs font-bold text-ink print:block">Aperçu avant création : ce document n&apos;est pas un devis et ne se signe pas.</p>
-          <p className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-ink-muted print:hidden">
-            <Eye className="size-3.5" aria-hidden />
-            Aperçu à jour de votre saisie
-          </p>
-          <div className="xl:[zoom:0.72]">
-            <BillingDocumentView doc={previewOf(draft, reading, options, number)} schoolName={schoolName} initials={initials} preview />
-          </div>
+        <div role="region" aria-label="Aperçu du devis" className={cn("min-w-0 rounded-2xl bg-[#e7ecef] p-2 sm:p-3 print:block! print:rounded-none print:bg-transparent print:p-0", view !== "apercu" && "@max-[66rem]:hidden")}>
+          {locked ? (
+            <div className="space-y-2 rounded-xl bg-surface px-4 py-10 text-center print:hidden">
+              <p className="font-bold text-ink">{named ? "Évaluation de départ requise" : "Choisissez d'abord l'élève"}</p>
+              <p className="mx-auto max-w-md text-sm text-ink-muted">Le devis et son prix s&apos;affichent ici dès que l&apos;évaluation de départ est faite : c&apos;est elle qui décide des heures.</p>
+            </div>
+          ) : (
+            <>
+              {/* On paper only: nobody takes this page for the quote itself. */}
+              <p className="mb-2 hidden text-center text-xs font-bold text-ink print:block">Aperçu avant création : ce document n&apos;est pas un devis et ne se signe pas.</p>
+              <p className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-ink-muted print:hidden">
+                <Eye className="size-3.5" aria-hidden />
+                Aperçu à jour de votre saisie
+              </p>
+              <div className="@[66rem]:[zoom:0.85]">
+                <BillingDocumentView doc={previewOf(draft, reading, options, number)} schoolName={schoolName} initials={initials} preview />
+              </div>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Its message shows here too: the button just pressed is in this bar, wherever the page is scrolled. */}
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 space-y-2 lg:bottom-3 print:hidden">
-        {message && <Alert tone={message.tone} role={message.tone === "danger" ? "alert" : "status"} title={message.text} />}
+      {/* The bar only takes the answer to its own buttons; what explains the quote is written in the form, never over it. */}
+      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 lg:bottom-3 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-line bg-surface/95 px-4 py-2.5 shadow-raised backdrop-blur">
-          <div className="max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between">
-            <p className="text-xl leading-tight font-extrabold text-ink tabular-nums">
-              <span className="sr-only">Total TTC : </span>
-              {formatCurrency(toEuros(reading.totals.totalTtc))}
-            </p>
-            <button
-              type="button"
-              onClick={() => show("controle", "devis-controle")}
-              className={cn("flex min-h-6 items-center gap-1 text-[13px] font-semibold hover:underline", open.length === 0 ? "text-success" : blocking > 0 ? "text-danger" : "text-warning")}
-            >
-              {open.length === 0 ? <CircleCheck className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
-              {open.length === 0 ? "Prêt à créer" : `${open.length} point${open.length > 1 ? "s" : ""} à régler`}
-            </button>
-          </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
-            {action("brouillon", "Brouillon", <Save className="size-4" aria-hidden />, "secondary")}
-            {action("creer", "Créer le devis", <FilePlus2 className="size-4" aria-hidden />, draft.clientKind === "eleve" ? "secondary" : "primary")}
-            {action("signer", "Signer sur place", <PenLine className="size-4" aria-hidden />, "secondary")}
-            {draft.clientKind === "eleve" && action("envoyer", <span>Envoyer<span className="max-sm:sr-only"> pour signature</span></span>, <Send className="size-4" aria-hidden />, "primary")}
-          </div>
+          {message?.tone !== "info" && messageLine}
+          {locked ? (
+            <>
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-warning">
+                <CircleAlert className="size-4 shrink-0" aria-hidden />
+                {named ? "Évaluation de départ requise : aucun prix avant." : "Choisissez l'élève, puis son évaluation."}
+              </p>
+              {toEvaluation}
+            </>
+          ) : (
+            <>
+              <div className="max-sm:flex max-sm:w-full max-sm:items-center max-sm:justify-between">
+                <p className="text-xl leading-tight font-extrabold text-ink tabular-nums">
+                  <span className="sr-only">Total TTC : </span>
+                  {formatCurrency(toEuros(reading.totals.totalTtc))}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => show("controle", "devis-controle")}
+                  className={cn("flex min-h-6 items-center gap-1 text-[13px] font-semibold hover:underline", open.length === 0 ? "text-success" : blocking > 0 ? "text-danger" : "text-warning")}
+                >
+                  {open.length === 0 ? <CircleCheck className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
+                  {open.length === 0 ? "Prêt à créer" : `${open.length} point${open.length > 1 ? "s" : ""} à régler`}
+                </button>
+              </div>
+              <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:justify-end">
+                {action("brouillon", "Brouillon", <Save className="size-4" aria-hidden />, "secondary")}
+                {action("creer", "Créer le devis", <FilePlus2 className="size-4" aria-hidden />, "secondary")}
+                {action("signer", "Signer sur place", <PenLine className="size-4" aria-hidden />, "secondary")}
+                {action("envoyer", <span>Envoyer<span className="max-sm:sr-only"> pour signature</span></span>, <Send className="size-4" aria-hidden />, "primary")}
+              </div>
+            </>
+          )}
         </div>
       </div>
 
       <Dialog
-        open={resetting}
-        onClose={() => setResetting(false)}
-        title="Réinitialiser le devis ?"
-        description={number ? `La saisie est vidée. Le brouillon ${number} garde son contenu tant que vous ne l'enregistrez pas de nouveau.` : "Toute la saisie est effacée : élève, prestations, échéances et confirmations."}
+        open={starting !== null}
+        onClose={() => setStarting(null)}
+        title={starting?.choice ? `Faire le devis de ${starting.choice.name} ?` : "Réinitialiser le devis ?"}
+        description={`${number ? `Un nouveau devis commence. Le brouillon ${number} reste dans la liste, tel qu'il a été enregistré.` : "Toute la saisie est effacée : prestations, échéances et confirmations."} Rien n'est repris d'un élève à l'autre.`}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setResetting(false)}>
-              Garder ma saisie
+            <Button variant="secondary" onClick={() => setStarting(null)}>
+              Garder ce devis
             </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setDraft(emptyQuoteDraft(options.today, options.defaultQuoteValidityDays));
-                setStrict(false);
-                setSection("formule");
-                setMessage(null);
-                setResetting(false);
-              }}
-            >
-              Tout effacer
+            <Button variant="danger" onClick={() => starting && start(starting.choice)}>
+              {starting?.choice ? "Changer d'élève" : "Tout effacer"}
             </Button>
           </>
         }
@@ -394,6 +471,6 @@ export function QuoteEditor({ options, number: resumed, initial, notice, schoolN
           </>
         }
       />
-    </form>
+    </div>
   );
 }

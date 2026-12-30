@@ -1,7 +1,9 @@
 // Administrative file of a student (ANTS registration, supporting documents): wording and shapes
 // shared by the server and the browser. The data lives in src/lib/mock/student-dossier.ts.
 
-import { isEffectiveContact, type JournalEntry, type ReminderRecipient } from "@/lib/student-reminders";
+import type { EvaluatorRole, PaperEvaluation } from "@/lib/paper-evaluation";
+import { formatDateShort } from "@/lib/format";
+import { isEffectiveContact, type JournalEntry, type PieceRequest, type ReminderRecipient } from "@/lib/student-reminders";
 import type { BillingDocument, DocumentStatus, PieceVersion, RequiredDocument } from "@/lib/types";
 
 /** The quote that counts among a student's documents (oldest first): the last one signed, never hidden by a later draft or copy; else the latest. */
@@ -34,25 +36,25 @@ export const PRIORITY_LABELS: Record<PiecePriority, string> = { critique: "Criti
 export type StudentSituation = { lodged?: boolean; notFirstLicence?: boolean; health?: boolean };
 export const situationKeys = ["lodged", "notFirstLicence", "health"] as const satisfies ReadonlyArray<keyof StudentSituation>;
 
-/** The nine documents of the file, in the order of the screen. `short`: inside a message. */
+/** The nine documents of the file, in the order of the screen. `ask`: its line in a message. */
 export const antsPieces = [
-  { id: "doc-identite", label: "Pièce d’identité de l’élève", short: "pièce d’identité", hint: "CNI ou passeport en cours de validité", description: "Carte d’identité ou passeport en cours de validité, recto et verso.", priority: "critique", sensitive: true },
-  { id: "doc-ephoto", label: "Photo-signature (e-photo)", short: "photo-signature (e-photo)", hint: "Code ANTS daté de moins de 6 mois", description: "Ticket e-photo de moins de 6 mois, délivré par un photographe ou une cabine agréés ANTS.", priority: "critique", sensitive: false },
-  { id: "doc-domicile", label: "Justificatif de domicile", short: "justificatif de domicile", hint: "Moins de 6 mois (facture, avis d’imposition)", description: "Facture ou avis d’imposition de moins de 6 mois.", priority: "haute", sensitive: false },
-  { id: "doc-hebergement", label: "Attestation d’hébergement", short: "attestation d’hébergement", hint: "Si hébergé chez un tiers (ou élève mineur)", description: "Attestation signée par la personne qui vous héberge.", priority: "conditionnelle", sensitive: false },
-  { id: "doc-representant", label: "Pièce d’identité du représentant légal", short: "pièce d’identité du représentant légal", hint: "Parent signataire si l’élève est mineur", description: "Carte d’identité ou passeport du parent ou du représentant légal qui signe.", priority: "conditionnelle", sensitive: true },
-  { id: "doc-assr", label: "ASSR2 (ou ASR)", short: "ASSR2 (ou ASR)", hint: "Moins de 21 ans (1er permis)", description: "Attestation scolaire de sécurité routière, ou attestation de sécurité routière.", priority: "haute", sensitive: false },
-  { id: "doc-recensement", label: "Attestation de recensement", short: "attestation de recensement", hint: "Obligatoire de 16 à 18 ans", description: "Attestation délivrée par la mairie, de 16 à 18 ans.", priority: "conditionnelle", sensitive: false },
-  { id: "doc-jdc", label: "Certificat individuel JDC", short: "certificat individuel JDC", hint: "Obligatoire de 18 à 25 ans", description: "Certificat de participation à la Journée défense et citoyenneté.", priority: "haute", sensitive: false },
-  { id: "doc-medical", label: "Avis médical (Cerfa)", short: "avis médical (Cerfa)", hint: "Uniquement si situation déclarée", description: "Avis d’un médecin agréé, sur le formulaire Cerfa.", priority: "conditionnelle", sensitive: true },
-] as const satisfies ReadonlyArray<{ id: string; label: string; short: string; hint: string; description: string; priority: PiecePriority; sensitive: boolean }>;
+  { id: "doc-identite", label: "Pièce d’identité de l’élève", ask: "Pièce d’identité en cours de validité", hint: "CNI ou passeport en cours de validité", description: "Carte d’identité ou passeport en cours de validité, recto et verso.", priority: "critique", sensitive: true },
+  { id: "doc-ephoto", label: "Photo-signature (e-photo)", ask: "Photo-signature numérique", hint: "Code ANTS daté de moins de 6 mois", description: "Ticket e-photo de moins de 6 mois, délivré par un photographe ou une cabine agréés ANTS.", priority: "critique", sensitive: false },
+  { id: "doc-domicile", label: "Justificatif de domicile", ask: "Justificatif de domicile", hint: "Moins de 6 mois (facture, avis d’imposition)", description: "Facture ou avis d’imposition de moins de 6 mois.", priority: "haute", sensitive: false },
+  { id: "doc-hebergement", label: "Attestation d’hébergement", ask: "Attestation d’hébergement", hint: "Si hébergé chez un tiers (ou élève mineur)", description: "Attestation signée par la personne qui vous héberge.", priority: "conditionnelle", sensitive: false },
+  { id: "doc-representant", label: "Pièce d’identité du représentant légal", ask: "Pièce d’identité du représentant légal", hint: "Parent signataire si l’élève est mineur", description: "Carte d’identité ou passeport du parent ou du représentant légal qui signe.", priority: "conditionnelle", sensitive: true },
+  { id: "doc-assr", label: "ASSR2 (ou ASR)", ask: "Attestation ASSR2 ou ASR", hint: "Moins de 21 ans (1er permis)", description: "Attestation scolaire de sécurité routière, ou attestation de sécurité routière.", priority: "haute", sensitive: false },
+  { id: "doc-recensement", label: "Attestation de recensement", ask: "Attestation de recensement", hint: "Obligatoire de 16 à 18 ans", description: "Attestation délivrée par la mairie, de 16 à 18 ans.", priority: "conditionnelle", sensitive: false },
+  { id: "doc-jdc", label: "Certificat individuel JDC", ask: "Certificat individuel JDC", hint: "Obligatoire de 18 à 25 ans", description: "Certificat de participation à la Journée défense et citoyenneté.", priority: "haute", sensitive: false },
+  { id: "doc-medical", label: "Avis médical (Cerfa)", ask: "Avis médical (Cerfa)", hint: "Uniquement si situation déclarée", description: "Avis d’un médecin agréé, sur le formulaire Cerfa.", priority: "conditionnelle", sensitive: true },
+] as const satisfies ReadonlyArray<{ id: string; label: string; ask: string; hint: string; description: string; priority: PiecePriority; sensitive: boolean }>;
 export type AntsPieceId = (typeof antsPieces)[number]["id"];
 
 /** « Exiger »: extra documents the office asks for by hand, on top of the nine. */
 export const conditionalPieces = [
-  { id: "doc-accord", label: "Accord du représentant légal", short: "accord du représentant légal", hint: "Élève mineur", description: "Accord écrit du représentant légal.", priority: "conditionnelle", sensitive: false },
-  { id: "doc-hebergeant", label: "Pièce d’identité de l’hébergeant", short: "pièce d’identité de l’hébergeant", hint: "Avec l’attestation d’hébergement", description: "Carte d’identité ou passeport de la personne qui vous héberge.", priority: "conditionnelle", sensitive: true },
-] as const satisfies ReadonlyArray<{ id: string; label: string; short: string; hint: string; description: string; priority: PiecePriority; sensitive: boolean }>;
+  { id: "doc-accord", label: "Accord du représentant légal", ask: "Accord écrit du représentant légal", hint: "Élève mineur", description: "Accord écrit du représentant légal.", priority: "conditionnelle", sensitive: false },
+  { id: "doc-hebergeant", label: "Pièce d’identité de l’hébergeant", ask: "Pièce d’identité de l’hébergeant", hint: "Avec l’attestation d’hébergement", description: "Carte d’identité ou passeport de la personne qui vous héberge.", priority: "conditionnelle", sensitive: true },
+] as const satisfies ReadonlyArray<{ id: string; label: string; ask: string; hint: string; description: string; priority: PiecePriority; sensitive: boolean }>;
 export type ConditionalPieceId = (typeof conditionalPieces)[number]["id"];
 
 export const allPieces = [...antsPieces, ...conditionalPieces];
@@ -60,28 +62,51 @@ export const pieceOf = (id: string) => allPieces.find((p) => p.id === id);
 
 /** The medical document is never named outside « Dossier »: messages, blockers and exports stay neutral. */
 export const publicPieceLabel = (d: { id: string; label: string }) => (d.id === "doc-medical" ? "Pièce complémentaire" : d.label);
-export const publicPieceShort = (id: string) => (id === "doc-medical" ? "pièce complémentaire vue avec l’agence" : (pieceOf(id)?.short ?? id));
+/** Its line in a message. */
+export const askOf = (id: string) => (id === "doc-medical" ? "Pièce complémentaire vue avec l’agence" : (pieceOf(id)?.ask ?? id));
 
-/** What a message is about: the documents, and where to deposit them (null: no space to do it). */
-export type ClaimContent = { list: string; link: string | null };
-export const claimListOf = (pieceIds: string[]) => pieceIds.map(publicPieceShort).join(", ");
+/** What a message is about: how many documents, their numbered list, and how to hand them in. */
+export type ClaimContent = { count: string; list: string; deposit: string };
+const IN_WORDS = ["aucune", "une", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze"];
 
-/** The message proposed for a request. `first`: nothing was asked for or received yet. */
-export function claimMessage(to: { firstName: string; schoolName: string; first: boolean }, { list, link }: ClaimContent, count: number): string {
-  const opening = to.first
-    ? `Bonjour ${to.firstName}, bienvenue chez ${to.schoolName} ! Pour lancer l’inscription de votre Permis B,`
-    : `Bonjour ${to.firstName}, pour compléter votre dossier de Permis B chez ${to.schoolName},`;
-  // No full stop after the address: some phones would take it as part of the link.
-  return `${opening} merci de nous transmettre ${count > 1 ? "vos pièces obligatoires" : "la pièce suivante"} (${list})${link ? ` en cliquant ici : ${link}` : "."}\nÀ bientôt !`;
+/** Where the documents are sent: the student's own space (`until` null), or a secret link that closes. */
+export type ClaimLink = { url: string; until: string | null };
+/** `link`: null when the documents are to be handed in at the `office`. The address stands alone on its line: some phones take what follows as part of it. */
+export function claimContent(channel: ClaimChannel, pieces: ReadonlyArray<Pick<DossierPiece, "id" | "status">>, link: ClaimLink | null, office: string): ClaimContent {
+  const n = pieces.length;
+  const words = IN_WORDS[n] ?? String(n);
+  const agency = `à l’agence${office && ` (${office})`}.`;
+  return {
+    count: channel === "sms" ? `${words} pièce${n > 1 ? "s" : ""}` : n === 1 ? "la pièce suivante" : `les ${words} pièces suivantes`,
+    list: pieces.map((p, i) => `${i + 1}. ${askOf(p.id)}${p.status === "refuse" ? " (à corriger)" : ""}`).join("\n"),
+    deposit: link ? [claimLinkText(link), ...(channel === "email" ? [`Vous pouvez aussi les apporter ${agency}`] : [])].join("\n") : `À remettre ${agency}`,
+  };
 }
 
-/** A message edited by hand keeps its wording: only the list and the link follow the screen. */
-export function adaptClaimMessage(text: string, before: ClaimContent, after: ClaimContent): string {
-  let next = before.list === after.list ? text : text.replace(before.list, () => after.list);
-  if (before.link === after.link) return next;
-  if (before.link) next = after.link ? next.replaceAll(before.link, () => after.link!) : next.replace(` en cliquant ici : ${before.link}`, ".").replace(`\nDépôt des pièces : ${before.link}`, "").replaceAll(before.link, "");
-  else next = `${next}\nDépôt des pièces : ${after.link}`;
-  return next;
+/** The link in a message. An address of this computer says so: nobody else can open it. */
+export const claimLinkText = ({ url, until }: ClaimLink) =>
+  `${until ? `Déposez vos fichiers ici, jusqu’au ${formatDateShort(until)} :` : "Déposez vos fichiers dans votre compte élève :"}\n${url}${isLocalHost(new URL(url).host) ? "\n(lien de démonstration : il ne s’ouvre que sur cet ordinateur)" : ""}`;
+
+/** The message proposed for a request: one document per line, shorter in an SMS. */
+export function claimMessage(channel: ClaimChannel, to: { firstName: string; schoolName: string }, { count, list, deposit }: ClaimContent): string {
+  return channel === "sms"
+    ? `Bonjour ${to.firstName}, il manque ${count} à votre dossier de permis B :\n${list}\n${deposit}\n${to.schoolName}`
+    : `Bonjour ${to.firstName},\nPour compléter votre dossier de permis B, merci de transmettre ${count}.\n\n${list}\n\n${deposit}\nMerci,\n${to.schoolName}`;
+}
+
+/** A message edited by hand keeps its wording: only the number, the list and the deposit follow the screen. */
+export const adaptClaimMessage = (text: string, before: ClaimContent, after: ClaimContent): string =>
+  (["count", "list", "deposit"] as const).reduce((next, key) => next.replace(before[key], () => after[key]), text);
+
+/** The one wording of a request, for its line in the history: a message only prepared never reads as sent. */
+export function requestWording({ pieces, external }: Pick<PieceRequest, "pieces" | "external">): { label: string; result: string } {
+  const n = pieces.length;
+  const what = n === 1 ? publicPieceLabel(pieceOf(pieces[0]) ?? { id: pieces[0], label: pieces[0] }) : `${n} pièces`;
+  switch (external) {
+    case "a_confirmer": return { label: `Demande préparée • ${what}`, result: "Envoi à confirmer" };
+    case "non_transmis": return { label: `Demande non envoyée • ${what}`, result: "Non envoyée" };
+    default: return { label: n === 1 ? `Pièce réclamée • ${what}` : `${what} réclamées`, result: "Envoi déclaré" };
+  }
 }
 
 export type PieceNeed = { need: "requis" | "non_requis" | "a_determiner"; reason: string };
@@ -155,13 +180,15 @@ export function pieceReminderOf(s: { journal?: JournalEntry[]; requiredDocuments
 export const PAPER_EVALUATION_KEY = "evaluation-papier";
 export const PAPER_EVALUATION_LABEL = "Compte rendu papier de l'évaluation de départ";
 
+/** Where a file came from. */
+export const FILE_ORIGINS: Record<PieceVersion["origin"], string> = { eleve: "Espace élève", lien: "Lien de dépôt", bureau: "Agence" };
+
 /** Address of the file of a document, a contract or an amendment: sent there (POST) and read there (GET). */
 export const studentFileHref = (studentId: string, key: string, version?: string) => `/gestion/eleves/${studentId}/pieces/${key}${version ? `?version=${version}` : ""}`;
 
 export type DossierPiece = {
   id: string;
   label: string;
-  short: string;
   /** « CNI ou passeport en cours de validité », or why it is not asked for. */
   detail: string;
   priority: PiecePriority;
@@ -179,18 +206,21 @@ export type DossierPiece = {
   checkedBy: string | null;
   sensitive: boolean;
   claims: PieceClaim[];
+  /** In the request that waits for « Oui, il est envoyé »: not asked for yet. */
+  pending: { at: string; channel: string } | null;
   remindAt: string | null;
 };
 
 /** What the line shows: a document already asked for is awaited, until it arrives or is refused again. */
-export type PieceState = "a_reclamer" | "en_attente" | "a_controler" | "validee" | "a_corriger" | "non_requis" | "a_determiner";
+export type PieceState = "a_reclamer" | "a_confirmer" | "en_attente" | "a_controler" | "validee" | "a_corriger" | "non_requis" | "a_determiner";
 export const PIECE_STATE_LABELS: Record<PieceState, string> = {
-  a_reclamer: "À réclamer", en_attente: "En attente", a_controler: "À contrôler", validee: "Validée", a_corriger: "À corriger", non_requis: "Non requis", a_determiner: "À déterminer",
+  a_reclamer: "À réclamer", a_confirmer: "Envoi à confirmer", en_attente: "Réclamée", a_controler: "À contrôler", validee: "Validée", a_corriger: "À corriger", non_requis: "Non requis", a_determiner: "À déterminer",
 };
-export function pieceStateOf(p: Pick<DossierPiece, "need" | "status" | "claims" | "checkedAt">): PieceState {
+export function pieceStateOf(p: Pick<DossierPiece, "need" | "status" | "claims" | "checkedAt" | "pending">): PieceState {
   if (p.need !== "requis") return p.need;
   if (p.status === "valide") return "validee";
   if (p.status === "en_verification") return "a_controler";
+  if (p.pending) return "a_confirmer";
   const last = p.claims.at(-1);
   if (p.status === "refuse") return last?.at && (!p.checkedAt || last.at > p.checkedAt) ? "en_attente" : "a_corriger";
   return last ? "en_attente" : "a_reclamer";
@@ -209,11 +239,17 @@ export type DossierStep = {
   /** Null: does not count (the livret, or a step that no longer applies). */
   done: boolean | null;
   /** `blocked`: shown but closed, with the reason. */
-  actions: Array<{ label: string; href: string } | { label: string; action: "contrat" | "livret" } | { label: string; blocked: string }>;
+  actions: Array<{ label: string; href: string } | { label: string; action: "contrat" | "livret" | "papier" } | { label: string; blocked: string }>;
 };
 
 export type DossierCount = { done: number; total: number };
 export type DossierCounts = { pieces: DossierCount & { notRequired: number; undecided: number }; training: DossierCount; money: DossierCount; all: DossierCount };
+
+/** Head of the list of documents, the same in the PDF and in the e-mail. */
+export const PIECES_TITLE = "Pièces obligatoires du dossier de permis";
+export const ageLabel = (age: number | null) => (age === null ? "âge à renseigner" : `${age} ans, ${age < 18 ? "mineur" : "majeur"}`);
+export const piecesHeading = (d: Pick<StudentDossier, "schoolName" | "profile" | "age">, date: string) =>
+  `${d.schoolName.toUpperCase()} · Élève : ${d.profile.name} (${ageLabel(d.age)}) · Permis B · ${formatDateShort(date)}`;
 
 /** « 0 / 8 »: the documents asked for, the evaluation and the commercial steps. A deposit or a request validates nothing. */
 export function countDossier(pieces: ReadonlyArray<Pick<DossierPiece, "need" | "status">>, training: ReadonlyArray<Pick<DossierStep, "done">>, money: ReadonlyArray<Pick<DossierStep, "done">>): DossierCounts {
@@ -227,7 +263,12 @@ export function countDossier(pieces: ReadonlyArray<Pick<DossierPiece, "need" | "
 }
 
 /** A request prepared but not confirmed yet: the message is open somewhere, nobody said whether it left. */
-export type PendingClaim = { id: string; channel: string; message: string; subject: string; pieces: string[]; recipients: ReminderRecipient[]; published: boolean; by: string; at: string };
+export type PendingClaim = { id: string; label: string; channel: string; message: string; subject: string; pieces: string[]; recipients: ReminderRecipient[]; by: string; at: string };
+
+/** Days a secret deposit link stays open. */
+export const DEPOSIT_DAYS = 30;
+/** An address that only opens on this computer: never written in a message as if the student could use it. */
+export const isLocalHost = (host: string) => /^(localhost|127(\.\d+){3}|\[::1\]|[^:]+\.(localhost|local))(:\d+)?$/i.test(host);
 
 /** Largest profile photo. */
 export const PHOTO_MAX_BYTES = 600 * 1024;
@@ -255,6 +296,8 @@ export type StudentDossier = {
   pieces: DossierPiece[];
   training: DossierStep[];
   money: DossierStep[];
+  /** « Reporter un compte rendu papier »: what is recorded, the file joined, and who usually evaluates (to prefill). */
+  paper: { report: PaperEvaluation | null; copy: { id: string; fileName: string } | null; evaluators: Record<EvaluatorRole, string>; today: string };
   counts: DossierCounts;
   /** Extra documents that may still be asked for. */
   conditional: Array<{ id: ConditionalPieceId; label: string; hint: string; applies: boolean | null }>;
@@ -264,12 +307,20 @@ export type StudentDossier = {
   profile: { name: string; firstName: string; birthDate: string | null; birthPlace: string | null; training: string; address: string; contact: string };
   /** The student (or the guardian of a minor) can sign in to their own space. */
   portal: boolean;
+  /** The student has their own account: a request sent to them alone leads there. */
+  account: boolean;
   schoolName: string;
+  /** Colour of the school, « #rrggbb ». */
+  brand: string;
   recipients: Record<ClaimChannel, { recipients: ReminderRecipient[]; problem: string | null }>;
-  /** Where the student deposits the documents. */
-  depositPath: string;
+  /** Where documents are handed in by hand. */
+  office: string;
+  /** The secret link of the last request, while it still opens something. */
+  deposit: { requestId: string; path: string; expiresAt: string } | null;
   pending: PendingClaim | null;
   reminder: { at: string; pieces: string[]; due: boolean } | null;
+  /** The reminders of this student are suspended: nothing is due meanwhile. */
+  remindersPaused: boolean;
   /** Null when the birth date is missing: it decides several documents. */
   age: number | null;
   validated: { by: string; at: string } | null;

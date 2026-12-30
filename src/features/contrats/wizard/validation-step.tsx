@@ -14,6 +14,7 @@ import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { CONCLUSION_MODE_LABELS, CONCLUSION_REQUIRED, CONTRACT_PAYMENT_METHOD_LABELS, NEPH_STATUS_LABELS, REMOTE_SIGNATURE_DAYS, SPLIT_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
+import { drivingDetail } from "@/lib/quote-rules";
 import type { ContractDetail, ContractMention, ContractSignatureChannel, TrainingContract } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
 import { submitForSignatureAction } from "../actions";
@@ -34,7 +35,9 @@ const MENTION_GROUPS: Array<{ label: string; has: (key: string) => boolean }> = 
 function checksOf(contract: TrainingContract, mentions: ContractMention[]): Check[] {
   return contract.completeness.rubrics.flatMap((r): Check[] => {
     if (!r.applicable) return [];
-    if (r.id !== "auto_ecole") return [{ label: r.label, ok: r.complete, href: contractHref(contract.id, r.step, rubricAnchor(r.id)) }];
+    // The accepted schedule is kept: say what is really missing (« moyen de paiement »).
+    const label = r.id === "echeancier" && r.missing.length > 0 ? `${r.label} : ${r.missing.join(", ").toLowerCase()}` : r.label;
+    if (r.id !== "auto_ecole") return [{ label, ok: r.complete, href: contractHref(contract.id, r.step, rubricAnchor(r.id)) }];
     return MENTION_GROUPS.map((group) => {
       const missing = mentions.find((m) => m.required && !m.ok && group.has(m.key));
       return { label: group.label, ok: !missing, href: contractHref(contract.id, r.step, missing ? `mention-${missing.key}` : rubricAnchor(r.id)) };
@@ -78,7 +81,7 @@ function Recap({ contract, onEditConclusion }: { contract: TrainingContract; /**
       label: "Volume évalué / inclus",
       value: (
         <>
-          {evaluation ? `${formatHours(evaluation.hours)} évaluées` : todo} / {formula ? `${formatHours(formula.drivingHours)} incluses` : todo}
+          {evaluation ? `${formatHours(evaluation.hours)} évaluées` : todo} / {formula ? `${drivingDetail(formula.lines)} au contrat` : todo}
         </>
       ),
     },
@@ -138,8 +141,8 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
   const missing = todo.length;
   const reread = draft ? rereadVersion === version : frozen;
   const { student, guardian } = contract;
-  const badges = (
-    <Badge tone={missing === 0 && reread ? "success" : "warning"}>
+  const badges = (blocked: boolean) => (
+    <Badge tone={blocked ? "warning" : "success"}>
       {checks.length - missing + (reread ? 1 : 0)}/{checks.length + 1} contrôles conformes · {student.isMinor ? 3 : 2} signatures requises
     </Badge>
   );
@@ -147,7 +150,7 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
   if (!draft) {
     return (
       <div className="space-y-4">
-        {badges}
+        {badges(missing > 0 || !reread)}
         <Recap contract={contract} />
         {contract.status === "a_signer" && (
           <section aria-labelledby="contrat-fige-titre" className="rounded-xl border border-info/25 bg-info-soft p-3.5">
@@ -185,7 +188,7 @@ export function ValidationStep({ detail, previousHref }: { detail: ContractDetai
     <form ref={formRef} key={state.attempt ?? 0} action={formAction} className="space-y-4" noValidate>
       <input type="hidden" name="contractId" value={contract.id} />
       <input type="hidden" name="version" value={rereadVersion ?? ""} />
-      {badges}
+      {badges(reason !== null)}
       <ActionMessage state={state} alertRef={alertRef} />
       <Recap contract={contract} onEditConclusion={can.edit ? () => setEditingConclusion((open) => !open) : undefined} />
       <MissingLinks contract={contract} mentions={mentions} />

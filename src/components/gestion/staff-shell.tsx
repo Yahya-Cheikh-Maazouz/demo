@@ -14,6 +14,7 @@ import { formatCurrency, formatDayMonthShortYear, formatTime, initials } from "@
 import { can } from "@/lib/permissions";
 import { getTenant } from "@/lib/tenant";
 import type { Permission, Role, SubscriptionStatus, User } from "@/lib/types";
+import { PageMargin } from "@/components/page-margin";
 import { SidebarFrame } from "@/components/sidebar-frame";
 import { StaffDensity } from "@/components/gestion/staff-density";
 import { StaffNotifications } from "@/components/gestion/staff-notifications";
@@ -168,6 +169,9 @@ export function StaffShell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
 
+      <Suspense fallback={null}>
+        <PageMargin />
+      </Suspense>
       <SidebarFrame
         iconRail
         brand={

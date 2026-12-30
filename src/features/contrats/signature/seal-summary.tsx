@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime, formatUtc } from "@/lib/format";
+import { DEMO_SIGNATURE } from "@/lib/quote-rules";
 import type { ContractSeal } from "@/lib/types";
 
 export function SealSummary({
@@ -40,7 +41,7 @@ export function SealSummary({
               {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)}
             </time>{" "}
             (Paris), {formatUtc(seal.sealedAt)}
-            {seal.device && <> · {seal.device}</>}. Il n&apos;est plus modifiable : les changements passent par un avenant.
+            {seal.device && <> · {seal.device}</>}. Il n&apos;est plus modifiable : les changements passent par un avenant. {DEMO_SIGNATURE}
           </p>
         </div>
       </div>

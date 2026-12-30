@@ -24,6 +24,7 @@ import {
   gearboxOf,
   licenceCategoryOf,
   newLesson,
+  packageNameOf,
   resourceIssues,
   type StudentRecord,
   type TenantState,
@@ -125,9 +126,9 @@ export function seedDashboardStudents(t: TenantState, now: Date, pay: Pay): void
 
     const at = (date: Date, hours: number) => new Date(date.getTime() + hours * HOUR_MS);
     pay(s, enrolled, "Frais de dossier", t.settings.pricing.registrationFee, 0, "carte");
-    const first = pay(s, at(enrolled, 1), `${s.package.name} · 1ᵉʳ versement`, 600, 10, "carte");
+    const first = pay(s, at(enrolled, 1), `${packageNameOf(s)} · 1ᵉʳ versement`, 600, 10, "carte");
     const secondDate = new Date(now.getTime() - 90 * DAY_MS);
-    const second = pay(s, secondDate, `${s.package.name} · 2ᵉ versement`, 300, 5, "virement");
+    const second = pay(s, secondDate, `${packageNameOf(s)} · 2ᵉ versement`, 300, 5, "virement");
     const third = new Date(now.getTime() - 20 * DAY_MS);
     s.installments = [
       { id: `ech-${s.profile.id}-1`, label: "1ᵉʳ versement", amount: 600, hours: 10, dueAt: enrolled.toISOString(), status: "payee", paidAt: first.date, paidMethod: "carte", invoiceNumber: first.invoiceNumber },

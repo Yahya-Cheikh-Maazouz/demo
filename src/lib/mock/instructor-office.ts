@@ -310,6 +310,7 @@ export function balanceLightOf(t: TenantState, s: StudentRecord, now: Date): Stu
   const state = computeBalance(t, s.profile.id, now).state;
   if (state === "ok") return { color: "vert", label: "Solde OK" };
   if (state === "low") return { color: "orange", label: "Solde bas" };
+  if (state === "undetermined") return { color: "orange", label: "Formule à déterminer" };
   return { color: "rouge", label: "Heures à régler" };
 }
 

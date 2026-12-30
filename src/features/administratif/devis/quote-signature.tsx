@@ -6,6 +6,8 @@ import { RemoteSignaturePanel } from "@/features/contrats/document/remote-signat
 import { MOCK_SIGNATURE_CODE } from "@/lib/contract-rules";
 import { formatDate } from "@/lib/format";
 import type { ClientBillingDocument, QuoteSigning } from "@/lib/types";
+import { refuseFromSpaceAction } from "./link-actions";
+import { RefuseQuote } from "./link-signature";
 
 /** Parent space: the child whose quote is read. Null: the student's own space. */
 export type QuoteReader = { child: { id: string; firstName: string } | null };
@@ -57,18 +59,21 @@ export function QuoteSignatureNotice({ doc, signing, child }: PanelProps) {
 export function QuoteSignaturePanel({ doc, signing, child }: PanelProps) {
   if (!signing.canSign) return null;
   return (
-    <RemoteSignaturePanel
-      space={child ? "parent" : "eleve"}
-      quote
-      contractId={doc.number}
-      amendmentId={null}
-      reference={doc.number}
-      signerName={signing.signerName}
-      signerTitle=""
-      child={child}
-      version={signing.version}
-      code={signing.code}
-      demoCode={process.env.NODE_ENV === "production" ? null : MOCK_SIGNATURE_CODE}
-    />
+    <>
+      <RemoteSignaturePanel
+        space={child ? "parent" : "eleve"}
+        quote
+        contractId={doc.number}
+        amendmentId={null}
+        reference={doc.number}
+        signerName={signing.signerName}
+        signerTitle=""
+        child={child}
+        version={signing.version}
+        code={signing.code}
+        demoCode={MOCK_SIGNATURE_CODE}
+      />
+      <RefuseQuote action={refuseFromSpaceAction.bind(null, doc.number, child?.id ?? null)} />
+    </>
   );
 }

@@ -2,7 +2,7 @@
 // its amounts, its fingerprint once signed, and the student's other quotes. Needs
 // "administratif.gerer". Reads the session: render it inside <Suspense>.
 
-import { CircleCheck, Clock, Download, Eye, FileText, Fingerprint, PenLine, ShieldAlert, Signature } from "lucide-react";
+import { CircleCheck, Clock, Eye, FileText, Fingerprint, PenLine, Send, ShieldAlert, Signature } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -10,13 +10,14 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Summary } from "@/features/contrats/student/contract-card";
 import { getStudentQuotes } from "@/lib/api/gestion";
 import { formatCurrency, formatDate, formatDateShort, formatTime } from "@/lib/format";
-import { QUOTE_SIGNER_LABELS, quoteDrivingHours } from "@/lib/quote-rules";
+import { drivingDetail, QUOTE_EVALUATION_REQUIRED, QUOTE_SIGNER_LABELS, quoteDrivingHours } from "@/lib/quote-rules";
 import { currentQuote } from "@/lib/student-dossier";
 import type { BillingDocument } from "@/lib/types";
-import { newQuoteHref, quoteSignHref, staffDocumentHref, STATUS_META } from "./meta";
+import { newQuoteHref, quoteSendHref, quoteSignHref, staffDocumentHref, statusMetaOf } from "./meta";
+import { QuotePdfLink } from "./quote-parts";
 
-function StatusBadge({ status }: Pick<BillingDocument, "status">) {
-  const { tone, icon, label } = STATUS_META[status];
+function StatusBadge({ quote }: { quote: BillingDocument }) {
+  const { tone, icon, label } = statusMetaOf(quote);
   return <Badge tone={tone} icon={icon}>{label}</Badge>;
 }
 
@@ -36,7 +37,7 @@ export async function StudentQuoteCard({ studentId, contractSigned, canWrite }: 
         title="Devis de formation"
         icon={<FileText className="size-5" aria-hidden />}
         description={quote ? `Proposition commerciale · ${quote.number}` : "Proposition commerciale"}
-        action={quote && <StatusBadge status={quote.status} />}
+        action={quote && <StatusBadge quote={quote} />}
       />
       <CardBody className="space-y-3 px-3 py-3 staff:lg:px-3 staff:lg:py-3">
         {!quote || !href ? (
@@ -54,7 +55,11 @@ export async function StudentQuoteCard({ studentId, contractSigned, canWrite }: 
                 . Il ne se modifie plus.
               </p>
             )}
-            <Summary formula={quote.quote?.formula?.name ?? quote.title} hours={quoteDrivingHours(quote.lines) || null} total={quote.totals.totalTtc} />
+            {quote.evaluationMissing ? (
+              <p className="rounded-xl border border-warning/30 bg-warning-soft p-3 text-sm text-ink">{QUOTE_EVALUATION_REQUIRED}</p>
+            ) : (
+              <Summary formula={quote.quote?.formula?.name ?? quote.title} hours={quoteDrivingHours(quote.lines) > 0 ? drivingDetail(quote.lines) : null} total={quote.totals.totalTtc} />
+            )}
             {quote.status === "a_signer" && quote.signers && (
               <ul className="space-y-1.5" aria-label="Signatures du devis">
                 {quote.signers.map((s) => (
@@ -81,8 +86,9 @@ export async function StudentQuoteCard({ studentId, contractSigned, canWrite }: 
             )}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {next}
+              {canWrite && quote.status === "a_signer" && <ButtonLink href={quoteSendHref(quote.number)} variant="secondary" icon={<Send className="size-4" aria-hidden />}>Envoyer pour signature</ButtonLink>}
               <ButtonLink href={href} variant={next ? "secondary" : undefined} icon={<Eye className="size-4" aria-hidden />}>Voir le devis</ButtonLink>
-              {quote.status !== "brouillon" && <ButtonLink href={`${href}?imprimer=1`} variant="secondary" icon={<Download className="size-4" aria-hidden />}>Télécharger</ButtonLink>}
+              {quote.status !== "brouillon" && <QuotePdfLink href={`${href}/pdf`} />}
             </div>
           </>
         )}
@@ -96,7 +102,7 @@ export async function StudentQuoteCard({ studentId, contractSigned, canWrite }: 
                     <Link href={staffDocumentHref(q.number)} className="font-semibold text-ink tabular-nums hover:text-brand hover:underline">{q.number}</Link>
                     <span className="text-ink-muted"> · {formatDateShort(q.issuedAt)} · {formatCurrency(q.totals.totalTtc / 100)}</span>
                   </span>
-                  <StatusBadge status={q.status} />
+                  <StatusBadge quote={q} />
                 </li>
               ))}
             </ul>

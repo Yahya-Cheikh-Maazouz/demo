@@ -65,7 +65,7 @@ export async function UnavailabilityRequests() {
         ) : (
           <ul className="space-y-3">
             {[...waiting, ...decided].map((request) => (
-              <li key={request.id}>
+              <li key={request.id} className="rounded-2xl shadow-card">
                 <RequestItem request={request} now={now} />
               </li>
             ))}

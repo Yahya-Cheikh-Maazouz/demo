@@ -1,6 +1,7 @@
 // Reminder engine: thresholds, calendar, what counts as sent, reported payments, recipients.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { readDeposit, writeDeposit } from "@/lib/mock/deposit-links";
 import * as relances from "@/lib/mock/relances";
 import { computeBalance, tenantState, type StudentRecord, type TenantState } from "@/lib/mock/store";
 import { defaultReminderRules, nextAllowedSlot, nextReminderStep, normalizeReminderRules, reminderSequence } from "@/lib/student-reminders";
@@ -66,7 +67,7 @@ test("forfait : 3 h restantes et 0 h sont deux scénarios distincts, 3,5 h aucun
   const { consumedHours } = computeBalance(t, "s-romain", NOW);
   assert.ok(consumedHours > 0);
   const summary = (left: number) => {
-    romain.package = { ...romain.package, hours: consumedHours + left };
+    romain.package = { ...romain.package!, hours: consumedHours + left };
     return mine()[0]?.summary;
   };
   assert.equal(summary(3.5), undefined);
@@ -244,6 +245,44 @@ test("relance des pièces : ne parle que des pièces, même avec un impayé", ()
   assert.deepEqual(draft.reasons, ["pieces"]);
   assert.ok(draft.body.includes(document.label));
   assert.doesNotMatch(draft.body, /300/);
+});
+
+test("relance des pièces par e-mail : une pièce par ligne, le lien vit avec elle", () => {
+  const piece = (id: string) => romain.requiredDocuments.find((d) => d.id === id)!;
+  for (const d of romain.requiredDocuments) d.requestedAt = plus(-10).toISOString();
+  Object.assign(piece("doc-identite"), { status: "manquant" });
+  Object.assign(piece("doc-domicile"), { status: "refuse" });
+  romain.profile = { ...romain.profile, neph: null };
+  const caseId = "s-romain:dossier";
+  const prepared = () => ok(relances.readPreparation(SCHOOL, caseId, NOW)).data.preparation;
+  assert.deepEqual(prepared().pieces.toSorted(), ["doc-domicile", "doc-identite"]);
+  const list = "1. Pièce d’identité en cours de validité\n2. Justificatif de domicile (à corriger)";
+  assert.ok(prepared().body.includes(`il nous manque encore : numéro NEPH et les deux pièces suivantes.\n\n${list}\n\nVous pouvez`), prepared().body);
+  // The school's own wording, whatever the place of the variable.
+  relances.readReminderRules(t).templates.dossier.message = "Il manque {elements}, merci.";
+  assert.equal(prepared().body, `Il manque numéro NEPH et les deux pièces suivantes, merci.\n\n${list}`);
+  relances.readReminderRules(t).templates.dossier.message = "Dossier à compléter.";
+  assert.equal(prepared().body, "Dossier à compléter.");
+
+  const token = "r".repeat(32);
+  const save = (opened: boolean, deposit: string | null) => relances.writeDraft(SCHOOL, caseId, "Claire", { subject: "Dossier", body: "Texte", opened, deposit }, NOW);
+  assert.equal(save(true, "trop-court").ok, false);
+  const { draftId } = ok(save(false, token)).data;
+  ok(save(true, null));
+  ok(relances.writeNotTransmitted(SCHOOL, "s-romain", draftId, "Claire", null, NOW));
+  ok(save(true, token));
+  assert.equal(readDeposit(SCHOOL, token, NOW).state, "ouvert");
+  const other = clean(t.students.get("s-thea")!);
+  Object.assign(other.requiredDocuments[0], { status: "manquant", requestedAt: plus(-10).toISOString() });
+  assert.equal(relances.writeDraft(SCHOOL, "s-thea:dossier", "Claire", { subject: "Dossier", body: "Texte", opened: true, deposit: token }, NOW).ok, false);
+
+  // Everything comes in through the link before the office says that the message left.
+  romain.profile = { ...romain.profile, neph: "123456789012" };
+  const file = () => ({ version: crypto.randomUUID(), fileName: "piece.pdf", kind: "pdf" as const, bytes: new TextEncoder().encode("%PDF-1.4") });
+  for (const id of ["doc-identite", "doc-domicile"]) ok(writeDeposit(SCHOOL, token, id, file(), NOW));
+  relances.readRemindersDay(SCHOOL, NOW);
+  assert.equal(relances.readPreparation(SCHOOL, caseId, NOW).ok, false);
+  assert.equal(readDeposit(SCHOOL, token, NOW).state, "ouvert");
 });
 
 test("réponses : e-mail rattaché une seule fois à la bonne relance, inconnu refusé", () => {

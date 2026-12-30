@@ -107,7 +107,7 @@ async function CodeSessionsContent() {
 
   return (
     <div className="space-y-3">
-      <dl className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-xl border border-line/80 bg-surface">
+      <dl className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-xl border border-line/80 bg-surface shadow-card">
         <div className="min-w-0 px-2.5 py-2 sm:px-4">
           <dt className="truncate text-[0.6875rem] font-medium text-ink-muted sm:text-xs">Séances à venir</dt>
           <dd className="mt-0.5 text-lg leading-tight font-bold text-ink tabular-nums">{admin.upcoming.length}</dd>

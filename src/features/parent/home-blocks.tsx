@@ -224,9 +224,9 @@ function BalanceCard({ overview, href }: { overview: ChildOverview; href: string
         <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-muted">Heures restantes après les réservations</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <p className={cn("text-xl font-extrabold tabular-nums", hours < 0 ? "text-danger" : "text-ink")}>
+            {balance.state !== "undetermined" && <p className={cn("text-xl font-extrabold tabular-nums", hours < 0 ? "text-danger" : "text-ink")}>
               {formatHours(hours)}
-            </p>
+            </p>}
             <BalanceStateBadge state={balance.state} />
           </div>
         </div>

@@ -5,7 +5,7 @@
 // ANTS identity and the activity. A refusal is written next to what was refused.
 
 import Link from "next/link";
-import { useActionState, useId, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { useActionState, useId, useOptimistic, useState, type ReactNode } from "react";
 import {
   BookOpen, ChartNoAxesColumnIncreasing, ChevronDown, Download, Ellipsis, FileText, Flag, FolderClosed, ImageIcon, LockKeyhole, MapPin, Plus, TriangleAlert, UserRound, UsersRound,
   type LucideIcon,
@@ -13,6 +13,7 @@ import {
 import { inputStyles } from "@/components/ui/field";
 import { INITIAL_CONTRACT_STATE } from "@/features/contrats/action-state";
 import { createContractAction } from "@/features/contrats/actions";
+import { FILE_KIND_LABEL } from "@/features/documents/file-rules";
 import { studentEvaluationHref } from "@/features/evaluation/staff/meta";
 import {
   activateLivretAction, antsStatusAction, birthDateAction, ephotoAction, pieceStatusAction, requirePieceAction, saveNephAction, situationAction, validateDossierAction,
@@ -20,15 +21,18 @@ import {
 import { compact } from "@/features/relances/compact";
 import { CompactButton, ErrorNote, Tag, useRun } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
-import { formatDateShort, formatTime } from "@/lib/format";
+import { formatDateShort, formatFileSize } from "@/lib/format";
 import {
-  ANTS_STATUS_LABELS, antsStatuses, isAwaited, PIECE_STATE_LABELS, PIECE_STATUS_LABELS, pieceStateOf, PRIORITY_LABELS, studentFileHref,
-  type AntsStatus, type DossierPiece, type DossierStep, type PieceClaim, type PiecePriority, type PieceState, type StudentDossier, type StudentSituation,
+  ANTS_STATUS_LABELS, antsStatuses, FILE_ORIGINS, isAwaited, PIECE_STATE_LABELS, PIECE_STATUS_LABELS, pieceStateOf, PRIORITY_LABELS, studentFileHref,
+  type AntsStatus, type DossierPiece, type DossierStep, type PieceClaim, type PiecePriority, type StudentDossier, type StudentSituation,
 } from "@/lib/student-dossier";
 import type { DocumentStatus } from "@/lib/types";
 import { FileActions, FormerFiles } from "./file-actions";
 import { NephCell } from "./list-controls";
-import { PieceRequestPanel, type MailSetup } from "./piece-request-panel";
+import { PaperEvaluationForm } from "./paper-evaluation-form";
+import { PieceRequestPanel, RequestNotice, stamp, type AskFor, type MailSetup } from "./piece-request-panel";
+import { PIECE_PRIORITY_TONES, PIECE_STATE_TONES, type TagTone } from "./piece-tones";
+import { RequestDialog, type RequestTarget } from "./request-dialog";
 import type { HistoryEvent } from "./student-history";
 
 const CARD = "rounded-xl border border-line bg-surface shadow-card";
@@ -36,11 +40,9 @@ const BOX = "rounded-lg border border-line bg-[#f4f9f8] p-2.5";
 const INPUT = inputStyles;
 const SELECT = cn(INPUT, "w-auto! min-w-[102px] pr-1!");
 const STATUSES = Object.keys(PIECE_STATUS_LABELS) as DocumentStatus[];
-const stamp = (iso: string) => `${formatDateShort(iso)} à ${formatTime(iso)}`;
 const s = (n: number) => (n > 1 ? "s" : "");
 
 type Rights = { edit: boolean; reveal: boolean; check: boolean };
-type TagTone = "success" | "warning" | "danger" | "info" | "neutral";
 
 /** « Saisir… »: the field shows on demand, « Annuler » forgets what was typed. */
 function InlineField({ button, label, hint, inputMode, save }: { button: string; label: string; hint: string; inputMode?: "numeric"; save: (value: string) => ReturnType<typeof saveNephAction> }) {
@@ -79,15 +81,15 @@ function Progress({ dossier: d, onClaimAll }: { dossier: StudentDossier; onClaim
   const list = `/gestion/eleves/${encodeURIComponent(d.studentId)}/liste-pieces`;
   return (
     <section aria-label="Avancement du dossier" className={cn(CARD, "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3.5 py-2")}>
-      <p className="flex items-center gap-2 text-sm text-ink">
+      <p className="flex min-w-0 flex-1 basis-72 items-center gap-2 text-sm text-ink">
         <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", complete ? "bg-success" : all.done === 0 ? "bg-danger" : "bg-warning")} />
-        <span title={`Pièces ${pieces.done}/${pieces.total} · Parcours ${training.done}/${training.total} · Contrats et facturation ${money.done}/${money.total}`}>
-          <strong className="font-bold tabular-nums">{all.done} / {all.total} éléments validés</strong> — {state}
-          {pieces.undecided > 0 && <span className="text-ink-muted"> · {pieces.undecided} pièce{s(pieces.undecided)} à déterminer</span>}
+        <span>
+          <strong className="font-bold tabular-nums">{all.done}/{all.total} éléments du dossier validés</strong> — {state}
+          <span className="block text-xs text-ink-muted tabular-nums">Pièces ANTS {pieces.done}/{pieces.total} • Évaluation {training.done}/{training.total} • Contrats & facturation {money.done}/{money.total}{pieces.undecided > 0 && ` • ${pieces.undecided} pièce${s(pieces.undecided)} à déterminer`}</span>
         </span>
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
-        {onClaimAll && <CompactButton tone="green" disabled={!d.pieces.some(isAwaited)} onClick={onClaimAll}><Plus className="size-3.5" aria-hidden />Réclamer tout (SMS / Email)</CompactButton>}
+        {onClaimAll && <CompactButton tone="green" disabled={!d.pieces.some(isAwaited)} onClick={onClaimAll}><Plus className="size-3.5" aria-hidden />Réclamer tout (SMS / E-mail)</CompactButton>}
         <details className="relative [&_summary]:list-none" onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.open = false; }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
           <summary className={compact("white", "cursor-pointer")}><Download className="size-3.5" aria-hidden />Liste (PDF)</summary>
           <div className="absolute right-0 z-20 mt-1 w-52 rounded-lg border border-line-strong bg-surface p-1 text-[13px] shadow-lg max-sm:right-auto max-sm:left-0">
@@ -113,7 +115,7 @@ function Situation({ dossier: d, canEdit }: { dossier: StudentDossier; canEdit: 
     ["Naissance", p.birthDate ? `${formatDateShort(p.birthDate)}${p.birthPlace ? ` à ${p.birthPlace}` : ""}` : missing], ["Formation", p.training], ["Domicile", p.address || missing], ["Contact", p.contact || missing],
   ];
   return (
-    <section aria-label="Situation de l’élève" className="rounded-xl border border-brand/25 bg-success-soft/60 p-3">
+    <section aria-label="Situation de l’élève" className="rounded-xl border border-brand/25 bg-success-soft/60 p-3 shadow-card">
       <form noValidate className="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs text-ink" onSubmit={(e) => { e.preventDefault(); run(() => birthDateAction(d.studentId, typed), () => setBirthDate(null)); }}>
         <span className="flex flex-wrap items-center gap-1.5">
           <label className="flex items-center gap-1.5">Date de naissance
@@ -150,10 +152,10 @@ function Situation({ dossier: d, canEdit }: { dossier: StudentDossier; canEdit: 
 // ---------------------------------------------------------------------------
 // Sections and lines
 
-const LINE = "grid items-center gap-x-2 gap-y-1.5 px-3 @md:grid-cols-[minmax(0,1fr)_auto] @2xl:grid-cols-[minmax(0,1fr)_98px_88px_192px]";
-/** Priority and state: under the name, then two columns once there is room. */
-const TAGS = "flex flex-wrap items-center gap-1 @max-2xl:pl-6.5 @2xl:contents";
-const ACTIONS = "flex flex-wrap items-center gap-1 [&_a]:px-2! [&_button]:px-2! @max-md:pl-6.5 @md:col-start-2 @md:row-span-2 @md:row-start-1 @md:justify-end @2xl:col-start-4 @2xl:row-span-1";
+const LINE = "grid items-center gap-x-2 gap-y-1.5 px-3 @md:grid-cols-[minmax(0,1fr)_auto]";
+/** Priority and state: always under the name, whatever the width. */
+const TAGS = "flex flex-wrap items-center gap-1 pl-6.5 @md:col-start-1";
+const ACTIONS = "flex flex-wrap items-center gap-1 [&_a]:px-2! [&_button]:px-2! [&>.basis-full]:order-last @max-md:pl-6.5 @md:col-start-2 @md:row-span-2 @md:row-start-1 @md:max-w-[204px] @md:justify-end @[52rem]:max-w-none";
 const NOTHING = <span className="px-1 text-ink-subtle @max-md:hidden" aria-hidden>—</span>;
 
 function Section({ title, badge, children }: { title: string; badge: string; children: ReactNode }) {
@@ -165,24 +167,21 @@ function Section({ title, badge, children }: { title: string; badge: string; chi
         <h2 className="text-[13px]! font-bold tracking-wide text-brand uppercase">{title}</h2>
         <Tag tone="success" className="rounded-full! px-2!">{badge}</Tag>
       </summary>
-      <div aria-hidden className={cn(LINE, "hidden border-t border-line bg-subtle/50 py-2 text-xs font-medium tracking-wide text-ink-muted uppercase @2xl:grid")}>
-        <span>Pièce / Document</span><span>Priorité</span><span>Statut</span><span className="text-right">Actions</span>
-      </div>
       <ul>{children}</ul>
     </details>
   );
 }
 
-const PRIORITY_TONES: Record<PiecePriority, TagTone> = { critique: "danger", haute: "warning", conditionnelle: "neutral" };
-
 function LineTags({ priority, off, tone, status }: { priority: PiecePriority; off?: boolean; tone: TagTone; status: string }) {
   return (
     <div className={TAGS}>
-      <span><span className="sr-only">Priorité : </span><Tag tone={off ? "neutral" : PRIORITY_TONES[priority]} className={cn("border-transparent!", off && "line-through opacity-60")}>{PRIORITY_LABELS[priority]}</Tag></span>
+      <span><span className="sr-only">Priorité : </span><Tag tone={off ? "neutral" : PIECE_PRIORITY_TONES[priority]} className={cn("border-transparent!", off && "line-through opacity-60")}>{PRIORITY_LABELS[priority]}</Tag></span>
       <span><span className="sr-only">Statut : </span><Tag tone={tone} className="border-transparent!">{status}</Tag></span>
     </div>
   );
 }
+
+const FLAG = "flex max-w-full items-center gap-1 rounded-md border px-1 py-px text-left text-[11px] leading-4 font-medium";
 
 /** « Réclamée 2× · 23/12/2026 à 14:11 · SMS », with every request on hover, focus or touch. */
 function ClaimFlag({ claims }: { claims: PieceClaim[] }) {
@@ -191,11 +190,11 @@ function ClaimFlag({ claims }: { claims: PieceClaim[] }) {
   const last = claims.at(-1);
   if (!last) return null;
   return (
-    <span className="relative mt-1 inline-block max-w-full" onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen(true); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpen(false); }}>
+    <span className="relative inline-block max-w-full" onPointerEnter={(e) => { if (e.pointerType === "mouse") setOpen(true); }} onPointerLeave={(e) => { if (e.pointerType === "mouse") setOpen(false); }}>
       <button
         type="button" aria-expanded={open} aria-describedby={open ? id : undefined}
         onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setOpen(true); }} onBlur={() => setOpen(false)} onClick={() => setOpen(true)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
-        className={cn("flex max-w-full items-center gap-1 rounded-md border px-1 py-px text-left text-[11px] leading-4 font-medium focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30", claims.length >= 3 ? "border-danger/45 bg-danger-soft text-danger" : "border-warning/45 bg-warning-soft text-warning")}
+        className={cn(FLAG, "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand/30", claims.length >= 3 ? "border-danger/45 bg-danger-soft text-danger" : "border-warning/45 bg-warning-soft text-warning")}
       >
         <Flag className="size-3 shrink-0" aria-hidden /><span>Réclamée {claims.length}×{last.at && ` · ${stamp(last.at)}`}{last.channel && ` · ${last.channel}`}</span>
       </button>
@@ -212,17 +211,18 @@ function ClaimFlag({ claims }: { claims: PieceClaim[] }) {
 const PIECE_ICONS: Record<string, LucideIcon> = {
   "doc-identite": UserRound, "doc-ephoto": ImageIcon, "doc-domicile": MapPin, "doc-hebergement": MapPin, "doc-representant": UsersRound, "doc-jdc": Flag, "doc-medical": TriangleAlert, "doc-accord": UsersRound, "doc-hebergeant": UserRound,
 };
-const STATE_TONES: Record<PieceState, TagTone> = { a_reclamer: "danger", en_attente: "warning", a_controler: "info", validee: "success", a_corriger: "danger", non_requis: "neutral", a_determiner: "warning" };
 const RESERVED = "Pièce réservée au gérant et au secrétariat habilités.";
-const ORIGINS = { eleve: "Espace élève", bureau: "Agence" };
+/** Why « Télécharger » has nothing to give. */
+const noFile = (p: DossierPiece, canCheck: boolean) =>
+  p.sensitive && !canCheck ? RESERVED : p.status === "en_verification" || p.status === "valide" ? "Pièce reçue à l’agence sans fichier : rien à télécharger." : "Aucun fichier reçu pour cette pièce.";
 
 function pieceNote(p: DossierPiece): string {
   const parts = (...texts: Array<string | false | null>) => texts.filter(Boolean).join(" · ");
   if (p.need !== "requis") return p.detail;
-  const reminder = p.remindAt && `Prochain rappel le ${formatDateShort(p.remindAt).slice(0, 5)}`;
+  const reminder = p.remindAt && `Rappel prévu le ${formatDateShort(p.remindAt).slice(0, 5)}`;
   switch (p.status) {
     case "refuse": return parts(`Motif : ${p.rejectionReason ?? "à préciser"}`, reminder);
-    case "en_verification": return parts(p.receivedAt ? `Reçue le ${stamp(p.receivedAt)}` : "Reçue", p.file && ORIGINS[p.file.origin]);
+    case "en_verification": return parts(p.receivedAt ? `Reçue le ${stamp(p.receivedAt)}` : "Reçue", p.file && FILE_ORIGINS[p.file.origin]);
     case "valide": return p.checkedAt ? parts(`Validée le ${stamp(p.checkedAt)}`, p.checkedBy) : p.detail;
     default: return reminder || p.detail;
   }
@@ -238,9 +238,10 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
   const asked = p.need === "requis";
   const toCheck = state === "a_controler";
   const Icon = PIECE_ICONS[p.id] ?? FileText;
-  const deposit = edit && asked && state !== "validee" && (
-    <FileActions depositOnly studentId={studentId} documentId={p.id} label={p.label} current={p.file?.id ?? null} download={null} why={RESERVED} locked={p.sensitive && !canCheck ? RESERVED : null} />
-  );
+  const file = { studentId, documentId: p.id, label: p.label, current: p.file?.id ?? null };
+  const locked = edit && asked && state !== "validee" ? (p.sensitive && !canCheck ? RESERVED : null) : undefined;
+  // What is still to check is replaced from « … », so that a file is not swapped by mistake.
+  const checking = toCheck && canCheck;
   const hasMore = (asked && canCheck) || p.formerFiles.length > 0;
   return (
     <li className="border-t border-line py-2">
@@ -251,26 +252,29 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
             <h3 className={cn("text-[13px]! leading-5 text-ink", asked ? "font-semibold" : "font-medium")}>{p.label}{p.sensitive && asked && <LockKeyhole className="ml-1 inline size-3 align-baseline text-ink-subtle" role="img" aria-label="Visible du gérant et du secrétariat uniquement" />}</h3>
             <p className="text-xs break-words text-ink-muted">
               {pieceNote(p)}
-              {p.file && <> · <a href={studentFileHref(studentId, p.id, p.file.id)} download aria-label={`Télécharger : ${p.label} (${p.file.fileName})`} className="inline-block max-w-full truncate align-bottom text-brand underline underline-offset-2">{p.file.fileName}</a></>}
+              {p.file && <> · <span className="font-medium break-all text-ink">{p.file.fileName}</span> ({[FILE_KIND_LABEL[p.file.kind], p.file.size > 0 && formatFileSize(p.file.size)].filter(Boolean).join(", ")})</>}
             </p>
-            <ClaimFlag claims={p.claims} />
+            <div className="mt-1 flex flex-wrap items-start gap-1 empty:hidden">
+              {state === "a_confirmer" && p.pending && <span className={cn(FLAG, "border-warning/45 bg-warning-soft text-warning")}><Flag className="size-3 shrink-0" aria-hidden />Préparée · {stamp(p.pending.at)} · {p.pending.channel}</span>}
+              <ClaimFlag claims={p.claims} />
+            </div>
           </div>
         </div>
-        <LineTags priority={p.priority} off={p.need === "non_requis"} tone={STATE_TONES[state]} status={PIECE_STATE_LABELS[state]} />
+        <LineTags priority={p.priority} off={p.need === "non_requis"} tone={PIECE_STATE_TONES[state]} status={PIECE_STATE_LABELS[state]} />
         <div className={ACTIONS}>
           {state === "a_determiner" && p.id === "doc-hebergement" && edit && <>
             <CompactButton disabled={pending} aria-label={`Exiger : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", true))}>Exiger</CompactButton>
             <CompactButton disabled={pending} aria-label={`Non concerné : ${p.label}`} onClick={() => run(() => situationAction(studentId, "lodged", false))}>Non concerné</CompactButton>
           </>}
           {isAwaited(p) && onClaim && <CompactButton aria-label={`Réclamer : ${p.label}`} onClick={onClaim}>Réclamer</CompactButton>}
-          {(isAwaited(p) || (toCheck && !canCheck)) && deposit}
-          {toCheck && canCheck && <>
+          {checking && <>
             <CompactButton tone="green" disabled={pending} aria-label={`Valider : ${p.label}`} onClick={() => set("valide")}>Valider</CompactButton>
             <CompactButton disabled={pending} aria-label={`À corriger : ${p.label}`} onClick={() => setReason("")}>À corriger</CompactButton>
           </>}
+          {(asked || p.file) && <FileActions {...file} locked={checking ? undefined : locked} download={p.file && { href: studentFileHref(studentId, p.id, p.file.id), name: p.file.fileName }} why={noFile(p, canCheck)} className="contents!" />}
           {hasMore
             ? <CompactButton aria-expanded={more} aria-controls={id} aria-label={`État et versions : ${p.label}`} title="État et versions" onClick={() => setMore(!more)}><Ellipsis className="size-4" aria-hidden /></CompactButton>
-            : !asked && state !== "a_determiner" && NOTHING}
+            : !asked && !p.file && state !== "a_determiner" && NOTHING}
         </div>
       </div>
       {more && (
@@ -287,7 +291,7 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
               }}>
                 {STATUSES.map((key) => <option key={key} value={key}>{PIECE_STATUS_LABELS[key]}</option>)}
               </select>
-              {toCheck && deposit}
+              {checking && <FileActions {...file} locked={locked} download={undefined} />}
             </div>
           )}
           <FormerFiles studentId={studentId} documentId={p.id} files={p.formerFiles} title="Versions précédentes" />
@@ -308,8 +312,9 @@ function PieceRow({ studentId, piece: p, rights: { edit, check: canCheck }, onCl
 
 const STEP_ICONS: Record<DossierStep["id"], LucideIcon> = { evaluation: ChartNoAxesColumnIncreasing, livret: BookOpen, devis: FileText, contrat: FileText, acompte: FileText };
 
-function StepRow({ studentId, step: x }: { studentId: string; step: DossierStep }) {
+function StepRow({ studentId, step: x, paper }: { studentId: string; step: DossierStep; paper?: StudentDossier["paper"] }) {
   const [note, setNote] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
   const { pending, error, run } = useRun();
   const [contract, createContract, creating] = useActionState(createContractAction, INITIAL_CONTRACT_STATE);
   const Icon = STEP_ICONS[x.id];
@@ -322,11 +327,13 @@ function StepRow({ studentId, step: x }: { studentId: string; step: DossierStep 
           <div className="min-w-0"><h3 className="text-[13px]! leading-5 font-semibold text-ink">{x.label}</h3><p className="text-xs break-words text-ink-muted">{x.detail}</p></div>
         </div>
         <LineTags priority={x.priority} tone={x.tone} status={x.status} />
-        <div className={ACTIONS}>
+        {/* The three ways to evaluate have long names: a line of their own, under the step. */}
+        <div className={paper && x.actions.length > 0 ? "col-span-full flex flex-wrap gap-1.5 pl-6.5 [&_a]:px-2.5! [&_button]:px-2.5!" : ACTIONS}>
           {x.actions.map((a) => {
             const name = `${a.label} : ${x.label}`;
             if ("href" in a) return <Link key={a.label} href={a.href} aria-label={name} className={compact()}>{a.label}</Link>;
             if ("blocked" in a) return <CompactButton key={a.label} aria-disabled title={a.blocked} aria-label={`${name}. ${a.blocked}`} className="opacity-50" onClick={() => setNote(a.blocked)}>{a.label}</CompactButton>;
+            if (a.action === "papier") return <CompactButton key={a.label} aria-expanded={copying} onClick={() => setCopying(!copying)}>{a.label}</CompactButton>;
             if (a.action === "livret") return <CompactButton key={a.label} disabled={pending} aria-label={name} onClick={() => run(() => activateLivretAction(studentId))}>{a.label}</CompactButton>;
             return <form key={a.label} action={createContract}><input type="hidden" name="studentId" value={studentId} /><CompactButton type="submit" disabled={creating} aria-label={name}>{creating ? "Création…" : a.label}</CompactButton></form>;
           })}
@@ -335,6 +342,7 @@ function StepRow({ studentId, step: x }: { studentId: string; step: DossierStep 
       </div>
       <p role="status" className={cn("mx-3 text-xs text-ink-muted", note ? "mt-1.5" : "sr-only")}>{note}</p>
       {problem && <div className="mx-3"><ErrorNote>{problem}</ErrorNote></div>}
+      {paper && copying && <PaperEvaluationForm studentId={studentId} paper={paper} onClose={() => setCopying(false)} />}
     </li>
   );
 }
@@ -374,7 +382,7 @@ function Identity({ dossier: d, name, rights }: { dossier: StudentDossier; name:
         <div className="my-1 text-sm font-semibold text-ink">{d.nephMasked ? <NephCell studentId={d.studentId} name={name} masked={d.nephMasked} canReveal={rights.reveal} /> : "À renseigner"}</div>
         {rights.edit && <InlineField button={d.nephMasked ? "Corriger le NEPH" : "Saisir le NEPH"} label="Numéro NEPH" hint="12 chiffres." inputMode="numeric" save={(value) => saveNephAction(d.studentId, value)} />}
         <label className="mt-2 block text-[13px] text-ink">Statut du dossier ANTS
-          <select value={d.status} disabled={!rights.edit || pending || d.nephMasked !== null} onChange={(e) => { const next = e.target.value as AntsStatus; run(() => antsStatusAction(d.studentId, next)); }} className={cn(INPUT, "mt-1")}>
+          <select value={d.status} disabled={!rights.edit || pending || d.nephMasked !== null} onChange={(e) => { const next = e.target.value as AntsStatus; run(() => antsStatusAction(d.studentId, next)); }} className={cn(INPUT, "mt-1 h-auto! min-h-(--input-height) py-1.5 leading-5")}>
             {antsStatuses.map((key) => <option key={key} value={key}>{ANTS_STATUS_LABELS[key]}</option>)}
           </select>
         </label>
@@ -426,36 +434,35 @@ export function DossierWorkspace({ dossier: d, name, events, mail, rights }: {
   mail: MailSetup | null;
   rights: Rights;
 }) {
-  const [target, setTarget] = useState<string | null>(null);
-  const message = useRef<HTMLTextAreaElement>(null);
-  const claim = (id: string | null) => {
-    setTarget(id);
-    document.getElementById("demande-pieces")?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    message.current?.focus({ preventScroll: true });
-  };
+  // Kept once opened: closing the window loses neither the selection nor the text.
+  const [target, setTarget] = useState<RequestTarget | null>(null);
+  const usual = d.recipients.sms.problem && !d.recipients.email.problem ? "email" : "sms";
+  const ask: AskFor = (ids = d.pieces.filter(isAwaited).map((p) => p.id), channel = usual) => setTarget({ open: true, pieces: ids, channel });
   const { pieces, training, money } = d.counts;
   const canClaim = rights.edit && mail !== null;
   return (
     <div className="@container">
       <div className="space-y-2.5">
-        <Progress dossier={d} onClaimAll={canClaim ? () => claim(null) : null} />
+        {canClaim && <RequestNotice dossier={d} onAsk={ask} />}
+        <Progress dossier={d} onClaimAll={canClaim ? () => ask() : null} />
         <Situation dossier={d} canEdit={rights.edit} />
         <div className="grid items-start gap-2.5 @[46rem]:grid-cols-[minmax(0,1fr)_236px] @[56rem]:grid-cols-[minmax(0,1fr)_252px]">
           <div className="min-w-0 space-y-2.5">
-            <Section title="Pièces obligatoires ANTS" badge={`${pieces.done} / ${pieces.total} validé${s(pieces.done)} · ${pieces.notRequired} non requise${s(pieces.notRequired)}${pieces.undecided ? ` · ${pieces.undecided} à déterminer` : ""}`}>
-              {d.pieces.map((p) => <PieceRow key={p.id} studentId={d.studentId} piece={p} rights={rights} onClaim={canClaim ? () => claim(p.id) : null} />)}
+            <Section title="Pièces obligatoires ANTS" badge={`${pieces.done}/${pieces.total} pièces ANTS validées • ${pieces.notRequired} non requise${s(pieces.notRequired)}${pieces.undecided ? ` • ${pieces.undecided} à déterminer` : ""}`}>
+              {d.pieces.map((p) => <PieceRow key={p.id} studentId={d.studentId} piece={p} rights={rights} onClaim={canClaim ? () => ask([p.id]) : null} />)}
               {rights.edit && <ExtraPieces dossier={d} />}
             </Section>
-            <Section title="Pédagogie & parcours" badge={`${training.done} / ${training.total} validé · livret conditionnel`}>{d.training.map((x) => <StepRow key={x.id} studentId={d.studentId} step={x} />)}</Section>
+            <Section title="Pédagogie & parcours" badge={`${training.done} / ${training.total} validé · livret conditionnel`}>{d.training.map((x) => <StepRow key={x.id} studentId={d.studentId} step={x} paper={x.id === "evaluation" ? d.paper : undefined} />)}</Section>
             <Section title="Contrats & facturation" badge={`${money.done} / ${money.total} validé${s(money.done)}`}>{d.money.map((x) => <StepRow key={x.id} studentId={d.studentId} step={x} />)}</Section>
           </div>
           <div className="min-w-0 space-y-2.5">
-            {canClaim && <PieceRequestPanel dossier={d} target={target} onAll={() => setTarget(null)} mail={mail} field={message} className={cn(CARD, "scroll-mt-60 px-3.5 py-3")} />}
+            {canClaim && <PieceRequestPanel dossier={d} onAsk={ask} className={cn(CARD, "scroll-mt-60 px-3.5 py-3")} />}
             <Identity dossier={d} name={name} rights={rights} />
             <Activity dossier={d} events={events} canCheck={rights.check} />
           </div>
         </div>
       </div>
+      {canClaim && target && <RequestDialog dossier={d} target={target} onTarget={setTarget} mail={mail} />}
     </div>
   );
 }

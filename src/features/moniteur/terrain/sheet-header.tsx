@@ -177,7 +177,7 @@ export function StudentCard({ lesson, student, status, signed, now, instructorNa
 /** « Objectif prioritaire de la séance » and the instructor's private preparation notes. */
 export function SessionGoal({ lesson }: { lesson: FieldLesson }) {
   return (
-    <section aria-labelledby="objectif-seance" className="rounded-3xl border border-brand/20 bg-brand-soft/60 p-4 sm:p-5">
+    <section aria-labelledby="objectif-seance" className="rounded-3xl border border-brand/20 bg-brand-soft/60 p-4 shadow-card sm:p-5">
       <h2 id="objectif-seance" className="flex items-center gap-2 text-[0.6875rem] font-bold tracking-[0.14em] text-brand uppercase">
         <Sparkles className="size-4" aria-hidden />
         Objectif prioritaire de la séance

@@ -7,7 +7,7 @@
 // the draft stays on the device and the validation goes to the offline queue.
 
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, CircleAlert, ShieldAlert } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
@@ -65,6 +65,8 @@ type SchoolGridFormProps = {
   form: SchoolGridFormData;
   /** The page's header, with the draft's status at its right; not on the tablet, which has its own. */
   description?: string;
+  /** Where to go once the grid is locked: the quote that waited for it. */
+  returnTo?: string;
   tablet?: {
     /** Null until something was typed: the prefilled grid is shown. */
     draft: SchoolGrid | null;
@@ -73,7 +75,8 @@ type SchoolGridFormProps = {
   };
 };
 
-export function SchoolGridForm({ studentId, form, description, tablet }: SchoolGridFormProps) {
+export function SchoolGridForm({ studentId, form, description, tablet, returnTo }: SchoolGridFormProps) {
+  const router = useRouter();
   const { automatic } = form;
   const [own, setOwn] = useState(form.prefill);
   const grid = tablet ? (tablet.draft ?? form.prefill) : own;
@@ -89,7 +92,11 @@ export function SchoolGridForm({ studentId, form, description, tablet }: SchoolG
   const [state, validate, pending] = useActionState(async (prev: StaffEvaluationActionState, input: SchoolGrid): Promise<StaffEvaluationActionState> => {
     const attempt = (prev.attempt ?? 0) + 1;
     try {
-      if (!tablet) return { ...(await validateEvaluationAction(studentId, input)), attempt };
+      if (!tablet) {
+        const result = await validateEvaluationAction(studentId, input);
+        if (result.status === "success" && returnTo) router.push(returnTo);
+        return { ...result, attempt };
+      }
       const result = await tablet.submit(input);
       return { status: result.ok ? "success" : "error", message: result.message, attempt };
     } catch (error) {

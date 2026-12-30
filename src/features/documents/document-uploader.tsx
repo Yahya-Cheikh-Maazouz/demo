@@ -36,6 +36,8 @@ type DocumentUploaderProps = {
   documentLabel: string;
   /** "full": drop zone, for a missing or refused piece. "compact": "Remplacer le fichier", for a piece being checked. */
   variant: "full" | "compact";
+  /** Where the file goes: the student's space unless said otherwise. */
+  action?: typeof uploadDocumentAction;
 };
 
 type FocusRequest = {
@@ -62,7 +64,7 @@ const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer.types).incl
  * Keep it mounted at the same place when the piece's status changes: the success message survives
  * the refresh that moves the piece from "Manquant" to "En vérification".
  */
-export function DocumentUploader({ documentId, documentLabel, variant }: DocumentUploaderProps) {
+export function DocumentUploader({ documentId, documentLabel, variant, action = uploadDocumentAction }: DocumentUploaderProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   // The chosen file lives here rather than in the input: a dropped file never reaches the input,
@@ -86,7 +88,7 @@ export function DocumentUploader({ documentId, documentLabel, variant }: Documen
     if (fileRef.current) formData.set("file", fileRef.current);
     let next: UploadState;
     try {
-      next = await uploadDocumentAction(prev, formData);
+      next = await action(prev, formData);
     } catch (error) {
       // Lets a redirect through (expired session); anything else is a transport failure.
       unstable_rethrow(error);

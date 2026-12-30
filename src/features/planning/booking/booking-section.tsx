@@ -24,6 +24,7 @@ const CREDIT_TONE: Record<BalanceState, string> = {
   exhausted: "text-danger",
   uncovered: "text-danger",
   overdrawn: "text-danger",
+  undetermined: "text-ink-muted",
 };
 
 /** « CRÉDIT DISPONIBLE 4 h »: the balance after reservations, as the API computes it. */
@@ -33,7 +34,7 @@ function CreditPill({ credit }: { credit: BookingMonth["credit"] }) {
       <Clock3 className="size-4 shrink-0 text-brand" aria-hidden />
       <span className="text-[11px] font-bold tracking-[0.12em] text-ink-subtle uppercase">Crédit disponible</span>
       <strong className={cn("text-lg leading-none font-extrabold tabular-nums", CREDIT_TONE[credit.state])}>
-        {formatHours(Math.max(0, credit.availableHours))}
+        {credit.state === "undetermined" ? "À déterminer" : formatHours(Math.max(0, credit.availableHours))}
       </strong>
     </p>
   );

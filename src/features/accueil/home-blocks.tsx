@@ -222,6 +222,7 @@ export async function CreditCard() {
   const balance = await getBalance();
   const meta = BALANCE_STATE_META[balance.state];
   const hours = Math.max(0, balance.afterReservationsHours);
+  const undetermined = balance.state === "undetermined";
   return (
     <Card className="flex h-full flex-wrap items-center gap-4 p-4 sm:p-5">
       <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
@@ -230,18 +231,18 @@ export async function CreditCard() {
       <div className="min-w-0 flex-1">
         <p className="text-sm text-ink-muted">Mon solde</p>
         <p className="font-bold text-ink tabular-nums">
-          {hours} {hours > 1 ? "heures" : "heure"}
-          <span className="sr-only"> après vos leçons demandées</span>
+          {undetermined ? meta.label : <>{hours} {hours > 1 ? "heures" : "heure"}
+          <span className="sr-only"> après vos leçons demandées</span></>}
         </p>
-        {balance.state !== "ok" && (
+        {balance.state !== "ok" && !undetermined && (
           <Badge tone={meta.tone} icon={meta.icon} className="mt-1">
             {meta.label}
           </Badge>
         )}
       </div>
-      <ButtonLink href={PURCHASE_HREF} variant="secondary" className="text-brand">
+      {!undetermined && <ButtonLink href={PURCHASE_HREF} variant="secondary" className="text-brand">
         Recharger
-      </ButtonLink>
+      </ButtonLink>}
     </Card>
   );
 }

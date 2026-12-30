@@ -36,6 +36,7 @@ import {
   fullName,
   logAudit,
   nextId,
+  packageNameOf,
   settleInstallment,
   tenantState,
   type StudentRecord,
@@ -378,13 +379,13 @@ export function writeValidationDecision(
     }
     const previous = s.package;
     s.package = { ...proposed };
-    const difference = proposed.price - previous.price;
+    const difference = proposed.price - (previous?.price ?? 0);
     if (difference > 0) {
       s.installments.push({
         id: `${s.profile.id}-ech-${s.installments.length + 1}`,
         label: `Complément · ${proposed.name}`,
         amount: difference,
-        hours: Math.max(0, proposed.hours - previous.hours),
+        hours: Math.max(0, proposed.hours - (previous?.hours ?? 0)),
         dueAt: parisTime(now, 30, 12).toISOString(),
         status: "a_venir",
       });
@@ -424,7 +425,7 @@ export function writePayChildInstallment(
     return { ok: false, code: "ordre", error: "Réglez d'abord l'échéance la plus ancienne." };
   }
   // Plan labels name what is paid ("Forfait B — 20 h · 2ᵉ versement", "Pack 10 heures · …").
-  const label = installment.label.includes(" · ") ? installment.label : `${s.package.name} · ${installment.label}`;
+  const label = installment.label.includes(" · ") ? installment.label : `${packageNameOf(s)} · ${installment.label}`;
   return { ok: true, data: { invoice: settleInstallment(t, s, installment, now, method, { label }), hours: installment.hours } };
 }
 

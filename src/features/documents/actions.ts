@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { depositFile } from "@/lib/api/depot";
 import { uploadRequiredDocument } from "@/lib/api/eleve";
 import { DOCUMENT_ID_PATTERN } from "./document-meta";
 import { checkFile, cleanFileName, sniffFileKind } from "./file-rules";
@@ -10,11 +11,12 @@ import type { UploadState } from "./upload-state";
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
 
 /**
- * Sends a required document (field "file") for the piece "documentId".
+ * Sends a required document (field "file") for the piece "documentId", through `send`: from the
+ * student's space, or from the secret link of a request.
  * The type and size are checked again here, and the first bytes must really be a PDF, JPG or PNG.
  * The backend stores the file, runs the antivirus and only then shows it to the school.
  */
-export async function uploadDocumentAction(prev: UploadState, formData: FormData): Promise<UploadState> {
+async function receive(prev: UploadState, formData: FormData, send: typeof uploadRequiredDocument): Promise<UploadState> {
   const attempt = (prev.attempt ?? 0) + 1;
   const documentId = formData.get("documentId");
   const file = formData.get("file");
@@ -41,9 +43,9 @@ export async function uploadDocumentAction(prev: UploadState, formData: FormData
     };
   }
 
-  let result: Awaited<ReturnType<typeof uploadRequiredDocument>>;
+  let result: Awaited<ReturnType<typeof send>>;
   try {
-    result = await uploadRequiredDocument(documentId, { fileName: cleanFileName(file.name), kind, bytes });
+    result = await send(documentId, { fileName: cleanFileName(file.name), kind, bytes });
   } catch (error) {
     unstable_rethrow(error);
     return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
@@ -61,4 +63,13 @@ export async function uploadDocumentAction(prev: UploadState, formData: FormData
     message: "Fichier envoyé. Votre auto-école va le vérifier.",
     attempt,
   };
+}
+
+export async function uploadDocumentAction(prev: UploadState, formData: FormData): Promise<UploadState> {
+  return receive(prev, formData, uploadRequiredDocument);
+}
+
+/** Without an account: the token, bound by the page of the link, is checked again by the API. */
+export async function depositDocumentAction(token: string, prev: UploadState, formData: FormData): Promise<UploadState> {
+  return receive(prev, formData, (documentId, file) => depositFile(String(token), documentId, file));
 }

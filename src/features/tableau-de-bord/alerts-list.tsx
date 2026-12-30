@@ -39,7 +39,7 @@ const DETAILS: Partial<Record<DashboardAlertKind, { description: string; srActio
     more: () => "Liste des élèves",
   },
   pieces: {
-    description: "Pièces déjà réclamées, avec un rappel à J+3, et toujours pas reçues. Rien n'est envoyé automatiquement.",
+    description: "Pièces déjà réclamées, avec un rappel à J+2 ou J+3, et toujours pas reçues. Rien n'est envoyé automatiquement.",
     srAction: "ouvrir le dossier de l'élève",
     more: () => null,
   },

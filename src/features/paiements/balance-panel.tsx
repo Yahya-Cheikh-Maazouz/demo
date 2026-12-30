@@ -14,7 +14,7 @@ export async function PackageLine() {
   const balance = await getPageBalance();
   return (
     <span className="tabular-nums">
-      {balance.packageName} · {formatCurrency(balance.hourlyRate, { round: true })} / h
+      {balance.packageName || "Formule à déterminer"} · {formatCurrency(balance.hourlyRate, { round: true })} / h
     </span>
   );
 }
@@ -26,13 +26,14 @@ export function PackageLineSkeleton() {
 /** Full hours balance. Every figure comes from the API as is. Render inside a <Card> and <Suspense>. */
 export async function BalancePanel() {
   const balance = await getPageBalance();
-  const needsPayment = balance.state !== "ok";
+  const undetermined = balance.state === "undetermined";
+  const needsPayment = balance.state !== "ok" && !undetermined;
 
   return (
     <CardBody className="flex flex-1 flex-col gap-4">
       <BalanceSummary balance={balance} />
 
-      <dl className="grid grid-cols-2 gap-3">
+      {!undetermined && <dl className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-subtle px-3.5 py-3">
           <dt className="text-xs font-medium text-ink-subtle">Prix du forfait</dt>
           <dd className="mt-0.5 font-bold text-ink tabular-nums">{formatCurrency(balance.packagePrice)}</dd>
@@ -41,7 +42,7 @@ export async function BalancePanel() {
           <dt className="text-xs font-medium text-ink-subtle">Déjà réglé</dt>
           <dd className="mt-0.5 font-bold text-ink tabular-nums">{formatCurrency(balance.paidAmount)}</dd>
         </div>
-      </dl>
+      </dl>}
 
       <div className="mt-auto">
         {needsPayment ? (

@@ -6,9 +6,9 @@ import { formatVatRate, QUOTE_LICENCE_LABELS, toEuros } from "@/lib/billing-amou
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/format";
 import type { ClientBillingDocument } from "@/lib/types";
-import { hasQualiopi } from "@/lib/quote-rules";
+import { DEMO_DOCUMENT, hasQualiopi } from "@/lib/quote-rules";
 import { TotalsSummary } from "../totals";
-import { KIND_LABEL, legalFooter, STATUS_META } from "./meta";
+import { KIND_LABEL, legalFooter, statusMetaOf } from "./meta";
 import { QuoteAcceptance, QuoteRealisticCost, QuoteSchedule, QuoteTraining } from "./quote-parts";
 
 const amount = (cents: number) => formatCurrency(toEuros(cents));
@@ -36,7 +36,7 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
   // The label is an option of the quote; hidden, never added when the school does not hold it.
   const certifications = quote && !quote.qualiopi ? issuer.certifications.filter((c) => !hasQualiopi({ certifications: [c] })) : issuer.certifications;
   const isQuote = doc.kind === "devis";
-  const status = STATUS_META[doc.status];
+  const status = statusMetaOf(doc);
   const titleId = `document-${doc.id}`;
   const exempt = doc.totals.vat === 0 && !issuer.vatNumber;
   const facts: Array<[string, string]> = [["Émis le", formatDateShort(doc.issuedAt)]];
@@ -202,7 +202,8 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
               </tr>
             ))}
           </tbody>
-          <tfoot>
+          {/* On paper a table footer repeats on every page: the total only comes after the last line. */}
+          <tfoot className="print:table-row-group">
             <tr className="border-t-2 border-line-strong font-bold">
               <th scope="row" colSpan={3} className="py-3 pr-3 pl-3 text-left">
                 Total
@@ -286,6 +287,7 @@ export function BillingDocumentView({ doc, schoolName, initials, preview = false
         <p>
           {issuer.email} · {issuer.phone}
         </p>
+        {doc.kind === "devis" && <p className="font-semibold">{DEMO_DOCUMENT}</p>}
       </footer>
     </article>
   );

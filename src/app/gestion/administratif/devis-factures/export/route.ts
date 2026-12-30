@@ -3,7 +3,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import type { NextRequest } from "next/server";
-import { exportFileName, KIND_LABEL, parseListParams, STATUS_META } from "@/features/administratif/devis/meta";
+import { exportFileName, KIND_LABEL, parseListParams, statusMetaOf } from "@/features/administratif/devis/meta";
 import { getBillingList } from "@/lib/api/gestion";
 import { formatDateShort } from "@/lib/format";
 import type { BillingDocument, BillingListQuery } from "@/lib/types";
@@ -26,7 +26,7 @@ function row(doc: BillingDocument): string {
     doc.number,
     text(doc.client.name),
     text(doc.title),
-    STATUS_META[doc.status].label,
+    statusMetaOf(doc).label,
     cents(doc.totals.totalHt),
     cents(doc.totals.vat),
     cents(doc.totals.totalTtc),

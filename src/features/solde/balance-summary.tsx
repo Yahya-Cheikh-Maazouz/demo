@@ -32,6 +32,15 @@ export function BalanceSummary({
   message?: string;
 }) {
   const meta = BALANCE_STATE_META[balance.state];
+  // No package yet: a row of zeros would read as a used-up balance.
+  if (balance.state === "undetermined") {
+    return (
+      <div className={cn("space-y-2", className)}>
+        <BalanceStateBadge state={balance.state} />
+        <p className="text-sm text-ink-muted">{message ?? meta.message(balance)}</p>
+      </div>
+    );
+  }
   const scale = Math.max(balance.packageHours, balance.consumedHours + balance.reservedHours, balance.paidHours);
   const pct = (hours: number) => `${Math.max(0, (hours / scale) * 100)}%`;
   const free = Math.max(0, balance.afterReservationsHours);

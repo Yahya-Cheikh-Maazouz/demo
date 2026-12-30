@@ -14,7 +14,7 @@ import { readStudentMessages } from "@/lib/mock/student-space";
 import { readStudentFormOptions, writeCreateStudent, writeUpdateStudent } from "@/lib/mock/students-admin";
 import { normalizeEmail, normalizeNeph, normalizePhone, normalizePostalCode } from "@/lib/mock/validators";
 import { acceptsChannel, addressLines, mergeAddress, parentsOf } from "@/lib/student-contact";
-import { adaptClaimMessage, claimMessage, claimsOf, countDossier, pieceNeed, pieceReminderOf } from "@/lib/student-dossier";
+import { adaptClaimMessage, claimContent, claimMessage, claimsOf, countDossier, pieceNeed, pieceReminderOf } from "@/lib/student-dossier";
 import { studentBadges } from "@/lib/student-status";
 import type { NewStudentInput } from "@/lib/types";
 
@@ -63,14 +63,17 @@ test("compteur : seule une pièce validée compte, une étape sans objet ne comp
   assert.deepEqual(counts.all, { done: 3, total: 6 });
 });
 
-test("message de réclamation : un texte retouché garde sa rédaction, seuls la liste et le lien suivent", () => {
-  const before = { list: "CNI, e-photo", link: "https://exemple.fr/depot" };
-  const message = claimMessage({ firstName: "Alex", schoolName: "École test", first: true }, before, 2);
-  assert.match(message, /vos pièces obligatoires \(CNI, e-photo\) en cliquant ici : https:\/\/exemple\.fr\/depot\n/);
-  const mine = `Bonjour,\n${message}\nMerci !`;
-  const without = adaptClaimMessage(mine, before, { list: "CNI", link: null });
-  assert.ok(without.startsWith("Bonjour,\n") && without.endsWith("\nMerci !") && without.includes("(CNI).") && !without.includes("https://"));
-  assert.ok(adaptClaimMessage(without, { list: "CNI", link: null }, { list: "CNI", link: before.link }).endsWith(`Dépôt des pièces : ${before.link}`));
+test("message de réclamation : un texte retouché garde sa rédaction, seuls le nombre, la liste et la remise suivent", () => {
+  const link = { url: "https://exemple.fr/depot/abc", until: "2027-01-22T22:59:00.000Z" };
+  const piece = (id: string) => ({ id, status: "manquant" as const });
+  const before = claimContent("email", [piece("doc-identite"), piece("doc-ephoto")], link, "12 rue des Lilas");
+  const message = claimMessage("email", { firstName: "Alex", schoolName: "École test" }, before);
+  assert.ok(message.includes("les deux pièces suivantes.") && message.includes(`\n${link.url}\n`));
+  const mine = `Bonjour,\n${message}\nÀ bientôt !`;
+  const after = claimContent("email", [piece("doc-identite")], null, "12 rue des Lilas");
+  const adapted = adaptClaimMessage(mine, before, after);
+  assert.ok(adapted.startsWith("Bonjour,\n") && adapted.endsWith("\nÀ bientôt !") && adapted.includes("la pièce suivante.") && !adapted.includes("https://") && !adapted.includes("2. "));
+  assert.equal(adaptClaimMessage(adapted, after, before), mine);
 });
 
 test("réclamation : jamais deux fois la même, comptée une fois confirmée, rappel à J+3 jusqu'au dépôt", () => {
@@ -78,7 +81,7 @@ test("réclamation : jamais deux fois la même, comptée une fois confirmée, ra
   const asked = jules.requiredDocuments.slice(0, 2);
   for (const d of asked) d.status = "manquant";
   const pieces = asked.map((d) => d.id);
-  const send = (requestId: string) => writePieceRequest(SCHOOL, "u-jules", "Accueil", { requestId, channel: "email", pieces, subject: "Vos pièces", message: "Merci de les transmettre.", portal: false, remind: true }, NOW);
+  const send = (requestId: string) => writePieceRequest(SCHOOL, "u-jules", "Accueil", { requestId, channel: "email", pieces, subject: "Vos pièces", message: "Merci de les transmettre.", remindIn: 3, deposit: null }, NOW);
   const first = ok(send("demande-0001")).data;
   assert.equal(ok(send("demande-0001")).data.created, false);
   assert.equal(code(send("demande-0002")), "en_attente");
@@ -104,7 +107,7 @@ const newStudent = (over: Partial<NewStudentInput> = {}): NewStudentInput => {
     firstName: "Alex", lastName: "Martin", birthDate: "2005-08-16", birthPlace: "Lyon", gender: jules.profile.gender, neph: null, email: "alex.martin@exemple.fr", phone: "0612345678", phoneSecondary: null,
     address: { line1: "1 rue des Lilas", postalCode: "75011", city: "Paris" }, office: options.offices[0], training: "B", gearbox: "manuelle", studentType: jules.profile.studentType,
     financer: options.financers[0], accelerated: false, legalGuardian: null, referentInstructorId: options.instructors[0].id, restrictedToReferent: false, availabilities: [],
-    packageId: options.packages[0].id, contactConsent: true, contactChannels: ["telephone", "email"], ...over,
+    contactConsent: true, contactChannels: ["telephone", "email"], ...over,
   };
 };
 const enrol = (over: Partial<NewStudentInput> = {}) => writeCreateStudent(SCHOOL, gerant, newStudent(over), NOW);

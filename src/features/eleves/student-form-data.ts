@@ -4,9 +4,11 @@
 import type { Accompagnateur, ContactChannel, ContactPersonInput, StudentInput, StudentProfile } from "@/lib/types";
 import { CONTACT_CHANNELS, parentsOf } from "@/lib/student-contact";
 
+/** The seven steps of an enrolment, the seven sections of the edition: menu, titles, counter and progress bar all come from here. */
 export const FORM_SECTIONS = [
   { id: "identite", label: "Identité", fields: ["firstName", "lastName", "birthDate", "gender", "nationality", "neph", "nephStatus", "birthPlace", "photo"] },
-  { id: "inscription", label: "Inscription", fields: ["enrolledOn", "studentType", "financer", "office", "training", "gearbox", "packageId"] },
+  { id: "formation", label: "Formation suivie", fields: ["training", "gearbox"] },
+  { id: "suivi", label: "Suivi administratif", fields: ["enrolledOn", "studentType", "financer", "office"] },
   { id: "entourage", label: "Entourage", fields: ["legalGuardian", "parents", "companion"] },
   { id: "adresse", label: "Adresse", fields: ["address"] },
   { id: "contact", label: "Contact", fields: ["phone", "email", "phoneSecondary", "emailSecondary", "contactChannels", "contactConsent"] },
@@ -27,6 +29,53 @@ export const PATTERNS = {
   neph: "\\s*(?:\\d\\s*){12}",
   postalCode: "\\s*(?:\\d\\s*){5}",
 } as const;
+
+/** Whole years between two Paris days ("YYYY-MM-DD"), or null while the birth date is incomplete. */
+export function ageOn(birth: string, today: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birth)) return null;
+  const [by, bm, bd] = birth.split("-").map(Number);
+  const [ty, tm, td] = today.split("-").map(Number);
+  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
+}
+
+const DATE_ERROR = "Date invalide. Saisissez-la au format JJ/MM/AAAA.";
+const PHONE_ERROR = "Numéro invalide : 10 chiffres commençant par 0, ou +33.";
+const EMAIL_ERROR = "Adresse e-mail invalide, par exemple prenom.nom@exemple.fr.";
+/** By field, or by the end of its name for a parent or the accompagnateur: [left empty, refused as typed]. */
+const MESSAGES: Record<string, [empty: string, typed?: string]> = {
+  firstName: ["Indiquez le prénom."],
+  lastName: ["Indiquez le nom."],
+  gender: ["Indiquez le genre."],
+  birthDate: ["Indiquez la date de naissance.", DATE_ERROR],
+  birthPlace: ["Indiquez le lieu de naissance."],
+  neph: ["", "Le NEPH compte 12 chiffres. Laissez vide s'il n'est pas encore attribué."],
+  enrolledOn: ["Indiquez la date d'inscription.", DATE_ERROR],
+  financer: ["Choisissez le financeur."],
+  office: ["Choisissez le bureau de l'élève."],
+  name: ["Indiquez le nom et le prénom."],
+  line1: ["Indiquez l'adresse."],
+  postalCode: ["Indiquez le code postal.", "Le code postal compte 5 chiffres."],
+  city: ["Indiquez la ville."],
+  country: ["Indiquez le pays."],
+  phone: ["Indiquez le numéro de téléphone.", PHONE_ERROR],
+  email: ["Indiquez l'adresse e-mail.", EMAIL_ERROR],
+  phoneSecondary: ["", PHONE_ERROR],
+  emailSecondary: ["", EMAIL_ERROR],
+  contactChannels: ["Choisissez au moins un canal, ou retirez le consentement."],
+  contactConsent: ["Le consentement est nécessaire pour contacter l'élève."],
+  referentInstructorId: ["Choisissez le moniteur référent."],
+};
+const GUARDIAN: Record<string, string> = { name: "le nom", phone: "le téléphone", email: "l'e-mail" };
+
+/** Why « Suivant » refuses a field, in the words of the server (compared in tests/inscription.test.mts). `value` null: a date half typed. */
+export function fieldMessage(key: string, value: string | null, today: string, minor = false): string {
+  const part = key.split(".").at(-1) ?? key;
+  if (value === "" && key.startsWith("legalGuardian.")) return `Indiquez ${GUARDIAN[part]} du représentant légal${minor ? " : obligatoire pour un élève mineur." : "."}`;
+  if (value && key === "birthDate") return value >= today ? "La date de naissance doit être dans le passé." : `Vérifiez l'année : l'élève aurait ${ageOn(value, today)} ans (de 14 à 99 ans attendus).`;
+  if (value && key === "enrolledOn") return value > today ? "La date d'inscription ne peut pas être dans le futur." : "Vérifiez l'année.";
+  const [empty, typed = empty] = MESSAGES[part] ?? ["Vérifiez ce champ."];
+  return value === "" ? empty : typed;
+}
 
 /** Who the legal guardian is: a parent already typed, somebody else, or nobody for an adult. */
 export type GuardianSituation = "aucun" | "parent1" | "parent2" | "autre";

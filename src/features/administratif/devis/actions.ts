@@ -158,6 +158,11 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
   try {
     const result = await applyBillingOperation(number, operation);
     if (!result.ok) {
+      if (op === "dupliquer" && result.code === "evaluation") {
+        // Nothing to copy without an evaluation: a new quote for the same person says what is missing.
+        const client = (await getBillingDocument(number))?.client;
+        redirect(newQuoteHref(client?.kind === "eleve" ? { eleve: client.refId! } : {}));
+      }
       const fieldErrors = result.fieldErrors as OperationState["fieldErrors"];
       return { status: "error", op, code: result.code === "invalide" ? "champs" : result.code, message: result.error, fieldErrors, attempt };
     }
@@ -175,7 +180,7 @@ export async function documentOperationAction(prev: OperationState, formData: Fo
         envoyer:
           // Every message is built whatever the operation: a quote may have no link yet.
           doc.status === "a_signer" && doc.linkExpiresAt
-            ? `Lien de signature du devis ${number} ouvert jusqu'au ${formatDate(doc.linkExpiresAt)} dans l'espace de ${doc.client.name} (pour un mineur, aussi dans l'espace parent). Aucun e-mail ni SMS n'est envoyé : prévenez le signataire.`
+            ? `Lien de signature du devis ${number} ouvert jusqu'au ${formatDate(doc.linkExpiresAt)}. Aucun message n'est envoyé : prévenez le signataire.`
             : kind === "devis"
               ? `Devis ${number} renvoyé : l'élève le retrouve dans son espace.`
               : `Facture ${number} envoyée : ${doc.client.name} la retrouve dans son espace.`,
@@ -209,7 +214,7 @@ async function verifySeal(number: string, attempt: number): Promise<OperationSta
   }
 }
 
-/** « Préparer le contrat »: opens the contract made from the quote (the same one if it already exists). */
+/** « Valider et préparer le contrat »: opens the contract made from the quote (the same one if it already exists). */
 async function createContractFrom(number: string, attempt: number): Promise<OperationState> {
   let id: string;
   try {

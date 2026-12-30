@@ -402,6 +402,8 @@ const CONTRACTS: Record<string, ContractPlan[]> = {
 
 /** The steps of the office, in their order. Null: a step was refused, the draft stays to complete. */
 function contract({ slug, now, gerant }: School, s: StudentRecord, plan: ContractPlan): string | null {
+  if (!s.package) return null;
+  const wanted = s.package.hours;
   const start = ago(now, plan.days, plan.hour);
   const { profile } = s;
   profile.birthPlace ??= slug === "dupont" ? "Paris 12e (75)" : "Lyon 3e (69)";
@@ -413,7 +415,7 @@ function contract({ slug, now, gerant }: School, s: StudentRecord, plan: Contrac
   const step = (count: number) => minutes(start, count, now);
 
   const choices = read().formulaChoices.filter((f) => f.compatible && f.formula.drivingHours > 0).map((f) => f.formula);
-  const formula = choices.sort((a, b) => Math.abs(a.drivingHours - s.package.hours) - Math.abs(b.drivingHours - s.package.hours))[0];
+  const formula = choices.sort((a, b) => Math.abs(a.drivingHours - wanted) - Math.abs(b.drivingHours - wanted))[0];
   if (!formula || !writeChooseContractFormula(slug, gerant, id, formula.id, step(4)).ok) return null;
   if (plan.goal === "brouillon") return id;
   const evaluation = read().evaluationManualAllowed
@@ -495,9 +497,8 @@ function quote({ slug, now, gerant }: School): void {
 /** A student still at the code: enrolled last week, no driving yet. Only when a place is left after them. */
 function newcomer({ slug, now, t, gerant }: School): void {
   const email = "adele.renaud@exemple.fr";
-  const offer = t.settings.pricing.packages.find((p) => p.active && p.hours === 20);
   const quota = readQuotas(slug, now).find((q) => q.key === "students");
-  if (slug !== "dupont" || !offer || !quota || quota.limit - quota.used < 2 || [...t.students.values()].some((s) => s.profile.email === email)) return;
+  if (slug !== "dupont" || !quota || quota.limit - quota.used < 2 || [...t.students.values()].some((s) => s.profile.email === email)) return;
   const enrolled = ago(now, 6, 11);
   const created = writeCreateStudent(slug, gerant, {
     firstName: "Adèle", lastName: "Renaud", birthDate: "2006-09-18", birthPlace: "Paris 10e (75)", gender: "Femme",
@@ -506,7 +507,7 @@ function newcomer({ slug, now, t, gerant }: School): void {
     office: t.settings.offices[0], training: "B", gearbox: "manuelle", studentType: "Particulier", financer: "Personnel", accelerated: false,
     legalGuardian: null, referentInstructorId: t.staff.instructors[0].id, restrictedToReferent: false,
     availabilities: [{ day: "Mercredi", from: "14:00", to: "18:00" }, { day: "Samedi", from: "09:00", to: "12:00" }],
-    contactChannels: ["sms", "email"], contactConsent: true, packageId: offer.id, enrolledOn: dayKey(enrolled.toISOString()), initialState: "actif",
+    contactChannels: ["sms", "email"], contactConsent: true, enrolledOn: dayKey(enrolled.toISOString()), initialState: "actif",
   }, enrolled);
   // Shown in the server log by fillDemo.
   if (!created.ok) throw new Error(`${created.error} ${JSON.stringify(created.fieldErrors ?? {})}`);

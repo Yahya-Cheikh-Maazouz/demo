@@ -105,7 +105,7 @@ export function EvaluationStep({ contract, evaluationStatus, manualAllowed, edit
               value: "auto",
               label: "Rattacher l'évaluation de départ",
               icon: <ClipboardCheck className="size-4 text-brand" aria-hidden />,
-              hint: STATUS_HINT[evaluationStatus],
+              hint: !autoAvailable && saved && contract.evaluationMode === "auto" ? "Grille validée par l'auto-école et acceptée avec le devis. L'élève ne l'a pas signée : elle n'est pas jointe en annexe." : office && evaluationStatus === "a_realiser" ? "Pas d'évaluation faite dans l'application : la fiche papier ci-dessous est retenue." : STATUS_HINT[evaluationStatus],
             },
             {
               value: "bureau",

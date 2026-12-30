@@ -7,7 +7,6 @@ import { compact } from "@/features/relances/compact";
 import { Tag } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { dayKey, formatCurrency, formatDateShort, formatDayMonthShort, formatHours, formatRelativeDay, formatTime, initials, maskNeph } from "@/lib/format";
-import { DELIVERY_LABELS } from "@/lib/student-reminders";
 import { canBeReminded, isActiveStudent, studentBadges, studentIssues } from "@/lib/student-status";
 import type { Instructor, StudentDirectoryRow } from "@/lib/types";
 import { ExportLink, FiltersPopover, NephCell, RememberList, ReminderMode } from "./list-controls";
@@ -56,7 +55,7 @@ const nameOf = (row: StudentDirectoryRow) => `${row.firstName} ${row.lastName}`;
 const fileHref = (row: StudentDirectoryRow) => (row.prospect ? `/gestion/eleves/nouveau?prospect=${encodeURIComponent(row.id)}` : `/gestion/eleves/${row.id}`);
 
 function Initials({ children, small }: { children: string; small?: boolean }) {
-  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft lg:max-[85.375rem]:hidden text-[9px] ring-1 ring-brand/10" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px] shadow-[inset_0_0_0_1px_rgb(17_33_30/0.06)]")}>{children}</span>;
+  return <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-full font-bold text-brand-strong", small ? "size-[22px] bg-brand-soft lg:max-[93rem]:hidden text-[9px] ring-1 ring-brand/10" : "size-[29px] bg-[linear-gradient(135deg,#d9efec,#b9dfd9)] text-[11px] shadow-[inset_0_0_0_1px_rgb(17_33_30/0.06)]")}>{children}</span>;
 }
 
 function Identity({ row, rights, listKey }: Pick<RowProps, "row" | "rights" | "listKey">) {
@@ -89,7 +88,7 @@ function Path({ row }: { row: StudentDirectoryRow }) {
 }
 
 function Hours({ row }: { row: StudentDirectoryRow }) {
-  if (row.packageHours === null) return <p className="text-xs font-medium text-ink-muted">À renseigner</p>;
+  if (row.packageHours === null) return <p className="text-xs font-medium text-ink-muted">{row.prospect ? "À renseigner" : "À déterminer"}</p>;
   const share = Math.min(100, (row.completedHours / row.packageHours) * 100);
   return (
     <div className="max-w-[60px]">
@@ -146,7 +145,7 @@ function Issues({ row }: { row: StudentDirectoryRow }) {
       {issues.map((b) => <Tag key={b.label} tone={b.tone}>{b.label}</Tag>)}
       {last && (
         <p className="text-xs leading-[1.35] font-medium text-ink-muted">
-          Dernière relance · <span className="whitespace-nowrap">{formatDateShort(last.date)}</span> · {last.channel} · {last.delivery ? DELIVERY_LABELS[last.delivery] : last.result}
+          Dernière relance · <span className="whitespace-nowrap">{formatDateShort(last.date)}</span> · {last.channel} · {last.result}
         </p>
       )}
     </div>
@@ -174,7 +173,7 @@ function Actions({ row, auto, rights, now }: Pick<RowProps, "row" | "auto" | "ri
   );
 }
 
-const CELL = "px-1.5 py-1.5 align-middle first:pl-3 last:pr-3";
+const CELL = "px-1 py-1.5 align-middle min-[93rem]:px-1.5 first:pl-3 last:pr-3";
 
 function DesktopRow({ row, auto, rights, showFinances, now, listKey }: RowProps) {
   return (
@@ -272,7 +271,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           </div>
         </header>
 
-        <nav aria-label="Filtrer les élèves par statut" className="mt-2 flex max-w-full gap-3 overflow-x-auto pl-1.5">
+        <nav aria-label="Filtrer les élèves par statut" className="mt-2 flex max-w-full gap-3 overflow-x-auto pl-1.5 xl:max-[93rem]:gap-1.5">
           {STUDENT_FILTERS.map(({ key, label }) => {
             const current = query.filter === key;
             return (
@@ -281,7 +280,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
                 href={studentsHref({ ...query, filter: key, page: 1 })}
                 scroll={false}
                 aria-current={current || undefined}
-                className={cn("-ml-1.5 inline-flex min-h-(--button-height) shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap transition-colors max-lg:min-h-11 xl:max-[1360px]:text-xs", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
+                className={cn("-ml-1.5 inline-flex min-h-(--button-height) shrink-0 items-center gap-1 border-b-[3px] px-1.5 text-[13px] whitespace-nowrap transition-colors max-lg:min-h-11 xl:max-[93rem]:text-xs", current ? "border-[#f5ab1b] text-sm font-bold text-ink" : "border-transparent text-ink-muted hover:text-ink")}
               >
                 <span>{label} · <span className={cn("tabular-nums", !current && "text-xs font-bold")}>{countStudents(rows, key)}</span></span>
               </Link>
@@ -301,16 +300,16 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
               <div className="relative overflow-x-auto max-md:hidden xl:overflow-visible">
                 <table className="w-full min-w-[1240px] table-fixed border-collapse text-left lg:min-w-[960px]">
                   <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
-                  <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[1400px]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-[calc(var(--staff-bar-height)+var(--selection-bar,0px))]">
+                  <thead className="z-10 bg-surface text-xs leading-[1.25] tracking-[0.03em] text-ink uppercase min-[93rem]:text-[13px] shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-[calc(var(--staff-bar-height)+var(--selection-bar,0px))]">
                     <tr className="h-10 [&>th]:font-bold">
-                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[19%] min-[85.375rem]:w-[20.4%]")}><span className="flex items-center gap-2"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
-                      <th scope="col" className={cn(CELL, "w-[8.6%]")}>Parcours</th>
-                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[7.8%] min-[85.375rem]:w-[7%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
-                      <th scope="col" className={cn(CELL, "w-[8.4%] min-[85.375rem]:w-[9.5%]")}>Prochaine leçon</th>
+                      <th scope="col" aria-sort={ariaSort("nom")} className={cn(CELL, "w-[18.3%] min-[93rem]:w-[20.4%]")}><span className="flex items-center gap-2"><StudentPageCheckbox /><SortHeader label="Élève" sort="nom" query={query} /></span></th>
+                      <th scope="col" className={cn(CELL, "w-[7.9%] min-[93rem]:w-[8.6%]")}>Parcours</th>
+                      <th scope="col" aria-sort={ariaSort("heures")} className={cn(CELL, "w-[7.7%] min-[93rem]:w-[7%]")}><SortHeader label="Heures" sort="heures" query={query} /></th>
+                      <th scope="col" className={cn(CELL, "w-[8.4%] min-[93rem]:w-[9.5%]")}>Prochaine leçon</th>
                       <th scope="col" className={cn(CELL, "w-[7.8%]")}>Moniteur</th>
-                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[6.9%] min-[85.375rem]:w-[6.5%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
-                      <th scope="col" className={cn(CELL, "w-[10.1%] min-[85.375rem]:w-[8.8%]")}>Statut</th>
-                      <th scope="col" className={cn(CELL, "w-[12.9%]")}>Relances & blocages</th>
+                      <th scope="col" aria-sort={showFinances ? ariaSort("solde") : undefined} className={cn(CELL, "w-[7%] min-[93rem]:w-[6.5%]")}>{showFinances ? <SortHeader label="Solde" sort="solde" query={query} /> : "Financement"}</th>
+                      <th scope="col" className={cn(CELL, "w-[11.3%] min-[93rem]:w-[10.1%]")}>Statut</th>
+                      <th scope="col" className={cn(CELL, "w-[12.4%] min-[93rem]:w-[12.9%]")}>Relances & blocages</th>
                       <th scope="col" className={cn(CELL, "w-[11.5rem]")}>{auto ? "Action automatisée" : "Relance manuelle"}</th>
                     </tr>
                   </thead>

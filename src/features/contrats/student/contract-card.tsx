@@ -16,7 +16,8 @@ import { getJoinedCopies } from "@/lib/api/student-files";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
-import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
+import { formatCurrency, formatDate, formatTime } from "@/lib/format";
+import { drivingDetail } from "@/lib/quote-rules";
 import { can } from "@/lib/permissions";
 import { studentFileHref } from "@/lib/student-dossier";
 import type { ContractStatus, PieceVersion, StudentContractSummary } from "@/lib/types";
@@ -84,14 +85,14 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
                 .
               </p>
             )}
-            <Summary formula={contract.formula?.name ?? null} hours={contract.formula?.drivingHours ?? null} total={contract.formula?.totals.totalTtc ?? null} />
+            <Summary formula={contract.formula?.name ?? null} hours={contract.formula && drivingDetail(contract.formula.lines)} total={contract.formula?.totals.totalTtc ?? null} />
             <ButtonLink href={contractHref(contract.id)} icon={<PenLine className="size-4" aria-hidden />}>
               Reprendre le contrat
             </ButtonLink>
           </>
         ) : contract.status === "a_signer" ? (
           <>
-            <Summary formula={contract.formula?.name ?? null} hours={contract.formula?.drivingHours ?? null} total={contract.formula?.totals.totalTtc ?? null} />
+            <Summary formula={contract.formula?.name ?? null} hours={contract.formula && drivingDetail(contract.formula.lines)} total={contract.formula?.totals.totalTtc ?? null} />
             <ul className="space-y-1.5" aria-label="Signatures">
               {contract.signers.map((s) => (
                 <li key={s.role} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle px-3 py-2 text-sm">
@@ -126,7 +127,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
                 . Le forfait et l&apos;échéancier de l&apos;élève suivent ce contrat.
               </p>
             )}
-            <Summary formula={contract.formula?.name ?? null} hours={contract.formula?.drivingHours ?? null} total={contract.formula?.totals.totalTtc ?? null} />
+            <Summary formula={contract.formula?.name ?? null} hours={contract.formula && drivingDetail(contract.formula.lines)} total={contract.formula?.totals.totalTtc ?? null} />
             {contract.seal && (
               <p className="flex items-center gap-2 text-sm text-ink-muted">
                 <Fingerprint className="size-4 shrink-0 text-ink-subtle" aria-hidden />
@@ -196,7 +197,7 @@ function PaperFiles({ studentId, id, label, status, copies, canSend, ready = tru
 }
 
 /** Also in the « Devis » card. */
-export function Summary({ formula, hours, total }: { formula: string | null; hours: number | null; total: number | null }) {
+export function Summary({ formula, hours, total }: { formula: string | null; hours: string | null; total: number | null }) {
   return (
     <dl className={cn("grid gap-2 rounded-xl border border-line p-3 text-sm sm:grid-cols-3")}>
       <div className="min-w-0">
@@ -205,7 +206,7 @@ export function Summary({ formula, hours, total }: { formula: string | null; hou
       </div>
       <div>
         <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Conduite</dt>
-        <dd className="mt-0.5 font-semibold text-ink tabular-nums">{hours !== null ? formatHours(hours) : "—"}</dd>
+        <dd className="mt-0.5 font-semibold text-ink tabular-nums">{hours ?? "—"}</dd>
       </div>
       <div>
         <dt className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Total TTC</dt>

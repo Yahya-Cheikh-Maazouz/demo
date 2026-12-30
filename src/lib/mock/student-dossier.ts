@@ -2,15 +2,16 @@
 // supporting documents, validation, availability of the file. Every change leaves one line in the
 // student's journal (the only history) and one in the audit log. Pages go through src/lib/api.
 
-import { dayKey, formatCurrency, formatDate, formatDateShort, formatTime, maskNeph } from "@/lib/format";
+import { dayKey, formatCurrency, formatDate, formatDateShort, formatHours, formatTime, maskNeph } from "@/lib/format";
+import { checkPaperEvaluation, paperEvaluationLine, type PaperEvaluationInput } from "@/lib/paper-evaluation";
 import { can } from "@/lib/permissions";
 import { motifsOf } from "@/lib/planning-motifs";
+import { isDemoSigned } from "@/lib/quote-rules";
 import {
   allPieces,
   ANTS_STATUS_LABELS,
   antsPieces,
   antsStatuses,
-  CLAIM_CHANNEL_LABELS,
   claimReminderOf,
   claimsOf,
   conditionalPieces,
@@ -19,10 +20,10 @@ import {
   extraPieceApplies,
   PIECE_STATUS_LABELS,
   currentQuote,
+  PAPER_EVALUATION_KEY,
   pieceNeed,
   pieceReminderOf,
   publicPieceLabel,
-  publicPieceShort,
   situationKeys,
   type AntsStatus,
   type ConditionalPieceId,
@@ -38,10 +39,10 @@ import type { ActionResult, DocumentStatus, Permission, RequiredDocument, User }
 import { readAllBillingDocuments } from "./administratif";
 import { fileReferenceOf, readStudentContractSummary } from "./contracts";
 import { pipelineStatusOf } from "./dashboard";
-import { hasLockedGrid, readEvaluationStatus } from "./evaluation";
+import { hasLockedGrid, readEvaluationStatus, readPaperEvaluation } from "./evaluation";
 import { linkedParentId } from "./parent-space";
-import { pendingRequestOf, recipientsOf } from "./relances";
-import { ageOf, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, requirePiece, syncPieces, tenantState, type StudentRecord, type TenantState } from "./store";
+import { depositOf, pendingRequestOf, recipientsOf, splitMessage } from "./relances";
+import { ageOf, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, officeMeetingPoint, requirePiece, syncPieces, tenantState, type StudentRecord, type TenantState } from "./store";
 import { versionsOf } from "./student-files";
 import { writeUpdateStudent } from "./students-admin";
 
@@ -66,6 +67,7 @@ const addressOf = ({ profile: { address: a } }: StudentRecord) => (a ? addressLi
 /** The nine documents, applicable or not, then the extra ones asked for by hand. */
 function piecesOf(s: StudentRecord, now: Date, canCheck: boolean): DossierPiece[] {
   const age = ageOf(s, now);
+  const open = pendingRequestOf(s);
   const line = (piece: (typeof allPieces)[number], needed: PieceNeed, extra: boolean): DossierPiece => {
     const asked = s.requiredDocuments.find((d) => d.id === piece.id);
     const d = asked ?? s.formerPieces?.find((x) => x.id === piece.id);
@@ -76,11 +78,11 @@ function piecesOf(s: StudentRecord, now: Date, canCheck: boolean): DossierPiece[
     const hint = piece.id === "doc-domicile" && s.profile.address?.line1 && !s.profile.addressHidden ? `Moins de 6 mois, au ${addressOf(s)}` : piece.hint;
     const detail = need === "requis" ? hint : need === "non_requis" ? `Non requis${needed.need === "non_requis" && needed.reason ? ` · ${needed.reason}` : ""}` : needed.reason;
     return {
-      id: piece.id, label: publicPieceLabelFor(piece, secret), short: publicPieceShort(piece.id), detail: secret ? "Réservé au gérant et au secrétariat habilités" : detail,
+      id: piece.id, label: publicPieceLabelFor(piece, secret), detail: secret ? "Réservé au gérant et au secrétariat habilités" : detail,
       priority: piece.priority, need, extra, status: d?.status ?? "manquant", rejectionReason: (!secret && d?.rejectionReason) || null,
       file: files.find((v) => v.id === d?.fileId) ?? null, formerFiles: files.filter((v) => v.id !== d?.fileId).reverse(),
       receivedAt: d?.uploadedAt ?? null, checkedAt: d?.checkedAt ?? null, checkedBy: d?.checkedBy ?? null, sensitive: piece.sensitive,
-      claims: claimsOf(s.journal, piece.id), remindAt: asked ? claimReminderOf(s.journal, asked) : null,
+      claims: claimsOf(s.journal, piece.id), pending: open?.request?.pieces.includes(piece.id) ? { at: open.date, channel: open.channel } : null, remindAt: asked && !s.remindersPaused ? claimReminderOf(s.journal, asked) : null,
     };
   };
   return [
@@ -90,23 +92,20 @@ function piecesOf(s: StudentRecord, now: Date, canCheck: boolean): DossierPiece[
 }
 const publicPieceLabelFor = (piece: { id: string; label: string }, secret: boolean) => (secret ? publicPieceLabel(piece) : piece.label);
 
-/** The journal keeps an e-mail as « subject, blank line, body »; an SMS has no subject. */
-function splitMessage(channel: string, text: string): { subject: string; message: string } {
-  const cut = channel === CLAIM_CHANNEL_LABELS.email ? text.indexOf("\n\n") : -1;
-  return cut < 0 ? { subject: "", message: text } : { subject: text.slice(0, cut), message: text.slice(cut + 2) };
-}
-
 type May = (permission: Permission) => boolean;
 
-/** « Évaluation de départ »: the sheet once it exists, before that the appointment of this motive in the planning. */
+/** « Évaluation de départ »: the sheet once it exists, or the paper report; before that the appointment of this motive in the planning. No package is needed. */
 function evaluationStep(t: TenantState, s: StudentRecord, now: Date, may: May): DossierStep {
   const id = s.profile.id;
   const base = { id: "evaluation" as const, label: "Évaluation de départ (REMC)", priority: "haute" as const, done: false };
-  const grid = { label: "Saisir", href: `/gestion/evaluations/${encodeURIComponent(id)}/grille` };
+  const grid = { label: "Réaliser l’évaluation", href: `/gestion/evaluations/${encodeURIComponent(id)}/grille` };
   const sheet = `/gestion/eleves/${encodeURIComponent(id)}?onglet=livret#evaluation-depart`;
   const status = readEvaluationStatus(t.slug, id, now);
   if (status === "validee") return { ...base, detail: "Bilan final dans le livret", status: "Validée", tone: "success", done: true, actions: [{ label: "Voir le bilan", href: sheet }] };
   if (status === "signee") return { ...base, detail: "Signée par l’élève", status: "À valider", tone: "warning", actions: [{ label: "Ouvrir", href: sheet }] };
+  const paper = readPaperEvaluation(t.slug, id, now);
+  const copy = (label: string) => (may("eleves.gerer") ? [{ label, action: "papier" as const }] : []);
+  if (paper) return { ...base, detail: `${formatHours(paper.hours)} · compte rendu papier du ${paperEvaluationLine(paper)}`, status: "Reportée", tone: "success", done: true, actions: copy("Modifier le compte rendu") };
   if (status === "terminee") return { ...base, detail: "Signature de l’élève attendue", status: "À signer", tone: "warning", actions: [{ label: "Ouvrir", href: sheet }] };
   if (hasLockedGrid(t.slug, id, now)) {
     return { ...base, detail: "Validée et archivée · questionnaire et signature de l’élève attendus", status: "Grille validée", tone: "success", actions: [{ label: "Voir la fiche", href: may("eleves.gerer") ? grid.href : sheet }] };
@@ -117,14 +116,14 @@ function evaluationStep(t: TenantState, s: StudentRecord, now: Date, may: May): 
   const moved = booked.find((l) => l.status === "a_replanifier");
   const past = booked.findLast((l) => l.status !== "a_replanifier" && l.end <= now.toISOString());
   const lesson = next ?? moved ?? past;
-  const enter = may("eleves.gerer") ? [grid] : [];
-  const plan = may("planning.gerer") ? [{ label: "Planifier", href: `/gestion/planning?${new URLSearchParams({ vue: "semaine", nouveau: "1", motif: "evaluation", eleve: id })}` }] : [];
+  const enter = may("eleves.gerer") ? [grid, ...copy("Reporter un compte rendu papier")] : [];
+  const plan = may("planning.gerer") ? [{ label: "Planifier l’évaluation", href: `/gestion/planning?${new URLSearchParams({ vue: "semaine", nouveau: "1", motif: "evaluation", eleve: id })}` }] : [];
   if (!lesson) return { ...base, detail: "Obligatoire avant contrat de formation", status: "À planifier", tone: "info", actions: [...plan, ...enter] };
   const detail = [stamp(lesson.start), lesson.instructor && fullName(lesson.instructor)].filter(Boolean).join(" · ");
   const open = may("planning.voir") ? [{ label: "Ouvrir le RDV", href: `/gestion/planning?${new URLSearchParams({ vue: "jour", date: dayKey(lesson.start), rdv: lesson.id })}` }] : [];
   if (lesson === next) return { ...base, detail, status: lesson.status === "a_confirmer" ? "Planifiée · à confirmer" : "Planifiée", tone: "success", actions: [...open, ...enter] };
   if (lesson === moved) return { ...base, detail, status: "À replanifier", tone: "warning", actions: [...open, ...enter] };
-  return { ...base, detail: `Rendez-vous du ${detail}`, status: "À saisir", tone: "warning", actions: [...enter, ...plan] };
+  return { ...base, detail: `Rendez-vous du ${detail}`, status: "À saisir", tone: "warning", actions: [...plan, ...enter] };
 }
 
 function livretStep(t: TenantState, s: StudentRecord, may: May): DossierStep {
@@ -147,7 +146,7 @@ function moneySteps(t: TenantState, s: StudentRecord, now: Date, may: May): Doss
   const signed = contract.state === "signe_verrouille";
 
   const quote = currentQuote(mine);
-  const create = invoices ? [{ label: "Créer le devis", href: newHref({ type: "devis", depuis: "evaluation" }) }] : [];
+  const create = invoices ? [{ label: "Créer le devis", href: newHref({ type: "devis" }) }] : [];
   const seeQuote = quote && invoices ? [{ label: quote.status === "brouillon" ? "Reprendre" : "Ouvrir", href: documentHref(quote.number) }] : [];
   const quoteBase = { id: "devis" as const, label: "Devis", detail: quote ? `${quote.number} · ${formatDateShort(quote.issuedAt)}` : "Proposition commerciale à valider", priority: "critique" as const, done: false };
   const quoteStep: DossierStep = !quote
@@ -155,7 +154,7 @@ function moneySteps(t: TenantState, s: StudentRecord, now: Date, may: May): Doss
       ? { ...quoteBase, detail: "Contrat déjà signé sans devis", status: "Sans objet", tone: "neutral", done: null, actions: [] }
       : { ...quoteBase, status: "À générer", tone: "neutral", actions: create }
     : quote.status === "signe"
-      ? { ...quoteBase, status: "Signé", tone: "success", done: true, actions: seeQuote }
+      ? { ...quoteBase, status: isDemoSigned(quote) ? "Signé • démo" : "Signé", tone: "success", done: true, actions: seeQuote }
       : quote.status === "refuse" || quote.status === "expire"
         ? { ...quoteBase, status: quote.status === "refuse" ? "Refusé" : "Expiré", tone: "danger", actions: [...seeQuote, ...create] }
         : quote.status === "brouillon"
@@ -203,10 +202,14 @@ export function readDossier(tenantSlug: string, studentId: string, now: Date, vi
   const s = t.students.get(studentId);
   if (!s) return null;
   const { profile: p } = s;
+  const school = findTenantBySlug(tenantSlug);
   const age = ageOf(s, now);
   const canCheck = can(viewer, "documents.valider");
   const may: May = (permission) => !p.archived && can(viewer, permission);
   const evaluated = readEvaluationStatus(tenantSlug, studentId, now) === "validee";
+  const paper = readPaperEvaluation(tenantSlug, studentId, now);
+  const copy = s.files?.[PAPER_EVALUATION_KEY]?.at(-1);
+  const gerant = [...t.team.values()].find((m) => m.role === "gerant" && m.status === "actif");
   const driven = t.lessons.some((l) => l.studentId === studentId && l.status === "effectue");
   const pieces = piecesOf(s, now, canCheck);
   const training = [evaluationStep(t, s, now, may), livretStep(t, s, may)];
@@ -224,6 +227,10 @@ export function readDossier(tenantSlug: string, studentId: string, now: Date, vi
     nephMasked: s.profile.neph ? maskNeph(s.profile.neph) : null,
     ephotoCode: s.ants?.ephotoCode ?? null,
     pieces, training, money,
+    paper: {
+      report: paper, copy: copy ? { id: copy.id, fileName: copy.fileName } : null, today: dayKey(now.toISOString()),
+      evaluators: { moniteur: fullName(p.referentInstructor), gerant: gerant ? fullName(gerant) : "" },
+    },
     counts: countDossier(pieces, training, money),
     conditional: conditionalPieces
       .filter((x) => !s.requiredDocuments.some((d) => d.id === x.id))
@@ -234,18 +241,24 @@ export function readDossier(tenantSlug: string, studentId: string, now: Date, vi
       address: p.addressHidden && !can(viewer, "eleves.gerer") ? "Adresse masquée" : addressOf(s), contact: [p.phone, p.email].filter(Boolean).join(" · "),
     },
     portal: Boolean(findUserById(studentId)) || Boolean(p.isMinor && linkedParentId(tenantSlug, s, now)),
-    schoolName: findTenantBySlug(tenantSlug)?.name ?? "l’auto-école",
-    recipients: { sms: recipientsOf(t, s, ["pieces"], "sms", now), email: recipientsOf(t, s, ["pieces"], "email", now) },
-    depositPath: findUserById(studentId) ? "/eleve/documents" : "/parent/documents",
+    account: Boolean(findUserById(studentId)),
+    schoolName: school?.name ?? "l’auto-école",
+    brand: school?.brandColor ?? "",
+    recipients: { sms: recipientsOf(t, s, ["pieces"], "sms", now, true), email: recipientsOf(t, s, ["pieces"], "email", now, true) },
+    office: p.office ? officeMeetingPoint(t, p.office).replace(/^Agence\s*[—–-]?\s*/i, "") : "",
+    deposit: depositOf(s, now),
     pending: asked && {
-      id: asked.id, channel: asked.request!.channel, pieces: asked.request!.pieces, recipients: asked.recipients ?? [], published: asked.request!.published, by: asked.author, at: asked.date,
-      ...splitMessage(asked.request!.channel, asked.message),
+      id: asked.id, label: asked.label, channel: asked.channel, pieces: asked.request!.pieces, recipients: asked.recipients ?? [], by: asked.author, at: asked.date,
+      ...splitMessage(asked),
     },
-    reminder: due && { ...due, due: due.at <= now.toISOString() },
+    reminder: due && { ...due, due: !s.remindersPaused && due.at <= now.toISOString() },
+    remindersPaused: Boolean(s.remindersPaused),
     age,
     validated: s.ants?.validated ?? null,
     driving: evaluated
       ? { allowed: true, reason: "Évaluation initiale validée et archivée" }
+      : paper
+      ? { allowed: true, reason: "Compte rendu papier de l’évaluation reporté" }
       : driven
         ? { allowed: true, reason: "Formation à la conduite déjà commencée" }
         : { allowed: false, reason: hasLockedGrid(tenantSlug, studentId, now) ? "Évaluation validée, signature de l’élève attendue" : "Évaluation initiale à valider" },
@@ -361,6 +374,23 @@ export function writeBirthDate(tenantSlug: string, actor: User, studentId: strin
   return { ok: true };
 }
 
+/** « Reporter un compte rendu papier »: one report per student, corrected in place. */
+export function writePaperEvaluation(tenantSlug: string, actor: string, studentId: string, input: PaperEvaluationInput, now: Date): ActionResult {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  if (!s || s.profile.archived) return NOT_FOUND;
+  if (hasLockedGrid(tenantSlug, studentId, now) || ["signee", "validee"].includes(readEvaluationStatus(tenantSlug, studentId, now))) {
+    return { ok: false, code: "etat", error: "Une évaluation est déjà enregistrée dans l’application pour cet élève : c’est elle qui compte." };
+  }
+  const { value, errors } = checkPaperEvaluation(input, dayKey(now.toISOString()));
+  if (Object.keys(errors).length > 0) return { ok: false, code: "invalide", error: Object.values(errors)[0]!, fieldErrors: errors };
+  const before = s.paperEvaluation;
+  if (before && (Object.keys(value) as Array<keyof typeof value>).every((key) => before[key] === value[key])) return { ok: true };
+  s.paperEvaluation = { ...value, by: actor, at: now.toISOString() };
+  traceStudent(t, s, actor, now, { category: "Dossier", label: `Évaluation de départ · compte rendu papier ${before ? "corrigé" : "reporté"}`, result: formatHours(value.hours), message: `Évaluation du ${paperEvaluationLine(value)}` });
+  return { ok: true };
+}
+
 /** « Activer » on the livret: once. */
 export function writeActivateLivret(tenantSlug: string, actor: string, studentId: string, now: Date): ActionResult {
   const t = tenantState(tenantSlug, now);
@@ -435,9 +465,9 @@ export function readDossierSummary(tenantSlug: string, studentId: string, now: D
   const s = tenantState(tenantSlug, now).students.get(studentId);
   if (!dossier || !s) return null;
   const { profile: p } = s;
-  const asked = ({ claims }: DossierPiece) => {
+  const asked = ({ claims, pending }: DossierPiece) => {
     const last = claims.at(-1);
-    return last ? ` · réclamée ${claims.length} fois${last.at ? `, dernière demande le ${stamp(last.at)}` : ""}` : "";
+    return `${last ? ` · réclamée ${claims.length} fois${last.at ? `, dernière demande le ${stamp(last.at)}` : ""}` : ""}${pending ? ` · demande préparée le ${stamp(pending.at)}, envoi à confirmer` : ""}`;
   };
   const neph = p.neph ? (canSeeNeph ? p.neph : maskNeph(p.neph)) : "À renseigner";
   const lines = [

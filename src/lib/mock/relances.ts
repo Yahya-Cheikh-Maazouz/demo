@@ -5,11 +5,12 @@
 // Nothing leaves by itself: the queue only proposes. A step counts once someone confirmed the real
 // transmission; drafts, openings, postponements and simulations never do.
 
-import { dayKey, formatCurrency, formatDateShort, formatHours, formatMonthLong } from "@/lib/format";
+import { dayKey, formatCurrency, formatDateShort, formatHours, formatMonthLong, formatTime } from "@/lib/format";
 import { parisTime } from "@/lib/paris-time";
 import {
   DELIVERY_LABELS,
   isEffectiveContact,
+  isPieceRequest,
   MIN_GAP_DAYS,
   nextAllowedSlot,
   nextDaySlot,
@@ -22,9 +23,12 @@ import {
   reminderTones,
   renderReminder,
   stepLabel,
+  addressesOf,
   type JournalEntry,
   type ManualReminderDraft,
   type NextStep,
+  type PieceRequest,
+  type ReminderDelay,
   type ReminderGroup,
   type ReminderPreparation,
   type ReminderQueueItem,
@@ -38,13 +42,13 @@ import {
   type StudentFollowUp,
 } from "@/lib/student-reminders";
 import { acceptsChannel } from "@/lib/student-contact";
-import { CLAIM_CHANNEL_LABELS, publicPieceLabel, type ClaimChannel } from "@/lib/student-dossier";
+import { allPieces, CLAIM_CHANNEL_LABELS, claimContent, DEPOSIT_DAYS, publicPieceLabel, requestWording, type ClaimChannel } from "@/lib/student-dossier";
 import type { ActionResult, Balance, BillingDocument } from "@/lib/types";
 import { readAllBillingDocuments } from "./administratif";
 import { readStudentContractSummary } from "./contracts";
 import { DEFAULT_TENANT_SLUG } from "./data";
 import { readDashboardOverdueInvoices } from "./dashboard";
-import { readEvaluationStatus, readQuotableEvaluationAttempt } from "./evaluation";
+import { readEvaluationStatus, readPaperEvaluation, readQuotableEvaluationAttempt } from "./evaluation";
 import { linkedParentId, pushGuardianMessage } from "./parent-space";
 import { ageAt, computeBalance, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, tenantState, type StudentRecord, type TenantState } from "./store";
 import { writeStaffMessageToStudent } from "./student-space";
@@ -213,7 +217,7 @@ function motivesOf({ t, now, overdue, quotes }: Facts, s: StudentRecord, rules: 
   }
 
   const evaluation = readEvaluationStatus(t.slug, id, now);
-  if (evaluation === "terminee" || evaluation === "signee") {
+  if ((evaluation === "terminee" || evaluation === "signee") && !readPaperEvaluation(t.slug, id, now)) {
     const since = readQuotableEvaluationAttempt(t.slug, id, now) ?? enrolledAt;
     found.push({ reason: "evaluation", label: "Évaluation à finaliser", elements: ["Évaluation à finaliser"], triggerAt: later(since, days("evaluation"), fromHour) });
   }
@@ -233,10 +237,11 @@ function motivesOf({ t, now, overdue, quotes }: Facts, s: StudentRecord, rules: 
 /** Placeholder domains nobody reads (RFC 2606 and usual fillers). exemple.fr is where the demo people live. */
 const FICTITIOUS = /@(example\.(com|org|net)|test\.\w+|[\w.-]+\.(invalid|test|local|example))$|^(sans-?e?mail|no-?e?mail|no-?reply|inconnu|aucun)@/i;
 
+const TEST_ADDRESS = "Adresse e-mail fictive";
 function emailProblem(email: string | null | undefined): string | null {
   if (!email?.trim()) return "Adresse e-mail manquante";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return "Adresse e-mail invalide";
-  return FICTITIOUS.test(email) ? "Adresse e-mail fictive" : null;
+  return FICTITIOUS.test(email) ? TEST_ADDRESS : null;
 }
 
 const phoneProblem = (phone: string | null | undefined): string | null =>
@@ -246,12 +251,16 @@ const phoneProblem = (phone: string | null | undefined): string | null =>
  * Who receives the message. A minor's reminders go to the student and the legal guardian; what only
  * the guardian may sign (contract, avenant, quote) goes to the guardian alone. Someone who cannot
  * be reached stays in the list with the reason: never replaced silently, never counted as sent.
+ * `byHand`: a person reviews and sends this message, so a test address is only pointed out.
  */
-export function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | ClaimChannel, now: Date): { recipients: ReminderRecipient[]; problem: string | null } {
+export function recipientsOf(t: TenantState, s: StudentRecord, reasons: ReminderReason[], channel: "interne" | ClaimChannel, now: Date, byHand = false): { recipients: ReminderRecipient[]; problem: string | null } {
   const { profile: p } = s;
   const refused = (c: ClaimChannel, label: string) => (acceptsChannel(p, c) ? null : `${label} par l’élève : canal à modifier dans sa fiche`);
-  const reach = (x: { email: string; phone: string }): Pick<ReminderRecipient, "address" | "problem"> =>
-    channel === "sms" ? { address: x.phone || null, problem: phoneProblem(x.phone) } : { address: x.email || null, problem: emailProblem(x.email) };
+  const reach = (x: { email: string; phone: string }): Pick<ReminderRecipient, "address" | "problem" | "test"> => {
+    if (channel === "sms") return { address: x.phone || null, problem: phoneProblem(x.phone) };
+    const problem = emailProblem(x.email);
+    return byHand && problem === TEST_ADDRESS ? { address: x.email, problem: null, test: true } : { address: x.email || null, problem };
+  };
   const student: ReminderRecipient = {
     role: "eleve", name: fullName(p),
     ...(channel === "interne" ? { address: null, problem: p.email ? null : "Compte élève non relié : adresse e-mail manquante" } : reach(p)),
@@ -402,9 +411,9 @@ function reconcile(t: TenantState, rules: ReminderRules, now: Date): ReturnType<
 
 const journalOf = (s: StudentRecord): JournalEntry[] => (s.journal ??= []);
 
-/** A stale draft never left: it goes away with its journal line. */
+/** A stale draft never left: it goes away with its journal line. Opened with a deposit link, it may have: the link stays. */
 function dropDraft(s: StudentRecord | undefined, record: Case): void {
-  if (s?.journal) s.journal = s.journal.filter((e) => e.id !== record.draft!.id || isEffectiveContact(e));
+  if (s?.journal) s.journal = s.journal.filter((e) => e.id !== record.draft!.id || isEffectiveContact(e) || (e.delivery === "ouvert" && e.request?.deposit));
   delete record.draft;
 }
 
@@ -538,7 +547,8 @@ export function readFollowUps(tenantSlug: string, now: Date): Map<string, Studen
       const motives = s.profile.archived ? [] : motivesOf(facts, s, rules).filter((m) => m.reason !== "evaluation" && (m.reason !== "echeance" || m.triggerAt <= now));
       return [s.profile.id, {
         motives: motives.map(({ reason, label }) => ({ reason, label })), paused: Boolean(s.remindersPaused), next: next.get(s.profile.id) ?? null,
-        last: (s.journal ?? []).filter((e) => e.category === "Relance").sort((a, b) => b.date.localeCompare(a.date))[0] ?? null,
+        // A request for documents declared « non envoyée » is no reminder: the one before it stays.
+        last: (s.journal ?? []).filter((e) => e.category === "Relance" && e.request?.external !== "non_transmis").sort((a, b) => b.date.localeCompare(a.date))[0] ?? null,
       }];
     }),
   );
@@ -650,12 +660,17 @@ export function readPreparation(tenantSlug: string, caseId: string, now: Date): 
   const { recipients, problem } = recipientsOf(t, s, reasons, "email", now);
   const guardianOnly = recipients.length === 1 && recipients[0].role === "representant_legal";
   const [first] = motives;
-  const text = renderReminder(rules.templates[group], {
+  const elements = motives.flatMap((m) => (m.pieces ? [] : m.elements)).map((e) => e.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLocaleLowerCase("fr"))).join(", ");
+  // Documents go one per line under the sentence, as in a request from « Dossier »: the e-mail turns the list into its table.
+  const pieces = motives.flatMap((m) => m.pieces ?? []);
+  const { count, list } = claimContent("email", allPieces.flatMap(({ id }) => s.requiredDocuments.filter((d) => d.id === id && pieces.includes(id))), null, "");
+  const { subject, message } = rules.templates[group];
+  const text = renderReminder({ subject, message: pieces.length > 0 ? message.replace(/^.*\{elements\}.*$/m, (line) => `${line}\n\n${list}`) : message }, {
     prenom: guardianOnly ? recipients[0].name : s.profile.firstName,
     montant: first.amount === undefined ? undefined : euros(first.amount),
     date: first.date ? `${Number(dayKey(first.date).slice(8))} ${formatMonthLong(first.date)}` : undefined,
     heures: first.hours === undefined ? undefined : formatHours(first.hours),
-    elements: motives.flatMap((m) => m.elements).map((e) => e.charAt(0).toLocaleLowerCase("fr") + e.slice(1)).join(", "),
+    elements: pieces.length > 0 ? `${elements && `${elements} et `}${count}` : elements,
     ecole: findTenantBySlug(t.slug)?.name ?? "de l'auto-école",
   });
   const last = lastContactOf(s);
@@ -670,17 +685,21 @@ export function readPreparation(tenantSlug: string, caseId: string, now: Date): 
         body: draft?.body ?? (guardianOnly ? text.message.replace("\n\n", `\n\nÉlève concerné : ${fullName(s.profile)}.\n\n`) : text.message),
         draft: draft ? { id: draft.id, delivery: draft.delivery, by: draft.by, at: draft.at, error: draft.error ?? null } : null,
         lastContact: last ? { date: last.date, channel: last.channel } : null, wait: waitOf(found, now),
+        pieces,
       },
     },
   };
 }
 
-/** Saves the message as reviewed (one draft per scenario, taken over by whoever opens it next). */
+/**
+ * Saves the message as reviewed (one draft per scenario, taken over by whoever opens it next).
+ * `deposit`: the secret of the link written in it, kept as long as the draft lives.
+ */
 export function writeDraft(
   tenantSlug: string,
   caseId: string,
   actor: string,
-  input: { subject: string; body: string; opened: boolean },
+  input: { subject: string; body: string; opened: boolean; deposit?: string | null },
   now: Date,
 ): ActionResult<{ draftId: string; to: string[] }> {
   const found = findCase(tenantSlug, caseId, now);
@@ -700,17 +719,19 @@ export function writeDraft(
     const wait = waitOf(found, now);
     if (wait) return { ok: false, code: "attente", error: wait };
   }
+  const journal = journalOf(s);
+  const known = journal.findIndex((e) => e.id === record.draft?.id);
+  const link = input.deposit && input.deposit !== journal[known]?.request?.deposit?.token ? newDeposit(t, input.deposit, now) : journal[known]?.request?.deposit;
+  if (link === null) return { ok: false, code: "invalide", error: "Rechargez la page avant de préparer la relance." };
   const id = record.draft?.id ?? nextId(t, "relance");
   const delivery = input.opened ? "ouvert" : "a_transmettre";
   record.draft = { id, subject, body, delivery, by: actor, at: now.toISOString(), facts: summaryOf(scenario) };
-  const journal = journalOf(s);
   const entry: JournalEntry = {
     id, date: now.toISOString(), category: "Relance", reason: motives[0].reason, origin: "automatique", label: summaryOf(scenario), channel: "E-mail", author: actor,
     result: DELIVERY_LABELS[delivery], delivery, message: `${subject}\n\n${body}`, recipients: recipients.map((r) => ({ ...r, result: r.problem ?? "À transmettre" })),
   };
   const pieces = motives.flatMap((m) => m.pieces ?? []);
-  if (pieces.length > 0) entry.request = { pieces, channel: entry.channel, external: "a_confirmer", published: false, remindAt: null };
-  const known = journal.findIndex((e) => e.id === id);
+  if (pieces.length > 0) entry.request = { pieces, channel: entry.channel, external: "a_confirmer", published: false, remindAt: null, ...(link && { deposit: link }) };
   if (known >= 0) journal[known] = entry;
   else journal.unshift(entry);
   return { ok: true, data: { draftId: id, to: recipients.flatMap((r) => (r.problem ? [] : [r.address!])) } };
@@ -718,31 +739,38 @@ export function writeDraft(
 
 /**
  * The message really left: confirmed by the person who sent it from their mail software, or by the
- * direct sending. Repeating it changes nothing. A reason resolved in the meantime does not refuse
- * it: what was sent was sent.
+ * direct sending (`via`). Repeating it changes nothing. A reason resolved in the meantime does not
+ * refuse it: what was sent was sent.
  */
-export function writeTransmitted(tenantSlug: string, studentId: string, draftId: string, actor: string, now: Date, via = "Confirmé par l'expéditeur"): ActionResult {
+export function writeTransmitted(tenantSlug: string, studentId: string, draftId: string, actor: string, now: Date, via?: string): ActionResult {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   const entry = s?.journal?.find((e) => e.id === draftId);
   if (!s || !entry) return OUTDATED;
-  const { request } = entry;
-  // Already in the student's space: the same request, which keeps its date and counts once.
-  const alsoPublished = request?.published === true && request.external === "a_confirmer";
-  if (isEffectiveContact(entry) && !alsoPublished) return { ok: true };
-  if (entry.delivery !== "ouvert" && !alsoPublished) return { ok: false, code: "non_ouvert", error: "Ouvrez d'abord le message dans votre messagerie." };
+  if (isEffectiveContact(entry)) return { ok: true };
+  if (isPieceRequest(entry) && !isPendingRequest(entry)) return { ok: false, code: "perimee", error: "Cette demande est notée « Non envoyée ». Préparez-en une nouvelle." };
+  if (entry.delivery !== "ouvert") return { ok: false, code: "non_ouvert", error: "Ouvrez d'abord le message dans votre messagerie." };
   const missed = entry.recipients?.some((r) => r.problem) ?? false;
+  const prepared = `Préparée le ${stamp(entry.date)} par ${entry.author}.`;
   entry.delivery = missed ? "partiel" : "transmis";
   entry.result = DELIVERY_LABELS[entry.delivery];
-  if (!alsoPublished) entry.date = now.toISOString();
+  entry.date = now.toISOString();
+  entry.author = actor;
+  entry.comment = via ?? "Confirmé par l'expéditeur";
+  entry.recipients = entry.recipients?.map((r) => ({ ...r, result: r.problem ? `Non transmis · ${r.problem}` : "Transmis" }));
+  const { request } = entry;
   if (request) {
     request.external = "transmis";
     entry.channel = request.channel;
-    if (request.remindAt && !alsoPublished) request.remindAt = reminderDay(now);
   }
-  entry.author = actor;
-  entry.comment = via;
-  entry.recipients = entry.recipients?.map((r) => ({ ...r, result: r.problem ? `Non transmis · ${r.problem}` : "Transmis" }));
+  if (request && isPieceRequest(entry)) {
+    const { label, result } = requestWording(request);
+    entry.label = label;
+    if (!via) entry.result = missed ? `${result} en partie` : result;
+    entry.comment = `${prepared} ${via ?? `Envoi déclaré le ${stamp(entry.date)} par ${actor}.`}`;
+    request.remindAt = request.remindIn ? reminderDay(now, request.remindIn) : null;
+    if (!request.published) request.published = publishRequest(t, s, entry, now);
+  }
   const record = Object.values(stateOf(t).cases).find((c) => c.draft?.id === draftId);
   if (record) {
     record.sent.push({ at: entry.date, draftId });
@@ -753,16 +781,20 @@ export function writeTransmitted(tenantSlug: string, studentId: string, draftId:
   return { ok: true };
 }
 
-/** « Non, pas envoyé » puts the draft back; `error` records a failure. Either way nothing is counted. */
-export function writeNotTransmitted(tenantSlug: string, studentId: string, draftId: string, error: string | null, now: Date): ActionResult {
+/**
+ * « Non, pas envoyé » puts the draft back; `error` records a failure. Either way nothing is counted:
+ * a request for documents keeps a trace, its deposit link closes, and earlier requests stay as they were.
+ */
+export function writeNotTransmitted(tenantSlug: string, studentId: string, draftId: string, actor: string, error: string | null, now: Date): ActionResult {
   const t = tenantState(tenantSlug, now);
   const entry = t.students.get(studentId)?.journal?.find((e) => e.id === draftId);
   const record = Object.values(stateOf(t).cases).find((c) => c.draft?.id === draftId);
-  if (entry && isPendingRequest(entry)) {
-    entry.request!.external = "non_transmis";
-    entry.comment = error ?? undefined;
-    if (entry.request!.published) entry.result = `Publiée dans l'espace · ${entry.request!.channel} non envoyé`;
-    else Object.assign(entry, { delivery: "echec", result: error ? DELIVERY_LABELS.echec : "Non envoyée" });
+  if (entry?.request && isPieceRequest(entry) && !isEffectiveContact(entry)) {
+    if (!isPendingRequest(entry)) return { ok: true };
+    entry.request.external = "non_transmis";
+    if (entry.request.deposit) entry.request.deposit.revokedAt ??= now.toISOString();
+    const { label, result } = requestWording(entry.request);
+    Object.assign(entry, { delivery: "echec", label, result: error ? DELIVERY_LABELS.echec : result, comment: error ?? `Déclarée non envoyée le ${stamp(now.toISOString())} par ${actor}.` });
     return { ok: true };
   }
   if (!entry || !record?.draft || isEffectiveContact(entry)) return OUTDATED;
@@ -915,51 +947,111 @@ export function writeManualReminder(tenantSlug: string, studentId: string, actor
 // ---------------------------------------------------------------------------
 // « Réclamer » from the administrative file
 
+const stamp = (iso: string) => `${formatDateShort(iso)} à ${formatTime(iso)}`;
 /** « J+3 », in the morning. */
-const reminderDay = (now: Date) => parisTime(now, 3, 9).toISOString();
-const isPendingRequest = (e: JournalEntry) => e.id.startsWith("demande-") && e.request?.external === "a_confirmer";
+const reminderDay = (now: Date, days: ReminderDelay) => parisTime(now, days, 9).toISOString();
+const isPendingRequest = (e: JournalEntry) => isPieceRequest(e) && e.request?.external === "a_confirmer";
 export const pendingRequestOf = (s: StudentRecord): JournalEntry | null => s.journal?.find(isPendingRequest) ?? null;
 
-export type PieceRequestInput = { requestId: string; channel: ClaimChannel; pieces: string[]; subject: string; message: string; portal: boolean; remind: boolean };
+/** The journal keeps an e-mail as « subject, blank line, body »; an SMS has no subject. */
+export function splitMessage({ channel, message }: Pick<JournalEntry, "channel" | "message">): { subject: string; message: string } {
+  const cut = channel === CLAIM_CHANNEL_LABELS.email ? message.indexOf("\n\n") : -1;
+  return cut < 0 ? { subject: "", message } : { subject: message.slice(0, cut), message: message.slice(cut + 2) };
+}
+
+/** A request really sent also shows in the space of the student, and of the linked guardian. */
+function publishRequest(t: TenantState, s: StudentRecord, entry: JournalEntry, now: Date): boolean {
+  const { subject, message: body } = splitMessage(entry);
+  const message = { subject: subject || "Pièces à transmettre", body };
+  const toStudent = Boolean(findUserById(s.profile.id)) && writeStaffMessageToStudent(t.slug, s.profile.id, message, now).ok;
+  if (!linkedParentId(t.slug, s, now)) return toStudent;
+  pushGuardianMessage(t, s, { ...message, direction: "recu" }, now);
+  return true;
+}
+
+export type PieceRequestInput = {
+  requestId: string;
+  channel: ClaimChannel;
+  pieces: string[];
+  subject: string;
+  message: string;
+  remindIn: ReminderDelay | null;
+  /** The secret of the deposit link, drawn by the browser so that the message shown is the one sent. Null: no link. */
+  deposit: string | null;
+};
+const DEPOSIT_TOKEN = /^[\w-]{32}$/;
+/** A link never used before, open until the end of the day written in the message. Null: the secret is not one. */
+const newDeposit = (t: TenantState, token: string, now: Date): PieceRequest["deposit"] | null =>
+  DEPOSIT_TOKEN.test(token) && !requestOfDeposit(t, token) ? { token, expiresAt: parisTime(now, DEPOSIT_DAYS, 23, 59).toISOString(), revokedAt: null } : null;
+
+/** The latest deposit link that still opens something. */
+export function depositOf(s: StudentRecord, now: Date): { requestId: string; path: string; expiresAt: string } | null {
+  for (const { id, request } of s.journal ?? []) {
+    const deposit = request?.deposit;
+    if (deposit && !deposit.revokedAt && deposit.expiresAt > now.toISOString()) return { requestId: id, path: `/depot/${deposit.token}`, expiresAt: deposit.expiresAt };
+  }
+  return null;
+}
+
+/** The request a deposit link belongs to, in this school only. */
+export function requestOfDeposit(t: TenantState, token: string): { s: StudentRecord; request: PieceRequest & { deposit: NonNullable<PieceRequest["deposit"]> } } | null {
+  if (!DEPOSIT_TOKEN.test(token)) return null;
+  for (const s of t.students.values()) {
+    const request = s.journal?.find((e) => e.request?.deposit?.token === token)?.request;
+    if (request?.deposit) return { s, request: { ...request, deposit: request.deposit } };
+  }
+  return null;
+}
 
 /**
- * « Envoyer la demande »: writes the request, puts it in the student's space when they have one, and
- * leaves the SMS or the e-mail to be confirmed by whoever sends it. The documents are checked again
- * here: only what is still awaited can be asked for. The same `requestId` never writes twice.
+ * « Préparer »: writes the request and leaves the SMS or the e-mail to be confirmed by whoever sends
+ * it; until then nothing reads as asked for. The documents are checked again here: only what is
+ * still awaited can be asked for. The same `requestId` never writes twice.
  */
 export function writePieceRequest(tenantSlug: string, studentId: string, actor: string, input: PieceRequestInput, now: Date): ActionResult<{ entryId: string; created: boolean; to: string[] }> {
   const t = tenantState(tenantSlug, now);
   const s = t.students.get(studentId);
   if (!s || s.profile.archived) return NOT_FOUND;
-  if (!/^[\w-]{8,64}$/.test(input.requestId) || !(input.channel in CLAIM_CHANNEL_LABELS) || !Array.isArray(input.pieces)) return { ok: false, code: "invalide", error: "Rechargez la page avant d'envoyer." };
+  const unreadable = { ok: false as const, code: "invalide", error: "Rechargez la page avant de préparer la demande." };
+  if (!/^[\w-]{8,64}$/.test(input.requestId) || !(input.channel in CLAIM_CHANNEL_LABELS) || !Array.isArray(input.pieces)) return unreadable;
   const id = `demande-${input.requestId}`;
-  if (s.journal?.some((e) => e.id === id)) return { ok: true, data: { entryId: id, created: false, to: [] } };
+  const recorded = s.journal?.find((e) => e.id === id);
+  if (recorded) return { ok: true, data: { entryId: id, created: false, to: addressesOf(recorded.recipients ?? []) } };
   if (pendingRequestOf(s)) return { ok: false, code: "en_attente", error: "Une demande attend votre réponse : indiquez d'abord si elle est partie." };
+  const deposit = input.deposit === null ? undefined : newDeposit(t, input.deposit, now);
+  if (deposit === null) return unreadable;
   const asked = s.requiredDocuments.filter((d) => input.pieces.includes(d.id) && (d.status === "manquant" || d.status === "refuse"));
   if (asked.length === 0 || asked.length !== new Set(input.pieces).size) return { ok: false, code: "perimee", error: "La liste des pièces a changé. Vérifiez le message, puis recommencez." };
   const message = input.message.trim().replace(/\r\n?/g, "\n");
   const subject = input.subject.trim();
   if (!message || message.length > 2000) return { ok: false, code: "invalide", error: "Le message doit contenir de 1 à 2 000 caractères." };
   if (!subject || subject.length > 120 || /[\r\n]/.test(subject)) return { ok: false, code: "invalide", error: "L'objet doit contenir de 1 à 120 caractères." };
-  const { recipients, problem } = recipientsOf(t, s, ["pieces"], input.channel, now);
+  const { recipients, problem } = recipientsOf(t, s, ["pieces"], input.channel, now, true);
   if (problem) return { ok: false, code: "destinataire", error: problem };
 
-  let published = false;
-  if (input.portal && findUserById(studentId)) published = writeStaffMessageToStudent(tenantSlug, studentId, { subject, body: message }, now).ok;
-  if (input.portal && linkedParentId(tenantSlug, s, now)) {
-    pushGuardianMessage(t, s, { subject, body: message, direction: "recu" }, now);
-    published = true;
-  }
   const channel = CLAIM_CHANNEL_LABELS[input.channel];
+  const request: PieceRequest = {
+    pieces: asked.map((d) => d.id), channel, external: "a_confirmer", published: false, remindAt: null, ...(input.remindIn && { remindIn: input.remindIn }),
+    ...(deposit && { deposit }),
+  };
   journalOf(s).unshift({
     id, date: now.toISOString(), category: "Relance", reason: "pieces", origin: "manuelle", author: actor, message: input.channel === "email" ? `${subject}\n\n${message}` : message,
-    label: asked.length === 1 ? `Pièce réclamée · ${publicPieceLabel(asked[0])}` : `${asked.length} pièces réclamées`,
-    channel: published ? "Espace élève" : channel, delivery: published ? "partiel" : "ouvert", result: published ? `Publiée dans l'espace · ${channel} à confirmer` : `${channel} préparé · À confirmer`,
-    recipients: recipients.map((r) => ({ ...r, result: r.problem ?? "À transmettre" })),
-    request: { pieces: asked.map((d) => d.id), channel, external: "a_confirmer", published, remindAt: input.remind ? reminderDay(now) : null },
+    ...requestWording(request), channel, delivery: "ouvert", recipients: recipients.map((r) => ({ ...r, result: r.problem ?? "À transmettre" })), request,
   });
   logAudit(t, actor, "eleves", `${fullName(s.profile)} · Demande de pièces préparée · ${channel}`, now);
-  return { ok: true, data: { entryId: id, created: true, to: recipients.flatMap((r) => (r.problem || !r.address ? [] : [r.address])) } };
+  return { ok: true, data: { entryId: id, created: true, to: addressesOf(recipients) } };
+}
+
+/** « Désactiver le lien »: at once and for good. What was already received stays in the file. */
+export function writeRevokeDeposit(tenantSlug: string, studentId: string, requestId: string, actor: string, now: Date): ActionResult {
+  const t = tenantState(tenantSlug, now);
+  const s = t.students.get(studentId);
+  const deposit = s?.journal?.find((e) => e.id === requestId)?.request?.deposit;
+  if (!s || !deposit) return { ok: false, code: "introuvable", error: "Ce lien de dépôt est introuvable." };
+  if (deposit.revokedAt) return { ok: true };
+  deposit.revokedAt = now.toISOString();
+  logAudit(t, actor, "eleves", `${fullName(s.profile)} · Lien de dépôt désactivé`, now);
+  return { ok: true };
 }
 
 export function writeReplyHandled(tenantSlug: string, replyId: string, actor: string, now: Date): ActionResult {

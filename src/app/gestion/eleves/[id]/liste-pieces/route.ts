@@ -1,9 +1,11 @@
-// « Liste (PDF) » of the administrative file; `?filtre=a-fournir`: only what is still awaited. The API
-// checks the rights, and hides the confidential document from who may not read it.
+// « Liste (PDF) » of the administrative file; `?filtre=a-fournir`: only what is still awaited;
+// `?pieces=`: those of one request. The API checks the rights, and hides the confidential document
+// from who may not read it.
 
 import { unstable_rethrow } from "next/navigation";
 import { piecesListPdf } from "@/features/eleves/pieces-list-pdf";
 import { getStudentDossier } from "@/lib/api/dossier";
+import { isLocalHost } from "@/lib/student-dossier";
 
 const TEXT = { headers: { "Content-Type": "text/plain; charset=utf-8" } };
 
@@ -17,5 +19,7 @@ export async function GET(request: Request, { params }: RouteContext<"/gestion/e
     return new Response("Vous n'avez pas accès aux dossiers élèves.", { status: 403, ...TEXT });
   }
   if (!dossier) return new Response("Élève introuvable.", { status: 404, ...TEXT });
-  return piecesListPdf(dossier, new URL(request.url).searchParams.get("filtre") === "a-fournir", new Date());
+  const search = new URL(request.url).searchParams;
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
+  return piecesListPdf(dossier, { awaitedOnly: search.get("filtre") === "a-fournir", only: search.get("pieces")?.split(",") ?? null, local: isLocalHost(host) }, new Date());
 }

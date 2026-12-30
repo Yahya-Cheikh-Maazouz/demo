@@ -11,6 +11,7 @@ import { formatCurrency, formatDate, formatHours, formatTime, maskNeph } from "@
 import { readStudentDirectory } from "@/lib/mock/student-directory";
 import * as dossier from "@/lib/mock/student-dossier";
 import { readPhoto } from "@/lib/mock/student-files";
+import type { PaperEvaluationInput } from "@/lib/paper-evaluation";
 import { can } from "@/lib/permissions";
 import type { AntsStatus, ConditionalPieceId, StudentDossier, StudentSituation } from "@/lib/student-dossier";
 import { studentBadges } from "@/lib/student-status";
@@ -69,7 +70,7 @@ export async function exportStudents(params: Record<string, string>): Promise<{ 
       header,
       ...selected.map((row) => [
         row.lastName, row.firstName, row.fileReference ?? "Prospect", trainingLabelOf(row), studentBadges(row, now.toISOString()).map((b) => b.label).join(" · "),
-        formatHours(row.completedHours), row.packageHours === null ? "À renseigner" : formatHours(row.packageHours),
+        formatHours(row.completedHours), row.packageHours === null ? (row.prospect ? "À renseigner" : "À déterminer") : formatHours(row.packageHours),
         row.nextLesson ? `${formatDate(row.nextLesson)} ${formatTime(row.nextLesson)}` : "Aucune",
         row.referent ? `${row.referent.firstName} ${row.referent.lastName}` : "Non affecté",
         ...(showFinances ? [formatCurrency(row.amountDue ?? 0)] : []), row.financer, row.neph ? maskNeph(row.neph) : "À renseigner",
@@ -113,6 +114,9 @@ export async function setSituation(studentId: string, key: keyof StudentSituatio
 }
 export async function saveBirthDate(studentId: string, birthDate: string): Promise<ActionResult> {
   return write("eleves.gerer", [studentId], ({ tenant, user, now }) => dossier.writeBirthDate(tenant, user, studentId, birthDate, now));
+}
+export async function savePaperEvaluation(studentId: string, input: PaperEvaluationInput): Promise<ActionResult> {
+  return write("eleves.gerer", [studentId], ({ tenant, actor, now }) => dossier.writePaperEvaluation(tenant, actor, studentId, input, now));
 }
 export async function activateLivret(studentId: string): Promise<ActionResult> {
   return write("eleves.gerer", [studentId], ({ tenant, actor, now }) => dossier.writeActivateLivret(tenant, actor, studentId, now));

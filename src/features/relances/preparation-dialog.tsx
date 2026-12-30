@@ -6,20 +6,23 @@ import { ExternalLink } from "lucide-react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatTime } from "@/lib/format";
-import type { ReminderPreparation } from "@/lib/student-reminders";
+import { requestMailHtml, requestMailText } from "@/lib/request-mail";
+import type { StudentDossier } from "@/lib/student-dossier";
+import { addressesOf, type ReminderPreparation } from "@/lib/student-reminders";
 import { confirmSentAction, notSentAction, paymentReceivedAction, preparationAction, saveDraftAction, sendDirectAction } from "./actions";
+import { MailHandOver, MailPreview, PASTE_HINT, type CopyOutcome } from "./formatted-mail";
+import { MailboxSelect, useMailbox } from "./mailbox-choice";
+import { claimLinkOf, copyMessage, MAILBOXES, newDepositSecret, openMailbox, withClaimLink } from "./message-links";
 import { compact, CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, useRun } from "./ui";
 
 /** The message is open in the mail software, since now or since an earlier visit. */
 type Opened = { draftId: string; href: string | null };
-type Loaded = { preparation: ReminderPreparation; mailAddress: string | null; directSend: boolean };
-
-export const gmailHref = (to: string[], subject: string, body: string, account: string | null) =>
-  `https://mail.google.com/mail/?${new URLSearchParams({ view: "cm", fs: "1", to: to.join(","), su: subject, body, ...(account ? { authuser: account } : {}) })}`;
+/** `dossier`: only when documents are asked for, to show them in a table with the link to send them. */
+type Loaded = { preparation: ReminderPreparation; dossier: StudentDossier | null; mailAddress: string | null; directSend: boolean };
 
 /**
  * « Préparer » and « Forcer l'envoi »: the payment question for a debt, then the e-mail to review.
- * Opening Gmail proves nothing: the reminder counts once the person says it left.
+ * Opening the mailbox proves nothing: the reminder counts once the person says it left.
  */
 export function PreparationDialog({ target, onClose }: { target: { caseId: string } | { studentId: string; piecesOnly?: boolean }; onClose: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -78,27 +81,29 @@ export function PreparationDialog({ target, onClose }: { target: { caseId: strin
   );
 }
 
-function MessageEditor({ preparation: p, mailAddress, directSend, opened, setOpened, onClose }: Loaded & { opened: Opened | null; setOpened: (opened: Opened) => void; onClose: () => void }) {
+function MessageEditor({ preparation: p, dossier, mailAddress, directSend, opened, setOpened, onClose }: Loaded & { opened: Opened | null; setOpened: (opened: Opened) => void; onClose: () => void }) {
+  const [secret] = useState(newDepositSecret);
+  // A draft keeps the link it was saved with.
+  const link = dossier && !p.draft ? claimLinkOf(window.location.origin, dossier.account, p.recipients, secret) : null;
+  const deposit = link?.until ? secret.secret : null;
   const [subject, setSubject] = useState(p.subject);
-  const [body, setBody] = useState(p.body);
+  const [body, setBody] = useState(() => (link ? withClaimLink(p.body, link) : p.body));
+  const [editing, setEditing] = useState(false);
+  const [outcome, setOutcome] = useState<CopyOutcome>(null);
+  const mailbox = useMailbox();
   const { pending, error, run } = useRun();
   const blocked = p.problem ?? p.wait;
+  const date = p.draft?.at ?? dossier?.paper.today ?? "";
+  const html = dossier && requestMailHtml(body, dossier, p.pieces, date);
+  const text = dossier ? requestMailText(body, dossier, p.pieces, date) : body.trim();
 
   function open() {
-    // The tab opens during the click, or the browser blocks it; the draft is saved before it loads.
-    const tab = window.open("", "_blank");
-    if (tab) tab.opener = null;
-    run(async () => {
-      const saved = await saveDraftAction(p.caseId, { subject, body, opened: true }).catch((reason: unknown) => {
-        tab?.close();
-        throw reason;
-      });
-      if (!saved.ok) tab?.close();
-      return saved;
-    }, ({ data }) => {
-      const href = gmailHref(data.to, subject.trim(), body.trim(), mailAddress);
-      if (tab) tab.location.href = href;
-      setOpened({ draftId: data.draftId, href });
+    // Before the new tab takes the focus.
+    const copied = html !== null && copyMessage(text, html);
+    const hrefOf = (to: string[]) => MAILBOXES[mailbox].href({ to, subject: subject.trim(), body: text }, mailAddress);
+    run(() => openMailbox(mailbox, () => saveDraftAction(p.caseId, { subject, body, opened: true, deposit }), ({ data }) => hrefOf(data.to)), ({ data, opened: tab }) => {
+      if (html) setOutcome(!copied ? "manuel" : tab ? "ouvert" : "copie");
+      setOpened({ draftId: data.draftId, href: hrefOf(data.to) });
     });
   }
 
@@ -120,9 +125,14 @@ function MessageEditor({ preparation: p, mailAddress, directSend, opened, setOpe
         </ul>
         {p.recipients.some((r) => r.problem) && <Link href={`/gestion/eleves/${p.studentId}/modifier`} className="font-semibold text-brand underline">Corriger les coordonnées dans la fiche</Link>}
 
-        {opened ? (
-          <p className="text-ink-muted">Gmail contient le message prêt à envoyer. Envoyez-le, puis indiquez-le ici. Sans votre confirmation, la relance n&apos;est pas comptée.
-            {opened.href && <> <a href={opened.href} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">Rouvrir Gmail</a></>}
+        {opened && html ? (
+          <>
+            <MailHandOver mail={{ to: addressesOf(p.recipients), subject: subject.trim(), text, html, account: mailAddress }} outcome={outcome} onOutcome={setOutcome} />
+            <MailPreview html={html} live selected={outcome === "manuel"} />
+          </>
+        ) : opened ? (
+          <p className="text-ink-muted">Votre messagerie contient le message prêt à envoyer. Envoyez-le, puis indiquez-le ici. Sans votre confirmation, la relance n&apos;est pas comptée.
+            {opened.href && <> <a href={opened.href} target={opened.href.startsWith("mailto:") ? undefined : "_blank"} rel="noreferrer" className="font-semibold text-brand underline">Rouvrir la messagerie</a></>}
           </p>
         ) : (
           <>
@@ -134,12 +144,20 @@ function MessageEditor({ preparation: p, mailAddress, directSend, opened, setOpe
             <label className="block font-semibold">Objet
               <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} className={cn(inputStyles, "mt-1 font-normal")} />
             </label>
-            <label className="block font-semibold">Message
-              <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={11} className={cn(inputStyles, "mt-1 h-auto py-2 font-normal")} />
-            </label>
+            {html && (
+              <p className="flex items-baseline justify-between gap-2 font-semibold">{editing ? "Texte de l’e-mail" : "Aperçu de l’e-mail"}
+                <button type="button" className="font-semibold text-brand underline underline-offset-2" onClick={() => setEditing(!editing)}>{editing ? "Voir l’aperçu" : "Modifier le texte"}</button>
+              </p>
+            )}
+            {html && !editing ? <MailPreview html={html} /> : (
+              <label className="block font-semibold"><span className={cn(html && "sr-only")}>Message</span>
+                <textarea autoFocus value={body} onChange={(e) => setBody(e.target.value)} maxLength={2000} rows={11} className={cn(inputStyles, "mt-1 h-auto py-2 font-normal")} />
+              </label>
+            )}
+            {html && !directSend && !blocked && <p className="rounded-lg bg-info-soft px-3 py-2 text-ink-muted">{PASTE_HINT}</p>}
             {p.wait && <p className="rounded-lg bg-info-soft px-3 py-2 text-ink-muted">{p.wait}</p>}
-            {!directSend && !mailAddress && (
-              <p className="text-ink-muted">L&apos;envoi direct n&apos;est pas connecté : le message s&apos;ouvre dans Gmail. <Link href="/gestion/automatisations?vue=messagerie" className="font-semibold text-brand underline">Régler ma messagerie</Link></p>
+            {!directSend && !mailAddress && !html && (
+              <p className="text-ink-muted">L&apos;envoi direct n&apos;est pas connecté : le message s&apos;ouvre dans votre messagerie. <Link href="/gestion/automatisations?vue=messagerie" className="font-semibold text-brand underline">Régler ma messagerie</Link></p>
             )}
           </>
         )}
@@ -149,15 +167,18 @@ function MessageEditor({ preparation: p, mailAddress, directSend, opened, setOpe
         <DialogFooter>
           <CompactButton tone="danger" disabled={pending} onClick={() => run(() => notSentAction(p.studentId, opened.draftId, "Envoi refusé par la messagerie"), onClose)}>L&apos;envoi a échoué</CompactButton>
           <CompactButton disabled={pending} onClick={() => run(() => notSentAction(p.studentId, opened.draftId, null), onClose)}>Pas encore envoyé</CompactButton>
-          <CompactButton tone="green" disabled={pending} autoFocus onClick={() => run(() => confirmSentAction(p.studentId, opened.draftId), onClose)}>Oui, il est envoyé</CompactButton>
+          <CompactButton tone="green" disabled={pending} autoFocus={!html} onClick={() => run(() => confirmSentAction(p.studentId, opened.draftId), onClose)}>Oui, il est envoyé</CompactButton>
         </DialogFooter>
       ) : (
         <DialogFooter>
-          <CompactButton disabled={pending} onClick={() => run(() => saveDraftAction(p.caseId, { subject, body, opened: false }), onClose)}>Garder en brouillon</CompactButton>
+          <CompactButton disabled={pending} onClick={() => run(() => saveDraftAction(p.caseId, { subject, body, opened: false, deposit }), onClose)}>Garder en brouillon</CompactButton>
           {directSend ? (
-            <CompactButton tone="green" disabled={pending || blocked !== null} onClick={() => run(() => sendDirectAction(p.caseId, { subject, body }), onClose)}>{pending ? "Envoi…" : "Envoyer"}</CompactButton>
+            <CompactButton tone="green" disabled={pending || blocked !== null} onClick={() => run(() => sendDirectAction(p.caseId, { subject, body, deposit }), onClose)}>{pending ? "Envoi…" : "Envoyer"}</CompactButton>
           ) : (
-            <button type="button" className={compact("green")} disabled={pending || blocked !== null} onClick={open}>Ouvrir dans Gmail<ExternalLink className="size-3.5" aria-hidden /></button>
+            <>
+              <MailboxSelect />
+              <button type="button" className={compact("green")} disabled={pending || blocked !== null} onClick={open}>Ouvrir l’e-mail<ExternalLink className="size-3.5" aria-hidden /></button>
+            </>
           )}
         </DialogFooter>
       )}

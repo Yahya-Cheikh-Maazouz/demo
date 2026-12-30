@@ -22,6 +22,16 @@
   --input-height: 2.75rem;
   --icon-size: 1rem;
 }
+/*
+ * Two equal outer margins of 1, 2 or 2.5 cm on a computer (PageMargin), whatever the state of the menu: a percentage
+ * counts from the area beside it. The top bar reads the same value, so its title stays aligned.
+ */
+@media screen { :is([data-space="staff"], [data-dense-pc]):has([data-page-cm]) { --page-padding: clamp(1rem, var(--page-give, 23.4% - 10.25rem), var(--page-cm) * max(2.4rem, 2.6%)); } }
+:is([data-space="staff"], [data-dense-pc]):has([data-page-cm="1"]) { --page-cm: 1; }
+:is([data-space="staff"], [data-dense-pc]):has([data-page-cm="2"]) { --page-cm: 2; --page-give: (100% - 60.125rem) / 2; } /* the student table needs 60rem */
+:is([data-space="staff"], [data-dense-pc]):has([data-page-cm="2.5"]) { --page-cm: 2.5; }
+@media print { .shadow-card { box-shadow: none; } }
+.page-frame .shadow-card:is(.border-line, .border-line\/80):not(.border-t-brand) { border-color: color-mix(in srgb, var(--color-brand) 28%, var(--color-line)); }
 @media (min-width: 64rem) and (pointer: fine) {
   :root { --button-height: 2.25rem; --button-font: 0.8125rem; --input-height: 2.25rem; }
 }
@@ -132,11 +142,11 @@ svg.lucide { stroke-width: 2; }
   :is([data-space="staff"], [data-dense], [data-dense-pc]) [data-bar-lead] > p { margin: 0; }
 }
 /* The instructor's bar also holds the sync state: the title waits for a wider screen. */
-@media (min-width: 80rem) and (max-width: 89.99rem) and (pointer: fine) {
+@media (min-width: 80rem) and (max-width: 99.99rem) and (pointer: fine) {
   [data-dense-pc] [data-bar-title] { position: static; height: auto; max-width: none; }
   [data-dense-pc] [data-bar-lead] { display: block; }
 }
-@media (min-width: 90rem) and (pointer: fine) {
+@media (min-width: 100rem) and (pointer: fine) {
   [data-dense-pc] [data-space-name] { visibility: hidden; }
 }
 
@@ -203,7 +213,7 @@ svg.lucide { stroke-width: 2; }
   --color-motif-indisponibilite: #6b7773;
   --color-motif-indisponibilite-soft: #f1f3f2;
 
-  --shadow-card: 0 1px 2px rgb(17 33 30 / 0.04), 0 8px 24px -16px rgb(17 33 30 / 0.12);
+  --shadow-card: 0 1px 2px rgb(17 33 30 / 0.06), 0 6px 20px -4px rgb(17 33 30 / 0.14);
   --shadow-raised: 0 18px 40px -18px rgb(17 33 30 / 0.28), 0 2px 6px rgb(17 33 30 / 0.05);
 }
 

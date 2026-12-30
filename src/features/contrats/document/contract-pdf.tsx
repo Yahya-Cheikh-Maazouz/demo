@@ -9,6 +9,7 @@ import { bilanFileProps, BilanPages } from "@/features/evaluation/bilan-pdf";
 import { getSchoolLogo } from "@/lib/api/ecole";
 import { buildContractDocument, type ContractDocumentModel, type DocumentAmendment, type DocumentCertification, type DocumentInstalmentRow, type DocumentLineRow, type DocumentRow, type DocumentSignatureColumn, type DocumentTotalRow } from "@/lib/contract-document";
 import { DANGER, MUTED, SUCCESS, pdfFile, pictureOf, s, type Picture } from "@/lib/pdf-base";
+import { DEMO_DOCUMENT, DEMO_SIGNATURE } from "@/lib/quote-rules";
 import type { ContractDetail } from "@/lib/types";
 import { contractFileName } from "./meta";
 
@@ -103,6 +104,7 @@ const Seal = ({ seal, reference }: { seal: DocumentCertification | null; referen
       <Text style={[s.small, { marginTop: 3 }]}>{seal.device}</Text>
       <Text style={s.small}>{seal.sealedAt}</Text>
       <Text style={{ fontSize: 8, fontWeight: 700, color: seal.verified ? SUCCESS : DANGER }}>{seal.verification}</Text>
+      <Text style={s.small}>{DEMO_SIGNATURE}</Text>
     </> : <Text style={[s.small, { marginTop: 3 }]}>Le document sera scellé à la dernière signature.</Text>}
   </View>
 );
@@ -113,7 +115,7 @@ const Watermark = ({ text }: { text: string }) => (
   </View>
 );
 
-const Numbers = ({ title }: { title: string }) => <Text style={s.pageNumber} fixed render={({ pageNumber, totalPages }) => `${title} · page ${pageNumber} / ${totalPages}`} />;
+const Numbers = ({ title }: { title: string }) => <Text style={s.pageNumber} fixed render={({ pageNumber, totalPages }) => `${DEMO_DOCUMENT} · ${title} · page ${pageNumber} / ${totalPages}`} />;
 
 function ContractPages({ model: m, watermark, logo }: { model: ContractDocumentModel; watermark: string | null; logo: Picture | null }) {
   return (

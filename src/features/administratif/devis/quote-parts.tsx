@@ -1,13 +1,15 @@
 // What a quote prints besides its lines: the evaluation and the funding it relies on, the schedule,
 // who signs (with the proof of each signature) and the seal. Server-safe, also used by the preview.
 
-import { BadgeCheck, CircleX, FilePenLine, Fingerprint, ShieldAlert } from "lucide-react";
+import { BadgeCheck, CircleX, Download, FilePenLine, Fingerprint, ShieldAlert } from "lucide-react";
+import { buttonStyles } from "@/components/ui/button";
 import { SignatureDrawing } from "@/features/contrats/signature/signature-drawing";
 import { toEuros } from "@/lib/billing-amounts";
 import { CONTRACT_PAYMENT_METHOD_LABELS, EVALUATION_SUPPORT_LABELS, SPLIT_LABELS } from "@/lib/contract-rules";
 import { formatCurrency, formatDate, formatDateShort, formatHours, formatTime, formatUtc } from "@/lib/format";
-import { isDay, QUOTE_FUNDING_LABELS, QUOTE_SIGNER_LABELS } from "@/lib/quote-rules";
-import type { ClientBillingDocument, QuoteDetails, QuoteSignature } from "@/lib/types";
+import { EVALUATOR_ROLE_LABELS } from "@/lib/paper-evaluation";
+import { fundingNames, isDay, isDemoSigned, QUOTE_SIGNER_LABELS, signatureProof } from "@/lib/quote-rules";
+import type { ClientBillingDocument, QuoteDetails } from "@/lib/types";
 
 /** The preview and a draft can have a date not typed yet. */
 const shortDay = (day: string) => (isDay(day) ? formatDateShort(`${day}T12:00:00Z`) : "date à renseigner");
@@ -15,7 +17,7 @@ const shortDay = (day: string) => (isDay(day) ? formatDateShort(`${day}T12:00:00
 /** Next to the student: the evaluation the quote relies on, then the funding and the companion. */
 export function QuoteTraining({ doc, quote, titleId }: { doc: ClientBillingDocument; quote: QuoteDetails; titleId: string }) {
   const e = quote.evaluation;
-  const funding = [QUOTE_FUNDING_LABELS[quote.funding], quote.funder, doc.cpfValidated && `validé le ${formatDateShort(doc.cpfValidated.at)}`].filter(Boolean).join(" · ");
+  const funding = [...fundingNames(quote), doc.cpfValidated && `validé le ${formatDateShort(doc.cpfValidated.at)}`].filter(Boolean).join(" · ");
   return (
     <section aria-labelledby={`${titleId}-evaluation`} className="border-line-strong p-4 leading-5 text-ink-muted max-sm:border-t sm:border-l print:border-t-0 print:border-l print:p-3">
       <h2 id={`${titleId}-evaluation`} className="text-xs font-bold tracking-[0.08em] text-ink-subtle uppercase">
@@ -24,7 +26,7 @@ export function QuoteTraining({ doc, quote, titleId }: { doc: ClientBillingDocum
       <p className="mt-1.5 text-[15px] font-bold text-ink">{e ? `${formatHours(e.hours)} ${e.estimated ? "estimées" : "retenues"}` : "Heures à évaluer"}</p>
       {e && (
         <p>
-          {[`Réalisée le ${shortDay(e.date)}${e.evaluator ? ` par ${e.evaluator}` : ""}`, e.source === "papier" ? "report d'une fiche papier" : null, e.support && EVALUATION_SUPPORT_LABELS[e.support].toLowerCase()]
+          {[`Réalisée le ${shortDay(e.date)}${e.evaluator ? ` par ${e.evaluator}${e.role ? ` (${EVALUATOR_ROLE_LABELS[e.role].toLowerCase()})` : ""}` : ""}`, e.source === "papier" ? "report d'une fiche papier" : null, e.support && EVALUATION_SUPPORT_LABELS[e.support].toLowerCase()]
             .filter(Boolean)
             .join(", ")}
         </p>
@@ -96,10 +98,13 @@ export function QuoteRealisticCost({ total, extras }: { total: number; extras: N
   );
 }
 
-function proof(signature: QuoteSignature): string {
-  const how = signature.method === "en_ligne" ? "en ligne, code reçu par SMS" : signature.method === "tablette" ? "sur l'appareil de l'auto-école" : "sur papier, à l'agence";
-  return [`Signé le ${formatDate(signature.signedAt)} à ${formatTime(signature.signedAt)}`, how, signature.device].filter(Boolean).join(" · ");
-}
+/** « Télécharger »: the PDF of a quote, a file and not a print window. */
+export const QuotePdfLink = ({ href, variant = "secondary", className }: { href: string; variant?: "primary" | "secondary"; className?: string }) => (
+  <a href={href} download className={buttonStyles({ variant, className })}><Download className="size-4" aria-hidden />Télécharger en PDF</a>
+);
+
+/** What the last signature did: nothing certified behind a secret link. */
+export const sealWord = (doc: Pick<ClientBillingDocument, "status" | "signers">) => (isDemoSigned(doc) ? "Version figée • démo" : "Scellé");
 
 /** « Bon pour accord »: one box per signer, then the seal once everybody signed. */
 export function QuoteAcceptance({ doc, titleId }: { doc: ClientBillingDocument; titleId: string }) {
@@ -109,7 +114,7 @@ export function QuoteAcceptance({ doc, titleId }: { doc: ClientBillingDocument; 
   return (
     <section aria-labelledby={`${titleId}-accord`} className="mt-6 break-inside-avoid rounded-2xl border border-line-strong p-4">
       <h2 id={`${titleId}-accord`} className="font-bold">
-        Bon pour accord
+        Lu et approuvé, bon pour accord
       </h2>
       {refusal && (
         <p className="mt-2 flex items-start gap-2 text-sm font-semibold text-danger">
@@ -141,12 +146,12 @@ export function QuoteAcceptance({ doc, titleId }: { doc: ClientBillingDocument; 
                   {s.signature.drawing && <SignatureDrawing drawing={s.signature.drawing} label={`Signature de ${s.name}`} className="mt-1 max-h-20 max-w-56" />}
                   <p className="mt-1 flex items-start gap-1.5 text-xs text-success">
                     <BadgeCheck className="mt-px size-3.5 shrink-0" aria-hidden />
-                    {proof(s.signature)}
+                    {signatureProof(s.signature)}
                   </p>
                 </>
               ) : (
                 <p className="mt-1 text-ink-muted">
-                  Date et signature, « Bon pour accord » :
+                  Date et signature, « Lu et approuvé, bon pour accord » :
                   <span className="mt-10 block border-b border-dashed border-line-strong" aria-hidden />
                 </p>
               )}
@@ -159,7 +164,7 @@ export function QuoteAcceptance({ doc, titleId }: { doc: ClientBillingDocument; 
           <p className="flex items-start gap-1.5">
             {seal.verified ? <Fingerprint className="mt-px size-3.5 shrink-0" aria-hidden /> : <ShieldAlert className="mt-px size-3.5 shrink-0" aria-hidden />}
             <span>
-              Scellé le {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)} (Paris), {formatUtc(seal.sealedAt)}.{" "}
+              {sealWord(doc)} le {formatDate(seal.sealedAt)} à {formatTime(seal.sealedAt)} (Paris), {formatUtc(seal.sealedAt)}.{" "}
               {seal.verified ? "Le contenu est identique à celui qui a été signé." : "Le contenu ne correspond plus à celui qui a été signé."}
             </span>
           </p>

@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
 import { dayKey } from "@/lib/format";
-import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
+import { FILE_ORIGINS, PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, PIECE_STATUS_LABELS, publicPieceLabel } from "@/lib/student-dossier";
 import type { ActionResult, PieceVersion, RequiredDocument } from "@/lib/types";
 import { studentPaperOf } from "./contracts";
 import { saveDemoState } from "./persist";
@@ -134,9 +134,9 @@ export function writeFile(tenantSlug: string, by: Pick<PieceVersion, "by" | "ori
     // As for any document no longer checked: the validation of the whole file falls.
     if (s.ants?.validated) s.ants = { ...s.ants, validated: undefined };
   }
-  const label = `${doc ? publicPieceLabel(doc) : (paper?.label ?? PAPER_EVALUATION_LABEL)} ·${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
+  const label = `${doc ? publicPieceLabel(doc) : (paper?.label ?? PAPER_EVALUATION_LABEL)} · ${known.length > 0 ? "nouvelle version déposée" : "fichier déposé"}`;
   const result = doc ? PIECE_STATUS_LABELS.en_verification : "Exemplaire joint";
-  s.journal = [{ id: nextId(t, "journal"), date: version.at, category: "Dossier", label, channel: by.origin === "eleve" ? "Espace élève" : "Bureau", author: by.by, result, message: version.fileName }, ...(s.journal ?? [])];
+  s.journal = [{ id: nextId(t, "journal"), date: version.at, category: "Dossier", label, channel: by.origin === "bureau" ? "Bureau" : FILE_ORIGINS[by.origin], author: by.by, result, message: version.fileName }, ...(s.journal ?? [])];
   if (!saveDemoState()) {
     s.files[key] = known;
     if (doc) Object.assign(doc, { fileId: undefined, fileName: undefined, uploadedAt: undefined }, before.doc);

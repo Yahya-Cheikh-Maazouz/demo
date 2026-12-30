@@ -10,6 +10,7 @@ import { GeneralInfo } from "@/features/eleves/general-info";
 import { BackToList } from "@/features/eleves/list-controls";
 import { EmptyRecap, PrefectureSteps, StudentRecap, TeamMemo } from "@/features/eleves/student-activity";
 import { licenceName, STUDENT_TABS, StudentFileHeader, StudentFileTabs, type StudentTab } from "@/features/eleves/student-file-header";
+import { RefreshOnReturn } from "@/features/eleves/refresh-on-return";
 import { FINANCE_VIEWS, invoicesToSettle, StudentFinances } from "@/features/eleves/student-finances";
 import { PaymentButton } from "@/features/eleves/student-payment";
 import { buildStudentHistory, HISTORY_FILTERS } from "@/features/eleves/student-history";
@@ -79,17 +80,20 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
 
   const canEdit = canManage && !profile.archived && !readOnly;
   const name = `${profile.firstName} ${profile.lastName}`;
-  const events = buildStudentHistory(file, billingDocuments, relances.replies, { finances: canSeeFinances, invoices: canInvoice });
+  const events = buildStudentHistory(file, billingDocuments, relances.replies, { finances: canSeeFinances, invoices: canInvoice, confirm: canEdit });
   // A request or a coming appointment is not an activity to sum up: the figures wait for the first lesson.
   const untouched = dossier.stage === "inscrit" && !file.history.some((l) => l.start <= file.now) && !dossier.training.some((step) => step.done);
   // Automatic mode with a reason under way: the message is reviewed; otherwise a manual one.
   const prepared = relances.auto && !relances.followUp?.paused && Boolean(relances.followUp?.motives.some((m) => m.reason !== "evaluation"));
   // A message only prepared is not a contact.
   const lastContact = file.reminders.find(isEffectiveContact);
+  // The reminder due for the office's request first, then the automatic sequence, then that reminder when it is still to come.
+  const recall = dossier.reminder && !dossier.remindersPaused ? (dossier.reminder.due ? "Relance des pièces à faire" : `Relance des pièces le ${formatDate(dossier.reminder.at)}`) : null;
   const initialFilter = HISTORY_FILTERS.find((f) => f.key === query.filtre)?.key ?? "tous";
 
   return (
-    <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_291px]">
+    <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_clamp(15rem,23%,291px)]">
+      <RefreshOnReturn />
       <div className="min-w-0">
       <div className="z-30 bg-surface xl:sticky xl:top-[var(--staff-bar-height)]">
         <StudentFileHeader profile={profile} photo={dossier.photo} stage={dossier.stage} toComplete={dossier.stage === "inscrit" && dossier.toComplete} rights={{ edit: canEdit, plan: canPlan && !profile.archived, viewPlanning: can(user, "eleves.voir"), invoice: canInvoice && !profile.archived && !readOnly }} />
@@ -110,7 +114,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
             {(!untouched || dossier.status !== "a_constituer") && <PrefectureSteps dossier={dossier} />}
           </>}
 
-          {activeTab === "livret" && training && <div className="space-y-3.5">
+          {activeTab === "livret" && training && <div className="@container space-y-3.5">
             <StudentLivretOverview data={{ file, training, record: fieldRecord, evaluation, theory }} blockers={dossier.examBlockers} rights={{ edit: canEdit, plan: canPlan && !profile.archived, quote: canInvoice && canEdit }} />
             <LessonAccordion key={asked ?? ""} sheets={sheets} drawings={(fieldRecord?.schemas ?? []).filter((x) => x.lessonId === null)} canManage={canEdit} initialOpen={asked} />
             {profile.training !== "B" && <StaffTraining studentId={profile.id} firstName={profile.firstName} track={training.track} readiness={training.readiness} canManage={canManage && !profile.archived} relationships={relationships} compactLivret />}
@@ -147,7 +151,7 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
 
           {activeTab === "historique" && <>
             {canManage && <ReminderButton studentId={profile.id} prepared={prepared} tone="green" disabled={!canEdit} className="min-h-10 px-3.5"><Bell className="size-4" aria-hidden />Nouvelle relance</ReminderButton>}
-            <StudentTimeline key={initialFilter} events={events} name={name} initialFilter={initialFilter} contact={{ last: lastContact ? `${formatDate(lastContact.date)} · ${lastContact.channel}` : null, next: relances.followUp?.next ?? null }} />
+            <StudentTimeline key={initialFilter} events={events} name={name} initialFilter={initialFilter} contact={{ last: lastContact ? `${formatDate(lastContact.date)} · ${lastContact.channel}` : null, next: (dossier.reminder?.due ? recall : null) ?? relances.followUp?.next ?? recall }} />
           </>}
         </div>
       </div>

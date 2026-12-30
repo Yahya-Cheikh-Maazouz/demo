@@ -1,10 +1,12 @@
 // Rules of a quote (devis), shared by the editor (live preview, checks) and the API, which applies
 // them again to what it receives. Pure: safe on the client and the server.
 
-import { computeLines, computeTotals, isValidSiret, parseEuros, parseQuantity, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
+import { centsToInput, computeLines, computeTotals, isValidSiret, parseEuros, parseQuantity, quantityToInput, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_ERROR, QUOTE_VALIDITY_MIN_DAYS, VAT_RATES } from "@/lib/billing-amounts";
 import { buildSchedule, CONTRACT_PAYMENT_METHODS, CONTRACT_SPLITS, discountLine, EVALUATION_SUPPORTS, legalMinimumOf } from "@/lib/contract-rules";
-import { ageAt, formatCurrency, formatHours } from "@/lib/format";
+import { ageAt, formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
 import type {
+  BillingDocument,
+  QuoteSignature,
   BillingClientChoice,
   BillingFormOptions,
   BillingIssuer,
@@ -41,13 +43,23 @@ export const QUOTE_CATEGORY_LABELS: Record<QuoteLineCategory, string> = {
 export const DRIVING_CATEGORIES: readonly QuoteLineCategory[] = ["conduite", "examen_blanc"];
 
 export const QUOTE_FUNDING_LABELS: Record<QuoteFunding, string> = {
-  sans_tiers: "Sans tiers",
+  sans_tiers: "Personnel",
   cpf: "CPF",
   permis_1_euro: "Permis à 1 €/jour",
   opco: "OPCO",
   aide_locale: "Aide locale",
   entreprise: "Entreprise",
+  autre: "Autre financeur",
 };
+
+/** The financers of the student's file that have their own funding here; the others keep their name. */
+const FUNDING_OF_FINANCER: Record<string, QuoteFunding> = { Personnel: "sans_tiers", CPF: "cpf", "Permis à 1 € par jour": "permis_1_euro", Employeur: "entreprise" };
+
+/** The funding as every document names it, then who pays when that says more. */
+export function fundingNames({ funding, funder }: Pick<QuoteDetails, "funding" | "funder">): string[] {
+  if (funding === "autre" && funder) return [funder];
+  return [QUOTE_FUNDING_LABELS[funding] ?? funding, funder].filter((name): name is string => Boolean(name));
+}
 
 export const NO_COMPANY: QuoteCompany = { siret: "", address: "", contact: "" };
 
@@ -58,8 +70,26 @@ export const QUOTE_SIGNER_LABELS: Record<QuoteSignerRole, string> = {
   entreprise: "Représentant de l'entreprise",
 };
 
-/** « Bon pour accord » of a quote, on the school's device. */
-export const QUOTE_ON_SITE_ACKNOWLEDGEMENT = "Bon pour accord — j'ai lu le devis en entier et j'accepte les prestations, le prix et l'échéancier.";
+/** Printed on every quote and contract until the signatures are certified by a real service. */
+export const DEMO_DOCUMENT = "Document de démonstration";
+export const DEMO_SIGNATURE = "Signature de démonstration : elle n'a pas la valeur d'une signature électronique certifiée.";
+
+/** Signed at a distance: neither the secret link nor the SMS code proves who signed, « démo » says it everywhere. */
+export const isDemoSigned = (doc: Pick<BillingDocument, "status" | "signers">) => doc.status === "signe" && doc.signers?.some((s) => s.signature?.method === "lien" || s.signature?.method === "en_ligne") === true;
+
+const HOW: Record<QuoteSignature["method"], string> = {
+  agence: "sur papier, à l'agence",
+  en_ligne: "en ligne, démonstration sans certification",
+  tablette: "sur l'appareil de l'auto-école",
+  lien: "par lien personnel, démonstration sans certification",
+};
+
+/** When, how and on what somebody signed. */
+export const signatureProof = (signature: QuoteSignature): string =>
+  [`Signé le ${formatDate(signature.signedAt)} à ${formatTime(signature.signedAt)}`, HOW[signature.method], signature.device].filter(Boolean).join(" · ");
+
+/** What a signer ticks, wherever they sign. */
+export const QUOTE_ACKNOWLEDGEMENT = "Lu et approuvé, bon pour accord — j'ai lu le devis en entier et j'accepte les prestations, le prix et l'échéancier.";
 
 const plain = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -83,6 +113,14 @@ export function categoryOf(label: string): QuoteLineCategory | null {
 /** Hours of the lines counted as driving. */
 export function quoteDrivingHours(lines: ReadonlyArray<Pick<BillingLineInput, "quantity" | "category">>): number {
   return Math.round(lines.filter((l) => l.category && DRIVING_CATEGORIES.includes(l.category)).reduce((sum, l) => sum + l.quantity, 0) * 100) / 100;
+}
+
+/** « 20 h de leçons + 1 h d'examen blanc »: a mock exam is driven, so it counts, but it is not a lesson. `driving`: a contract line, which has no category. */
+export function drivingDetail(lines: ReadonlyArray<{ label: string; quantity: number; category?: QuoteLineCategory; driving?: boolean }>): string {
+  const driven = lines.map((l) => ({ quantity: l.quantity, category: l.driving === undefined ? l.category : l.driving ? (categoryOf(l.label) === "examen_blanc" ? ("examen_blanc" as const) : ("conduite" as const)) : undefined }));
+  const exam = quoteDrivingHours(driven.filter((l) => l.category === "examen_blanc"));
+  const lessons = quoteDrivingHours(driven.filter((l) => l.category === "conduite"));
+  return exam > 0 && lessons > 0 ? `${formatHours(lessons)} de leçons + ${formatHours(exam)} d'examen blanc` : formatHours(lessons + exam);
 }
 
 /** Same convention as the contract: at the signature, then J+30, J+60, J+90; the last one takes the cents left. */
@@ -112,19 +150,21 @@ export function quoteSignersOf(draft: QuoteDraft, today: string): Array<{ role: 
 
 export const needsCompanion = (draft: Pick<QuoteDraft, "licence">) => draft.licence === "aac" || draft.licence === "cs";
 
-export type QuoteSection = "formule" | "eleve" | "evaluation" | "options" | "echeancier" | "volume" | "financement" | "controle";
+export type QuoteSection = "eleve" | "evaluation" | "formule" | "options" | "echeancier" | "financement" | "controle";
+/** In the order they decide each other: the person, the evaluation, then what it costs. */
 export const QUOTE_SECTIONS: ReadonlyArray<{ id: QuoteSection; label: string }> = [
-  { id: "formule", label: "Formule" },
   { id: "eleve", label: "Élève" },
   { id: "evaluation", label: "Évaluation de départ" },
+  { id: "formule", label: "Formule et volume" },
   { id: "options", label: "Options" },
   { id: "echeancier", label: "Échéancier" },
-  { id: "volume", label: "Permis et volume" },
   { id: "financement", label: "Financement et conditions" },
   { id: "controle", label: "Contrôle avant création" },
 ];
 
-export const QUOTE_CHECK_GROUPS = ["Établissement", "Identité et âge", "Évaluation et volume", "Prestations", "Prix et échéancier"] as const;
+export const QUOTE_CHECK_GROUPS = ["Établissement", "Identité et âge", "Démarche ANTS", "Évaluation et volume", "Prestations", "Prix et échéancier"] as const;
+
+export const QUOTE_EVALUATION_REQUIRED = "Évaluation de départ à faire : elle décide des heures et du prix. Aucun devis ne peut être préparé avant.";
 
 /** `field`: id of the control that fixes it. `key`: the warning and its reason, as it is confirmed. */
 export type QuoteCheck = { id: string; group: (typeof QUOTE_CHECK_GROUPS)[number]; section: QuoteSection; field: string; blocking: boolean; message: string; key: string };
@@ -136,6 +176,7 @@ export type QuoteReading = {
   drivingHours: number;
   /** A training formula, not an hour pack nor a single service. */
   training: boolean;
+  /** Null until it is complete: nothing after it opens, is priced nor saved. */
   evaluation: QuoteEvaluation | null;
   payment: QuotePaymentPlan;
   checks: QuoteCheck[];
@@ -143,7 +184,7 @@ export type QuoteReading = {
   ready: boolean;
 };
 
-export type QuoteRulesContext = { today: string; identityComplete: boolean; formulas: ReadonlyArray<Pick<CatalogueFormula, "id" | "tracks" | "gearbox">> };
+export type QuoteRulesContext = { today: string; identityComplete: boolean; formulas: ReadonlyArray<Pick<CatalogueFormula, "id" | "name" | "tracks" | "gearbox">> };
 
 /** Id of a cell of the lines, for the links of the checks. */
 export const lineFieldId = (key: string, cell: "label" | "quantity" | "unit" | "category") => `devis-${key}-${cell}`;
@@ -195,7 +236,27 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
   if (!draft.licence) block("Identité et âge", "eleve", "permis", "devis-permis", "Permis envisagé à choisir.");
   if (needsCompanion(draft) && draft.companion.trim().length < 2) block("Identité et âge", "eleve", "accompagnateur", "devis-accompagnateur", "Conduite accompagnée ou supervisée : nom de l'accompagnateur à renseigner.");
   if (draft.neph.trim() && !/^\d{12}$/.test(draft.neph.replace(/\s/g, ""))) block("Identité et âge", "eleve", "neph", "devis-neph", "Le NEPH compte 12 chiffres.");
-  if (!draft.neph.trim()) warn("Identité et âge", "eleve", "ants", "devis-neph", "Démarche ANTS à faire : le NEPH n'est pas renseigné.");
+  if (!draft.neph.trim()) warn("Démarche ANTS", "eleve", "ants", "devis-neph", "NEPH non renseigné. Confirmez que la démarche ANTS reste à effectuer.");
+
+  // Evaluation
+  const e = draft.evaluation;
+  const hours = parseQuantity(e.hours);
+  const settled = checks.length;
+  const miss = (id: string, message: string) => block("Évaluation et volume", "evaluation", id, "devis-evaluation", message);
+  if (!e.source) miss("evaluation", QUOTE_EVALUATION_REQUIRED);
+  else {
+    if (!isDay(e.date) || e.date > ctx.today) miss("evaluation-date", "Date de l'évaluation à renseigner, sans dépasser aujourd'hui.");
+    if (hours === null || hours <= 0 || hours > 200) miss("evaluation-heures", "Volume estimé par l'évaluation à renseigner.");
+    if (e.source === "papier" && e.evaluator.trim().length < 2) miss("evaluation-evaluateur", "Nom de l'évaluateur à renseigner.");
+    if (e.source === "papier" && !e.confirmed) miss("evaluation-papier", "Confirmez que vous avez le compte rendu papier de l'évaluation.");
+  }
+  const evaluation: QuoteEvaluation | null =
+    e.source && checks.length === settled
+      ? { source: e.source, date: e.date, evaluator: e.evaluator.trim(), ...(e.source === "papier" && e.role && { role: e.role }), support: e.support && EVALUATION_SUPPORTS.includes(e.support) ? e.support : null, hours: hours!, estimated: e.source === "fiche" && e.estimated, ...(e.source === "fiche" && e.gearbox && { gearbox: e.gearbox }) }
+      : null;
+  if (evaluation?.estimated) warn("Évaluation et volume", "evaluation", "evaluation-estimee", "devis-evaluation", `Volume de ${formatHours(evaluation.hours)} estimé : l'auto-école ne l'a pas encore validé.`);
+  const { gearbox } = trainingOf(draft);
+  if (evaluation?.gearbox && draft.licence && gearbox && gearbox !== evaluation.gearbox) warn("Évaluation et volume", "evaluation", "evaluation-boite", "devis-evaluation", `Évaluation faite pour une boîte ${evaluation.gearbox}, permis envisagé en boîte ${gearbox} : vérifiez que ${formatHours(evaluation.hours)} restent valables.`);
 
   // Lines
   const read = draft.lines.map(readLine);
@@ -213,36 +274,24 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
   const totals = computeTotals(computed);
   const drivingHours = quoteDrivingHours(inputs);
 
-  // Evaluation and volume: only a training formula has a legal minimum
+  // Volume: only a training formula has a legal minimum
   const formula = ctx.formulas.find((f) => f.id === draft.formulaId);
   const training = (formula?.tracks.length ?? 0) > 0;
-  const e = draft.evaluation;
-  const hours = parseQuantity(e.hours);
-  let evaluation: QuoteEvaluation | null = null;
-  if (!e.source) {
-    if (training) block("Évaluation et volume", "evaluation", "evaluation", "devis-evaluation", "Évaluation de départ à rattacher ou à saisir.");
-  } else {
-    if (!isDay(e.date) || e.date > ctx.today) block("Évaluation et volume", "evaluation", "evaluation-date", "devis-evaluation-date", "Date de l'évaluation à renseigner, sans dépasser aujourd'hui.");
-    if (hours === null || hours <= 0 || hours > 200) block("Évaluation et volume", "evaluation", "evaluation-heures", "devis-evaluation-heures", "Volume estimé par l'évaluation à renseigner.");
-    if (e.source === "papier" && e.evaluator.trim().length < 2) block("Évaluation et volume", "evaluation", "evaluation-evaluateur", "devis-evaluation-evaluateur", "Nom de l'évaluateur à renseigner.");
-    if (e.source === "papier" && !e.confirmed) block("Évaluation et volume", "evaluation", "evaluation-papier", "devis-evaluation-confirmation", "Confirmez que vous avez le compte rendu papier de l'évaluation.");
-    if (e.source === "fiche" && e.estimated) warn("Évaluation et volume", "evaluation", "evaluation-estimee", "devis-evaluation", `Volume de ${formatHours(hours ?? 0)} estimé : l'auto-école ne l'a pas encore validé.`);
-    evaluation = { source: e.source, date: e.date, evaluator: e.evaluator.trim(), support: e.support && EVALUATION_SUPPORTS.includes(e.support) ? e.support : null, hours: hours ?? 0, estimated: e.source === "fiche" && e.estimated };
-    if (training && hours && drivingHours < hours) warn("Évaluation et volume", "volume", "ecart", "devis-heures", `Le devis inclut ${formatHours(drivingHours)} de conduite, l'évaluation en estime ${formatHours(hours)}.`);
-  }
+  if (formula && draft.licence && !formulaFits(formula, draft)) block("Évaluation et volume", "formule", "formule-incompatible", "devis-formule", `« ${formula.name} » ne correspond pas au permis envisagé (${trainingLabel(draft)}) : choisissez une formule compatible.`);
+  if (training && evaluation && drivingHours < evaluation.hours) warn("Évaluation et volume", "formule", "ecart", "devis-heures", `Le devis inclut ${formatHours(drivingHours)} de conduite, l'évaluation en estime ${formatHours(evaluation.hours)}.`);
   if (training) {
-    const minimum = legalMinimumOf(formula!.gearbox ?? (draft.licence === "b_auto" ? "automatique" : "manuelle")).hours;
-    if (drivingHours < minimum) block("Évaluation et volume", "volume", "minimum", "devis-heures", `${formatHours(drivingHours)} de conduite : le minimum réglementaire est de ${formatHours(minimum)}.`);
+    const minimum = minimumHoursOf(formula!, draft);
+    if (drivingHours < minimum) block("Évaluation et volume", "formule", "minimum", "devis-heures", `${formatHours(drivingHours)} de conduite : le minimum réglementaire est de ${formatHours(minimum)}.`);
   }
 
   // Price and schedule
   if (draft.lines.length > 0 && totals.totalTtc <= 0) block("Prix et échéancier", "formule", "total", "devis-formule", "Le total du devis doit être supérieur à 0 €.");
-  if (draft.title.trim().length < 2) block("Prix et échéancier", "formule", "titre", "devis-titre", "Titre du devis à renseigner.");
+  if (draft.title.trim().length < 2) block("Prix et échéancier", "formule", "titre", "devis-titre", "Intitulé du devis à renseigner.");
   if (!isDay(draft.issuedOn) || draft.issuedOn > ctx.today) block("Prix et échéancier", "financement", "emission", "devis-emission", "Date d'émission à renseigner, sans dépasser aujourd'hui.");
   const validity = Number(draft.validity);
   if (!Number.isInteger(validity) || validity < QUOTE_VALIDITY_MIN_DAYS || validity > 365) block("Prix et échéancier", "financement", "validite", "devis-validite", QUOTE_VALIDITY_ERROR);
   if (draft.note.length > 1000) block("Prix et échéancier", "financement", "note", "devis-note", "Note : 1 000 caractères au plus.");
-  if ((draft.funding === "opco" || draft.funding === "aide_locale") && draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Nom du financeur à renseigner.");
+  if ((draft.funding === "opco" || draft.funding === "aide_locale" || draft.funding === "autre") && draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Nom du financeur à renseigner.");
   if (draft.funding === "entreprise") {
     const { siret, address, contact } = draft.company;
     if (draft.funder.trim().length < 2) block("Prix et échéancier", "financement", "financeur", "devis-financeur", "Raison sociale de l'entreprise à renseigner.");
@@ -261,6 +310,8 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
     else if (sum !== totals.totalTtc) block("Prix et échéancier", "echeancier", "echeances", "devis-echeancier", `Les échéances font ${formatCurrency(sum / 100)} pour un total de ${formatCurrency(totals.totalTtc / 100)} : écart de ${formatCurrency(Math.abs(sum - totals.totalTtc) / 100)}.`);
   }
 
+  // The sections after the evaluation are closed until it is there: nothing to settle in them yet.
+  const reachable = evaluation ? checks : checks.filter((c) => c.id === "identite" || c.section === "eleve" || c.section === "evaluation");
   return {
     lines: computed,
     totals,
@@ -268,10 +319,31 @@ export function readQuoteDraft(draft: QuoteDraft, ctx: QuoteRulesContext): Quote
     training,
     evaluation,
     payment: { split, method: draft.method || null, custom: typed !== null, instalments },
-    checks,
-    ready: checks.every((c) => !c.blocking && draft.confirmed.includes(c.key)),
+    checks: reachable,
+    ready: evaluation !== null && reachable.every((c) => !c.blocking && draft.confirmed.includes(c.key)),
   };
 }
+
+/** Track and gearbox of the training asked for; null gearbox: an AAC or a CS nobody said it for. */
+function trainingOf({ licence, gearbox }: Pick<QuoteDraft, "licence" | "gearbox">) {
+  if (licence === "aac" || licence === "cs") return { track: licence === "aac" ? ("AAC" as const) : ("CS" as const), gearbox: gearbox || null };
+  return { track: "B" as const, gearbox: licence === "b_auto" ? ("automatique" as const) : ("manuelle" as const) };
+}
+
+/** « Permis B, boîte manuelle », « Conduite accompagnée (AAC), boîte automatique ». */
+export function trainingLabel(draft: Pick<QuoteDraft, "licence" | "gearbox">): string {
+  if (!draft.licence) return "";
+  return `${QUOTE_LICENCE_LABELS[draft.licence]}${needsCompanion(draft) && draft.gearbox ? `, boîte ${draft.gearbox}` : ""}`;
+}
+
+/** Track and gearbox, never the age; an hour pack or a single service suits everybody. */
+export function formulaFits(formula: Pick<CatalogueFormula, "tracks" | "gearbox">, draft: Pick<QuoteDraft, "licence" | "gearbox">): boolean {
+  const { track, gearbox } = trainingOf(draft);
+  return formula.tracks.length === 0 || (formula.tracks.includes(track) && (!formula.gearbox || !gearbox || formula.gearbox === gearbox));
+}
+
+export const minimumHoursOf = (formula: Pick<CatalogueFormula, "gearbox">, draft: Pick<QuoteDraft, "licence" | "gearbox">): number =>
+  legalMinimumOf(formula.gearbox ?? trainingOf(draft).gearbox ?? "manuelle").hours;
 
 export function emptyQuoteDraft(today: string, validityDays: number): QuoteDraft {
   return {
@@ -304,11 +376,12 @@ const NOBODY = {
   phone: "",
   birthDate: "",
   licence: "",
+  gearbox: "",
   neph: "",
   guardianName: "",
   guardianPhone: "",
   companion: "",
-  evaluation: { source: "", date: "", evaluator: "", support: "", hours: "", estimated: false, confirmed: false },
+  evaluation: { source: "", date: "", evaluator: "", role: "", support: "", hours: "", estimated: false, gearbox: "", confirmed: false },
   confirmed: [],
 } satisfies Partial<QuoteDraft>;
 
@@ -327,34 +400,105 @@ export function withClient(previous: QuoteDraft, choice: BillingClientChoice | n
     phone: choice.phone ?? "",
     birthDate: choice.birthDate ?? "",
     licence: choice.licence ?? "",
+    gearbox: choice.file?.gearbox ?? "",
     neph: choice.file?.neph ?? "",
     guardianName: choice.file?.guardian?.name ?? "",
     guardianPhone: choice.file?.guardian?.phone ?? "",
-    evaluation: choice.file?.evaluation ? sheetOf(choice.file.evaluation) : NOBODY.evaluation,
+    companion: choice.file?.companion ?? "",
+    evaluation: choice.file?.evaluation ? evaluationDraft(choice.file.evaluation) : NOBODY.evaluation,
+    ...(choice.file?.financer && fundingOf(choice.file.financer)),
   };
 }
 
-export const sheetOf = (e: QuoteEvaluation): QuoteDraft["evaluation"] => ({
-  source: "fiche",
+const fundingOf = (financer: string): Pick<QuoteDraft, "funding" | "funder" | "company"> => {
+  const funding = Object.hasOwn(FUNDING_OF_FINANCER, financer) ? FUNDING_OF_FINANCER[financer] : "autre";
+  return { funding, funder: funding === "autre" ? financer : "", company: NO_COMPANY };
+};
+
+/** A new quote for this person: their file, then the formula their evaluation leads to. Nothing of another person nor quote is left. `wanted`: the formula of a shortcut, taken only among the ones that suit. */
+export function quoteFor(choice: BillingClientChoice, options: Pick<BillingFormOptions, "today" | "defaultQuoteValidityDays" | "formulas">, wanted?: string): QuoteDraft {
+  return withMatch(withClient(emptyQuoteDraft(options.today, options.defaultQuoteValidityDays), choice), options.formulas, wanted);
+}
+
+export const evaluationDraft = (e: QuoteEvaluation): QuoteDraft["evaluation"] => ({
+  source: e.source,
   date: e.date,
   evaluator: e.evaluator,
+  role: e.role ?? "",
   support: e.support ?? "",
-  hours: String(e.hours).replace(".", ","),
+  hours: quantityToInput(e.hours),
   estimated: e.estimated,
-  confirmed: false,
+  gearbox: e.gearbox ?? "",
+  confirmed: e.source === "papier",
 });
 
-/** The formula's own lines are replaced; the lines added by hand, the person, the split and the funding stay. */
-export function withFormula(draft: QuoteDraft, formula: CatalogueFormula, previous: CatalogueFormula | undefined): QuoteDraft {
+/** The evaluation of a student is always the one of the file. None there: what an older draft typed no longer counts, it only fills in the report to save. */
+export const withFileEvaluation = (draft: QuoteDraft, found: QuoteEvaluation | null): QuoteDraft => ({
+  ...draft,
+  evaluation: found ? { ...evaluationDraft(found), support: found.support ?? draft.evaluation.support } : { ...draft.evaluation, source: "" },
+});
+
+/** Services a training counts once: added by hand, they leave when the new formula includes them. */
+const INCLUDED_ONCE: readonly QuoteLineCategory[] = ["evaluation", "code", "dossier", "accompagnement", "rendez_vous", "examen_blanc"];
+
+/** The formula's title and lines are replaced together; the lines added by hand, the person, the split and the funding stay. */
+export function withFormula(draft: QuoteDraft, formula: CatalogueFormula): QuoteDraft {
+  const lines = formula.lines.map((l, i) => draftLineOf(l, `f-${formula.id}-${i}`, false));
   const track = formula.tracks[0];
   const licence = track === "AAC" ? "aac" : track === "CS" ? "cs" : track === "B" ? (formula.gearbox === "automatique" ? "b_auto" : "b") : "";
   return {
     ...draft,
     formulaId: formula.id,
-    title: !draft.title.trim() || draft.title === previous?.name ? formula.name : draft.title,
+    title: formula.name,
     licence: draft.licence || licence,
-    lines: [...formula.lines.map((l, i) => draftLineOf(l, `f-${formula.id}-${i}`, false)), ...draft.lines.filter((l) => l.added)],
+    lines: [...lines, ...draft.lines.filter((l) => l.added && !(l.category && INCLUDED_ONCE.includes(l.category) && lines.some((own) => own.category === l.category)))],
   };
+}
+
+/** The formulas of the smallest volume that covers the evaluation, for this track and gearbox. One is taken alone, several are a choice to make. */
+export function matchingFormulas(draft: QuoteDraft, formulas: CatalogueFormula[]): CatalogueFormula[] {
+  const hours = draft.evaluation.source ? parseQuantity(draft.evaluation.hours) : null;
+  if (!hours || !draft.licence) return [];
+  const covering = formulas.filter((f) => f.tracks.length > 0 && formulaFits(f, draft) && f.drivingHours >= hours);
+  const smallest = Math.min(...covering.map((f) => f.drivingHours));
+  return covering.filter((f) => f.drivingHours === smallest);
+}
+
+function withMatch(draft: QuoteDraft, formulas: CatalogueFormula[], wanted?: string): QuoteDraft {
+  const matches = matchingFormulas(draft, formulas);
+  const formula = matches.find((f) => f.id === wanted) ?? (matches.length === 1 ? matches[0] : null);
+  return formula ? withFormula(draft, formula) : draft;
+}
+
+/**
+ * After another training or evaluation: a formula that no longer suits the person never stays, and
+ * the one proposed for the previous evaluation follows the new one, unless somebody chose or
+ * reworked another.
+ */
+export function refit(next: QuoteDraft, previous: QuoteDraft, formulas: CatalogueFormula[]): QuoteDraft {
+  const current = formulas.find((f) => f.id === next.formulaId);
+  if (!current) return next.lines.some((l) => !l.added) ? next : withMatch(next, formulas);
+  const matches = matchingFormulas(next, formulas);
+  if (formulaFits(current, next)) {
+    const proposed = matchingFormulas(previous, formulas).includes(current) && customisedLines(previous, current).length === 0;
+    if (!proposed || matches.length === 0 || matches.includes(current)) return next;
+  }
+  return withMatch({ ...next, formulaId: "", title: "", lines: next.lines.filter((l) => l.added) }, formulas);
+}
+
+/** The lessons brought to the hours evaluated. Asked for by the person, never done alone. */
+export function withHours(draft: QuoteDraft, hours: number): QuoteDraft {
+  const lesson = draft.lines.find((l) => l.category === "conduite");
+  const others = quoteDrivingHours(draft.lines.filter((l) => l !== lesson).map((l) => ({ quantity: parseQuantity(l.quantity) ?? 0, category: l.category || undefined })));
+  return { ...draft, lines: draft.lines.map((l) => (l === lesson ? { ...l, quantity: quantityToInput(Math.round((hours - others) * 100) / 100) } : l)) };
+}
+
+/** Another total on dates chosen by hand: the dates and their number stay, equal parts, the last one takes the cents left. */
+export function withTotal(draft: QuoteDraft, totalTtc: number): QuoteDraft {
+  const dates = draft.instalments;
+  if (!dates) return draft;
+  // Only the amounts are read: any day does.
+  return { ...draft, instalments: quoteSchedule(totalTtc, splitOf(String(dates.length)), "2000-01-01").map(({ amount }, i) => ({ dueDate: dates[i].dueDate, amount: centsToInput(amount) })) };
 }
 
 /** Ticks or unticks an option: its line comes or goes, so the total, the checks and the PDF follow. */
@@ -362,31 +506,16 @@ export function withOption(draft: QuoteDraft, category: QuoteLineCategory, on: b
   const others = draft.lines.filter((l) => l.category !== category);
   if (!on) return { ...draft, lines: others };
   if (others.length < draft.lines.length) return draft;
-  const own = formulas.find((f) => f.id === draft.formulaId)?.lines.findIndex((l) => categoryOf(l.label) === category) ?? -1;
+  // All of them: an AAC includes two kinds of « rendez-vous ».
+  const own = (formulas.find((f) => f.id === draft.formulaId)?.lines ?? []).flatMap((l, i) => (categoryOf(l.label) === category ? [draftLineOf(l, `f-${draft.formulaId}-${i}`, false)] : []));
   const source = formulas.flatMap((f) => f.lines).find((l) => categoryOf(l.label) === category);
-  const line =
-    own >= 0
-      ? draftLineOf(formulas.find((f) => f.id === draft.formulaId)!.lines[own], `f-${draft.formulaId}-${own}`, false)
-      : source
-        ? draftLineOf({ ...source, quantity: 1 }, nextLineKey(draft), true)
-        : { ...freeLine(draft, source), label: QUOTE_CATEGORY_LABELS[category] };
-  return { ...draft, lines: [...draft.lines, { ...line, category }] };
+  const added = source ? draftLineOf({ ...source, quantity: 1 }, nextLineKey(draft), true) : { ...freeLine(draft, source), label: QUOTE_CATEGORY_LABELS[category] };
+  return { ...draft, lines: [...draft.lines, ...(own.length > 0 ? own : [added]).map((l) => ({ ...l, category }))] };
 }
 
 export const nextLineKey = (draft: QuoteDraft) => `ajout-${Math.max(0, ...draft.lines.map((l) => Number(/^ajout-(\d+)$/.exec(l.key)?.[1] ?? 0))) + 1}`;
 
 export const freeLine = (draft: QuoteDraft, like?: { vatRate: number }): QuoteDraftLine => ({ key: nextLineKey(draft), label: "", quantity: "1", unit: "", vat: String(like?.vatRate ?? 2000), category: "", offered: false, added: true });
-
-/** The smallest formula of the track that covers the evaluation; the manager stays free to choose. */
-export function suggestFormula(draft: QuoteDraft, formulas: CatalogueFormula[]): CatalogueFormula | undefined {
-  const hours = draft.evaluation.source ? parseQuantity(draft.evaluation.hours) : null;
-  if (!hours || !draft.licence) return undefined;
-  const track = draft.licence === "aac" ? "AAC" : draft.licence === "cs" ? "CS" : "B";
-  const gearbox = draft.licence === "b_auto" ? "automatique" : "manuelle";
-  return formulas
-    .filter((f) => f.tracks.includes(track) && (track !== "B" || (f.gearbox ?? gearbox) === gearbox) && f.drivingHours >= hours)
-    .sort((a, b) => a.drivingHours - b.drivingHours || a.totals.totalTtc - b.totals.totalTtc)[0];
-}
 
 /** « Le coût total réaliste »: what the training needs and this quote leaves out. */
 function extrasOf({ lines, training, evaluation, drivingHours }: QuoteReading, terms: QuoteTerms): NonNullable<QuoteDetails["extras"]> {
@@ -446,6 +575,7 @@ export function customisedLines(draft: QuoteDraft, formula: CatalogueFormula | u
   return own.filter((l) => !original.has(values(l))).map((l) => l.label || "Ligne sans désignation");
 }
 
+const FUNDINGS = Object.keys(QUOTE_FUNDING_LABELS) as QuoteFunding[];
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
 
@@ -466,6 +596,7 @@ export function parseQuoteDraft(value: unknown): QuoteDraft | null {
     phone: text(v.phone, 30),
     birthDate: text(v.birthDate, 10),
     licence: pick(v.licence, ["", "b", "b_auto", "aac", "cs"], ""),
+    gearbox: pick(v.gearbox, ["", "manuelle", "automatique"], ""),
     neph: text(v.neph, 20),
     guardianName: text(v.guardianName, 120),
     guardianPhone: text(v.guardianPhone, 30),
@@ -489,17 +620,20 @@ export function parseQuoteDraft(value: unknown): QuoteDraft | null {
     evaluation: {
       source: pick(e.source, ["", "fiche", "papier"], ""),
       date: text(e.date, 10),
-      evaluator: text(e.evaluator, 80),
+      evaluator: text(e.evaluator, 120),
+      role: pick(e.role, ["", "moniteur", "gerant"], ""),
       support: pick(e.support, ["", ...EVALUATION_SUPPORTS], ""),
       hours: text(e.hours, 8),
       estimated: e.estimated === true,
+      gearbox: pick(e.gearbox, ["", "manuelle", "automatique"], ""),
       confirmed: e.confirmed === true,
     },
     split: String(splitOf(text(v.split, 1))),
     method: pick(v.method, ["", ...CONTRACT_PAYMENT_METHODS], ""),
     instalments: instalments && instalments.map((raw) => ({ dueDate: text((raw as Record<string, unknown>)?.dueDate, 10), amount: text((raw as Record<string, unknown>)?.amount, 16) })),
-    funding: pick(v.funding, Object.keys(QUOTE_FUNDING_LABELS) as QuoteFunding[], "sans_tiers"),
-    funder: text(v.funder, 120),
+    // An unknown one keeps its name: nobody is supposed to pay alone.
+    funding: pick(v.funding, FUNDINGS, "autre"),
+    funder: text(v.funder, 120) || (FUNDINGS.includes(v.funding as QuoteFunding) ? "" : text(v.funding, 120)),
     company: { siret: text(company.siret, 20), address: text(company.address, 300), contact: text(company.contact, 120) },
     discount: pick(v.discount, ["", "dossier", "parrainage"], ""),
     validity: text(v.validity, 3),

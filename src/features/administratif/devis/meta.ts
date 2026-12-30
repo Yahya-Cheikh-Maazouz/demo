@@ -14,6 +14,7 @@ import {
 import type { Tone } from "@/components/ui/tone";
 import { formatDateLong, formatMonthYear } from "@/lib/format";
 import { addDays } from "@/lib/paris-time";
+import { isDemoSigned } from "@/lib/quote-rules";
 import type { BillingDocument, BillingIssuer, BillingKind, BillingListQuery, BillingPeriodUnit, BillingStatus, BillingTypeFilter, QuoteStatus, SchoolQuality } from "@/lib/types";
 
 export const KIND_LABEL: Record<BillingKind, string> = { devis: "Devis", facture: "Facture", avoir: "Avoir" };
@@ -33,6 +34,8 @@ export const STATUS_META: Record<BillingStatus, StatusMeta> = {
   emis: { label: "Avoir émis", tone: "info", icon: ReceiptText },
 };
 
+export const statusMetaOf = (doc: Pick<BillingDocument, "status" | "signers">): StatusMeta => (isDemoSigned(doc) ? { ...STATUS_META.signe, label: "Signé • démo" } : STATUS_META[doc.status]);
+
 export const QUALITY_LABEL: Record<SchoolQuality, string> = {
   aucune: "Aucune",
   locataire_gerant: "Locataire-gérant",
@@ -50,8 +53,11 @@ export function staffDocumentHref(number: string): string {
   return `${LIST_PATH}/${encodeURIComponent(number)}`;
 }
 
-/** The editor: a draft to resume, a formula to start from, or an empty quote. */
-export const newQuoteHref = (params: { devis?: string; formule?: string } = {}) => `${LIST_PATH}/nouveau?${new URLSearchParams({ type: "devis", ...params })}`;
+/** The editor: a draft to resume, the student of a new quote, a formula they may want, or nobody yet. */
+export const newQuoteHref = (params: { devis?: string; eleve?: string; formule?: string } = {}) => `${LIST_PATH}/nouveau?${new URLSearchParams({ type: "devis", ...params })}`;
+
+/** « Envoyer pour signature »: the page of the quote, its window open. */
+export const quoteSendHref = (number: string) => `${staffDocumentHref(number)}?envoyer=1`;
 
 /** « Signer sur place ». */
 export const quoteSignHref = (number: string) => `${staffDocumentHref(number)}/signer`;
@@ -128,10 +134,11 @@ export function exportFileName({ unit, date, status }: BillingListQuery): string
 /** What the actions need to know about a document. */
 export type ActionTarget = Pick<
   BillingDocument,
-  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals" | "left" | "contract" | "billable"
+  "number" | "kind" | "status" | "origin" | "sentAt" | "invoiceNumber" | "creditNoteNumber" | "totals" | "left" | "contract" | "billable" | "evaluationMissing"
 > & {
   clientName: string;
-  hasSpace: boolean;
+  /** The client is an enrolled student, with a file and a space. */
+  enrolled: boolean;
   sealed: boolean;
   /** The « lien de signature » can be revoked. */
   linkOpen: boolean;
@@ -159,8 +166,9 @@ export function actionTarget(doc: BillingDocument): ActionTarget {
     left: doc.left,
     contract: doc.contract,
     billable: doc.billable,
+    evaluationMissing: doc.evaluationMissing,
     clientName: doc.client.name,
-    hasSpace: doc.client.kind === "eleve",
+    enrolled: doc.client.kind === "eleve",
     sealed: doc.seal !== undefined,
     linkOpen: doc.linkOpen === true,
     started: doc.sentAt !== null || (doc.signers ?? []).some((s) => s.signature),

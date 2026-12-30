@@ -27,6 +27,7 @@ import {
 import { BilanDocument } from "@/features/evaluation/bilan-document";
 import { CONTRACT_STATUS_LABELS } from "@/lib/contract-rules";
 import { initials } from "@/lib/format";
+import { DEMO_DOCUMENT, DEMO_SIGNATURE } from "@/lib/quote-rules";
 import type { ContractRubric, ContractStatus } from "@/lib/types";
 import { SignatureDrawing } from "../signature/signature-drawing";
 import { amendmentAnchor } from "./meta";
@@ -381,6 +382,9 @@ function Certification({ certification, reference, id }: { certification: Docume
         <p className={cn("flex items-start gap-1.5 font-semibold", certification.verified ? "text-success" : "text-danger")}>
           <Verified className="mt-[0.15em] size-[1.1em] shrink-0" aria-hidden />
           {certification.verification}
+        </p>
+        <p>
+          {DEMO_DOCUMENT}. {DEMO_SIGNATURE}
         </p>
       </div>
     </section>

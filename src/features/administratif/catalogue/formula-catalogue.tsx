@@ -139,7 +139,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
         ))}
       </dl>
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+      <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
         {editing === "new" ? null : (
           <Button
             ref={newButtonRef}
@@ -155,7 +155,7 @@ export function FormulaCatalogue({ formulas, packages, defaultVatRate }: Catalog
             Nouvelle formule
           </Button>
         )}
-        <div role="search" aria-labelledby={filtersId} className="grid flex-1 gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_10rem] lg:max-w-3xl">
+        <div role="search" aria-labelledby={filtersId} className="grid flex-1 gap-3 sm:grid-cols-[minmax(0,1fr)_11rem_10rem] lg:max-w-3xl lg:flex-[1_1_34rem]">
           <h3 id={filtersId} className="sr-only">
             Filtrer le catalogue
           </h3>

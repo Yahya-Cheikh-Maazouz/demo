@@ -1,6 +1,7 @@
 // School's grid: values shown on arrival, volume proposed, locked grid in the student's file.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { readBillingFormOptions } from "@/lib/mock/administratif";
 import { writeValidateEvaluation } from "@/lib/mock/evaluation";
 import { findUserById, tenantState } from "@/lib/mock/store";
 import { readDossier } from "@/lib/mock/student-dossier";
@@ -53,4 +54,7 @@ test("dossier : une grille verrouillée avant l'élève n'est plus « À planifi
   assert.ok(result.ok, JSON.stringify(result));
   assert.equal(step().status, "Grille validée");
   assert.deepEqual(step().actions.map((a) => a.label), ["Voir la fiche"]);
+  // Validated by the school: the quote relies on it, before the student signs.
+  const { evaluation, sheet } = readBillingFormOptions(SCHOOL, NOW).clients.find((c) => c.id === "s-mehdi")!.file!;
+  assert.deepEqual([evaluation?.source, evaluation?.hours, evaluation?.estimated, evaluation?.gearbox, sheet?.href], ["fiche", 27, false, "manuelle", "/gestion/evaluations/s-mehdi/grille"]);
 });

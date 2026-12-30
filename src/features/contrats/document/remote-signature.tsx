@@ -13,6 +13,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
+import { QUOTE_ACKNOWLEDGEMENT } from "@/lib/quote-rules";
 import { SignatureFields, useSignatureDraft } from "../signature/signature-fields";
 import { ActionMessage, useFocusOnError } from "../wizard/form-bits";
 import { SIGNATURE_ANCHOR } from "./meta";
@@ -37,8 +38,8 @@ export type RemoteSignaturePanelProps = {
   child: { id: string; firstName: string } | null;
   /** The SMS code already sent (mock): when and to which masked number. */
   code: { sentAt: string; sentTo: string } | null;
-  /** Development only: the mock code, shown to test the flow. */
-  demoCode: string | null;
+  /** The code of the mock: no SMS leaves, nobody could sign without it. To drop with the real sender. */
+  demoCode: string;
 };
 
 function StepNumber({ n, done }: { n: number; done: boolean }) {
@@ -55,8 +56,6 @@ function StepNumber({ n, done }: { n: number; done: boolean }) {
   );
 }
 
-const QUOTE_ACKNOWLEDGEMENT = "Bon pour accord — je confirme avoir lu le devis et en accepter les conditions.";
-
 export function RemoteSignaturePanel({ space, contractId, quote = false, amendmentId, version, reference, signerName, signerTitle, child, code, demoCode }: RemoteSignaturePanelProps) {
   const [codeState, codeAction] = useActionState(space === "parent" ? requestGuardianCodeAction : requestStudentCodeAction, INITIAL_CONTRACT_STATE);
   const [state, signAction] = useActionState(space === "parent" ? signAsGuardianAction : signAsStudentAction, INITIAL_CONTRACT_STATE);
@@ -72,7 +71,7 @@ export function RemoteSignaturePanel({ space, contractId, quote = false, amendme
   const hintId = `${uid}-pret`;
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
   const what = quote ? "le devis" : amendmentId ? "l'avenant" : "le contrat";
-  const mention = quote ? "Bon pour accord" : "Lu et approuvé";
+  const mention = quote ? "Lu et approuvé, bon pour accord" : "Lu et approuvé";
   const ready = draft.ready && /^\d{6}$/.test(typed) && code !== null;
   const hidden = (
     <>
@@ -177,7 +176,7 @@ export function RemoteSignaturePanel({ space, contractId, quote = false, amendme
                 )}
                 <p id={codeHintId} className="text-sm text-ink-subtle">
                   {code ? "Pas reçu ? Renvoyez le code à l'étape 1." : "Recevez d'abord le code à l'étape 1."}
-                  {demoCode && <span className="block">Démonstration : le code est {demoCode}.</span>}
+                  <span className="block font-semibold">Démonstration : aucun SMS ne part, le code est {demoCode}.</span>
                 </p>
               </div>
               <div className="flex flex-col gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">

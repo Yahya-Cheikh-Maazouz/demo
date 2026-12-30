@@ -65,7 +65,7 @@ import {
 } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, formatDateShort, formatHours, maskPhone } from "@/lib/format";
 import { addDays, parisDateTime, parisTime } from "@/lib/paris-time";
-import { categoryOf, DRIVING_CATEGORIES, QUOTE_FUNDING_LABELS } from "@/lib/quote-rules";
+import { categoryOf, DRIVING_CATEGORIES, fundingNames } from "@/lib/quote-rules";
 import { GRID_MAX } from "@/lib/school-grid";
 import type {
   ActionResult,
@@ -128,11 +128,11 @@ import type {
   UnitPriceKind,
   User,
 } from "@/lib/types";
-import { readContractEvaluationSource, readEvaluationBilan } from "./evaluation";
+import { readContractEvaluationSource, readEvaluationBilan, readQuoteEvaluationSource } from "./evaluation";
 import { checkSignature } from "./instructor-space";
 import { findChild, linkedParentId } from "./parent-space";
 import { inferLine, readContractDefaults, readFormulaCatalogue, readSchoolCompliance, readSchoolIdentity, validateLines } from "./school-identity";
-import { ageAt, findTenantBySlug, findUserById, fullName, logAudit, recordPayment, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
+import { ageAt, findTenantBySlug, findUserById, fullName, logAudit, packageNameOf, recordPayment, studentContext, tenantState, type StudentRecord, type TenantState } from "./store";
 import { writeUpdateStudent } from "./students-admin";
 import { cleanText, normalizeDate } from "./validators";
 
@@ -400,10 +400,13 @@ function manualEvaluationOf(c: ContractRecord): ContractEvaluation | null {
   };
 }
 
-/** The evaluation attached while "brouillon": the office entry, else the student's validated (or signed) sheet. */
+/**
+ * The evaluation attached while "brouillon": the office entry, else the student's validated (or signed)
+ * sheet, else the grid of the school that the quote relied on and that its signers accepted with it.
+ */
 function liveEvaluation(t: TenantState, c: ContractRecord, now: Date): ContractEvaluation | null {
   if (c.evaluationMode === "bureau") return manualEvaluationOf(c);
-  const { attached } = readContractEvaluationSource(t.slug, c.studentId, now);
+  const attached = c.quoteNumber ? readQuoteEvaluationSource(t.slug, c.studentId, now) : readContractEvaluationSource(t.slug, c.studentId, now).attached;
   if (!attached) return null;
   return {
     source: attached.source,
@@ -1365,13 +1368,15 @@ function retainQuote(t: TenantState, actor: User, c: ContractRecord, s: StudentR
     lines: linesKey(billedLines(c)),
   };
   if (details) {
-    const { payment, evaluation, funding, funder, company } = details;
+    const { payment, evaluation, company } = details;
+    const [funding, funder] = fundingNames(details);
     // « Encaissement manuel » is chosen at step 3: the quote only says how and when the client pays.
     c.payment = {
       split: payment.split,
       method: payment.method,
       followUp: c.payment.followUp ?? "lien_relances",
-      customDates: payment.custom,
+      // Accepted with the quote: these dates no longer follow the day of the contract.
+      customDates: true,
       instalments: payment.instalments.map((i) => ({ dueDate: i.dueDate, offsetDays: null, amount: i.amount })),
     };
     if (evaluation) {
@@ -1384,9 +1389,9 @@ function retainQuote(t: TenantState, actor: User, c: ContractRecord, s: StudentR
     }
     const terms = [
       `Devis ${quote.number}${quote.signature ? ` accepté le ${formatDateShort(quote.signature.signedAt)}` : ""}.`,
-      funding === "sans_tiers" ? "" : `Financement : ${QUOTE_FUNDING_LABELS[funding]}${funder ? ` (${funder}${company ? `, SIRET ${company.siret}` : ""})` : ""}.`,
+      `Financement : ${funding}${funder ? ` (${funder}${company ? `, SIRET ${company.siret}` : ""})` : ""}.`,
     ];
-    if (!c.specialConditions) c.specialConditions = terms.filter(Boolean).join(" ");
+    if (!c.specialConditions) c.specialConditions = terms.join(" ");
   }
   refreshSchedule(c, now);
 }
@@ -1736,7 +1741,8 @@ export function writeSaveContractPayment(
   const fieldErrors: Record<string, string> = {};
   const payment = checkSchedule(input, totals.totalTtc, drivingHoursOf(c.lines), today(now), fieldErrors);
   if (!payment) return invalid(fieldErrors);
-  c.payment = payment;
+  // The schedule accepted with the quote stays as it is until « Recalculer ».
+  c.payment = { ...payment, customDates: payment.customDates || (c.quoteNumber !== undefined && input.instalments !== undefined) };
   const amounts = payment.instalments.map((i) => formatCurrency(i.amount / 100)).join(" / ");
   addEvent(
     t,
@@ -2154,20 +2160,22 @@ function addInstalments(
   pay?: SeedPay,
 ): void {
   const count = payment.instalments.length;
+  const signedOn = today(now);
   for (const i of payment.instalments) {
     const installment: Installment = {
       id: `${idPrefix}-ech-${i.index}`,
       label: `${labelPrefix}échéance ${i.index}/${count}`,
       amount: i.amount / 100,
       hours: i.hours,
-      dueAt: endOfDay(i.dueDate),
+      // Accepted with an earlier quote: nothing is late before the contract exists.
+      dueAt: endOfDay(i.dueDate < signedOn ? signedOn : i.dueDate),
       status: "a_venir",
       contractReference: reference,
       ...(payment.followUp === "manuel" && { manual: true as const }),
     };
     s.installments.push(installment);
     if (i.index === 1 && payment.followUp === "prelevement_auto" && payment.method === "carte" && !pay) {
-      const invoice = recordPayment(t, s.profile.id, now, `${s.package.name} · ${installment.label}`, installment.amount, installment.hours, "carte");
+      const invoice = recordPayment(t, s.profile.id, now, `${packageNameOf(s)} · ${installment.label}`, installment.amount, installment.hours, "carte");
       Object.assign(installment, { status: "payee", paidAt: now.toISOString(), paidMethod: "carte" as const, invoiceNumber: invoice.number });
     }
   }
@@ -2188,7 +2196,7 @@ function applyAmendment(t: TenantState, c: ContractRecord, a: AmendmentRecord, v
   if (a.kind === "echeancier") {
     const replaced = new Set(a.remaining?.instalmentIds ?? []);
     s.installments = s.installments.filter((i) => !(replaced.has(i.id) && i.status !== "payee"));
-  } else {
+  } else if (s.package) {
     s.package = {
       ...s.package,
       hours: Math.round((s.package.hours + view.drivingHours) * 100) / 100,
@@ -2709,7 +2717,7 @@ function payDue(t: TenantState, s: StudentRecord, reference: string, now: Date, 
   for (const i of s.installments) {
     if (i.contractReference !== reference || i.status === "payee" || i.dueAt > now.toISOString()) continue;
     const at = new Date(Math.min(Date.parse(i.dueAt) - 6 * 3_600_000, now.getTime() - 3_600_000));
-    const { invoiceNumber } = pay(s, at, `${s.package.name} · ${i.label}`, i.amount, i.hours, method);
+    const { invoiceNumber } = pay(s, at, `${packageNameOf(s)} · ${i.label}`, i.amount, i.hours, method);
     Object.assign(i, { status: "payee", paidAt: at.toISOString(), paidMethod: method, invoiceNumber });
   }
 }

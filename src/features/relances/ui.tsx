@@ -3,7 +3,7 @@
 // Small pieces shared by the « Élèves » and « Automatisations » screens: the compact buttons, the
 // centred modal and the call of a Server Action with its error kept on screen.
 
-import { useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { Dialog, DIALOG_ACTIONS } from "@/components/ui/dialog";
 import { cn } from "@/lib/cn";
@@ -52,8 +52,11 @@ type Outcome = { ok: true } | { ok: false; error: string };
 export function useRun() {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // `pending` is one render late: a second click in the same instant would pass.
+  const busy = useRef(false);
   function run<R extends Outcome>(call: () => Promise<R>, onDone?: (result: Extract<R, { ok: true }>) => void) {
-    if (pending) return;
+    if (pending || busy.current) return;
+    busy.current = true;
     setError(null);
     start(async () => {
       try {
@@ -62,6 +65,8 @@ export function useRun() {
         else setError(result.error);
       } catch {
         setError("Le serveur n'a pas répondu. Rien n'est perdu : réessayez.");
+      } finally {
+        busy.current = false;
       }
     });
   }

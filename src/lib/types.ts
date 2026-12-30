@@ -1025,7 +1025,8 @@ export type BookingRules = {
   codeUnregisterHours: number;
 };
 
-export type BalanceState = "ok" | "low" | "exhausted" | "uncovered" | "overdrawn";
+/** `undetermined`: no package yet (it follows the starting evaluation) and no hour paid, booked or driven. */
+export type BalanceState = "ok" | "low" | "exhausted" | "uncovered" | "overdrawn" | "undetermined";
 
 /** Hours balance of the student's package. Computed by the API, never recomputed in the UI. */
 export type Balance = {
@@ -1131,7 +1132,8 @@ export type PieceVersion = {
   size: number;
   at: string;
   by: string;
-  origin: "eleve" | "bureau";
+  /** « lien »: through the secret deposit link of a request, without an account. */
+  origin: "eleve" | "lien" | "bureau";
 };
 
 export type DownloadableDocument = {
@@ -1296,20 +1298,18 @@ export type StudentInput = {
 };
 
 export type NewStudentInput = StudentInput & {
-  /** Package (formule) chosen at enrolment; the student keeps its price if the offer changes later. */
-  packageId: string;
   /** « Date d'inscription » ("YYYY-MM-DD"), today by default. */
   enrolledOn?: string;
   /** « État initial du dossier », « À compléter » by default. */
   initialState?: "a_completer" | "actif" | "inactif";
+  /** « Hébergé chez un tiers »: the same answer as in the « Situation » of the file. */
+  lodged?: boolean;
 };
 
 /** Choices offered by the enrolment and edition forms. */
 export type StudentFormOptions = {
   offices: string[];
   instructors: Instructor[];
-  /** Active packages only. */
-  packages: PackageOffer[];
   trainingProfiles: TrainingProfile[];
   gearboxes: TrainingGearbox[];
   financers: string[];
@@ -1984,6 +1984,8 @@ export type StaffEvaluation = Omit<StartingEvaluation, "steps" | "quote"> & {
    * at the signature. Null otherwise.
    */
   lockedGrid: EvaluationValidation | null;
+  /** « Compte rendu papier » copied into the file; null once a sheet is signed or locked in the application. */
+  paper: import("@/lib/paper-evaluation").PaperEvaluation | null;
   /** The caller has "eleves.gerer" and the school's grid is not locked yet. */
   canValidate: boolean;
   /** The caller has "evaluations.reinitialiser" and there is an attempt or a locked grid to cancel. */
@@ -2020,27 +2022,6 @@ export type SchoolGridForm = {
   draftVersion: number;
 };
 
-/** The catalogue formula preselected by « Préparer le devis ». */
-export type EvaluationQuoteSuggestion = {
-  formulaId: string;
-  formulaName: string;
-  /** Volume the quote is prepared for: the hours retained at validation, else the package of the result. */
-  packageHours: number;
-  /** Driving hours of the suggested formula. */
-  formulaHours: number;
-  /** The formula matches the licence, the gearbox and the hours; false: the closest one of the catalogue. */
-  exact: boolean;
-  /** Suggested title of the quote. */
-  title: string;
-  /**
-   * Catalogue formulas that fit the evaluation (same licence, training and gearbox, hours from the
-   * low end of the estimated range up): the form lists them first. In catalogue order.
-   */
-  matchingFormulaIds: string[];
-  /** Catalogue formulas at the legal minimum of their licence (« Formule B manuelle 20 h »): marked as such. */
-  legalMinimumFormulaIds: string[];
-};
-
 /** One student of /gestion/evaluations (and of the gestion home « À traiter »). */
 export type EvaluationsOverviewRow = {
   studentId: string;
@@ -2057,8 +2038,10 @@ export type EvaluationsOverviewRow = {
   packageHours: number | null;
   validatedAt: string | null;
   finalHours: number | null;
-  /** « Évaluations enregistrées »: the locked grid, signed by the student or not yet. */
+  /** « Évaluations enregistrées »: the locked grid, signed by the student or not yet, or the paper report. */
   saved: { date: string; instructor: string; hours: number; gearbox: TrainingGearbox } | null;
+  /** `saved` is a paper report: nothing is left to do in the application. */
+  paper: boolean;
   /** The school's grid is started and not locked yet (« Effacer le brouillon »). */
   hasDraft: boolean;
   /** Printable sheet, staff side: from "signee" on, else null. */
@@ -2881,26 +2864,54 @@ export type BillingClientChoice = {
   licence: QuoteLicence | null;
   /** "Élève · Forfait B — 20 h". */
   detail: string;
-  /** Students only: what the quote takes from the file. */
-  file?: { neph: string | null; guardian: { name: string; phone: string } | null; evaluation: QuoteEvaluation | null; /** The paper report joined to the file, latest version. */ evaluationCopy: { id: string; fileName: string } | null; /** Hosted by someone; null: nobody answered yet. */ lodged: boolean | null; remindersPaused: boolean; quotes: Array<{ number: string; status: QuoteStatus; title: string }> };
+  /** Students only. */
+  file?: QuoteStudentFile;
+};
+
+/** What a quote takes from the student's file. */
+export type QuoteStudentFile = {
+  neph: string | null;
+  guardian: { name: string; phone: string } | null;
+  /** Name of the first « accompagnateur », "" without one. */
+  companion: string;
+  gearbox: TrainingGearbox;
+  office: string;
+  /** As in the file: one of the school's list. */
+  financer: string;
+  /** Their usual instructor, to prefill a paper report. */
+  instructor: string;
+  /** The one that counts, read now: a sheet of the app, else the paper report. */
+  evaluation: QuoteEvaluation | null;
+  /** The whole sheet of the app; `pdf` once the student signed it. */
+  sheet: { href: string; pdf: string | null } | null;
+  /** The paper report joined to the file, latest version. */
+  evaluationCopy: { id: string; fileName: string } | null;
+  /** Hosted by someone; null: nobody answered yet. */
+  lodged: boolean | null;
+  remindersPaused: boolean;
+  quotes: Array<{ number: string; status: QuoteStatus; title: string }>;
 };
 
 /** Who pays with the client; the CPF and the third parties never sign the quote, a company does. */
-export type QuoteFunding = "sans_tiers" | "cpf" | "permis_1_euro" | "opco" | "aide_locale" | "entreprise";
+export type QuoteFunding = "sans_tiers" | "cpf" | "permis_1_euro" | "opco" | "aide_locale" | "entreprise" | /** Any other financer, under its own name (`funder`). */ "autre";
 
 /** The company that pays for the student (funding "entreprise"); its name is the `funder`. */
 export type QuoteCompany = { siret: string; address: string; /** Who signs for it. */ contact: string };
 
-/** The starting evaluation a quote relies on: the student's signed sheet, or a paper report typed in. */
+/** The starting evaluation a quote relies on: the student's sheet in the app, or a paper report copied in. */
 export type QuoteEvaluation = {
   source: "fiche" | "papier";
   /** "YYYY-MM-DD". */
   date: string;
   evaluator: string;
+  /** Paper reports only; absent on the older quotes. */
+  role?: "moniteur" | "gerant";
   support: EvaluationSupport | null;
   hours: number;
   /** The sheet is signed but the school has not validated the hours yet. */
   estimated: boolean;
+  /** The hours are for this gearbox. Sheets of the app only; absent on the older quotes. */
+  gearbox?: TrainingGearbox;
 };
 
 export type QuotePaymentPlan = {
@@ -2915,6 +2926,18 @@ export type QuoteSignerRole = "eleve" | "representant_legal" | "accompagnateur" 
 
 export type QuoteSigner = { role: QuoteSignerRole; name: string; phone: string | null; signature: QuoteSignature | null };
 
+/** « Envoyer pour signature »: where to write to a signer who has not signed, and their secret link once created. */
+export type QuoteInvitation = {
+  role: QuoteSignerRole;
+  /** The address of their file ("" when unknown), and the one to write to: the same, or corrected for the last message. */
+  fileEmail: string;
+  email: string;
+  /** Until when the link opens, or would open if it were created now. */
+  until: string;
+  /** `preparedAt`: a message was opened or copied, which does not say it left. `openedAt`: someone displayed the page. */
+  link: { path: string; createdAt: string; preparedAt: string | null; openedAt: string | null } | null;
+};
+
 /** A line of the editor, as typed. `category` "": to choose. */
 export type QuoteDraftLine = { key: string; label: string; quantity: string; unit: string; vat: string; category: QuoteLineCategory | ""; offered: boolean; added: boolean };
 
@@ -2928,6 +2951,8 @@ export type QuoteDraft = {
   phone: string;
   birthDate: string;
   licence: QuoteLicence | "";
+  /** The one of the student's file: « Permis envisagé » does not say it for an AAC nor a CS. */
+  gearbox: TrainingGearbox | "";
   neph: string;
   guardianName: string;
   guardianPhone: string;
@@ -2936,7 +2961,7 @@ export type QuoteDraft = {
   title: string;
   issuedOn: string;
   lines: QuoteDraftLine[];
-  evaluation: { source: "" | "fiche" | "papier"; date: string; evaluator: string; support: EvaluationSupport | ""; hours: string; estimated: boolean; confirmed: boolean };
+  evaluation: { source: "" | "fiche" | "papier"; date: string; evaluator: string; role: "moniteur" | "gerant" | ""; support: EvaluationSupport | ""; hours: string; estimated: boolean; gearbox: TrainingGearbox | ""; confirmed: boolean };
   split: string;
   method: ContractPaymentMethod | "";
   /** Null: the dates and amounts follow the total. */
@@ -2982,8 +3007,8 @@ export type QuoteSignature = {
   signedAt: string;
   /** Who signed (the student, a legal guardian) or recorded it (staff, for a paper signature). */
   signedBy: string;
-  /** "agence": declared by the staff from a paper copy; "tablette": drawn on the school's device. */
-  method: "agence" | "en_ligne" | "tablette";
+  /** "agence": declared by the staff from a paper copy; "tablette": drawn on the school's device; "lien": through the signer's secret link, without a check of who they are (« démo »). */
+  method: "agence" | "en_ligne" | "tablette" | "lien";
   /** Online and on the school's device only. */
   drawing?: FieldSignature;
   device?: string;
@@ -3051,12 +3076,16 @@ export type BillingDocument = {
   linkExpiresAt?: string | null;
   /** Quotes: someone can sign online now (computed by the API). */
   linkOpen?: boolean;
+  /** Staff only, a quote to sign: one per signer still awaited. */
+  invitations?: QuoteInvitation[];
   seal?: QuoteSeal;
   refusal?: { at: string; by: string; reason: string };
   /** Quotes paid with the CPF: the file accepted by the Caisse des Dépôts, as recorded by the staff. */
   cpfValidated?: { at: string; by: string };
   /** Staff only: the contract made from it, and whether the billing is open. */
   contract?: { id: string; reference: string; status: ContractStatus } | null;
+  /** Staff only, a draft that cannot go on: the starting evaluation is missing. */
+  evaluationMissing?: boolean;
   billable?: boolean;
 };
 
@@ -3149,6 +3178,8 @@ export type BillingFormOptions = {
   /** The identity printed on the documents, for the live preview of a quote. */
   issuer: BillingIssuer;
   terms: QuoteTerms;
+  /** The manager's name, "" without one: who evaluates when it is not the instructor. */
+  manager: string;
 };
 
 /** A document as its client (student, parent) reads it. */

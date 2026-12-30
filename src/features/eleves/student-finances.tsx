@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
-import { KIND_LABEL, STATUS_META, staffDocumentHref } from "@/features/administratif/devis/meta";
+import { KIND_LABEL, statusMetaOf, staffDocumentHref } from "@/features/administratif/devis/meta";
 import { quoteHref } from "@/features/evaluation/staff/meta";
 import { PAYMENT_METHOD_META } from "@/features/paiements/payment-meta";
 import { compact } from "@/features/relances/compact";
@@ -27,7 +27,7 @@ export const invoicesToSettle = (documents: BillingDocument[]) => accountOf(docu
 
 function DocumentState({ doc, now }: { doc: BillingDocument; now: string }) {
   if (doc.kind !== "facture" || doc.status === "annulee") {
-    const { label, tone } = STATUS_META[doc.status];
+    const { label, tone } = statusMetaOf(doc);
     return <Tag tone={doc.status === "annulee" ? "neutral" : tone === "brand" ? "success" : tone}>{label}</Tag>;
   }
   return (
@@ -93,7 +93,7 @@ export function StudentFinances({ file, documents, due, view, rights }: { file: 
       <section aria-labelledby="finance-titre" className={cn(CARD, "flex flex-wrap items-center justify-between gap-3 p-3.5")}>
         <div>
           <h2 id="finance-titre" className="text-lg! leading-tight font-bold text-ink">Finance</h2>
-          <p className="mt-0.5 text-sm text-ink-muted">{name} · {file.balance.packageName}</p>
+          <p className="mt-0.5 text-sm text-ink-muted">{name} · {file.balance.packageName || "formule à déterminer après l’évaluation"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/gestion/eleves/${id}/releve`} className={compact()}>Imprimer le relevé</Link>

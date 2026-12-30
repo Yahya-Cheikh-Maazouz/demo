@@ -12,7 +12,7 @@ export async function MailboxSection() {
       <Card>
         <CardHeader
           title={<span id="messagerie-titre">Messagerie</span>}
-          description="AutoZen ouvre chaque relance dans le compte Gmail de l’école. Vous l’envoyez, puis vous le confirmez."
+          description="AutoZen ouvre chaque relance dans votre messagerie. Vous l’envoyez, puis vous le confirmez."
           icon={<Mail className="size-5" aria-hidden />}
         />
         <CardBody>

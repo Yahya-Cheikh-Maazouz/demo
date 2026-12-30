@@ -45,5 +45,8 @@ function withParams(path: string, params: Record<string, string | undefined>): s
 /** Why the person is sent back to /connexion; the login page shows a matching notice. */
 export type LoginMotif = "verification-expiree" | "trop-de-codes";
 
+/** Where the link of a request for documents ends (src/app/mes-documents): the documents to send. */
+export const STUDENT_DOCUMENTS = "/eleve/documents#pieces";
+
 export const verificationPath = (suite?: string) => withParams("/connexion/verification", { suite });
 export const loginPath = (suite?: string, motif?: LoginMotif) => withParams("/connexion", { motif, suite });

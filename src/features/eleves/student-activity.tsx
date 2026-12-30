@@ -94,13 +94,13 @@ export function StudentRecap({ file }: { file: Pick<StudentFile, "stats" | "now"
       <div className="px-3.5 pt-1.5 pb-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-ink">Progression vers les {formatDuration(target)}</h3>
+            <h3 className="text-base font-bold text-ink">{target > 0 ? `Progression vers les ${formatDuration(target)}` : "Heures de conduite cumulées"}</h3>
             <p className="text-xs font-medium text-ink-muted">{a.total ? `${summary} · ${plural(a.absences, "absence")} · ${plural(a.cancelled, "annulation")}` : "La courbe commencera à la première leçon."}</p>
           </div>
-          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-brand">{formatDuration(total)} réalisées sur {formatDuration(target)}</span>
+          <span className="rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-brand">{formatDuration(total)} réalisées{target > 0 && ` sur ${formatDuration(target)}`}</span>
         </div>
         <div
-          role="img" aria-label={`Heures cumulées : ${months.map((m) => `${m.label} ${formatDuration(m.hours)}`).join(", ")}. Objectif ${formatDuration(target)}.`}
+          role="img" aria-label={`Heures cumulées : ${months.map((m) => `${m.label} ${formatDuration(m.hours)}`).join(", ")}.${target > 0 ? ` Objectif ${formatDuration(target)}.` : ""}`}
           className="mt-4 grid grid-cols-[34px_1fr] gap-x-1 text-xs text-ink-muted"
         >
           <div className="relative h-24">

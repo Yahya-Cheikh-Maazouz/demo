@@ -2,43 +2,40 @@
 
 import { refresh } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { applyBillingOperation, saveQuote, signQuoteOnSite } from "@/lib/api/gestion";
-import { evaluationGridHref } from "@/features/evaluation/staff/meta";
+import { inviteQuoteSigner, saveQuote, signQuoteOnSite } from "@/lib/api/gestion";
 import type { QuoteDraft, QuoteSignerRole } from "@/lib/types";
 import type { OperationState, SaveQuoteResult } from "./action-state";
-import { DOCUMENT_NUMBER_PATTERN, quoteSignHref, staffDocumentHref } from "./meta";
+import { DOCUMENT_NUMBER_PATTERN, quoteSendHref, quoteSignHref, staffDocumentHref } from "./meta";
 
 const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion puis réessayez.";
 
-export type QuoteIntent = "brouillon" | "evaluation" | "creer" | "signer" | "envoyer";
+export type QuoteIntent = "brouillon" | "creer" | "signer" | "envoyer";
 
 /**
  * The buttons of the quote editor. « Brouillon » stays on the page; the others open what comes
- * next: the evaluation (the quote is kept as a draft), the quote, its signature on site.
- * Creating and sending are two operations: a quote that could not be sent is still created.
+ * next: the quote, its signature on site, the window that prepares its message.
  */
 export async function saveQuoteAction(input: { number: string | null; draft: QuoteDraft; intent: QuoteIntent; requestId: string }): Promise<SaveQuoteResult> {
   let target: string;
   try {
-    const asDraft = input.intent === "brouillon" || input.intent === "evaluation";
-    const result = await saveQuote({ number: input.number, draft: input.draft, intent: asDraft ? "brouillon" : "creer", requestId: input.requestId });
+    const result = await saveQuote({ number: input.number, draft: input.draft, intent: input.intent === "brouillon" ? "brouillon" : "creer", requestId: input.requestId });
     if (!result.ok) return { ok: false, message: result.error, field: Object.keys(result.fieldErrors ?? {})[0] };
-    const { number, client } = result.data.document;
+    const { number } = result.data.document;
     if (input.intent === "brouillon") return { ok: true, number };
-    if (input.intent === "evaluation") {
-      if (client.kind !== "eleve") return { ok: false, message: "Choisissez d'abord un élève inscrit : l'évaluation est rangée dans son dossier." };
-      target = `${evaluationGridHref(client.refId!)}?devis=${number}`;
-    } else if (input.intent === "signer") {
-      target = quoteSignHref(number);
-    } else {
-      const sent = input.intent === "envoyer" ? await applyBillingOperation(number, { op: "envoyer" }) : null;
-      target = `${staffDocumentHref(number)}?cree=1${sent ? `&envoi=${sent.ok ? "1" : "0"}` : ""}`;
-    }
+    target = input.intent === "signer" ? quoteSignHref(number) : input.intent === "envoyer" ? quoteSendHref(number) : `${staffDocumentHref(number)}?cree=1`;
   } catch (error) {
     unstable_rethrow(error);
     return { ok: false, message: NETWORK_ERROR };
   }
   redirect(target);
+}
+
+/** The window « Envoyer pour signature »: records the link displayed. Nothing is sent from here. */
+export async function inviteSignerAction(number: string, input: Parameters<typeof inviteQuoteSigner>[1]) {
+  if (!DOCUMENT_NUMBER_PATTERN.test(number)) return { ok: false as const, code: "introuvable", error: "Devis introuvable. Rechargez la page." };
+  const result = await inviteQuoteSigner(number, { role: input.role, version: Number(input.version), token: String(input.token), how: input.how, email: String(input.email) });
+  refresh();
+  return result;
 }
 
 /** « Signer sur place »: one signer at a time; the last signature seals the quote and opens it. */

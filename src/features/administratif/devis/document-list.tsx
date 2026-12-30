@@ -11,7 +11,7 @@ import { dayKey, formatCurrency, formatDateShort } from "@/lib/format";
 import type { BillingList, BillingListQuery, BillingPeriodUnit, BillingSummary, QuoteStatus } from "@/lib/types";
 import { DocumentActions } from "./document-actions";
 import { ListFilters } from "./list-filters";
-import { actionTarget, exportFileName, KIND_LABEL, LIST_PATH, listHref, listSearch, newQuoteHref, periodLabel, shiftPeriod, STATUS_META, staffDocumentHref, UNIT_LABEL } from "./meta";
+import { actionTarget, exportFileName, KIND_LABEL, LIST_PATH, listHref, listSearch, newQuoteHref, periodLabel, shiftPeriod, statusMetaOf, staffDocumentHref, UNIT_LABEL } from "./meta";
 
 const UNITS: BillingPeriodUnit[] = ["jour", "mois", "annee"];
 const PREVIOUS: Record<BillingPeriodUnit, string> = { jour: "Jour précédent", mois: "Mois précédent", annee: "Année précédente" };
@@ -246,7 +246,7 @@ export function DocumentList({ list, readOnly = false }: { list: BillingList; re
       ) : (
         <ul className="grid gap-1.5 p-2 xl:grid-cols-2" aria-label="Documents de la période, du plus récent au plus ancien">
           {documents.map((doc) => {
-            const status = STATUS_META[doc.status];
+            const status = statusMetaOf(doc);
             const cancelled = doc.status === "annulee";
             return (
               <li

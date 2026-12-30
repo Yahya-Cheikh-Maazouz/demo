@@ -79,7 +79,8 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
         ? preview(saved.split)
         : [],
   );
-  const [edited, setEdited] = useState(false);
+  // Dates typed by hand, or accepted with the quote, are sent back as they are: only « Recalculer » replaces them.
+  const [edited, setEdited] = useState(saved.customDates);
 
   if (!contract.formula || total <= 0) {
     return (
@@ -213,7 +214,11 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
 
       <SubSection
         title="Calendrier des échéances"
-        description="1re échéance à la signature, puis tous les 30 jours. Dates provisoires : elles suivent le jour de la signature tant que vous ne les modifiez pas."
+        description={
+          edited
+            ? "Dates fixées, acceptées avec le devis ou modifiées ici : elles ne suivent pas le jour de la signature, sauf si vous recalculez."
+            : "1re échéance à la signature, puis tous les 30 jours. Dates provisoires : elles suivent le jour de la signature tant que vous ne les modifiez pas."
+        }
         aside={
           editable && split ? (
             <SubmitButton
@@ -239,7 +244,7 @@ export function PaymentStep({ contract, editable, today, previousHref }: Payment
               {rows.map((row, i) => {
                 const dateError = errors[`payment.instalments.${i}.dueDate`];
                 const amountError = errors[`payment.instalments.${i}.amount`];
-                const when = offsetLabel(row.offsetDays) ?? "Date modifiée";
+                const when = offsetLabel(row.offsetDays) ?? "Date fixée";
                 return (
                   <li key={i} className="grid grid-cols-2 items-start gap-3 rounded-2xl border border-line bg-subtle/40 p-3 @2xl:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)_7rem] @2xl:items-end">
                     <p className="col-span-2 @2xl:col-span-1 @2xl:self-center">

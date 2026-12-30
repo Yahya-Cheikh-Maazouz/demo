@@ -64,7 +64,7 @@ const normalize = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-const stateOf = (row: Row): keyof typeof REGISTER_STATES => (row.status !== "validee" ? row.status : row.tracking.sentAt ? "envoyee" : "a_envoyer");
+const stateOf = (row: Row): keyof typeof REGISTER_STATES => (row.paper ? "papier" : row.status !== "validee" ? row.status : row.tracking.sentAt ? "envoyee" : "a_envoyer");
 
 /** The student (first and last name in either order) or the instructor of the grid, accents ignored. */
 function matches(row: Row, query: RegisterQuery): boolean {
@@ -96,7 +96,7 @@ export async function EvaluationsOverviewContent({ searchParams }: { searchParam
   // « Valider » only for those who may validate (the API checks it again); the others open the file.
   const canValidate = can(user, "eleves.gerer");
   const groups: Record<PendingStatus, Row[]> = { a_realiser: [], terminee: [], signee: [] };
-  for (const row of found) if (row.status !== "validee") groups[row.status].push(row);
+  for (const row of found) if (row.status !== "validee" && !row.paper) groups[row.status].push(row);
   const saved = found.filter((row) => row.saved).sort((a, b) => b.saved!.date.localeCompare(a.saved!.date));
   const toStart = overview.rows
     .filter((row) => !row.saved)
@@ -117,7 +117,7 @@ export async function EvaluationsOverviewContent({ searchParams }: { searchParam
       panel: <StatusPanel status={status} rows={rows} filtered={filtered} canQuote={canQuote} canValidate={canValidate} />,
     };
   });
-  const waiting = overview.rows.filter((row) => row.status !== "validee").length;
+  const waiting = overview.rows.filter((row) => row.status !== "validee" && !row.paper).length;
   // Open on the sheets to validate, not on the names still to start.
   const opening = (["signee", "terminee"] as const).find((status) => groups[status].length > 0);
 
@@ -258,7 +258,7 @@ function SavedRow({ row, saved, canQuote, canValidate }: { row: Row; saved: NonN
   const name = `${row.firstName} ${row.lastName}`;
   const { sentAt, viewedAt, downloadedAt, invitedAt } = row.tracking;
   // Locked before the student's signature: no signed sheet yet, the grid itself is opened.
-  const href = row.sheetHref ?? (canValidate ? evaluationGridHref(row.studentId) : studentEvaluationHref(row.studentId));
+  const href = row.paper ? `/gestion/eleves/${encodeURIComponent(row.studentId)}?onglet=dossier` : row.sheetHref ?? (canValidate ? evaluationGridHref(row.studentId) : studentEvaluationHref(row.studentId));
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
       <div className="min-w-0 flex-1 basis-64">
@@ -269,7 +269,7 @@ function SavedRow({ row, saved, canQuote, canValidate }: { row: Row; saved: NonN
           {formatDate(saved.date)} · {saved.instructor}
         </p>
         <p className="text-xs text-ink-muted">
-          {row.status !== "validee" ? (
+          {row.paper ? "Compte rendu papier reporté dans le dossier" : row.status !== "validee" ? (
             <span className="font-semibold text-warning">{row.status === "a_realiser" ? "Questionnaire et signature de l'élève attendus" : "Signature de l'élève attendue"}</span>
           ) : sentAt ? (
             <>
@@ -290,7 +290,7 @@ function SavedRow({ row, saved, canQuote, canValidate }: { row: Row; saved: NonN
         </ButtonLink>
         {canQuote && row.quoteToPrepare && <QuoteLink studentId={row.studentId} name={name} />}
         {canValidate && row.status === "validee" && <SendEvaluationButton studentId={row.studentId} kind="fiche" again={sentAt !== null} name={name} />}
-        {canValidate && row.status === "a_realiser" && <SendEvaluationButton studentId={row.studentId} kind="questionnaire" again={invitedAt !== null} name={name} />}
+        {canValidate && row.status === "a_realiser" && !row.paper && <SendEvaluationButton studentId={row.studentId} kind="questionnaire" again={invitedAt !== null} name={name} />}
       </div>
     </li>
   );

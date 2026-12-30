@@ -64,13 +64,13 @@ export function journeySteps({ file, training: { track, exams }, record, evaluat
   const first = (motif: Lesson["type"], done: boolean) => lessons.find((l) => motifsOf(l).includes(motif) && (done ? attended(l) : l.start >= file.now))?.start ?? null;
   const firstCode = [first("code", true), ...(theory?.entries.filter((e) => e.attendance === "present").map((e) => e.start) ?? []), track.codeObtainedAt].filter((d) => d !== null).sort()[0] ?? null;
   const mock = [first("examen_blanc", true), ...(record?.mockExams.map((e) => e.date) ?? [])].filter((d) => d !== null).sort()[0] ?? null;
-  const evaluated = evaluation?.status === "validee" ? (evaluation.validation?.validatedAt ?? null) : null;
+  const evaluated = evaluation?.status === "validee" ? (evaluation.validation?.validatedAt ?? null) : (evaluation?.paper?.date ?? null);
   const drive = first("conduite", true);
   const meeting = first("rdv_pedagogique", true);
   const passed = exams.find((e) => e.result === "admis")?.date ?? null;
   const steps: Step[] = [
     { id: null, label: "Inscription", date: file.profile.enrolledAt, done: true },
-    { id: "evaluation_initiale", label: "Évaluation initiale", date: evaluated, done: evaluation?.status === "validee", planned: first("evaluation", false) },
+    { id: "evaluation_initiale", label: "Évaluation initiale", date: evaluated, done: evaluation?.status === "validee" || Boolean(evaluation?.paper), planned: first("evaluation", false) },
     { id: "code", label: "Entrée en code", date: firstCode, done: firstCode !== null, planned: theory?.entries.filter((e) => e.start > file.now).map((e) => e.start).sort()[0] },
     { id: "conduite", label: "Entrée en conduite", date: drive, done: drive !== null, planned: first("conduite", false) },
     { id: "rdv_pedagogique", label: "Rendez-vous pédagogique", date: meeting, done: meeting !== null, doneLabel: "Validé", planned: first("rdv_pedagogique", false) },
@@ -101,7 +101,8 @@ function Milestones({ steps, data, canEdit }: { steps: Step[]; data: LivretData;
           <div className="h-1 rounded-full bg-line"><div className="h-full rounded-full bg-brand" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
         </div>
       </div>
-      <ol>
+      {/* On a computer the date buttons are as tall as the date chips next to them. */}
+      <ol className="[--button-gap:0.25rem] [--button-padding-x:0.375rem] [--button-radius:0.375rem] lg:[--button-height:1.5rem]">
         {steps.map((step, i) => {
           const target = step.id ? (track.plannedStepDates[step.id] ?? null) : null;
           const booked = !step.done && (step.planned ?? null);
@@ -203,10 +204,10 @@ function EvaluationRow({ done, title, subtitle, when, detail, state }: { done: b
 }
 
 function Evaluations({ data, evaluation, canQuote }: { data: LivretData; evaluation: StaffEvaluation; canQuote: boolean }) {
-  const { result, validation, tracking, status } = evaluation;
+  const { result, validation, tracking, status, paper } = evaluation;
   const { file } = data;
   const meeting = [...file.history].find((l) => motifsOf(l).includes("evaluation") && attended(l));
-  const hours = validation?.finalHours ?? null;
+  const hours = validation?.finalHours ?? paper?.hours ?? null;
   const gap = hours !== null ? hours - file.balance.packageHours : 0;
   return (
     <section aria-labelledby="evaluations-titre" className={cn(CARD, "overflow-hidden")}>
@@ -227,17 +228,17 @@ function Evaluations({ data, evaluation, canQuote }: { data: LivretData; evaluat
       </HashDetails>
       <HashDetails className="border-t border-line" summaryClassName={ROW} summary={
         <EvaluationRow
-          done={status === "validee"} title="Évaluation de départ" subtitle={validation?.validatedBy ?? evaluation.lockedGrid?.validatedBy ?? "Moniteur à désigner"}
-          when={validation ? formatDateShort(meeting?.start ?? validation.validatedAt) : "En attente"}
+          done={status === "validee" || paper !== null} title="Évaluation de départ" subtitle={paper ? `Compte rendu papier · ${paper.evaluator}` : validation?.validatedBy ?? evaluation.lockedGrid?.validatedBy ?? "Moniteur à désigner"}
+          when={paper ? formatDateShort(paper.date) : validation ? formatDateShort(meeting?.start ?? validation.validatedAt) : "En attente"}
           detail={validation ? `${formatTime(meeting?.start ?? validation.validatedAt)}${meeting ? ` · ${formatDuration(meeting.durationHours)}` : ""}` : undefined}
-          state={status === "validee" && hours !== null ? `Validée · ${formatDuration(hours)}` : status === "signee" ? "À valider" : status === "terminee" ? "À signer" : "À réaliser"}
+          state={paper ? `Reportée · ${formatDuration(paper.hours)}` : status === "validee" && hours !== null ? `Validée · ${formatDuration(hours)}` : status === "signee" ? "À valider" : status === "terminee" ? "À signer" : "À réaliser"}
         />
       }>
         <div className="border-t border-line bg-subtle/50 p-3"><StudentEvaluationCard studentId={file.profile.id} evaluation={evaluation} /></div>
       </HashDetails>
       {gap > 0 && (
         <p className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-warning-soft/60 px-5 py-2 text-[13px] text-ink max-sm:px-3">
-          <span><strong>{formatDuration(hours!)} estimées</strong> pour {formatDuration(file.balance.packageHours)} souscrites : {formatDuration(gap)} à proposer à l’élève.</span>
+          <span><strong>{formatDuration(hours!)} estimées</strong>{file.balance.packageHours > 0 ? <> pour {formatDuration(file.balance.packageHours)} souscrites : {formatDuration(gap)} à proposer à l’élève.</> : " : formule à proposer à l’élève."}</span>
           {canQuote && <Link href={quoteHref(file.profile.id)} className={compact()}>Préparer un devis</Link>}
         </p>
       )}
@@ -256,7 +257,7 @@ export function StudentLivretOverview({ data, blockers, rights }: { data: Livret
         </div>
         {rights.plan && <Link href={`/gestion/planning?vue=semaine&nouveau=1&eleve=${encodeURIComponent(profile.id)}`} className={compact("green", "min-h-(--button-height)")}><Plus className="size-4" aria-hidden />Ajouter un rendez-vous</Link>}
       </div>
-      <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-1 gap-3 @md:grid-cols-2 @[50rem]:grid-cols-4">
         {REMC_CODES.map((code) => (
           <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
             <span className="min-w-0">
@@ -267,7 +268,7 @@ export function StudentLivretOverview({ data, blockers, rights }: { data: Livret
           </li>
         ))}
       </ul>
-      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+      <div className="grid items-start gap-3.5 @[50rem]:grid-cols-2">
         <Milestones steps={journeySteps(data)} data={data} canEdit={rights.edit} />
         <Exams data={data} rights={rights} blockers={blockers} />
       </div>

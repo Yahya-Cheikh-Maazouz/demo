@@ -286,7 +286,11 @@ export type ReminderRecipient = {
   address: string | null;
   /** Why this person cannot be reached on this channel. */
   problem: string | null;
+  /** A reserved test address (example.invalid…): the message can be prepared, nobody will read it. */
+  test?: true;
 };
+/** Who the message really goes to. */
+export const addressesOf = (recipients: ReminderRecipient[]) => recipients.flatMap((r) => (r.problem || !r.address ? [] : [r.address]));
 
 /** « Préparé » and « Ouvert » never prove a transmission; only "transmis" and "partiel" count as a contact. */
 export type ReminderDelivery = "a_transmettre" | "ouvert" | "transmis" | "partiel" | "echec";
@@ -298,6 +302,10 @@ export const DELIVERY_LABELS: Record<ReminderDelivery, string> = {
   echec: "Échec",
 };
 
+/** « J+3 » by default, « J+2 » on request. */
+export const reminderDelays = [3, 2] as const;
+export type ReminderDelay = (typeof reminderDelays)[number];
+
 /** The documents a message asked for. Kept in the journal only: every counter is read from there. */
 export type PieceRequest = {
   pieces: string[];
@@ -305,10 +313,14 @@ export type PieceRequest = {
   channel: string;
   /** The message outside the application: opened and waiting for an answer, sent, or not. */
   external: "a_confirmer" | "transmis" | "non_transmis";
-  /** Also put in the student's space, which is enough for the request to count. */
+  /** Also put in the student's space, once the sending is confirmed. */
   published: boolean;
-  /** « Me rappeler de relancer à J+3 si incomplet »: a task of the office, never a message. */
+  /** « Me rappeler de relancer à J+3 si incomplet »: a task of the office, never a message. Set by the confirmation. */
   remindAt: string | null;
+  /** « J+2 » or « J+3 », as chosen; absent: no reminder asked for (or a request older than the choice). */
+  remindIn?: ReminderDelay;
+  /** Secret link given with the request: these documents only, without an account. */
+  deposit?: { token: string; expiresAt: string; revokedAt: string | null };
   /** Older than this follow-up: counts once, its date and channel are not claimed. */
   legacy?: true;
 };
@@ -338,6 +350,9 @@ export type JournalEntry = {
 export function isEffectiveContact(entry: JournalEntry): boolean {
   return entry.delivery === "transmis" || entry.delivery === "partiel";
 }
+
+/** Written by « Réclamer ». The reminders of « Automatisations » also carry a request, but keep their own wording. */
+export const isPieceRequest = (entry: Pick<JournalEntry, "id">) => entry.id.startsWith("demande-");
 
 // ---------------------------------------------------------------------------
 // Views (src/lib/api/relances.ts → « Automatisations », student list, student file)
@@ -407,6 +422,8 @@ export type ReminderPreparation = {
   lastContact: { date: string; channel: string } | null;
   /** Why it cannot leave right now (hours, 7-day gap), or null. */
   wait: string | null;
+  /** The documents it asks for, by id: they show in a table, as in a request from « Dossier ». */
+  pieces: string[];
 };
 
 export type ManualReminderDraft = { studentId: string; name: string; recipients: ReminderRecipient[]; problem: string | null; body: string; reasons: ReminderReason[] };

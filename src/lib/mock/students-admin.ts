@@ -65,7 +65,7 @@ function upgradePlanOf(t: TenantState) {
 }
 
 /**
- * Offices, instructors, active packages, training profiles, gearboxes and financers of the school, plus the active
+ * Offices, instructors, training profiles, gearboxes and financers of the school, plus the active
  * students quota (see readQuotas in store.ts).
  */
 export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFormOptions {
@@ -73,7 +73,6 @@ export function readStudentFormOptions(tenantSlug: string, now: Date): StudentFo
   return {
     offices: [...t.settings.offices],
     instructors: [...t.staff.instructors],
-    packages: t.settings.pricing.packages.filter((p) => p.active),
     trainingProfiles: [...TRAINING_PROFILES],
     gearboxes: [...GEARBOXES],
     financers: [...FINANCERS],
@@ -408,7 +407,7 @@ const CHANGE_GROUPS: Array<{ label: string; fields: Array<keyof StudentInput & k
  * - quota: at 100 % of the plan's active students → code "quota_atteint", error proposing the plan above;
  * - fields (code "invalide", one message per field in `fieldErrors`, dotted for nested fields):
  *   names, birth date (past, "YYYY-MM-DD"), e-mail, French phone (10 digits, or +33), optional
- *   12-digit NEPH, 5-digit postal code, known office / financer / instructor / active package,
+ *   12-digit NEPH, 5-digit postal code, known office / financer / instructor,
  *   training profile (B; AAC from 15; CS from 18) and gearbox (manuelle, automatique), legal guardian (name, phone, e-mail) required for a minor, availabilities "HH:MM" with from < to;
  * - duplicates (code "doublon"): same e-mail or NEPH as another student of the school,
  *   `fieldErrors.email` / `fieldErrors.neph` names that student.
@@ -439,9 +438,7 @@ export function writeCreateStudent(
 
   // Nothing was filed with the ANTS yet, unless told otherwise.
   const checked = validateStudent(t, { ...input, nephStatus: input.nephStatus ?? "a_demander" }, now);
-  const offer = t.settings.pricing.packages.find((p) => p.id === input.packageId && p.active);
   const fieldErrors: FieldErrors = checked.ok ? {} : checked.fieldErrors;
-  if (!offer) fieldErrors.packageId = "Choisissez une formule proposée actuellement.";
   // Asked for a new file only: the files enrolled before can still be edited without them.
   if (!text(input.birthPlace).trim()) fieldErrors.birthPlace = "Indiquez le lieu de naissance.";
   if (!input.contactConsent) fieldErrors.contactConsent = "Le consentement est nécessaire pour contacter l'élève.";
@@ -452,20 +449,20 @@ export function writeCreateStudent(
   if (!enrolledOn) fieldErrors.enrolledOn = "Date invalide. Saisissez-la au format JJ/MM/AAAA.";
   else if (enrolledOn > today) fieldErrors.enrolledOn = "La date d'inscription ne peut pas être dans le futur.";
   else if (Number(enrolledOn.slice(0, 4)) < Number(today.slice(0, 4)) - 10) fieldErrors.enrolledOn = "Vérifiez l'année.";
-  if (!checked.ok || !offer || !enrolledOn || Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
+  if (!checked.ok || !enrolledOn || Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
 
   const duplicates = duplicateErrors(t, checked.value);
   if (Object.keys(duplicates).length > 0) return duplicate(duplicates);
 
   // First: a photo the disk refuses must not leave a student behind.
   const stored = photo && "bytes" in photo ? storePhoto(photo.bytes, photo.contentType) : undefined;
-  const record = insertStudent(t, { ...checked.value, packageId: offer.id, enrolledOn }, now);
+  const record = insertStudent(t, { ...checked.value, enrolledOn, lodged: input.lodged === true }, now);
   record.photo = stored;
   if (input.initialState === "inactif") record.inactive = { by: fullName(actor), at: now.toISOString() };
   if (input.initialState === "actif") record.markedActive = true;
   if (checked.value.companion) setCompanion(record, checked.value.companion);
   welcomeGuardianAsAccompagnateur(record);
-  logAudit(t, fullName(actor), "eleves", `Inscription de ${fullName(record.profile)} (${offer.name})`, now);
+  logAudit(t, fullName(actor), "eleves", `Inscription de ${fullName(record.profile)} (Permis ${record.profile.licence})`, now);
   return { ok: true, data: { studentId: record.profile.id } };
 }
 

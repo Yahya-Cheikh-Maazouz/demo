@@ -3,6 +3,7 @@
 import {
   BadgeCheck,
   Ban,
+  CalendarPlus,
   CircleCheck,
   CircleX,
   Copy,
@@ -35,12 +36,13 @@ import { formatCurrency } from "@/lib/format";
 import type { PaymentMethod } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { documentOperationAction } from "./actions";
-import { enrolFromQuoteHref, newQuoteHref, quoteSignHref, staffDocumentHref, type ActionTarget } from "./meta";
+import { enrolFromQuoteHref, newQuoteHref, quoteSendHref, quoteSignHref, staffDocumentHref, type ActionTarget } from "./meta";
 
 type Item =
   /** `primary`: the next step of the document. */
   | { kind: "op"; op: string; label: string; icon: LucideIcon; tone?: "danger"; primary?: true }
-  | { kind: "link"; href: string; label: string; icon: LucideIcon; primary?: true }
+  /** `file`: downloaded, not a page. */
+  | { kind: "link"; href: string; label: string; icon: LucideIcon; primary?: true; file?: true }
   | { kind: "dialog"; dialog: "payer" | ConfirmKind; label: string; icon: LucideIcon; tone?: "danger"; primary?: true };
 
 /**
@@ -49,7 +51,10 @@ type Item =
  */
 function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item[] {
   const items: Item[] = [];
-  if (withOpen) items.push({ kind: "link", href: `${staffDocumentHref(doc.number)}?imprimer=1`, label: "Télécharger", icon: Download });
+  if (withOpen && doc.kind === "devis") {
+    // A draft without its evaluation has no document to print yet.
+    if (!doc.evaluationMissing) items.push({ kind: "link", href: `${staffDocumentHref(doc.number)}/pdf`, label: "Télécharger", icon: Download, file: true });
+  } else if (withOpen) items.push({ kind: "link", href: `${staffDocumentHref(doc.number)}?imprimer=1`, label: "Télécharger", icon: Download });
   if (withOpen) items.push({ kind: "link", href: staffDocumentHref(doc.number), label: "Ouvrir", icon: FileText });
   if (doc.origin === "paiement") return items;
   if (readOnly) {
@@ -58,7 +63,6 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
     return items;
   }
 
-  const send = (label: string): Item => ({ kind: "op", op: "envoyer", label, icon: Send });
   if (doc.kind === "devis") {
     const duplicate: Item = { kind: "op", op: "dupliquer", label: "Dupliquer", icon: Copy };
     // Once sent or partly signed, taking it back cancels the link and the signatures: asked first.
@@ -68,15 +72,15 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
     if (doc.status === "brouillon") items.push({ kind: "link", href: newQuoteHref({ devis: doc.number }), label: "Reprendre le brouillon", icon: PenLine, primary: true });
     if (doc.status === "a_signer") {
       items.push({ kind: "link", href: quoteSignHref(doc.number), label: "Signer sur place", icon: Signature, primary: true });
-      if (doc.hasSpace) items.push(send(doc.linkOpen ? "Prolonger le lien de signature" : doc.sentAt ? "Rouvrir le lien de signature" : "Envoyer pour signature"));
-      if (doc.linkOpen) items.push({ kind: "op", op: "revoquer", label: "Révoquer le lien", icon: Unlink });
+      items.push({ kind: "link", href: quoteSendHref(doc.number), label: "Envoyer pour signature", icon: Send });
+      if (doc.linkOpen) items.push({ kind: "op", op: "envoyer", label: "Prolonger le lien", icon: CalendarPlus }, { kind: "op", op: "revoquer", label: "Révoquer le lien", icon: Unlink });
     }
     if (doc.status === "signe") {
       items.push(
         doc.contract
           ? { kind: "link", href: contractHref(doc.contract.id, "eleve"), label: `Ouvrir le contrat ${doc.contract.reference}`, icon: FileSignature, primary: true }
-          : doc.hasSpace
-            ? { kind: "op", op: "contrat", label: "Préparer le contrat", icon: FileSignature, primary: true }
+          : doc.enrolled
+            ? { kind: "op", op: "contrat", label: "Valider et préparer le contrat", icon: FileSignature, primary: true }
             : { kind: "link", href: enrolFromQuoteHref(doc.number), label: "Inscrire puis préparer le contrat", icon: UserPlus, primary: true },
       );
       if (doc.sealed) items.push({ kind: "op", op: "verifier", label: "Vérifier le scellé", icon: ShieldCheck });
@@ -92,7 +96,7 @@ function itemsFor(doc: ActionTarget, withOpen: boolean, readOnly: boolean): Item
     if (doc.billable && !doc.invoiceNumber) items.push({ kind: "op", op: "facturer", label: "Transformer en facture", icon: ReceiptText });
     if (doc.invoiceNumber) items.push({ kind: "link", href: staffDocumentHref(doc.invoiceNumber), label: `Voir la facture ${doc.invoiceNumber}`, icon: ReceiptText });
   } else if (doc.kind === "facture") {
-    if (doc.status !== "annulee" && doc.hasSpace) items.push(send(doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève"));
+    if (doc.status !== "annulee" && doc.enrolled) items.push({ kind: "op", op: "envoyer", label: doc.sentAt ? "Renvoyer à l'élève" : "Envoyer à l'élève", icon: Send });
     if (doc.status === "a_payer") items.push({ kind: "dialog", dialog: "payer", label: "Enregistrer un règlement…", icon: HandCoins });
     if (doc.status !== "annulee") items.push({ kind: "dialog", dialog: "annuler", label: "Annuler la facture…", icon: Ban, tone: "danger" });
     if (doc.creditNoteNumber) items.push({ kind: "link", href: staffDocumentHref(doc.creditNoteNumber), label: `Voir l'avoir ${doc.creditNoteNumber}`, icon: FileText });
@@ -176,6 +180,14 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
       item.kind !== "link" && item.tone === "danger" ? "text-danger hover:bg-danger-soft" : "text-ink hover:bg-subtle",
     );
     const Icon = item.icon;
+    if (item.kind === "link" && item.file) {
+      return (
+        <a href={item.href} download className={base} onClick={close}>
+          <Icon className="size-4 shrink-0 text-ink-subtle" aria-hidden />
+          {item.label}
+        </a>
+      );
+    }
     if (item.kind === "link") {
       return (
         <Link href={item.href} className={base} onClick={close}>
@@ -220,13 +232,12 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
   );
 
   if (variant === "bar") {
-    const actions = items.filter((i) => i.kind !== "link" || !i.href.includes("imprimer"));
-    if (actions.length === 0) return dialogs;
+    if (items.length === 0) return dialogs;
     return (
       <>
         <form action={formAction} className="flex flex-wrap gap-2">
           <input type="hidden" name="number" value={doc.number} />
-          {actions.map((item) => {
+          {items.map((item) => {
             const Icon = item.icon;
             const key = item.kind === "op" ? item.op : item.kind === "dialog" ? item.dialog : item.href;
             const variantOf = item.kind !== "link" && item.tone === "danger" ? "danger-ghost" : item.primary ? "primary" : "secondary";
@@ -291,7 +302,7 @@ export function DocumentActions({ doc, variant, readOnly = false }: DocumentActi
         <form action={formAction} className="order-last col-span-full basis-full">
           <input type="hidden" name="number" value={doc.number} />
           <SubmitButton name="op" value="contrat" variant="secondary" icon={<FileSignature className="size-4" aria-hidden />}>
-            Préparer le contrat
+            Valider et préparer le contrat
           </SubmitButton>
         </form>
       )}

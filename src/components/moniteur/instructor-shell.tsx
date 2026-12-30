@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { LogOut } from "lucide-react";
+import { PageMargin } from "@/components/page-margin";
 import { SidebarFrame, type SidebarBreakpoint } from "@/components/sidebar-frame";
 import { SubscriptionBanner } from "@/components/subscription-banner";
 import { TenantBrand, TenantBrandSkeleton } from "@/components/tenant-brand";
@@ -121,6 +122,9 @@ export function InstructorShell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
 
+      <Suspense fallback={null}>
+        <PageMargin />
+      </Suspense>
       <SidebarFrame
         iconRail
         breakpoint={SIDEBAR_FROM_XL_OR_BUREAU}

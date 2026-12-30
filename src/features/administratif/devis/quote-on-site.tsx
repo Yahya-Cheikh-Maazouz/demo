@@ -12,7 +12,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { SignatureFields, useSignatureDraft } from "@/features/contrats/signature/signature-fields";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
-import { QUOTE_ON_SITE_ACKNOWLEDGEMENT, QUOTE_SIGNER_LABELS } from "@/lib/quote-rules";
+import { QUOTE_ACKNOWLEDGEMENT, QUOTE_SIGNER_LABELS } from "@/lib/quote-rules";
 import type { QuoteSigner, QuoteSignerRole } from "@/lib/types";
 import { INITIAL_OPERATION_STATE, type OperationState } from "./action-state";
 import { ConfirmDialog } from "./document-actions";
@@ -83,14 +83,14 @@ function SignerForm({ signer, number, version, state, formAction }: { signer: Qu
         draft={draft}
         label={`Signature de ${signer.name}`}
         labelAs="h3"
-        acknowledgement={QUOTE_ON_SITE_ACKNOWLEDGEMENT}
+        acknowledgement={QUOTE_ACKNOWLEDGEMENT}
         errors={{ signature: state.code === "signature_invalide" ? state.message : undefined, acknowledged: state.code === "acquittement" ? state.message : undefined }}
       />
       <SubmitButton fullWidth disabled={!draft.ready} aria-describedby="signature-aide" icon={<PenLine className="size-4" aria-hidden />} pendingLabel="Signature…">
         Signer le devis
       </SubmitButton>
       <p id="signature-aide" className="text-sm text-ink-muted">
-        {draft.ready ? "La date et l'heure sont données par le serveur." : "Le tracé et « Bon pour accord » sont tous les deux nécessaires."}
+        {draft.ready ? "La date et l'heure sont données par le serveur." : "Le tracé et « Lu et approuvé, bon pour accord » sont tous les deux nécessaires."}
       </p>
     </form>
   );

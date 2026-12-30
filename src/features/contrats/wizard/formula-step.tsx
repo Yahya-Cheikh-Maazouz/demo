@@ -19,6 +19,7 @@ import { centsToInput, formatVatRate, parseEuros, parseQuantity, quantityToInput
 import { contractLines, discountLine, drivingHoursOf, LINE_UNIT_LABELS, LINE_UNITS, UNIT_PRICE_KINDS } from "@/lib/contract-rules";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatHours, formatTime } from "@/lib/format";
+import { drivingDetail } from "@/lib/quote-rules";
 import { staffDocumentHref } from "@/features/administratif/devis/meta";
 import type { ContractDetail, ContractFormula, ContractFormulaChoice, ContractQuote, LineUnit, TrainingContract, UnitPriceKind } from "@/lib/types";
 import { INITIAL_CONTRACT_STATE } from "../action-state";
@@ -59,7 +60,7 @@ export function FormulaStep({ contract, choices, defaults, editable, manager, pr
         contract.evaluation && (
           <p className="flex items-start gap-2 rounded-xl border border-success/30 bg-success-soft px-3.5 py-2.5 text-[13px] font-semibold text-success">
             <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Volume aligné : {formatHours(contract.formula.drivingHours)} incluses au contrat pour {formatHours(contract.evaluation.hours)} évaluées.
+            Volume aligné : {drivingDetail(contract.formula.lines)} au contrat pour {formatHours(contract.evaluation.hours)} évaluées.
           </p>
         )
       )}
@@ -717,6 +718,7 @@ function LinesForm({
               <div className="space-y-1">
                 <p className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">Heures de conduite du contrat</p>
                 <p className="text-3xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">{formatHours(driving)}</p>
+                {drivingDetail(typed) !== formatHours(driving) && <p className="text-[13px] font-semibold text-ink-muted">{drivingDetail(typed)}</p>}
                 {evaluated !== null && (
                   <p className={cn("flex items-center gap-1.5 text-sm font-semibold", driving < evaluated ? "text-warning" : "text-success")}>
                     {driving < evaluated ? <TriangleAlert className="size-4" aria-hidden /> : <CircleCheck className="size-4" aria-hidden />}

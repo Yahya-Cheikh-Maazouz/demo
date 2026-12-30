@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleSlash, TriangleAlert, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleDashed, CircleSlash, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/components/ui/tone";
 import { formatHours } from "@/lib/format";
 import type { Balance, BalanceState } from "@/lib/types";
@@ -43,5 +43,11 @@ export const BALANCE_STATE_META: Record<BalanceState, BalanceStateMeta> = {
     tone: "danger",
     icon: CircleAlert,
     message: (b) => `${formatHours(b.toCoverHours)} ont été consommées sans paiement correspondant.`,
+  },
+  undetermined: {
+    label: "À déterminer après l’évaluation",
+    tone: "neutral",
+    icon: CircleDashed,
+    message: () => "La formule, le volume d’heures et le prix se choisissent après l’évaluation de départ.",
   },
 };

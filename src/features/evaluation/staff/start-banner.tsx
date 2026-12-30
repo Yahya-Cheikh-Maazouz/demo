@@ -12,7 +12,7 @@ export async function StartEvaluationBanner() {
   const user = await getStaffUser();
   if (!can(user, "eleves.voir") || !can(user, "eleves.gerer")) return null;
   return (
-    <section aria-labelledby="bandeau-evaluation" className="flex flex-col gap-3 rounded-2xl border border-line az-menthe p-4 lg:flex-row lg:items-center lg:gap-4">
+    <section aria-labelledby="bandeau-evaluation" className="flex flex-col gap-3 rounded-2xl border border-line az-menthe p-4 shadow-card lg:flex-row lg:items-center lg:gap-4">
       <span aria-hidden className="hidden size-12 shrink-0 items-center justify-center rounded-xl bg-brand text-on-brand shadow-card sm:flex">
         <Check className="size-5" strokeWidth={2.5} />
       </span>

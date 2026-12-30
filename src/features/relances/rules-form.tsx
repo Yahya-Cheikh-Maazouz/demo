@@ -417,7 +417,7 @@ function SimulationDialog({ simulation, onClose }: { simulation: ReminderSimulat
 
 function MailboxDialog(props: { address: string | null; directSend: boolean; canEdit: boolean; onClose: () => void }) {
   return (
-    <ModuleDialog title="Régler ma messagerie" description="AutoZen ouvre le message dans le compte Gmail de l’école. Vous l’envoyez, puis vous le confirmez." onClose={props.onClose}>
+    <ModuleDialog title="Régler ma messagerie" description="AutoZen ouvre le message dans votre messagerie. Vous l’envoyez, puis vous le confirmez." onClose={props.onClose}>
       <MailboxForm {...props} />
     </ModuleDialog>
   );

@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { buildContractDocument } from "@/lib/contract-document";
 import { CONTRACT_RUBRICS, CONTRACT_STEPS } from "@/lib/contract-rules";
 import { ageAt, dayKey, formatCurrency, formatDate, formatHours, formatTime, initials } from "@/lib/format";
+import { drivingDetail } from "@/lib/quote-rules";
 import { can } from "@/lib/permissions";
 import type { ContractStepId, TrainingContract, User } from "@/lib/types";
 import { ContractDocument } from "../document/contract-document";
@@ -294,7 +295,7 @@ function WizardHeader({ contract, user, step }: { contract: TrainingContract; us
             <div className="border-line text-xs text-ink-muted sm:border-l sm:pl-3 sm:text-right">
               <p>Engagement contrat</p>
               <p className="text-[13px] font-bold text-brand tabular-nums">
-                {formula ? `${formatCurrency(toEuros(formula.totals.totalTtc))} TTC (${formatHours(formula.drivingHours)})` : "Formule à choisir"}
+                {formula ? `${formatCurrency(toEuros(formula.totals.totalTtc))} TTC (${drivingDetail(formula.lines)})` : "Formule à choisir"}
               </p>
             </div>
           </div>

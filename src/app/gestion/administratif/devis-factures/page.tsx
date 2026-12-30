@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BillingOverview, DocumentList, DocumentListSkeleton, QuoteOverview } from "@/features/administratif/devis/document-list";
 import { LIST_PATH, newQuoteHref, parseListParams } from "@/features/administratif/devis/meta";
+import { RefreshOnReturn } from "@/features/eleves/refresh-on-return";
 import { AdministratifHeader } from "@/features/administratif/header";
 import { getBillingList, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
@@ -24,6 +25,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       <QuoteOverview list={list} readOnly={readOnly} />
       {list.summary && <BillingOverview summary={list.summary} />}
       <DocumentList list={list} readOnly={readOnly} />
+      <RefreshOnReturn />
     </>
   );
 }

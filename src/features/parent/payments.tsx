@@ -33,6 +33,8 @@ function balanceAdvice(balance: Balance, firstName: string): string | undefined 
       return `${firstName} dispose de ${formatHours(balance.availableHours)} payées, mais ${formatHours(balance.reservedHours)} sont programmées. Un paiement est nécessaire pour couvrir toutes ses leçons.`;
     case "overdrawn":
       return `${formatHours(balance.toCoverHours)} ont été consommées sans paiement correspondant. Un paiement est nécessaire.`;
+    case "undetermined":
+      return `La formule, le volume d’heures et le prix de ${firstName} se choisissent après son évaluation de départ.`;
   }
 }
 
@@ -56,7 +58,7 @@ export async function PaymentsContent({ child }: { child: string | null }) {
       <Card className="flex min-w-0 flex-col lg:col-span-2">
         <CardHeader
           title={`Solde d'heures de ${kid.firstName}`}
-          description={`${balance.packageName} · ${formatCurrency(balance.packagePrice, { round: true })}`}
+          description={balance.packageName ? `${balance.packageName} · ${formatCurrency(balance.packagePrice, { round: true })}` : undefined}
           icon={<Hourglass className={icon} aria-hidden />}
         />
         <CardBody>

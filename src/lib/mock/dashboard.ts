@@ -56,6 +56,7 @@ import {
   fullName,
   isActive,
   occupies,
+  packageNameOf,
   readLateCancellationReviews,
   readRecentNoShows,
   tenantState,
@@ -232,7 +233,7 @@ function installmentReceivable(s: StudentRecord, i: Installment): Receivable {
     studentId: s.profile.id,
     key: `echeance:${i.id}`,
     kind: "echeance",
-    reference: `${i.contractReference ?? s.package.name} · ${i.label}`,
+    reference: `${i.contractReference ?? packageNameOf(s)} · ${i.label}`,
     amount: i.amount,
     dueAt: i.dueAt,
     href: studentHref(s.profile.id),
@@ -363,7 +364,7 @@ function inactiveStudentsOf(t: TenantState, now: Date): Array<{ s: StudentRecord
     .map((s) => {
       const own = (lessons.get(s.profile.id) ?? []).filter(isFollowUp);
       const done = own.filter((l) => l.status === "effectue").sort((a, b) => b.start.localeCompare(a.start));
-      const codeOnly = s.package.hours === 0 && !own.some(isDriving);
+      const codeOnly = s.package?.hours === 0 && !own.some(isDriving);
       const recent = done.some((l) => Date.parse(l.start) >= since);
       const upcoming = own.some((l) => isActive(l) && isFuture(l, now));
       return { s, lastLesson: done[0] ?? null, keep: !codeOnly && !recent && !upcoming };

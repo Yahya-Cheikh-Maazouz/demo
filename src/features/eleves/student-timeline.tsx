@@ -9,6 +9,7 @@ import { CompactButton, Tag } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { toCsv } from "@/lib/csv";
 import { dayKey, formatDate, formatDateShort, formatMonthYear, formatTime } from "@/lib/format";
+import { RequestAnswer } from "./piece-request-panel";
 import { HISTORY_FILTERS, type HistoryEvent, type HistoryKind } from "./student-history";
 
 const KINDS: Record<HistoryKind, { label: string; pill: string; dot: string }> = {
@@ -95,7 +96,7 @@ export function StudentTimeline({ events, name, contact, initialFilter = "tous" 
             {items.map((e) => (
               <li key={e.id} className="relative pl-[17px]">
                 <span className={cn("absolute top-1/2 -left-[6px] size-[11px] -translate-y-1/2 rounded-full", KINDS[e.kind].dot)} aria-hidden />
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-surface px-3 py-2 has-[details[open]]:items-start">
                   <time dateTime={e.at} className="w-24 shrink-0 text-xs text-ink"><strong className="block text-sm font-bold">{formatDateShort(e.at)}</strong>à {formatTime(e.at)}</time>
                   <span className="w-[132px] shrink-0 max-sm:w-auto"><span className={cn("rounded-lg px-2 py-1 text-[13px] font-medium", KINDS[e.kind].pill)}>{KINDS[e.kind].label}</span></span>
                   <div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full">
@@ -106,6 +107,12 @@ export function StudentTimeline({ events, name, contact, initialFilter = "tous" 
                         <summary className="w-fit cursor-pointer font-semibold text-brand max-lg:py-2">Voir le détail</summary>
                         <p className="mt-1 rounded-lg bg-subtle px-3 py-2 break-words whitespace-pre-wrap text-ink">{e.body}</p>
                       </details>
+                    )}
+                    {e.confirm && (
+                      <div className="mt-1.5">
+                        <p className="mb-1 text-[13px] font-semibold text-ink">Le message est-il parti ?</p>
+                        <RequestAnswer {...e.confirm} />
+                      </div>
                     )}
                   </div>
                   {e.status && <Tag tone={e.tone} className="max-w-[45%]! rounded-lg! px-2! py-0.5!">{e.status}</Tag>}

@@ -24,7 +24,6 @@ import type {
   ActionResult,
   EvaluationBilan,
   EvaluationDraft,
-  EvaluationQuoteSuggestion,
   EvaluationSignatureInput,
   EvaluationValidation,
   EvaluationValidationInput,
@@ -179,17 +178,6 @@ export async function getEvaluationsOverview(): Promise<EvaluationsOverview> {
 export async function getStudentEvaluationBilan(studentId: string): Promise<EvaluationBilan | null> {
   const { tenant, now } = await staffReadContext("eleves.voir");
   return evaluation.readEvaluationBilan(tenant, studentId, now, true);
-}
-
-/**
- * « Préparer le devis »: the catalogue formula to preselect in the quote form for this student
- * (licence + gearbox + hours of the package, or of the hours retained at validation; else the
- * closest one, `exact: false`). The gérant may pick another one. Null until the student signed
- * the sheet, or when the catalogue has no formula with driving lessons. Needs "administratif.gerer".
- */
-export async function getEvaluationQuoteSuggestion(studentId: string): Promise<EvaluationQuoteSuggestion | null> {
-  const { tenant, now } = await staffReadContext("administratif.gerer");
-  return evaluation.readEvaluationQuoteSuggestion(tenant, studentId, now);
 }
 
 /**

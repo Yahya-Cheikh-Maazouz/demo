@@ -126,7 +126,7 @@ export function seedGuardians(t: TenantState, now: Date, pay: SeedPayment): void
 
 function formulaProposal(t: TenantState, s: StudentRecord, now: Date): GuardianRecord["validations"] {
   const aac = t.settings.pricing.packages.find((p) => p.id === AAC_PACKAGE_ID && p.active);
-  if (!aac || s.profile.training !== "AAC" || s.package.id === aac.id) return [];
+  if (!aac || s.profile.training !== "AAC" || !s.package || s.package.id === aac.id) return [];
   const gerant = USERS.find((u) => u.tenantSlug === t.slug && u.role === "gerant");
   const difference = aac.price - s.package.price;
   return [
@@ -163,7 +163,7 @@ const ORDINALS = ["1ᵉʳ versement", "2ᵉ versement", "3ᵉ versement"];
 function seedPaymentPlan(t: TenantState, s: StudentRecord, now: Date, pay: SeedPayment) {
   const id = s.profile.id;
   // Cash entries point to their invoice: leave such a child as the generic seed made them.
-  if (t.cashEntries.some((c) => c.studentId === id)) return;
+  if (!s.package || t.cashEntries.some((c) => c.studentId === id)) return;
   const needed = s.payments.reduce((sum, p) => sum + p.hours, 0);
   for (let i = t.invoices.length - 1; i >= 0; i--) if (t.invoices[i].studentId === id) t.invoices.splice(i, 1);
   s.payments = [];

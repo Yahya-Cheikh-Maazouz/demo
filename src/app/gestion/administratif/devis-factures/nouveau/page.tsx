@@ -11,15 +11,12 @@ import { DocumentForm } from "@/features/administratif/devis/document-form";
 import { DOCUMENT_NUMBER_PATTERN, LIST_PATH, staffDocumentHref } from "@/features/administratif/devis/meta";
 import { QuoteEditor } from "@/features/administratif/devis/quote-editor";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
-import { QUOTE_FROM_EVALUATION } from "@/features/evaluation/staff/meta";
-import { getEvaluationQuoteSuggestion } from "@/lib/api/evaluation";
 import { getBillingFormOptions, getDepositOffer, getQuoteDraft, getStaffUser } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
-import { formatHours } from "@/lib/format";
 import { can } from "@/lib/permissions";
-import { catalogueOf, emptyQuoteDraft, sheetOf, withClient, withFormula } from "@/lib/quote-rules";
+import { emptyQuoteDraft, quoteFor, refit, withFileEvaluation } from "@/lib/quote-rules";
 import { getTenant } from "@/lib/tenant";
-import type { BillingFormOptions, User } from "@/lib/types";
+import type { BillingFormOptions } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Nouveau devis ou facture" };
 
@@ -35,31 +32,25 @@ async function Title({ searchParams }: { searchParams: SearchParams }) {
   return <>{isDeposit(params) ? "Facture d'acompte" : kindOf(params.type) === "facture" ? "Nouvelle facture" : "Nouveau devis"}</>;
 }
 
-/** What the editor starts from: a draft, a student, the formula of a shortcut or the one their evaluation suggests. */
-async function quoteStart(params: Awaited<SearchParams>, options: BillingFormOptions, user: User) {
-  const catalogue = catalogueOf(options);
+/** What the editor starts from: a draft, or a new quote for a student, whose evaluation decides the formula. */
+async function quoteStart(params: Awaited<SearchParams>, options: BillingFormOptions) {
+  const student = (id: unknown) => options.clients.find((c) => c.kind === "eleve" && c.id === id);
   if (typeof params.devis === "string") {
     const draft = DOCUMENT_NUMBER_PATTERN.test(params.devis) ? await getQuoteDraft(params.devis) : null;
     if (!draft) return null;
-    // Back from the evaluation, or drafted before it was signed: the sheet of the file, unless a paper report was typed.
-    const sheet = draft.clientKind === "eleve" && draft.evaluation.source !== "papier" ? options.clients.find((c) => c.kind === "eleve" && c.id === draft.clientRef)?.file?.evaluation : null;
+    if (draft.clientKind !== "eleve") return { number: params.devis, initial: draft };
+    const found = student(draft.clientRef)?.file?.evaluation ?? null;
+    const initial = withFileEvaluation(draft, found);
     return {
       number: params.devis,
-      initial: sheet ? { ...draft, evaluation: sheetOf(sheet) } : draft,
-      notice: sheet && draft.evaluation.source === "" ? "L'évaluation de départ de l'élève est maintenant rattachée au devis." : undefined,
+      // What was typed in a draft stays: only an empty one gets the formula of the evaluation.
+      initial: draft.lines.length === 0 ? refit(initial, draft, options.formulas) : initial,
+      notice: found && !draft.evaluation.source ? "L'évaluation de départ de l'élève est maintenant rattachée au devis." : undefined,
     };
   }
-  let initial = emptyQuoteDraft(options.today, options.defaultQuoteValidityDays);
-  let notice: string | undefined;
-  const student = options.clients.find((c) => c.kind === "eleve" && c.id === params.eleve);
-  if (student) initial = withClient(initial, student);
-  const suggestion = student && params.depuis === QUOTE_FROM_EVALUATION && can(user, "eleves.voir") ? await getEvaluationQuoteSuggestion(student.id) : null;
-  const formula = catalogue.find((f) => f.id === (suggestion?.formulaId ?? params.formule));
-  if (formula) initial = withFormula(initial, formula, undefined);
-  if (suggestion && formula) {
-    notice = `Formule proposée d'après l'évaluation (${formatHours(suggestion.packageHours)} retenues) : « ${formula.name} »${suggestion.exact ? "" : ", la plus proche du catalogue"}. Vous pouvez en choisir une autre.`;
-  }
-  return { number: null, initial, notice };
+  const wanted = typeof params.formule === "string" ? params.formule : undefined;
+  const chosen = student(params.eleve);
+  return { number: null, wanted, initial: chosen ? quoteFor(chosen, options, wanted) : emptyQuoteDraft(options.today, options.defaultQuoteValidityDays) };
 }
 
 async function Content({ searchParams }: { searchParams: SearchParams }) {
@@ -77,7 +68,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
     return <Alert tone="warning" title="Facture d'acompte impossible" action={<ButtonLink href={`/gestion/eleves/${eleve}?onglet=dossier`} variant="secondary">Retour au dossier</ButtonLink>}>{offer.error}</Alert>;
   }
   if (kind === "facture") return <DocumentForm options={options} preselectedClientId={eleve} canEditIdentity={can(user, "identite.gerer")} />;
-  const [start, tenant] = await Promise.all([quoteStart(params, options, user), getTenant()]);
+  const [start, tenant] = await Promise.all([quoteStart(params, options), getTenant()]);
   if (!start) {
     // Created or signed meanwhile (a link kept, « Précédent »): its page has the actions left.
     const known = typeof params.devis === "string" && DOCUMENT_NUMBER_PATTERN.test(params.devis);
@@ -98,6 +89,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       canDiscount={user.role === "gerant"}
       canEditIdentity={can(user, "identite.gerer")}
       canEvaluate={can(user, "eleves.gerer")}
+      canPlan={can(user, "planning.gerer")}
     />
   );
 }
@@ -117,8 +109,8 @@ function FormSkeleton() {
 
 /**
  * New quote (?type=devis, default) or invoice (?type=facture), optionally for ?eleve=<id>. A quote:
- * &depuis=evaluation starts from the student's signed starting evaluation, &formule=<id> from a
- * formula, &devis=<number> opens a draft again. An invoice: with
+ * &formule=<id> is the formula of a shortcut, taken if the evaluation leads to it, &devis=<number>
+ * opens a draft again. An invoice: with
  * &acompte=1, the invoice is the « facture d'acompte » of their contract.
  */
 export default function NewDocumentPage({ searchParams }: PageProps<"/gestion/administratif/devis-factures/nouveau">) {

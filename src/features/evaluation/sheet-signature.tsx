@@ -170,7 +170,7 @@ type SignedCardProps = {
 
 function SignedCard({ signature, validation, contractMeta, headingRef }: SignedCardProps) {
   return (
-    <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-brand/25 bg-brand-soft/70 p-5">
+    <section aria-labelledby={SHEET_TITLE_ID} className="rounded-3xl border border-brand/25 bg-brand-soft/70 p-5 shadow-card">
       <div className="flex items-start gap-3 sm:gap-4">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-brand shadow-card">
           <Check className="size-5" strokeWidth={2.5} aria-hidden />

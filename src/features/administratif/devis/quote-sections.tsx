@@ -1,14 +1,14 @@
 "use client";
 
-// The eight sections of the quote editor. Each one reads and writes the same draft; the amounts, the
+// The seven sections of the quote editor. Each one reads and writes the same draft; the amounts, the
 // schedule and what is left to settle come from `reading` (lib/quote-rules, the rules of the server).
 
-import { ArrowRight, CircleCheck, ClipboardCheck, ExternalLink, FileDown, Plus, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowRight, CalendarPlus, ChevronRight, CircleCheck, ClipboardCheck, ExternalLink, FileDown, FilePen, FileText, Plus, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, inputStyles, TextField } from "@/components/ui/field";
 import { centsToInput, computeLines, formatVatRate, parseEuros, parseQuantity, QUOTE_LICENCE_LABELS, QUOTE_VALIDITY_MIN_DAYS, toEuros, VAT_RATES } from "@/lib/billing-amounts";
@@ -19,18 +19,23 @@ import {
   CONTRACT_SPLITS,
   EVALUATION_SUPPORT_LABELS,
   EVALUATION_SUPPORTS,
-  legalMinimumOf,
   SPLIT_LABELS,
 } from "@/lib/contract-rules";
 import { formatCurrency, formatDateShort, formatHours } from "@/lib/format";
+import { EVALUATOR_ROLE_LABELS } from "@/lib/paper-evaluation";
 import {
   catalogueOf,
   categoryOf,
   customisedLines,
+  drivingDetail,
+  evaluationDraft,
+  formulaFits,
   freeLine,
   hasQualiopi,
   isMinorDraft,
   lineFieldId,
+  matchingFormulas,
+  minimumHoursOf,
   needsCompanion,
   NO_COMPANY,
   QUOTE_CATEGORY_LABELS,
@@ -38,19 +43,22 @@ import {
   QUOTE_FUNDING_LABELS,
   QUOTE_SIGNER_LABELS,
   quoteSignersOf,
-  sheetOf,
-  suggestFormula,
+  trainingLabel,
   withClient,
   withFormula,
+  withHours,
   withOption,
+  withTotal,
   type QuoteCheck,
   type QuoteReading,
 } from "@/lib/quote-rules";
 import { PAPER_EVALUATION_KEY, PAPER_EVALUATION_LABEL, studentFileHref } from "@/lib/student-dossier";
 import { FileActions } from "@/features/eleves/file-actions";
+import { PaperEvaluationForm } from "@/features/eleves/paper-evaluation-form";
+import { evaluationForQuoteHref } from "@/features/evaluation/staff/meta";
 import { pauseAction, situationAction } from "@/features/relances/actions";
 import { useRun } from "@/features/relances/ui";
-import type { BillingClientChoice, BillingFormOptions, CatalogueFormula, QuoteDraft, QuoteDraftLine, QuoteLineCategory } from "@/lib/types";
+import type { BillingClientChoice, BillingFormOptions, CatalogueFormula, QuoteDraft, QuoteDraftLine, QuoteLineCategory, QuoteStudentFile } from "@/lib/types";
 import { ClientPicker } from "../client-picker";
 import { STATUS_META, staffDocumentHref } from "./meta";
 
@@ -61,8 +69,12 @@ export type SectionProps = {
   options: BillingFormOptions;
   /** Message under a control, once the person asked to create the quote. */
   errorOf: (fieldId: string) => string | undefined;
-  /** What just changed besides what was typed (« règlement en 4 fois conservé »). */
+  /** What just changed besides what was typed. */
   say: (message: string) => void;
+  /** Another training or evaluation: the formula follows. `savedFor`: the student whose file already holds it. */
+  setTraining: (patch: Partial<QuoteDraft>, savedFor?: string) => void;
+  /** Saved in the student's file from here, without reading the page again. */
+  onFile: (patch: Partial<QuoteStudentFile>) => void;
 };
 
 const euros = (cents: number) => formatCurrency(toEuros(cents));
@@ -78,40 +90,119 @@ function Hint({ children }: { children: ReactNode }) {
   return <p className="text-sm text-ink-muted">{children}</p>;
 }
 
+/** Open at first when something in it is missing; then it stays as the person leaves it. */
+function Fold({ open: initially = false, summary, children }: { open?: boolean; summary: ReactNode; children: ReactNode }) {
+  const [open] = useState(initially);
+  return (
+    <details open={open} className="group rounded-xl border border-line">
+      <summary className="flex min-h-(--button-height) cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 shrink-0 text-ink-subtle transition-transform group-open:rotate-90" aria-hidden />
+        <span className="min-w-0 flex-1">{summary}</span>
+      </summary>
+      <div className="space-y-2.5 border-t border-line p-3">{children}</div>
+    </details>
+  );
+}
+
+function Rows({ rows }: { rows: Array<[string, ReactNode] | false | null | undefined> }) {
+  return (
+    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+      {rows.map(
+        (row) =>
+          row && (
+            <div key={row[0]} className="min-w-0">
+              <dt className="text-xs text-ink-muted">{row[0]}</dt>
+              <dd className="font-semibold break-words text-ink">{row[1]}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
+}
+
 // ---------------------------------------------------------------------------
-// 1. Formule
+// 3. Formule et volume: opened by the evaluation, which decides the hours
 
 export function FormulaSection(props: SectionProps) {
   const { draft, setDraft, reading, options, errorOf, say } = props;
   const [asked, setAsked] = useState<CatalogueFormula | null>(null);
   const catalogue = catalogueOf(options);
   const current = catalogue.find((f) => f.id === draft.formulaId);
-  const suggested = suggestFormula(draft, options.formulas);
-  const estimated = draft.evaluation.source ? (parseQuantity(draft.evaluation.hours) ?? 0) : 0;
-  const training = options.formulas.filter((f) => f.tracks.length > 0);
+  const evaluated = reading.evaluation?.hours ?? 0;
+  const matches = matchingFormulas(draft, options.formulas);
+  const fitting = options.formulas.filter((f) => f.tracks.length > 0 && formulaFits(f, draft));
+  const fullest = fitting.toSorted((a, b) => b.drivingHours - a.drivingHours)[0];
+  const covered = reading.training && reading.drivingHours >= evaluated;
   const groups = [
-    { label: estimated ? "Formations qui couvrent l'évaluation" : "Formations", formulas: training.filter((f) => f.drivingHours >= estimated) },
-    { label: "Autres formations", formulas: training.filter((f) => f.drivingHours < estimated) },
+    { label: `Couvrent les ${formatHours(evaluated)} évaluées`, formulas: fitting.filter((f) => f.drivingHours >= evaluated) },
+    { label: "Moins d'heures que l'évaluation", formulas: fitting.filter((f) => f.drivingHours < evaluated) },
     { label: "Hors formation initiale", formulas: options.formulas.filter((f) => f.tracks.length === 0) },
     { label: "Forfaits et packs d'heures", formulas: options.pricingFormulas },
+    { label: "Ne convient pas à cet élève", formulas: current && !formulaFits(current, draft) ? [current] : [] },
   ];
+  const driving = draft.lines.find((l) => l.category === "conduite");
+  const gap = Math.round((reading.drivingHours - evaluated) * 100) / 100;
+  const detail = drivingDetail(reading.lines);
+  const custom = draft.title.trim() !== "" && draft.title !== current?.name;
+  const lost = [...customisedLines(draft, current), ...(custom ? [`Intitulé « ${draft.title} »`] : [])];
 
   function apply(formula: CatalogueFormula) {
-    // Amounts typed by hand no longer fit the new total: they follow it again, the split stays.
-    setDraft({ ...withFormula(draft, formula, current), instalments: null });
+    setDraft(withFormula(draft, formula));
     setAsked(null);
-    if (current) say(`Formule remplacée. ${SPLIT_LABELS[reading.payment.split]} conservé : les échéances suivent le nouveau total.`);
+    if (current) say(`« ${formula.name} » remplace « ${current.name} » : intitulé, lignes, heures, total et échéances suivent.`);
   }
   function ask(id: string) {
     const formula = catalogue.find((f) => f.id === id);
     if (!formula) return;
-    if (customisedLines(draft, current).length > 0) setAsked(formula);
+    if (lost.length > 0) setAsked(formula);
     else apply(formula);
   }
 
   return (
     <div className="space-y-3">
-      <Field id="devis-formule" label={current ? "Changer de formule" : "Formule"} error={errorOf("devis-formule")} hint="L'élève, l'évaluation, le financement, le nombre d'échéances et vos lignes ajoutées sont gardés.">
+      <Rows
+        rows={[
+          ["Permis envisagé", trainingLabel(draft)],
+          ["Évaluation de départ", formatHours(evaluated)],
+          ["Conduite du devis, reprise au contrat", detail === formatHours(reading.drivingHours) ? detail : `${detail} = ${formatHours(reading.drivingHours)}`],
+          ["Écart avec l'évaluation", draft.lines.length === 0 ? "—" : gap === 0 ? "Aucun" : `${gap > 0 ? "+" : "−"} ${formatHours(Math.abs(gap))}`],
+          current && current.tracks.length > 0 && ["Minimum réglementaire", formatHours(minimumHoursOf(current, draft))],
+        ]}
+      />
+      {!covered && matches.length === 0 && (
+        <Alert
+          tone="warning"
+          title={`Aucune formule du catalogue ne couvre ${formatHours(evaluated)} pour ce permis`}
+          action={
+            fullest && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setDraft(withHours(withFormula(draft, fullest), evaluated));
+                  say(`« ${fullest.name} » adaptée à ${formatHours(evaluated)} : le prix suit le tarif de la leçon.`);
+                }}
+              >
+                Adapter « {fullest.name} » à {formatHours(evaluated)}
+              </Button>
+            )
+          }
+        >
+          {fullest ? `La plus complète compte ${formatHours(fullest.drivingHours)}.` : "Ajoutez cette formation au catalogue, ou composez le devis avec des lignes libres."}
+        </Alert>
+      )}
+      {matches.length > 0 && !matches.some((f) => f.id === draft.formulaId) && (
+        <div className="space-y-2 rounded-xl bg-brand-soft/60 px-3 py-2 text-sm text-ink">
+          <p>{matches.length > 1 ? `${matches.length} formules couvrent les ${formatHours(evaluated)} évaluées : choisissez.` : `La plus petite formule qui couvre les ${formatHours(evaluated)} évaluées :`}</p>
+          <div className="flex flex-wrap gap-2">
+            {matches.map((f) => (
+              <Button key={f.id} variant="secondary" onClick={() => ask(f.id)}>
+                {f.name} · {euros(f.totals.totalTtc)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Field id="devis-formule" label={current ? "Changer de formule" : "Formule"} error={errorOf("devis-formule")} hint="Seules les formules du permis envisagé sont proposées.">
         {({ id, describedBy, invalid }) => (
           <select id={id} value={draft.formulaId} onChange={(e) => ask(e.target.value)} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
             <option value="">Choisir une formule…</option>
@@ -127,38 +218,51 @@ export function FormulaSection(props: SectionProps) {
           </select>
         )}
       </Field>
-      {suggested && suggested.id !== draft.formulaId && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft/60 px-3 py-2 text-sm text-ink">
-          <span className="min-w-0 flex-1 basis-56">
-            L&apos;évaluation estime {formatHours(estimated)} : <strong>{suggested.name}</strong> ({euros(suggested.totals.totalTtc)}) est la plus petite formule qui les couvre.
-          </span>
-          <Button variant="secondary" onClick={() => ask(suggested.id)}>
-            Choisir cette formule
-          </Button>
-        </div>
+      <TextField
+        id="devis-heures"
+        label="Leçons de conduite (heures)"
+        inputMode="decimal"
+        autoComplete="off"
+        disabled={!driving}
+        value={driving?.quantity ?? ""}
+        onChange={(e) => setDraft({ ...draft, lines: draft.lines.map((l) => (l === driving ? { ...l, quantity: e.target.value } : l)) })}
+        error={errorOf("devis-heures")}
+        hint={driving ? "Pour adapter la formule : le prix et les échéances suivent, l'évaluation ne change pas." : "Aucune ligne de conduite : choisissez une formule ou ajoutez une ligne de ce type."}
+      />
+      {(current || draft.lines.length > 0) && (
+        <Fold
+          key={draft.formulaId}
+          open={custom || !draft.title.trim()}
+          summary={
+            <>
+              Intitulé du devis : {draft.title || "à renseigner"} <span className="font-normal text-ink-muted">· Personnaliser</span>
+            </>
+          }
+        >
+          <TextField id="devis-titre" label="Intitulé du devis" value={draft.title} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, title: e.target.value })} error={errorOf("devis-titre")} hint="Imprimé en haut du devis. Il suit la formule tant que vous ne le changez pas." />
+        </Fold>
       )}
-      <TextField id="devis-titre" label="Titre imprimé" value={draft.title} maxLength={120} autoComplete="off" onChange={(e) => setDraft({ ...draft, title: e.target.value })} error={errorOf("devis-titre")} />
       <Lines {...props} />
       <Dialog
         open={asked !== null}
         onClose={() => setAsked(null)}
         title={`Remplacer par « ${asked?.name ?? ""} » ?`}
-        description="Ces lignes de la formule actuelle ont été modifiées à la main et seront remplacées :"
+        description="Ce que vous avez modifié à la main sera remplacé :"
         footer={
           <>
             <Button variant="secondary" onClick={() => setAsked(null)}>
               Garder ma formule
             </Button>
-            <Button onClick={() => asked && apply(asked)}>Remplacer ces lignes</Button>
+            <Button onClick={() => asked && apply(asked)}>Remplacer</Button>
           </>
         }
       >
         <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
-          {customisedLines(draft, current).map((label, i) => (
+          {lost.map((label, i) => (
             <li key={i}>{label}</li>
           ))}
         </ul>
-        {draft.lines.some((l) => l.added) && <p className="mt-3 text-sm text-ink-muted">Les lignes que vous avez ajoutées restent dans le devis.</p>}
+        {draft.lines.some((l) => l.added) && <p className="mt-3 text-sm text-ink-muted">Les lignes ajoutées restent, sauf celles que la nouvelle formule comprend déjà.</p>}
       </Dialog>
     </div>
   );
@@ -178,7 +282,7 @@ function Lines({ draft, setDraft, errorOf, options }: SectionProps) {
       <h3 id="devis-lignes" className="mb-1.5 text-sm font-bold text-ink">
         Prestations <span className="font-normal text-ink-subtle">({draft.lines.length})</span>
       </h3>
-      <ol className="space-y-2">
+      <ol className="@container space-y-2">
         {draft.lines.map((line, i) => {
           const errors = CELLS.map((c) => errorOf(lineFieldId(line.key, c))).filter(Boolean);
           const errorsId = `${lineFieldId(line.key, "label")}-erreurs`;
@@ -217,7 +321,7 @@ function Lines({ draft, setDraft, errorOf, options }: SectionProps) {
                   <Trash2 className="size-4" aria-hidden />
                 </button>
               </div>
-              <div className="mt-1.5 grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] gap-1.5 sm:grid-cols-[4rem_5.5rem_5.25rem_minmax(0,1fr)]">
+              <div className="mt-1.5 grid grid-cols-[4.5rem_minmax(0,1fr)_5.5rem] gap-1.5 @[33rem]:grid-cols-[4rem_5.5rem_5.25rem_minmax(0,1fr)]">
                 <label className="text-xs font-semibold text-ink-muted">
                   Quantité
                   <input {...cell("quantity")} inputMode="decimal" autoComplete="off" value={line.quantity} onChange={(e) => update(line.key, { quantity: e.target.value })} className={cn(inputStyles, "mt-0.5 tabular-nums")} />
@@ -245,7 +349,7 @@ function Lines({ draft, setDraft, errorOf, options }: SectionProps) {
                     ))}
                   </select>
                 </label>
-                <label className="col-span-3 text-xs font-semibold text-ink-muted sm:col-span-1">
+                <label className="col-span-3 text-xs font-semibold text-ink-muted @[33rem]:col-span-1">
                   Type de prestation
                   <select {...cell("category")} value={line.category} onChange={(e) => update(line.key, { category: e.target.value as QuoteLineCategory | "" })} className={cn(inputStyles, "mt-0.5 overflow-hidden px-2.5 whitespace-nowrap")}>
                     <option value="">À préciser…</option>
@@ -292,7 +396,7 @@ function Lines({ draft, setDraft, errorOf, options }: SectionProps) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Élève
+// 1. Élève
 
 const FILE_FIELDS = [
   ["name", "Nom"],
@@ -304,14 +408,15 @@ const FILE_FIELDS = [
   ["neph", "NEPH"],
   ["guardianName", "Représentant légal"],
   ["guardianPhone", "Téléphone du représentant"],
+  ["companion", "Accompagnateur"],
 ] as const;
 
 type TextKey = "name" | "email" | "phone" | "neph" | "guardianName" | "guardianPhone" | "companion";
 
-export type FileFollowUp = Pick<NonNullable<BillingClientChoice["file"]>, "lodged" | "remindersPaused">;
+type FileFollowUp = Pick<QuoteStudentFile, "lodged" | "remindersPaused">;
 
 /** « Hébergement et relances »: saved in the student's file at once, whatever becomes of the quote. */
-function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentId: string; value: FileFollowUp; canEdit: boolean; onChange: (next: FileFollowUp) => void }) {
+function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentId: string; value: FileFollowUp; canEdit: boolean; onChange: (next: Partial<FileFollowUp>) => void }) {
   const { pending, error, run } = useRun();
   const choices = (legend: string, name: string, options: Array<{ label: string; checked: boolean; choose: () => void }>) => (
     <fieldset disabled={!canEdit || pending} className="min-w-0">
@@ -326,13 +431,10 @@ function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentI
       </div>
     </fieldset>
   );
-  const lodge = (lodged: boolean) => () => run(() => situationAction(studentId, "lodged", lodged, false), () => onChange({ ...value, lodged }));
-  const pause = (remindersPaused: boolean) => () => run(() => pauseAction(studentId, remindersPaused, false), () => onChange({ ...value, remindersPaused }));
+  const lodge = (lodged: boolean) => () => run(() => situationAction(studentId, "lodged", lodged, false), () => onChange({ lodged }));
+  const pause = (remindersPaused: boolean) => () => run(() => pauseAction(studentId, remindersPaused, false), () => onChange({ remindersPaused }));
   return (
-    <section aria-labelledby="devis-hebergement" className="space-y-2 rounded-xl border border-line p-3">
-      <h3 id="devis-hebergement" className="text-sm font-bold text-ink">
-        Hébergement et relances
-      </h3>
+    <Fold summary={<>Hébergement et relances <span className="font-normal text-ink-muted">· {value.lodged === null ? "logement à préciser" : value.lodged ? "hébergé chez un tiers" : "non hébergé"}, relances {value.remindersPaused ? "suspendues" : "actives"}</span></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         {choices("Logement de l'élève", "devis-hebergement", [
           { label: "Non hébergé", checked: value.lodged === false, choose: lodge(false) },
@@ -345,12 +447,14 @@ function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentI
       </div>
       <Hint>{value.lodged ? "L'attestation d'hébergement est demandée à l'élève. " : ""}Enregistré tout de suite dans la fiche de l&apos;élève.</Hint>
       {error && <Alert tone="danger" role="alert" title={error} />}
-    </section>
+    </Fold>
   );
 }
 
-export function StudentSection({ draft, setDraft, reading, options, errorOf, say, followUp, canEditFile, onFollowUp }: SectionProps & { followUp: FileFollowUp | null; canEditFile: boolean; onFollowUp: (next: FileFollowUp) => void }) {
+export function StudentSection({ draft, setDraft, reading, options, errorOf, say, setTraining, onFile, onChoose, canEditFile }: SectionProps & { /** Somebody else, or nobody: another quote starts. */ onChoose: (choice: BillingClientChoice | null) => void; canEditFile: boolean }) {
   const [compared, setCompared] = useState<QuoteDraft | null>(null);
+  const [picking, setPicking] = useState(false);
+  const picker = useRef<HTMLDivElement>(null);
   const client = chosenClient({ draft, options });
   const minor = isMinorDraft(draft, options.today);
   const set = (patch: Partial<QuoteDraft>) => setDraft({ ...draft, ...patch });
@@ -363,7 +467,7 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
 
   /** `overwrite`: the file wins; else only the empty boxes are filled in. */
   function takeBack(file: QuoteDraft, overwrite: boolean) {
-    set(Object.fromEntries(FILE_FIELDS.map(([f]) => [f, file[f] && (overwrite || !draft[f]) ? file[f] : draft[f]])));
+    setTraining(Object.fromEntries(FILE_FIELDS.map(([f]) => [f, file[f] && (overwrite || !draft[f]) ? file[f] : draft[f]])));
     setCompared(null);
     say(overwrite ? "Fiche reprise dans le devis." : "Cases vides complétées depuis la fiche ; vos saisies sont gardées.");
   }
@@ -374,19 +478,49 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
     else takeBack(file, false);
   }
 
-  return (
-    <div className="space-y-3">
-      <ClientPicker clients={options.clients} selected={client} onSelect={(choice) => setDraft(choice ? withClient(draft, choice) : { ...draft, clientKind: "manuel", clientRef: "" })} />
-      <div className="flex flex-wrap gap-2">
-        {client && (
-          <Button variant="secondary" onClick={compare} icon={<FileDown className="size-4" aria-hidden />}>
-            Reprendre la fiche
-          </Button>
-        )}
-        <Button variant="ghost" onClick={() => setDraft(withClient(draft, null))}>
-          Vider les cases
+  const signers =
+    minor === null
+      ? "connus dès que la date de naissance est renseignée"
+      : quoteSignersOf(draft, options.today)
+          .map((s) => `${s.name || "à renseigner"} (${QUOTE_SIGNER_LABELS[s.role].toLocaleLowerCase("fr")})`)
+          .join(", ");
+  const missing = <span className="text-warning">À compléter</span>;
+  const summary = client && (
+    <div className="space-y-2.5 rounded-xl border border-brand/25 bg-brand-soft/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 basis-48">
+          <span className="block font-bold text-ink">{draft.name}</span>
+          <span className="block text-sm text-ink-muted">{client.kind === "eleve" ? "Élève inscrit" : "Prospect, pas encore inscrit"}</span>
+        </p>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setPicking(true);
+            requestAnimationFrame(() => picker.current?.querySelector<HTMLInputElement>("[role=combobox]")?.focus());
+          }}
+        >
+          Changer d&apos;élève
         </Button>
       </div>
+      <Rows
+        rows={[
+          ["Date de naissance", minor === null ? missing : `${day(draft.birthDate)} · ${minor ? "mineur" : "majeur"}`],
+          ["Permis envisagé", trainingLabel(draft) || missing],
+          ["Adresse", draft.address.replace(/\n/g, ", ") || missing],
+          ["Téléphone", draft.phone || "Non renseigné"],
+          ["E-mail", draft.email || "Non renseigné"],
+          ["NEPH", draft.neph || "Non renseigné · démarche ANTS"],
+          client.file && ["Financeur", client.file.financer],
+          client.file && ["Bureau", client.file.office],
+          minor && ["Représentant légal", [draft.guardianName, draft.guardianPhone].filter(Boolean).join(" · ") || missing],
+          needsCompanion(draft) && ["Accompagnateur", draft.companion || missing],
+          ["Signataires", signers],
+        ]}
+      />
+    </div>
+  );
+  const fields = (
+    <>
       <div className="grid gap-2.5 sm:grid-cols-2">
         {text("name", "devis-nom", "Nom et prénom")}
         <TextField
@@ -406,9 +540,9 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
         </Field>
         {text("phone", "devis-telephone", "Téléphone", { type: "tel", inputMode: "tel" })}
         {text("email", "devis-email", "E-mail", { type: "email", inputMode: "email" })}
-        <Field id="devis-permis" label="Permis envisagé" error={errorOf("devis-permis")}>
+        <Field id="devis-permis" label="Permis envisagé" error={errorOf("devis-permis")} className="sm:col-span-2">
           {({ id, describedBy, invalid }) => (
-            <select id={id} value={draft.licence} onChange={(e) => set({ licence: e.target.value as QuoteDraft["licence"] })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
+            <select id={id} value={draft.licence} onChange={(e) => setTraining({ licence: e.target.value as QuoteDraft["licence"] })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
               <option value="">À choisir…</option>
               {Object.entries(QUOTE_LICENCE_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -423,15 +557,51 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
         {minor && text("guardianPhone", "devis-representant-telephone", "Téléphone du représentant", { type: "tel", inputMode: "tel" })}
         {needsCompanion(draft) && text("companion", "devis-accompagnateur", "Accompagnateur", { hint: "Il signe comme accompagnateur, jamais à la place du représentant légal." })}
       </div>
-      <Hint>
-        {minor === null
-          ? "Signataires : connus dès que la date de naissance est renseignée."
-          : `Signataires du devis : ${quoteSignersOf(draft, options.today)
-              .map((s) => `${s.name || "à renseigner"} (${QUOTE_SIGNER_LABELS[s.role].toLocaleLowerCase("fr")})`)
-              .join(", ")}.`}
-        {reading.checks.some((c) => c.id === "ants") && " La démarche ANTS sera à confirmer au contrôle."}
-      </Hint>
-      {client && followUp && <HousingAndReminders key={client.id} studentId={client.id} value={followUp} canEdit={canEditFile} onChange={onFollowUp} />}
+    </>
+  );
+
+  return (
+    <div className="space-y-3">
+      {summary && !picking ? (
+        summary
+      ) : (
+        <div ref={picker} className="space-y-2">
+          <ClientPicker
+            clients={options.clients}
+            selected={null}
+            onSelect={(choice) => {
+              setPicking(false);
+              if (choice && choice !== client) onChoose(choice);
+            }}
+          />
+          {client ? (
+            <Button variant="ghost" onClick={() => setPicking(false)}>
+              Garder {draft.name}
+            </Button>
+          ) : (
+            <Hint>Cette personne n&apos;est pas dans la liste ? Remplissez les cases ci-dessous.</Hint>
+          )}
+        </div>
+      )}
+      {client ? (
+        <Fold key={client.id} open={reading.checks.some((c) => c.section === "eleve" && c.blocking)} summary="Compléter ou corriger pour ce devis">
+          {fields}
+          <Button variant="secondary" onClick={compare} icon={<FileDown className="size-4" aria-hidden />}>
+            Reprendre la fiche
+          </Button>
+        </Fold>
+      ) : (
+        <>
+          {fields}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" onClick={() => onChoose(null)}>
+              Vider les cases
+            </Button>
+            <Hint>Signataires : {signers}.</Hint>
+          </div>
+        </>
+      )}
+      {client?.file && <HousingAndReminders key={`suivi-${client.id}`} studentId={client.id} value={client.file} canEdit={canEditFile} onChange={onFile} />}
       {(client?.file?.quotes.length ?? 0) > 0 && (
         <section aria-labelledby="devis-historique">
           <h3 id="devis-historique" className="mb-1 text-sm font-bold text-ink">
@@ -499,86 +669,129 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
 }
 
 // ---------------------------------------------------------------------------
-// 3. Évaluation de départ
+// 2. Évaluation de départ: done, or nothing after it opens
 
-export type EvaluationCopy = { id: string; fileName: string };
+type EvaluationSectionProps = SectionProps & {
+  /** The draft being resumed: the grid comes back to it. */
+  number: string | null;
+  canEvaluate: boolean;
+  canPlan: boolean;
+};
 
-export function EvaluationSection({ draft, setDraft, reading, options, errorOf, canEvaluate, busy, copy, onCopy }: SectionProps & { canEvaluate: boolean; busy: boolean; /** The paper report joined to the student's file. */ copy: EvaluationCopy | null; onCopy: (copy: EvaluationCopy) => void }) {
-  const sheet = chosenClient({ draft, options })?.file?.evaluation ?? null;
-  const e = draft.evaluation;
-  const none = withClient(draft, null).evaluation;
-  const set = (patch: Partial<QuoteDraft["evaluation"]>) => setDraft({ ...draft, evaluation: { ...e, ...patch } });
+export function EvaluationSection({ draft, reading, options, number, canEvaluate, canPlan, setDraft, setTraining, onFile }: EvaluationSectionProps) {
+  const [copying, setCopying] = useState(false);
+  const file = chosenClient({ draft, options })?.file;
+  const studentId = draft.clientKind === "eleve" ? draft.clientRef : null;
+  const typed = draft.evaluation;
+  const e = reading.evaluation;
+  const grid = studentId && canEvaluate ? evaluationForQuoteHref(studentId, number) : null;
+  const copy = file?.evaluationCopy ?? null;
+  const mayCopy = studentId === null || canEvaluate;
   return (
-    <div className="space-y-3">
-      <fieldset className="grid gap-2">
-        <legend className="sr-only">Origine de l&apos;évaluation</legend>
-        {sheet && (
-          <label className={choiceStyles}>
-            <input id="devis-evaluation" type="radio" name="origine" checked={e.source === "fiche"} onChange={() => setDraft({ ...draft, evaluation: sheetOf(sheet) })} className={boxStyles} />
-            <span>
-              Fiche de l&apos;élève · {formatHours(sheet.hours)}{" "}
-              <span className="font-normal text-ink-muted">
-                {sheet.estimated ? "estimées" : "validées"} le {day(sheet.date)}
-                {sheet.evaluator && ` par ${sheet.evaluator}`}
-              </span>
-            </span>
-          </label>
-        )}
-        <label className={choiceStyles}>
-          <input id={sheet ? undefined : "devis-evaluation"} type="radio" name="origine" checked={e.source === "papier"} disabled={sheet !== null} onChange={() => setDraft({ ...draft, evaluation: { ...none, source: "papier" } })} className={boxStyles} />
-          <span>
-            Compte rendu papier {sheet && <span className="font-normal text-ink-muted">· l&apos;élève a signé sa fiche dans l&apos;application, le contrat la reprend</span>}
-          </span>
-        </label>
-        <label className={choiceStyles}>
-          <input type="radio" name="origine" checked={e.source === ""} onChange={() => setDraft({ ...draft, evaluation: none })} className={boxStyles} />
-          <span>
-            Pas encore faite <span className="font-normal text-ink-muted">· le devis reste en brouillon</span>
-          </span>
-        </label>
-      </fieldset>
-      {errorOf("devis-evaluation") && <p className="text-sm font-medium text-danger">{errorOf("devis-evaluation")}</p>}
-      {e.source === "papier" && (
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextField id="devis-evaluation-date" label="Date de l'évaluation" type="date" max={options.today} value={e.date} onChange={(x) => set({ date: x.target.value })} error={errorOf("devis-evaluation-date")} />
-          <TextField id="devis-evaluation-heures" label="Volume estimé (heures)" inputMode="decimal" autoComplete="off" value={e.hours} onChange={(x) => set({ hours: x.target.value })} error={errorOf("devis-evaluation-heures")} />
-          <TextField id="devis-evaluation-evaluateur" label="Évaluateur" autoComplete="off" maxLength={120} value={e.evaluator} onChange={(x) => set({ evaluator: x.target.value })} error={errorOf("devis-evaluation-evaluateur")} />
-          <Support value={e.support} onChange={(support) => set({ support })} />
-          <label className={cn(choiceStyles, "sm:col-span-2")}>
-            <input id="devis-evaluation-confirmation" type="checkbox" checked={e.confirmed} onChange={(x) => set({ confirmed: x.target.checked })} className={boxStyles} />
-            J&apos;ai le compte rendu papier de cette évaluation.
-          </label>
-          {errorOf("devis-evaluation-confirmation") && <p className="text-sm font-medium text-danger sm:col-span-2">{errorOf("devis-evaluation-confirmation")}</p>}
-          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-subtle/70 px-3 py-2 text-sm sm:col-span-2">
-            <p className="min-w-0 flex-1 basis-48">
-              <span className="font-semibold text-ink">Justificatif</span>{" "}
-              <span className="break-words text-ink-muted">
-                {draft.clientKind !== "eleve" ? "· à joindre une fois l'élève inscrit" : copy ? `· ${copy.fileName}` : "· aucun fichier joint (PDF, JPG ou PNG)"}
-              </span>
-            </p>
-            {draft.clientKind === "eleve" && canEvaluate && (
-              <FileActions
-                studentId={draft.clientRef}
-                documentId={PAPER_EVALUATION_KEY}
-                label={PAPER_EVALUATION_LABEL}
-                current={copy?.id ?? null}
-                download={copy && { href: studentFileHref(draft.clientRef, PAPER_EVALUATION_KEY), name: copy.fileName }}
-                locked={null}
-                why="Aucun fichier joint."
-                onSent={onCopy}
-              />
+    <div id="devis-evaluation" tabIndex={-1} className="space-y-3 outline-none">
+      {e ? (
+        <section aria-label="Évaluation retenue" className="space-y-2.5 rounded-xl border border-success/30 bg-success-soft/50 p-3">
+          <p className="flex items-center gap-2 font-bold text-ink">
+            <CircleCheck className="size-4 shrink-0 text-success" aria-hidden />
+            {formatHours(e.hours)} {e.estimated ? "estimées" : "retenues"}
+          </p>
+          <Rows
+            rows={[
+              ["Date", day(e.date)],
+              ["Évaluateur", [e.evaluator || "Non précisé", e.role && EVALUATOR_ROLE_LABELS[e.role]].filter(Boolean).join(" · ")],
+              ["Moyen utilisé", e.support ? EVALUATION_SUPPORT_LABELS[e.support] : "Non précisé"],
+              e.gearbox && ["Boîte évaluée", e.gearbox === "manuelle" ? "Manuelle" : "Automatique"],
+              ["Document", e.source === "fiche" ? "Fiche de l'application" : studentId ? "Compte rendu papier, reporté au dossier" : "Compte rendu papier, reporté dans ce devis"],
+            ]}
+          />
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {file?.sheet && (
+              <ButtonLink href={file.sheet.href} target="_blank" variant="secondary" icon={<FileText className="size-4" aria-hidden />}>
+                Voir la fiche complète
+              </ButtonLink>
+            )}
+            {file?.sheet?.pdf && (
+              <a href={file.sheet.pdf} download data-ui-button="" className={buttonStyles({ variant: "secondary" })}>
+                <FileDown className="size-4" aria-hidden />
+                Télécharger
+              </a>
+            )}
+            {e.source === "papier" && mayCopy && !copying && (
+              <Button variant="secondary" onClick={() => setCopying(true)} icon={<FilePen className="size-4" aria-hidden />}>
+                Corriger le compte rendu
+              </Button>
+            )}
+            {e.source === "papier" && studentId && mayCopy && !copying && (
+              <>
+                <span className="min-w-0 break-words text-ink-muted">{copy?.fileName ?? "Aucun fichier joint"}</span>
+                <FileActions
+                  studentId={studentId}
+                  documentId={PAPER_EVALUATION_KEY}
+                  label={PAPER_EVALUATION_LABEL}
+                  current={copy?.id ?? null}
+                  download={copy && { href: studentFileHref(studentId, PAPER_EVALUATION_KEY), name: copy.fileName }}
+                  locked={null}
+                  why="Aucun fichier joint."
+                  onSent={(evaluationCopy) => onFile({ evaluationCopy })}
+                />
+              </>
             )}
           </div>
-        </div>
+          {e.source === "fiche" && !file?.evaluation?.support && <Support value={typed.support} onChange={(support) => setDraft({ ...draft, evaluation: { ...typed, support } })} />}
+          {e.estimated && grid && (
+            <ButtonLink href={grid} variant="secondary" icon={<ClipboardCheck className="size-4" aria-hidden />}>
+              Valider le volume dans la grille
+            </ButtonLink>
+          )}
+          <Hint>Ce volume décide de la formule. L&apos;heure d&apos;évaluation ne compte pas dans la conduite.</Hint>
+        </section>
+      ) : (
+        <Alert
+          tone="warning"
+          title="Évaluation de départ à faire avant le devis"
+          action={
+            <>
+              {grid && (
+                <ButtonLink href={grid} icon={<ClipboardCheck className="size-4" aria-hidden />}>
+                  Faire l&apos;évaluation
+                </ButtonLink>
+              )}
+              {studentId && canPlan && (
+                <ButtonLink href={`/gestion/planning?${new URLSearchParams({ vue: "semaine", nouveau: "1", motif: "evaluation", eleve: studentId })}`} variant="secondary" icon={<CalendarPlus className="size-4" aria-hidden />}>
+                  Planifier l&apos;évaluation
+                </ButtonLink>
+              )}
+              {mayCopy && !copying && (
+                <Button variant="secondary" onClick={() => setCopying(true)} icon={<FilePen className="size-4" aria-hidden />}>
+                  Reporter un compte rendu papier
+                </Button>
+              )}
+            </>
+          }
+        >
+          Elle décide des heures, donc du prix : la formule, le montant et la création s&apos;ouvrent ensuite. Un rendez-vous planifié ne suffit pas.
+          {!studentId && " Cette personne n'est pas inscrite : reportez son compte rendu papier, ou inscrivez-la pour faire l'évaluation dans l'application."}
+          {!mayCopy && " Votre compte ne permet pas de l'enregistrer : demandez au gérant."}
+        </Alert>
       )}
-      {e.source === "fiche" && !sheet?.support && <Support value={e.support} onChange={(support) => set({ support })} />}
-      {reading.evaluation && <Hint>Ce volume est une estimation. L&apos;heure d&apos;évaluation ne compte pas dans la conduite.</Hint>}
-      {canEvaluate && draft.clientKind === "eleve" && e.source !== "fiche" && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle/70 px-3 py-2 text-sm text-ink-muted">
-          <span className="min-w-0 flex-1 basis-56">Le devis est gardé en brouillon ; la fiche signée s&apos;y rattache au retour.</span>
-          <Button type="submit" name="intent" value="evaluation" variant="secondary" disabled={busy} icon={<ClipboardCheck className="size-4" aria-hidden />}>
-            Faire l&apos;évaluation
-          </Button>
+      {copying && (
+        <div className="@container -mx-3">
+          <PaperEvaluationForm
+            studentId={studentId}
+            paper={{
+              report: typed.confirmed ? { date: typed.date, hours: parseQuantity(typed.hours) ?? undefined, evaluator: typed.evaluator || undefined, role: typed.role || undefined, support: typed.support || undefined } : null,
+              copy,
+              evaluators: { moniteur: file?.instructor ?? "", gerant: options.manager },
+              today: options.today,
+            }}
+            onClose={() => setCopying(false)}
+            onCopy={(evaluationCopy) => onFile({ evaluationCopy })}
+            onSaved={(report) => {
+              const evaluation = { source: "papier" as const, ...report, estimated: false };
+              if (studentId) onFile({ evaluation });
+              setTraining({ evaluation: evaluationDraft(evaluation) }, studentId ?? undefined);
+            }}
+          />
         </div>
       )}
     </div>
@@ -622,7 +835,8 @@ export function OptionsSection({ draft, setDraft, reading, options }: SectionPro
                 <input type="checkbox" checked={lines.length > 0} onChange={(e) => setDraft(withOption(draft, category, e.target.checked, options.formulas))} className={boxStyles} />
                 <span className="min-w-0 flex-1">
                   {QUOTE_CATEGORY_LABELS[category]}
-                  {category === "evaluation" && " (1 h)"}
+                  {category === "evaluation" && " (1 h, hors conduite)"}
+                  {category === "examen_blanc" && " (1 h de conduite)"}
                 </span>
                 {lines.length > 0 && <span className={cn("text-sm tabular-nums", priced ? "text-ink-muted" : "text-danger")}>{!priced ? "tarif à préciser" : total === 0 ? "offert" : `${euros(total)} TTC`}</span>}
               </label>
@@ -630,7 +844,7 @@ export function OptionsSection({ draft, setDraft, reading, options }: SectionPro
           );
         })}
       </ul>
-      <Hint>Cocher une option ajoute sa ligne au devis, la décocher la retire.</Hint>
+      <Hint>Cocher une option ajoute sa ligne au devis, la décocher la retire. Conduite du devis : {drivingDetail(reading.lines)}.</Hint>
       <label className={choiceStyles}>
         <input type="checkbox" checked={draft.remoteSale} onChange={(e) => setDraft({ ...draft, remoteSale: e.target.checked })} className={boxStyles} />
         <span>
@@ -708,9 +922,14 @@ export function ScheduleSection({ draft, setDraft, reading, errorOf }: SectionPr
       </div>
       {errorOf("devis-echeancier") && <p className="text-sm font-medium text-danger">{errorOf("devis-echeancier")}</p>}
       {typed ? (
-        <Button variant="secondary" onClick={() => setDraft({ ...draft, instalments: null })} icon={<RefreshCw className="size-4" aria-hidden />}>
-          Recalculer depuis le total
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setDraft(withTotal(draft, reading.totals.totalTtc))} icon={<RefreshCw className="size-4" aria-hidden />}>
+            Recalculer les montants, garder mes dates
+          </Button>
+          <Button variant="ghost" onClick={() => setDraft({ ...draft, instalments: null })}>
+            Reprendre les dates automatiques
+          </Button>
+        </div>
       ) : (
         <Button variant="secondary" onClick={() => setDraft({ ...draft, instalments: payment.instalments.map((r) => ({ dueDate: r.dueDate, amount: centsToInput(r.amount) })) })}>
           Modifier les dates et les montants
@@ -755,48 +974,7 @@ export function ScheduleSection({ draft, setDraft, reading, errorOf }: SectionPr
 }
 
 // ---------------------------------------------------------------------------
-// 6. Permis et volume
-
-export function VolumeSection({ draft, setDraft, reading, options, errorOf }: SectionProps) {
-  const formula = options.formulas.find((f) => f.id === draft.formulaId);
-  const minimum = formula?.tracks.length ? legalMinimumOf(formula.gearbox ?? (draft.licence === "b_auto" ? "automatique" : "manuelle")).hours : null;
-  const driving = draft.lines.find((l) => l.category === "conduite");
-  const estimated = reading.evaluation?.hours ?? null;
-  const gap = estimated === null ? null : Math.round((reading.drivingHours - estimated) * 100) / 100;
-  const rows = [
-    ["Permis envisagé", draft.licence ? QUOTE_LICENCE_LABELS[draft.licence] : "À choisir (section Élève)"],
-    ["Minimum réglementaire", minimum === null ? "Sans objet pour cette formule" : formatHours(minimum)],
-    ["Estimé par l'évaluation", estimated === null ? "Évaluation à rattacher" : formatHours(estimated)],
-    ["Conduite incluse, reprise au contrat", formatHours(reading.drivingHours)],
-    ["Écart avec l'évaluation", gap === null ? "—" : gap === 0 ? "Aucun" : `${gap > 0 ? "+" : "−"} ${formatHours(Math.abs(gap))}`],
-  ];
-  return (
-    <div className="space-y-3">
-      <dl className="divide-y divide-line rounded-xl border border-line text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 px-3 py-2">
-            <dt className="text-ink-muted">{label}</dt>
-            <dd className="font-semibold text-ink tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <TextField
-        id="devis-heures"
-        label="Heures de conduite du devis"
-        inputMode="decimal"
-        autoComplete="off"
-        disabled={!driving}
-        value={driving?.quantity ?? ""}
-        onChange={(e) => setDraft({ ...draft, lines: draft.lines.map((l) => (l === driving ? { ...l, quantity: e.target.value } : l)) })}
-        error={errorOf("devis-heures")}
-        hint={driving ? `Modifie la quantité de « ${driving.label} » : le prix et les échéances suivent.` : "Aucune ligne de conduite : choisissez une formule ou ajoutez une ligne de ce type."}
-      />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 7. Financement et conditions
+// 6. Financement et conditions
 
 /** Same wording as the contract's step 2. */
 const DISCOUNTS: Array<[QuoteDraft["discount"], string]> = [
@@ -808,7 +986,7 @@ const DISCOUNTS: Array<[QuoteDraft["discount"], string]> = [
 export function FundingSection({ draft, setDraft, options, errorOf, canDiscount }: SectionProps & { canDiscount: boolean }) {
   const set = (patch: Partial<QuoteDraft>) => setDraft({ ...draft, ...patch });
   const company = draft.funding === "entreprise";
-  const named = company || draft.funding === "opco" || draft.funding === "aide_locale";
+  const named = company || draft.funding === "opco" || draft.funding === "aide_locale" || draft.funding === "autre";
   const companyField = (name: keyof QuoteDraft["company"], id: string, label: string, extra: object = {}) => (
     <TextField id={id} label={label} autoComplete="off" maxLength={300} value={draft.company[name]} onChange={(e) => set({ company: { ...draft.company, [name]: e.target.value } })} error={errorOf(id)} {...extra} />
   );
@@ -861,7 +1039,10 @@ export function FundingSection({ draft, setDraft, options, errorOf, canDiscount 
 }
 
 // ---------------------------------------------------------------------------
-// 8. Contrôle avant création
+// 7. Contrôle avant création
+
+/** Id of the box that confirms a warning. */
+export const confirmId = (check: QuoteCheck) => `devis-confirme-${check.id}`;
 
 export function CheckSection({ draft, setDraft, reading, goTo, canEditIdentity }: SectionProps & { goTo: (check: QuoteCheck) => void; canEditIdentity: boolean }) {
   const confirm = (key: string, on: boolean) => setDraft({ ...draft, confirmed: on ? [...draft.confirmed, key] : draft.confirmed.filter((k) => k !== key) });
@@ -886,9 +1067,9 @@ export function CheckSection({ draft, setDraft, reading, goTo, canEditIdentity }
                     <span className="min-w-0 flex-1 basis-48 text-danger">{check.message}</span>
                   ) : (
                     <label className="flex min-w-0 flex-1 basis-48 cursor-pointer items-start gap-2 text-ink">
-                      <input type="checkbox" checked={draft.confirmed.includes(check.key)} onChange={(e) => confirm(check.key, e.target.checked)} className={cn(boxStyles, "mt-0.5")} />
+                      <input id={confirmId(check)} type="checkbox" checked={draft.confirmed.includes(check.key)} onChange={(e) => confirm(check.key, e.target.checked)} className={cn(boxStyles, "mt-0.5")} />
                       <span>
-                        {check.message} <span className="text-ink-muted">Je confirme.</span>
+                        {check.message} {check.id !== "ants" && <span className="text-ink-muted">Je confirme.</span>}
                       </span>
                     </label>
                   )}

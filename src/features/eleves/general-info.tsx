@@ -6,6 +6,7 @@ import { Check, Pencil } from "lucide-react";
 import { TrainingEditButton } from "@/features/parcours/training-form";
 import { GEARBOX_META, TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
 import { compact } from "@/features/relances/compact";
+import { BALANCE_STATE_META } from "@/features/solde/balance-meta";
 import { rangeCount, rangesByDay } from "@/lib/availability";
 import { cn } from "@/lib/cn";
 import { GUARDIAN_QUALITY_LABELS } from "@/lib/contract-rules";
@@ -66,7 +67,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
   const pencil = rights.edit && <Link href={edit} aria-label="Modifier l’identité" className="az-btn-icon text-brand hover:bg-brand-soft"><Pencil className="size-3.5" aria-hidden /></Link>;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_6px_18px_-8px_rgb(20_50_45/0.2)]">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
       <div className="overscroll-contain xl:max-h-[calc(100dvh-var(--staff-bar-height)-3.5rem)] xl:overflow-y-auto xl:[scrollbar-color:var(--color-line-strong)_transparent] xl:[scrollbar-width:thin]" tabIndex={0} role="region" aria-label="Carte d’identité de l’élève">
         <div className="flex flex-col items-center az-profil px-3.5 pt-3.5 pb-4 text-center">
           <span className="relative">
@@ -76,7 +77,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
           <h2 className="mt-4 text-[17px]! leading-6 font-bold text-ink">{name}</h2>
           <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px]">
             <span className={cn("rounded-md px-2 py-0.5 font-semibold", profile.archived || dossier.stage === "inactif" ? "bg-subtle text-ink-muted" : starting ? "bg-warning-soft text-warning" : "bg-brand-soft text-brand")}>{profile.archived ? "Dossier archivé" : dossier.stage === "inactif" ? "Dossier inactif" : starting ? "Dossier à compléter" : "Dossier actif"}</span>
-            <span className="border-l border-line-strong pl-2 text-xs text-ink-muted">Dossier n° {dossier.fileReference}</span>
+            <span className="border-line-strong text-xs text-ink-muted max-xl:border-l max-xl:pl-2">Dossier n° {dossier.fileReference}</span>
           </p>
           {rights.edit && <Link href={edit} className={compact("white", "mt-3.5 w-full")}><Pencil className="size-3.5" aria-hidden />Modifier le profil</Link>}
         </div>
@@ -92,7 +93,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
             <Row label="Financeur">{missing(profile.financer)}</Row>
             <Row label="Bureau">{missing(profile.office)}</Row>
             <Row label="Permis">B · {GEARBOX_META[profile.gearbox].label}</Row>
-            <Row label="Forfait">{balance.packageName}{balance.packageHours > 0 && ` · ${formatDuration(balance.packageHours)}`}</Row>
+            <Row label="Forfait">{balance.packageName || BALANCE_STATE_META.undetermined.label}{balance.packageHours > 0 && ` · ${formatDuration(balance.packageHours)}`}</Row>
             <Row label="Code">{track?.codeObtainedAt ? `Obtenu le ${formatDate(track.codeObtainedAt)}` : "Non obtenu"}</Row>
           </dl>
           <p className="my-2 flex items-center gap-2 rounded-md bg-subtle px-2 py-2 text-[13px] font-semibold text-ink-muted">

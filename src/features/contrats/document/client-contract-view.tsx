@@ -87,7 +87,6 @@ export function ClientContractView({ contract, nowIso, child, print }: ClientCon
   const mine = contract.mySignature;
   const amendment = pendingAmendmentOf(contract);
   const signer = mine ? (amendment ? amendment.signers : contract.signers).find((s) => s.role === mine.role) : undefined;
-  const demoCode = process.env.NODE_ENV === "production" ? null : MOCK_SIGNATURE_CODE;
 
   return (
     <>
@@ -109,7 +108,7 @@ export function ClientContractView({ contract, nowIso, child, print }: ClientCon
           child={child}
           version={(amendment ?? contract).submittedAt ?? undefined}
           code={mine.code}
-          demoCode={demoCode}
+          demoCode={MOCK_SIGNATURE_CODE}
         />
       )}
       {print && <AutoPrint fileName={fileName} />}

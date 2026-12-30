@@ -49,7 +49,7 @@ export function AccountingTitle({ title, description, scope, office, searchable 
 
 export function PeriodPicker({ office, period = "mois", from, to }: { office: string | null; period?: string; from?: string; to?: string }) {
   return (
-    <form method="get" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3">
+    <form method="get" className="flex flex-wrap items-end gap-2 rounded-2xl border border-line bg-surface p-3 shadow-card">
       {office && <input type="hidden" name="office" value={office} />}
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">
         Période
@@ -140,20 +140,20 @@ export function AccountingRowsTable({ rows, total, page, pageCount, office, tab,
           <div className="grid min-h-40 place-content-center justify-items-center gap-2 rounded-xl border border-dashed border-line px-4 text-center text-sm text-ink-muted"><FileSearch className="size-6" aria-hidden /><p>Aucune pièce ne correspond à ces filtres.</p></div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full min-w-[950px] border-collapse text-left text-sm">
-              <thead className="bg-subtle text-xs font-bold uppercase tracking-wide text-ink-muted"><tr><th className="px-3 py-2.5">Date</th><th className="px-3 py-2.5">Référence</th><th className="px-3 py-2.5">Payeur</th><th className="px-3 py-2.5">Type / statut</th><th className="px-3 py-2.5 text-right">TTC</th><th className="px-3 py-2.5 text-right">Réglé</th><th className="px-3 py-2.5 text-right">Reste dû</th><th className="px-3 py-2.5">Échéance</th><th className="px-3 py-2.5">Mode</th></tr></thead>
+            <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+              <thead className="bg-subtle text-xs font-bold uppercase tracking-wide text-ink-muted"><tr><th className="px-2 py-2.5">Date</th><th className="px-2 py-2.5">Référence</th><th className="px-2 py-2.5">Payeur</th><th className="px-2 py-2.5">Type / statut</th><th className="px-2 py-2.5 text-right">TTC</th><th className="px-2 py-2.5 text-right">Réglé</th><th className="px-2 py-2.5 text-right">Reste dû</th><th className="px-2 py-2.5">Échéance</th><th className="px-2 py-2.5">Mode</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {rows.map((row) => (
                   <tr key={row.id} className="bg-surface hover:bg-subtle/60">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{formatDateShort(row.date)}</td>
-                    <td className="px-3 py-2.5 font-semibold text-ink">{row.documentNumber ? <Link className="underline decoration-line-strong underline-offset-2 hover:text-brand" href={`/gestion/comptabilite/documents/${encodeURIComponent(row.documentNumber)}?${new URLSearchParams({ ...Object.fromEntries(query), office: office ?? "" })}`}>{row.reference}</Link> : row.reference}</td>
-                    <td className="max-w-56 truncate px-3 py-2.5 text-ink">{row.client}{row.beneficiary && row.beneficiary !== row.client ? <span className="block text-xs text-ink-muted">Élève bénéficiaire : {row.beneficiary}</span> : null}</td>
-                    <td className="px-3 py-2.5"><span className="font-medium">{row.kind}</span><span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs text-ink-muted">{statusLabel[row.status] ?? row.status}</span></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{money(row.total)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">{money(row.paid)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">{money(row.left)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{row.dueAt ? formatDateShort(row.dueAt) : "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-ink-muted">{row.method ? methodLabel[row.method] ?? row.method : "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{formatDateShort(row.date)}</td>
+                    <td className="px-2 py-2.5 font-semibold text-ink">{row.documentNumber ? <Link className="underline decoration-line-strong underline-offset-2 hover:text-brand" href={`/gestion/comptabilite/documents/${encodeURIComponent(row.documentNumber)}?${new URLSearchParams({ ...Object.fromEntries(query), office: office ?? "" })}`}>{row.reference}</Link> : row.reference}</td>
+                    <td className="max-w-56 truncate px-2 py-2.5 text-ink">{row.client}{row.beneficiary && row.beneficiary !== row.client ? <span className="block text-xs text-ink-muted">Élève bénéficiaire : {row.beneficiary}</span> : null}</td>
+                    <td className="px-2 py-2.5"><span className="font-medium">{row.kind}</span><span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs text-ink-muted">{statusLabel[row.status] ?? row.status}</span></td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.total)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.paid)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-semibold tabular-nums">{money(row.left)}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.dueAt ? formatDateShort(row.dueAt) : "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.method ? methodLabel[row.method] ?? row.method : "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -168,7 +168,7 @@ export function AccountingRowsTable({ rows, total, page, pageCount, office, tab,
 
 export function AccountingFilterForm({ office, tab, q, status, period, sort, from, to }: { office: string | null; tab: string; q?: string; status?: string; period: string; sort: string; from?: string; to?: string }) {
   return (
-    <form method="get" className="grid gap-2 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-3 sm:items-end lg:grid-cols-4 2xl:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(10rem,1fr))_auto]">
+    <form method="get" className="grid gap-2 rounded-2xl border border-line bg-surface p-3 shadow-card sm:grid-cols-3 sm:items-end lg:grid-cols-4 2xl:grid-cols-[minmax(12rem,2fr)_repeat(5,minmax(10rem,1fr))_auto]">
       <input type="hidden" name="tab" value={tab} />
       {office && <input type="hidden" name="office" value={office} />}
       <label className="grid gap-1 text-xs font-semibold text-ink-muted">Référence ou payeur<input name="q" defaultValue={q} placeholder="N° de pièce ou nom autorisé" className="h-9 rounded-xl border border-line-strong bg-surface px-3 text-sm font-normal text-ink placeholder:text-ink-subtle" /></label>
@@ -186,7 +186,7 @@ export function AccountingTabs({ active, office, period, sort, from, to, q, stat
   const tabs = [
     ["factures", "Factures"], ["devis", "Devis"], ["avoirs", "Avoirs"], ["paiements", "Paiements"], ["echeancier", "Échéancier"], ["factures-recues", "Factures reçues"], ["e-reporting", "E-reporting"],
   ];
-  return <nav aria-label="Rubriques financières" className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5">{tabs.map(([key, label]) => { const params = new URLSearchParams({ tab: key, sort, q: q ?? "", status: status ?? "tous" }); /* The « Échéancier » has its own default period. */ if ((key === "echeancier") === (active === "echeancier")) { params.set("period", period); params.set("from", from ?? ""); params.set("to", to ?? ""); } if (office) params.set("office", office); return <Link key={key} href={`/gestion/comptabilite/documents?${params}`} aria-current={active === key ? "page" : undefined} className={`min-h-9 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${active === key ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-subtle"}`}>{label}</Link>; })}</nav>;
+  return <nav aria-label="Rubriques financières" className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5 shadow-card">{tabs.map(([key, label]) => { const params = new URLSearchParams({ tab: key, sort, q: q ?? "", status: status ?? "tous" }); /* The « Échéancier » has its own default period. */ if ((key === "echeancier") === (active === "echeancier")) { params.set("period", period); params.set("from", from ?? ""); params.set("to", to ?? ""); } if (office) params.set("office", office); return <Link key={key} href={`/gestion/comptabilite/documents?${params}`} aria-current={active === key ? "page" : undefined} className={`min-h-9 shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${active === key ? "bg-brand-soft text-brand-strong" : "text-ink-muted hover:bg-subtle"}`}>{label}</Link>; })}</nav>;
 }
 
 // A plain link: <Link> would prefetch the route and log an export nobody asked for.

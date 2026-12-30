@@ -14,7 +14,7 @@ export function JourneyStepDate({
   label,
   date,
   minDate,
-  empty = "Planifier une date",
+  empty,
   change,
 }: {
   studentId: string;
@@ -43,7 +43,7 @@ export function JourneyStepDate({
       <input type="hidden" name="stepId" value={stepId} />
       <label className="relative az-btn border border-line-strong bg-surface text-ink-muted transition-colors hover:border-brand/40 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15 max-lg:min-h-10">
         {!date && <Plus className="size-3" aria-hidden />}
-        <span className="whitespace-nowrap">{date ? (change ?? formatDateShort(date)) : empty}</span>
+        <span className="whitespace-nowrap">{date ? (change ?? formatDateShort(date)) : (empty ?? <>Planifier<span className="max-sm:hidden"> une date</span></>)}</span>
         <input
           ref={dateRef}
           id={id}
@@ -53,6 +53,8 @@ export function JourneyStepDate({
           min={minDate}
           disabled={pending}
           aria-label={`${date ? "Modifier la date cible" : "Planifier une date"} · ${label}`}
+          // The field is invisible: without this, a click only focuses it (Chrome opens the calendar from its icon alone).
+          onClick={(e) => e.currentTarget.showPicker()}
           onChange={() => formRef.current?.requestSubmit()}
           className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-wait"
         />

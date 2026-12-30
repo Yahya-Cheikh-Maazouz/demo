@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { FolderCheck, Lock, Paperclip } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ export async function RequiredDocumentList() {
   );
 }
 
-function RequiredDocumentItem({ document }: { document: RequiredDocument }) {
+export function RequiredDocumentItem({ document, action }: { document: RequiredDocument; action?: ComponentProps<typeof DocumentUploader>["action"] }) {
   const meta = DOCUMENT_STATUS_META[document.status];
   const FileIcon = meta.fileIcon;
   const refused = document.status === "refuse";
@@ -111,6 +112,7 @@ function RequiredDocumentItem({ document }: { document: RequiredDocument }) {
               documentId={document.id}
               documentLabel={document.label}
               variant={document.status === "en_verification" ? "compact" : "full"}
+              action={action}
             />
           )}
         </div>

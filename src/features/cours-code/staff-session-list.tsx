@@ -106,7 +106,7 @@ export function StaffSessionList({
           return (
             <li
               key={session.id}
-              className={`relative flex min-w-0 flex-wrap items-center rounded-xl border border-line transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle ${compact ? "gap-2.5 p-2.5" : "gap-4 rounded-2xl p-4"}`}
+              className={`relative flex min-w-0 flex-wrap items-center rounded-xl border border-line shadow-card transition-colors focus-within:ring-4 focus-within:ring-brand/20 hover:bg-subtle ${compact ? "gap-2.5 p-2.5" : "gap-4 rounded-2xl p-4"}`}
             >
               <span className={`flex shrink-0 flex-col items-center rounded-lg bg-brand-soft text-brand ${compact ? "w-11 py-1.5" : "w-14 rounded-xl py-2"}`}>
                 <span className="text-[0.6875rem] font-bold uppercase">{formatWeekdayShort(session.start)}</span>

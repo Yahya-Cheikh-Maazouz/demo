@@ -220,7 +220,7 @@ export function ControlStep({ contract, mentions, schoolNotice, editable, previo
         >
           <div className="grid gap-4 @lg:grid-cols-2">
             <TextField label="Lieu de conclusion (ville)" maxLength={80} autoComplete="off" {...field("place")} />
-            <Field label="Moyen de l'évaluation" error={supportError} hint="Le support utilisé, pas l'origine de la fiche.">
+            <Field label="Support utilisé pour l'évaluation de départ" error={supportError} hint="Pas l'origine de la fiche, papier ou application.">
               {({ id, describedBy, invalid }) => (
                 <select id={id} {...support} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
                   <option value="">Non précisé</option>

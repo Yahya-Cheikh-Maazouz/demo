@@ -47,7 +47,7 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
 
       <dl className="grid grid-cols-2 gap-3 pt-1 lg:grid-cols-4">
         {counters.map(([count, label]) => (
-          <div key={label} className="flex min-h-10 flex-row-reverse items-center justify-end gap-2 rounded-lg border border-line-strong bg-surface px-3">
+          <div key={label} className="flex min-h-10 flex-row-reverse items-center justify-end gap-2 rounded-lg border border-line-strong bg-surface px-3 shadow-card">
             <dt className="text-[13px] text-ink-muted">{label}</dt>
             <dd className="text-base font-bold text-ink tabular-nums">{count}</dd>
           </div>

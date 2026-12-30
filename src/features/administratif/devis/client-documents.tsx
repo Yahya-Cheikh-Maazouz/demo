@@ -10,7 +10,7 @@ import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDate, formatDateShort } from "@/lib/format";
 import type { ClientBillingDocument } from "@/lib/types";
-import { KIND_LABEL, STATUS_META } from "./meta";
+import { KIND_LABEL, statusMetaOf } from "./meta";
 
 type Audience = { kind: "eleve" } | { kind: "parent"; firstName: string };
 
@@ -21,12 +21,12 @@ export function QuoteToSignBanner({ documents, hrefOf, audience }: { documents: 
   const pending = toSign(documents);
   if (pending.length === 0) return null;
   const first = pending[0];
-  const whose = audience.kind === "parent" ? `de ${audience.firstName} ` : "";
+  const whose = audience.kind === "parent" ? ` pour ${audience.firstName}` : "";
   return (
     <Alert
       tone="warning"
       icon={FilePen}
-      title={pending.length > 1 ? `${pending.length} devis ${whose}attendent votre signature` : `Un devis ${whose}attend votre signature`}
+      title={`${pending.length > 1 ? `${pending.length} devis` : "Devis"} à signer${whose}`}
       action={
         <ButtonLink href={hrefOf(first.number)} icon={<FilePen className="size-4" aria-hidden />}>
           Lire et signer le devis
@@ -70,7 +70,7 @@ export function ClientDocumentsCard({
         <CardBody className="pt-3">
           <ul className="divide-y divide-line" aria-label="Devis et factures, du plus récent au plus ancien">
             {documents.map((doc) => {
-              const status = STATUS_META[doc.status];
+              const status = statusMetaOf(doc);
               const pending = doc.kind === "devis" && doc.status === "a_signer";
               return (
                 <li
