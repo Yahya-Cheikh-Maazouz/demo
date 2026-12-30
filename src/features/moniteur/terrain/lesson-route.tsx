@@ -53,6 +53,7 @@ function fieldLessonOf(detail: InstructorLessonDetail, preparation: LessonPrepar
     filiere: student?.filiere ?? preparation?.lesson.student.filiere ?? "B",
     goal: lesson.objective ? { text: lesson.objective, source: "preparation" } : lastNote ? { text: lastNote.text, source: "derniere_seance" } : null,
     prepNotes: preparation?.preparation.notes ?? "",
+    plannedInstructor: null,
     readyForTabletAt: preparation?.preparation.readyForTabletAt ?? null,
     checkedInAt: null,
     proof: signature
@@ -74,6 +75,7 @@ function fieldLessonOf(detail: InstructorLessonDetail, preparation: LessonPrepar
 function fieldStudentOf(s: AssignedStudentDetail): FieldStudent {
   return {
     id: s.id,
+    fileReference: null,
     firstName: s.firstName,
     lastName: s.lastName,
     filiere: s.filiere,
@@ -118,7 +120,7 @@ export async function TerrainLessonRoute({ id }: { id: Promise<string> }) {
     lesson: fieldLessonOf(detail, preparation, assigned),
     student: assigned ? fieldStudentOf(assigned) : null,
     evaluation,
-    instructor: { firstName: user.firstName, lastName: user.lastName, teachingAuthorization: null },
+    instructor: { id: user.id, firstName: user.firstName, lastName: user.lastName, teachingAuthorization: null, authorizationValidUntil: null },
     readOnly,
     outsideWindow,
   };

@@ -9,12 +9,13 @@ type Meta = { label: string; tone: Tone; icon: LucideIcon };
  * Status as the instructor reads it: À confirmer, Confirmé, Effectué, Annulé or Absent. A lesson
  * waiting for a payment stays "Confirmé": the light says the rest, without any amount.
  */
-export function instructorStatusMeta(lesson: Pick<InstructorLesson, "status" | "noShow">): Meta {
+export function instructorStatusMeta(lesson: Pick<InstructorLesson, "status" | "noShow" | "excused">): Meta {
   switch (lesson.status) {
     case "confirme":
     case "attente_paiement":
       return LESSON_STATUS_META.confirme;
     case "annule":
+      if (lesson.excused) return { label: "Absence excusée", tone: "neutral", icon: UserX };
       return lesson.noShow ? { label: "Absent", tone: "danger", icon: UserX } : LESSON_STATUS_META.annule;
     default:
       return LESSON_STATUS_META[lesson.status];

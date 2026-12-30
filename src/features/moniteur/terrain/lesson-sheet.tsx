@@ -74,9 +74,12 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
   const today = dayKey(now);
   const instructor: TerrainInstructor = snapshot
     ? {
+        id: snapshot.profile.instructor.id,
         firstName: snapshot.profile.instructor.firstName,
         lastName: snapshot.profile.instructor.lastName,
         teachingAuthorization: snapshot.profile.teachingAuthorization,
+        // Absent from a copy stored before the update.
+        authorizationValidUntil: snapshot.profile.authorizationValidUntil ?? null,
       }
     : server.instructor;
   const status = terrainStatusOf({ ...lesson, noShow: Boolean(lesson.noShow) }, now);
@@ -107,7 +110,7 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
   const remcLock =
     recordLock ??
     (lesson.status === "annule"
-      ? lesson.noShow
+      ? lesson.noShow || lesson.excused
         ? "Élève absent : le livret ne se remplit pas sur cette leçon."
         : "Leçon annulée : le livret ne se remplit pas sur cette leçon."
       : lesson.status === "a_replanifier"
@@ -135,7 +138,9 @@ export function LessonSheet({ server, request, affi, legacy }: LessonSheetProps)
           : lesson.status === "annule"
             ? lesson.noShow
               ? "Élève absent"
-              : "Annulée"
+              : lesson.excused
+                ? "Absence excusée"
+                : "Annulée"
             : lesson.status === "a_replanifier"
               ? "À replanifier par le secrétariat"
               : "Double signature · annulation",

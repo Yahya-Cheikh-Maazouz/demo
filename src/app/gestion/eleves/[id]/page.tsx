@@ -15,6 +15,7 @@ import { FINANCE_VIEWS, invoicesToSettle, StudentFinances } from "@/features/ele
 import { PaymentButton } from "@/features/eleves/student-payment";
 import { buildStudentHistory, HISTORY_FILTERS } from "@/features/eleves/student-history";
 import { HashDetails } from "@/features/eleves/hash-details";
+import { LessonAbsences } from "@/features/eleves/lesson-absences";
 import { LessonAccordion } from "@/features/eleves/lesson-accordion";
 import { StudentLivretOverview } from "@/features/eleves/student-livret-overview";
 import { StudentTimeline } from "@/features/eleves/student-timeline";
@@ -36,6 +37,7 @@ import { getReminderRules, getStudentRelances } from "@/lib/api/relances";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/permissions";
+import { isDriving } from "@/lib/planning-motifs";
 import { isEffectiveContact } from "@/lib/student-reminders";
 
 export const metadata: Metadata = { title: "Fiche élève" };
@@ -117,8 +119,11 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
           {activeTab === "livret" && training && <div className="@container space-y-3.5">
             <StudentLivretOverview data={{ file, training, record: fieldRecord, evaluation, theory }} blockers={dossier.examBlockers} rights={{ edit: canEdit, plan: canPlan && !profile.archived, quote: canInvoice && canEdit }} />
             <LessonAccordion key={asked ?? ""} sheets={sheets} drawings={(fieldRecord?.schemas ?? []).filter((x) => x.lessonId === null)} canManage={canEdit} initialOpen={asked} />
-            {profile.training !== "B" && <StaffTraining studentId={profile.id} firstName={profile.firstName} track={training.track} readiness={training.readiness} canManage={canManage && !profile.archived} relationships={relationships} compactLivret />}
-            <HashDetails className="rounded-xl border border-line bg-surface shadow-card" summaryClassName={MORE} summary="Suivi terrain, examens blancs et observations"><div className="p-2.5 pt-0"><FieldRecordCard studentId={profile.id} record={fieldRecord} /></div></HashDetails>
+            <LessonAbsences lessons={file.history.filter((l) => l.status === "annule" && isDriving(l))} studentName={name} available={file.balance.afterReservationsHours} canDecide={can(user, "planning.presence") && !profile.archived && !readOnly} />
+            {profile.training === "B"
+              ? <p className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-muted shadow-card"><strong className="text-ink">Attestation de fin de formation initiale :</strong> non concerné. Elle sert à la conduite accompagnée ou supervisée, cet élève suit la formation B.</p>
+              : <StaffTraining studentId={profile.id} firstName={profile.firstName} track={training.track} readiness={training.readiness} reviews={training.reviews} reviewRequest={training.reviewRequest} canManage={canManage && !profile.archived} relationships={relationships} compactLivret />}
+            <HashDetails className="rounded-xl border border-line bg-surface shadow-card" summaryClassName={MORE} summary="Suivi terrain, examens blancs et observations"><div className="p-2.5 pt-0"><FieldRecordCard studentId={profile.id} record={fieldRecord} canCorrect={can(user, "planning.presence") && !profile.archived && !readOnly} /></div></HashDetails>
             <HashDetails className="rounded-xl border border-line bg-surface shadow-card" summaryClassName={MORE} summary="Cours de code suivis"><div className="p-2.5 pt-0"><Suspense fallback={<TheoryHistoryCardSkeleton />}><TheoryHistoryCard studentId={profile.id} compact /></Suspense></div></HashDetails>
           </div>}
 
@@ -154,6 +159,8 @@ async function StudentFileContent({ params, searchParams }: Pick<Props, "params"
             <StudentTimeline key={initialFilter} events={events} name={name} initialFilter={initialFilter} contact={{ last: lastContact ? `${formatDate(lastContact.date)} · ${lastContact.channel}` : null, next: (dossier.reminder?.due ? recall : null) ?? relances.followUp?.next ?? recall }} />
           </>}
         </div>
+        {/* The two sides scroll separately and stop on the same line: the page's bottom margin stays empty here too. */}
+        <div aria-hidden className="pointer-events-none sticky bottom-0 z-10 -mb-4 hidden h-4 bg-surface xl:block print:hidden" />
       </div>
 
       <aside aria-label="Informations générales" className="min-w-0 xl:sticky xl:top-[calc(var(--staff-bar-height)+0.75rem)] xl:self-start">

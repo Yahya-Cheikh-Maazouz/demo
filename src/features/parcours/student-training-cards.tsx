@@ -1,6 +1,7 @@
-import { Card } from "@/components/ui/card";
+import { Card, CardBody } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { getTrainingTrack } from "@/lib/api/eleve";
+import { MyAffi } from "./affi-documents";
 import { CodeStatusCard, MinimumHoursCard } from "./training-progress";
 
 /** /eleve/suivi, every profile: the code (ETG) and the minimum hours. Render inside <Suspense>. */
@@ -16,6 +17,18 @@ export async function TrainingProgressCards({ columns = "two" }: { columns?: "on
         <MinimumHoursCard hours={track.hours} gearbox={track.gearbox} headingLevel="h3" />
       </div>
     </section>
+  );
+}
+
+/** /eleve/documents: the AFFI once it exists. Render inside a <Card> and <Suspense>. */
+export async function AffiEntry() {
+  const { affi, affiRevision } = await getTrainingTrack();
+  if (!affi) return null;
+  return (
+    <CardBody className="border-b border-line">
+      <h3 className="mb-2 font-semibold text-ink">Attestation de fin de formation initiale</h3>
+      <MyAffi affi={affi} revision={affiRevision} />
+    </CardBody>
   );
 }
 

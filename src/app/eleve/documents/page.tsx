@@ -9,6 +9,7 @@ import { DossierProgress, DossierProgressSkeleton } from "@/features/documents/d
 import { RequiredDocumentList, RequiredDocumentListSkeleton } from "@/features/documents/required-documents";
 import { SchoolDocuments, SchoolDocumentsSkeleton } from "@/features/documents/school-documents";
 import { EvaluationBilanEntry, EvaluationBilanEntrySkeleton } from "@/features/evaluation/bilan-entry";
+import { AffiEntry } from "@/features/parcours/student-training-cards";
 
 export const metadata: Metadata = {
   title: "Mes documents",
@@ -71,6 +72,9 @@ export default function DocumentsPage() {
             />
             <Suspense fallback={<EvaluationBilanEntrySkeleton />}>
               <EvaluationBilanEntry />
+            </Suspense>
+            <Suspense>
+              <AffiEntry />
             </Suspense>
             <Suspense fallback={<SchoolDocumentsSkeleton />}>
               <SchoolDocuments />

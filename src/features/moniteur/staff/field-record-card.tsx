@@ -11,12 +11,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { TONE_SOFT, type Tone } from "@/components/ui/tone";
-import { MockExamList } from "@/features/examens-blancs/mock-exam-list";
+import { MockExamAppointments, MockExamList } from "@/features/examens-blancs/mock-exam-list";
 import { formatTotal, verdictOf } from "@/features/examens-blancs/meta";
 import { COMPETENCE_STATUS_META } from "@/features/suivi/competence-meta";
 import { ObservationList, SchemaGallery } from "@/features/suivi/field-records";
 import { getStudentFieldRecord } from "@/lib/api/gestion";
 import { cn } from "@/lib/cn";
+import { SealDetails } from "../seal-details";
+import { ClosingTools } from "./closing-tools";
 import { formatDate, formatHours, formatPercent, formatTime } from "@/lib/format";
 import { FILIERE_LABELS, REMC_MAX_LEVEL, remcLevelLabel } from "@/lib/pedagogy";
 import type { FieldHours, RemcGrid, RemcLevel, StaffFieldRecord } from "@/lib/types";
@@ -47,7 +49,7 @@ function Stat({ label, value, detail }: { label: string; value: ReactNode; detai
 }
 
 /** Render inside <Suspense>. Nothing for an unknown student. */
-export async function FieldRecordCard({ studentId, record: providedRecord }: { studentId: string; record?: StaffFieldRecord | null }) {
+export async function FieldRecordCard({ studentId, record: providedRecord, canCorrect = false }: { studentId: string; record?: StaffFieldRecord | null; /** "planning.presence": corrects a closed lesson. */ canCorrect?: boolean }) {
   const record = providedRecord === undefined ? await getStudentFieldRecord(studentId) : providedRecord;
   if (!record) return null;
   const { hours, remc, schemas, observations, mockExams, proofs, student } = record;
@@ -148,6 +150,7 @@ export async function FieldRecordCard({ studentId, record: providedRecord }: { s
           <h3 id="suivi-terrain-examens" className={sectionTitle}>
             Examens blancs ({mockExams.length})
           </h3>
+          <MockExamAppointments appointments={record.mockExamAppointments} className="mt-2" />
           {mockExams.length === 0 ? (
             <p className="mt-2 flex items-center gap-2 text-sm text-ink-muted">
               <ClipboardCheck className="size-4 shrink-0 text-ink-subtle" aria-hidden />
@@ -158,7 +161,7 @@ export async function FieldRecordCard({ studentId, record: providedRecord }: { s
           )}
         </section>
 
-        <ProofList proofs={proofs} />
+        <ProofList proofs={proofs} unproven={record.unproven} canCorrect={canCorrect} />
       </CardBody>
     </Card>
   );
@@ -229,7 +232,7 @@ const SIGNER_WORDS: Record<StaffFieldRecord["proofs"][number]["signer"], string>
 };
 
 /** The latest lessons closed with a proof: tablet (timestamp + SHA-256 fingerprint) or émargement. */
-function ProofList({ proofs }: { proofs: StaffFieldRecord["proofs"] }) {
+function ProofList({ proofs, unproven, canCorrect }: { proofs: StaffFieldRecord["proofs"]; unproven: number; canCorrect: boolean }) {
   const shown = proofs.slice(0, PROOFS_SHOWN);
   return (
     <section aria-labelledby="suivi-terrain-preuves">
@@ -254,17 +257,39 @@ function ProofList({ proofs }: { proofs: StaffFieldRecord["proofs"] }) {
                 {SIGNER_WORDS[proof.signer]} ({proof.signerName}) le <time dateTime={proof.signedAtLocal}>{formatDate(proof.signedAtLocal)}</time> à{" "}
                 {formatTime(proof.signedAtLocal)}
               </p>
-              {proof.fingerprint && (
-                <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-subtle">
-                  <Fingerprint className="mt-px size-3.5 shrink-0" aria-hidden />
-                  <span className="min-w-0">
-                    Empreinte SHA-256 : <span className="font-mono break-all text-ink-muted">{proof.fingerprint}</span>
-                  </span>
-                </p>
+              {proof.fingerprint ? (
+                <>
+                  <SealDetails sealed={proof.sealed} className="mt-1 text-ink-muted" />
+                  {proof.corrections?.map((c) => (
+                    <p key={c.version} className="mt-1 text-ink">
+                      Version {c.version} : {formatHours(c.durationHours)}, corrigée par {c.by} le {formatDate(c.at)} à {formatTime(c.at)}, sans nouvelle signature. Motif : {c.reason}
+                    </p>
+                  ))}
+                  <p className="mt-1 flex items-start gap-1.5 text-xs text-ink-subtle">
+                    <Fingerprint className="mt-px size-3.5 shrink-0" aria-hidden />
+                    <span className="min-w-0">
+                      Empreinte locale de démonstration (SHA-256) : <span className="font-mono break-all text-ink-muted">{proof.fingerprint}</span>
+                    </span>
+                  </p>
+                  <ClosingTools
+                    lessonId={proof.lessonId}
+                    title={`Séance du ${formatDate(proof.start)} avec ${proof.instructor}`}
+                    hours={proof.currentHours}
+                    seen={proof.corrections?.at(-1)?.fingerprint ?? proof.fingerprint}
+                    canCorrect={canCorrect}
+                  />
+                </>
+              ) : (
+                <p className="mt-1 text-xs text-ink-subtle">Ancien émargement : aucune empreinte n&apos;a été enregistrée pour cette séance.</p>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {unproven > 0 && (
+        <p className="mt-2 text-xs text-ink-subtle">
+          {unproven > 1 ? `${unproven} leçons effectuées n'ont` : "1 leçon effectuée n'a"} pas de signature enregistrée sur la tablette (historique sans empreinte).
+        </p>
       )}
       {proofs.length > shown.length && (
         <p className="mt-2 text-xs text-ink-subtle">

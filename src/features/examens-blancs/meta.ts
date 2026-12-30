@@ -61,5 +61,6 @@ export function readMockExamForm(formData: FormData): MockExamInput {
     // Anything but « oui » / « non » is sent as is, so the API reports it (fieldErrors.eliminatingError).
     eliminatingError: (eliminating === "oui" ? true : eliminating === "non" ? false : null) as boolean,
     report: text("report").trim(),
+    takenAt: text("takenAt"),
   };
 }

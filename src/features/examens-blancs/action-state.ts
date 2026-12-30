@@ -4,7 +4,7 @@
 import type { MockExam, MockExamCriterionId } from "@/lib/types";
 
 /** Fields the API may flag: « scores.<id> », eliminatingError, report, studentId, lessonId. */
-export type MockExamField = `scores.${MockExamCriterionId}` | "eliminatingError" | "report" | "studentId" | "lessonId";
+export type MockExamField = `scores.${MockExamCriterionId}` | "eliminatingError" | "report" | "studentId" | "lessonId" | "takenAt";
 
 export type MockExamActionState = {
   status: "idle" | "success" | "error";

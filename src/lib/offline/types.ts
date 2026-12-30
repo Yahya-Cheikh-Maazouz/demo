@@ -1,5 +1,6 @@
 // Types of the instructor's offline-first engine (« Terrain »). See index.ts for the contract.
 
+import type { SealContent } from "@/lib/closing-seal";
 import type {
   FieldCancelReason,
   FieldLesson,
@@ -62,8 +63,9 @@ export type LocalProof = {
   signerName: string;
   /** Local timestamp of « Valider et horodater la séance ». */
   signedAtLocal: string;
-  /** SHA-256 hex of closingFingerprintText(...). */
+  /** SHA-256 hex of `sealed` (closingFingerprintText(...) for the closings made before it). */
   fingerprint: string;
+  sealed?: string;
 };
 
 type OperationOf<T extends FieldOperationType> = Extract<FieldOperation, { type: T }>;
@@ -82,6 +84,11 @@ export type ClosingInput = {
   signerName: string;
   studentSignature: FieldSignature;
   instructorSignature: FieldSignature;
+  /** When each one finished signing. */
+  studentSignedAt: string;
+  instructorSignedAt: string;
+  /** What both read again before signing. */
+  content: SealContent;
 };
 
 /** What a transport call answers; a thrown error means the network failed (nothing known of the server). */

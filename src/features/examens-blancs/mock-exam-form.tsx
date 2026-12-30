@@ -11,6 +11,7 @@ import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ClipboardCheck, Minus, Plus, TriangleAlert } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { DictationField } from "@/features/moniteur/dictation-field";
 import { Field, inputStyles } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { TONE_BORDER, TONE_SOFT } from "@/components/ui/tone";
@@ -18,6 +19,7 @@ import { useFocusAfterError } from "@/components/ui/use-focus-after-error";
 import { guardNetwork } from "@/features/moniteur/network-guard";
 import { OnlineSubmitButton } from "@/features/moniteur/online-submit-button";
 import { cn } from "@/lib/cn";
+import { dayKey, formatTime as timeKey } from "@/lib/format";
 import { FILIERE_LABELS, MOCK_EXAM_REPORT_MAX, isMockExamScore, mockExamFavorable } from "@/lib/pedagogy";
 import type { Filiere, MockExam, MockExamCriterionId, MockExamInput } from "@/lib/types";
 import { INITIAL_MOCK_EXAM_STATE, type MockExamActionState, type MockExamSubmitResult } from "./action-state";
@@ -36,6 +38,8 @@ export type MockExamFormProps = {
   defaultStudentId?: string | null;
   /** The lesson the exam was taken in (tablet); null or omitted from the Bureau. */
   lessonId?: string | null;
+  /** Corrects this exam instead of adding one (Bureau). Give the form a `key`: the draft starts from it. */
+  editing?: MockExam | null;
   /** The select changed (the Bureau shows that student's archive). */
   onStudentChange?: (studentId: string | null) => void;
   /** After a successful publication; `exam` is null when a custom `submit` did not return one. */
@@ -50,12 +54,20 @@ export type MockExamFormProps = {
   className?: string;
 };
 
-type Draft = { scores: Record<MockExamCriterionId, string>; eliminating: "non" | "oui"; report: string };
+type Draft = { scores: Record<MockExamCriterionId, string>; eliminating: "non" | "oui"; report: string; takenAt: string };
 
 const emptyDraft = (): Draft => ({
   scores: Object.fromEntries(MOCK_EXAM_GRID.map((c) => [c.id, ""])) as Record<MockExamCriterionId, string>,
   eliminating: "non",
   report: "",
+  takenAt: "",
+});
+
+const draftOf = (exam: MockExam): Draft => ({
+  scores: Object.fromEntries(MOCK_EXAM_GRID.map((c) => [c.id, formatPoints(exam.scores[c.id])])) as Record<MockExamCriterionId, string>,
+  eliminating: exam.eliminatingError ? "oui" : "non",
+  report: exam.report,
+  takenAt: `${dayKey(exam.date)}T${timeKey(exam.date)}`,
 });
 
 const studentName = (s: MockExamStudentOption) => `${s.firstName} ${s.lastName}`;
@@ -64,10 +76,11 @@ export function MockExamForm({
   students,
   defaultStudentId = null,
   lessonId = null,
+  editing = null,
   onStudentChange,
   onPublished,
   submit,
-  submitLabel = "Publier le bilan dans le dossier élève",
+  submitLabel = editing ? "Enregistrer la correction" : "Publier le bilan dans le dossier élève",
   className,
 }: MockExamFormProps) {
   const single = students.length === 1 ? students[0] : null;
@@ -80,7 +93,7 @@ export function MockExamForm({
     setShownDefault(defaultStudentId);
     if (known(defaultStudentId)) setStudentId(defaultStudentId);
   }
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<Draft>(() => (editing ? draftOf(editing) : emptyDraft()));
   const formRef = useRef<HTMLFormElement>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
@@ -113,7 +126,7 @@ export function MockExamForm({
         next = await publishMockExamAction({ status: prev.status, attempt: prev.attempt }, formData);
         if (next.status === "success") onPublished?.({ input: readMockExamForm(formData), exam: next.exam ?? null });
       }
-      if (next.status === "success") setDraft(emptyDraft());
+      if (next.status === "success" && !editing) setDraft(emptyDraft());
       return next;
     }),
     INITIAL_MOCK_EXAM_STATE,
@@ -145,10 +158,11 @@ export function MockExamForm({
     // Remounted on every result: React resets a form's DOM after an action, even controlled fields.
     <form key={state.attempt ?? 0} ref={formRef} action={formAction} noValidate className={cn("space-y-5", className)}>
       {lessonId && <input type="hidden" name="lessonId" value={lessonId} />}
+      {editing && <input type="hidden" name="examId" value={editing.id} />}
 
       {state.status === "success" && state.message && (
         <div ref={successRef} tabIndex={-1} className="rounded-2xl outline-none">
-          <Alert tone="success" title="Bilan d'examen blanc publié">
+          <Alert tone="success" title={editing ? "Correction enregistrée" : "Bilan d'examen blanc publié"}>
             {state.message}
           </Alert>
         </div>
@@ -183,6 +197,24 @@ export function MockExamForm({
                 </option>
               ))}
             </select>
+          )}
+        </Field>
+      )}
+
+      {/* The tablet dates the exam from the lesson under way. */}
+      {!submit && (
+        <Field label="Date et heure du passage" hint={editing ? undefined : "Laissez vide si l'examen vient d'avoir lieu."} error={errors?.takenAt}>
+          {({ id, describedBy, invalid }) => (
+            <input
+              id={id}
+              type="datetime-local"
+              name="takenAt"
+              aria-describedby={describedBy}
+              aria-invalid={invalid || undefined}
+              className={inputStyles}
+              value={draft.takenAt}
+              onChange={(event) => setDraft((d) => ({ ...d, takenAt: event.target.value }))}
+            />
           )}
         </Field>
       )}
@@ -324,6 +356,7 @@ export function MockExamForm({
         }
       >
         {({ id, describedBy, invalid }) => (
+          <>
           <textarea
             id={id}
             name="report"
@@ -335,6 +368,8 @@ export function MockExamForm({
             value={draft.report}
             onChange={(event) => setDraft((d) => ({ ...d, report: event.target.value }))}
           />
+          <DictationField key={studentId} targetId={id} field="Bilan" value={draft.report} maxLength={MOCK_EXAM_REPORT_MAX} onChange={(report) => setDraft((d) => ({ ...d, report }))} />
+          </>
         )}
       </Field>
 

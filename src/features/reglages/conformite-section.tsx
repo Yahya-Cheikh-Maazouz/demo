@@ -1,10 +1,12 @@
-import { CircleAlert, CircleCheck, FileCheck2 } from "lucide-react";
+import { BadgeCheck, CircleAlert, CircleCheck, FileCheck2 } from "lucide-react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { getSchoolCompliance, getSchoolIdentity, getStaffUser } from "@/lib/api/gestion";
+import { getTeachingAuthorizations } from "@/lib/api/closings";
 import { can } from "@/lib/permissions";
+import { AuthorizationsForm } from "./autorisations-form";
 import { ComplianceForm } from "./conformite-form";
 
 /** Missing items saved with the identity form (the representative), not with this one. */
@@ -24,7 +26,7 @@ export function missingLabel(count: number): string {
 export async function ComplianceSection() {
   const user = await getStaffUser();
   if (!can(user, "identite.gerer")) return null;
-  const [compliance, identity] = await Promise.all([getSchoolCompliance(), getSchoolIdentity()]);
+  const [compliance, identity, authorizations] = await Promise.all([getSchoolCompliance(), getSchoolIdentity(), getTeachingAuthorizations()]);
   const missing = compliance.missing;
 
   return (
@@ -71,6 +73,18 @@ export async function ComplianceSection() {
             <ComplianceForm compliance={compliance} approvalNumber={identity.approvalNumber} />
           </CardBody>
         </Card>
+        {authorizations.length > 0 && (
+          <Card className="mt-3">
+            <CardHeader
+              title="Autorisations d'enseigner"
+              description="Rattachées à chaque séance clôturée sur la tablette. Une séance déjà clôturée garde l'autorisation de sa date."
+              icon={<BadgeCheck className="size-5" aria-hidden />}
+            />
+            <CardBody>
+              <AuthorizationsForm values={authorizations} />
+            </CardBody>
+          </Card>
+        )}
       </section>
   );
 }

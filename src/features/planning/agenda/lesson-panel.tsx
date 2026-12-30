@@ -62,7 +62,8 @@ import { LessonCancellationDetails, LessonRescheduleNote } from "../staff/lesson
 import { staffLessonStatus } from "../staff/lesson-outcome";
 import { declarePresenceAction, lessonIcsAction, lessonSmsAction, lessonStatusAction, recordExamResultAction } from "./actions";
 import { INITIAL_AGENDA_STATE, type AgendaActionState } from "./agenda-state";
-import { CancelLessonDialog, DeleteLessonDialog, ExcusedAbsenceDialog } from "./cancel-lesson-dialog";
+import { AbsenceDialog } from "./absence-dialog";
+import { CancelLessonDialog, DeleteLessonDialog } from "./cancel-lesson-dialog";
 import type { PlanningPermissions } from "./planning-permissions";
 import { SmsReminderDialog } from "./sms-reminder-dialog";
 
@@ -259,7 +260,7 @@ function ExamResultSection({
  * goes to `onDone`; errors stay in the sheet.
  */
 export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, onReplan, onDone }: LessonPanelProps) {
-  const [dialog, setDialog] = useState<"cancel" | "delete" | "excuse" | "sms" | null>(null);
+  const [dialog, setDialog] = useState<"cancel" | "delete" | "absent" | "excuse" | "sms" | null>(null);
   const [reminder, setReminder] = useState<LessonSmsReminder | null>(null);
   const [error, setError] = useState<{ message: string; id: number } | null>(null);
   const [reading, setReading] = useState<"ics" | "sms" | null>(null);
@@ -279,7 +280,7 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
     if (error) errorRef.current?.focus();
   }, [error]);
 
-  // « Confirmer la séance signée », « Marquer absent », « Corriger : présent ».
+  // « Confirmer la séance signée », « Corriger : présent » (an absence has its own dialog).
   const [, presenceAction] = useActionState(async (previous: AgendaActionState, formData: FormData) => {
     const next = await declarePresenceAction(previous, formData);
     if (next.status === "success") {
@@ -393,13 +394,18 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
         lesson={lesson}
         onDone={(message) => finish(message, { removed: true })}
       />
-      <ExcusedAbsenceDialog
-        key={`excuse-${lesson.id}`}
-        open={dialog === "excuse"}
-        onClose={() => setDialog(null)}
-        lesson={lesson}
-        onDone={(message) => finish(message, { removed: true })}
-      />
+      {(dialog === "excuse" || dialog === "absent") && (
+        <AbsenceDialog
+          open
+          onClose={() => setDialog(null)}
+          lesson={lesson}
+          studentName={studentName}
+          available={student.afterReservationsHours}
+          initial={dialog === "excuse" ? "excusee" : "absent"}
+          // An excused absence leaves the planning, its card with it.
+          onDone={(message, decision) => finish(message, decision === "excusee" ? { removed: true } : undefined)}
+        />
+      )}
       <SmsReminderDialog open={dialog === "sms"} onClose={() => setDialog(null)} reminder={reminder} />
 
       <Dialog
@@ -632,9 +638,9 @@ export function LessonPanel({ lesson, open, onClose, now, permissions, onEdit, o
                   <SubmitButton name="presence" value="signee" variant="secondary" icon={<CircleCheck className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
                     Confirmer la séance signée
                   </SubmitButton>
-                  <SubmitButton name="presence" value="absent" variant="danger-ghost" icon={<UserX className="size-4" aria-hidden />} pendingLabel="Enregistrement…">
+                  <Button variant="danger-ghost" aria-haspopup="dialog" icon={<UserX className="size-4" aria-hidden />} onClick={() => setDialog("absent")}>
                     Marquer absent
-                  </SubmitButton>
+                  </Button>
                 </>
               )}
               {(can.presence || can.correct) && (

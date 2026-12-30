@@ -33,6 +33,7 @@ export type DayItem = {
   kindLabel: string;
   status: LessonStatus;
   noShow: boolean;
+  excused: boolean;
   checkedInAt: string | null;
   meetingPoint: string;
   vehicle: Vehicle | null;
@@ -79,7 +80,7 @@ export function DayLessonCard({ item, now, isToday }: { item: DayItem; now: stri
   const href = lessonHref(item.id, action.tab);
   const titleId = `terrain-lecon-${item.id}`;
   // Cancelled, absent, or taken out of the planning by the office: nothing to do on it.
-  const off = status === "annulee" || status === "absent" || status === "a_replanifier";
+  const off = status === "annulee" || status === "absent" || status === "excusee" || status === "a_replanifier";
   const competence = item.remc ? currentCompetence(item.remc) : null;
   const cancelReason = item.fieldCancelReason ? FIELD_CANCEL_REASONS.find((r) => r.id === item.fieldCancelReason)?.label : null;
   const Icon = action.icon;
@@ -252,7 +253,7 @@ const RAIL: Record<Tone, string> = {
  */
 export function DayLessonRow({ item, now, selected, tall, onSelect }: { item: DayItem; now: string; selected: boolean; tall: boolean; onSelect: () => void }) {
   const status = terrainStatusOf(item, now);
-  const off = status === "annulee" || status === "absent" || status === "a_replanifier";
+  const off = status === "annulee" || status === "absent" || status === "excusee" || status === "a_replanifier";
   const competence = item.remc ? currentCompetence(item.remc) : null;
   const cancelReason = item.fieldCancelReason ? FIELD_CANCEL_REASONS.find((r) => r.id === item.fieldCancelReason)?.label : null;
   const detail = off ? (cancelReason ? `Motif : ${cancelReason}` : null) : (item.goal?.text ?? (competence ? `${competence.code} · ${competence.label}` : null));

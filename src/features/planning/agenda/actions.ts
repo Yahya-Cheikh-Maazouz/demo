@@ -304,8 +304,9 @@ export async function deleteLessonAction(prev: AgendaActionState, formData: Form
 const PRESENCES = ["signee", "absent", "corriger", "excusee"] as const;
 
 /**
- * « Confirmer la séance signée » / « Marquer absent » / « Corriger : présent »: fields `lessonId`,
- * `presence` ("signee" | "absent" | "corriger"). `chargedHours` in the state.
+ * « Confirmer la séance signée » / « Marquer absent » / « Absence excusée » / « Corriger : présent »:
+ * fields `lessonId`, `presence`, and for an absence `reason` and `seen` (the status shown).
+ * `chargedHours` in the state.
  */
 export async function declarePresenceAction(prev: AgendaActionState, formData: FormData): Promise<AgendaActionState> {
   const attempt = (prev.attempt ?? 0) + 1;
@@ -315,7 +316,7 @@ export async function declarePresenceAction(prev: AgendaActionState, formData: F
     return { status: "error", code: "invalide", message: "Action impossible sur ce rendez-vous.", attempt };
   }
   try {
-    const result = await declarePresence(lessonId, presence);
+    const result = await declarePresence(lessonId, presence, { reason: read(formData, "reason"), seen: read(formData, "seen") || undefined });
     if (!result.ok) return failure(result, attempt);
     refresh();
     return { status: "success", message: result.data.message, chargedHours: result.data.chargedHours, attempt };

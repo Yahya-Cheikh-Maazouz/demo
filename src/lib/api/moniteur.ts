@@ -281,10 +281,24 @@ export async function getInstructorTraining(lessonId: string): Promise<Instructo
   return parcours.readInstructorTraining(tenant, instructorId, lessonId, now);
 }
 
+/** « Bilan de fin de formation ». Codes: "introuvable", "profil", "lecon", "autorisation", "deja_validee", "invalide" (fieldErrors avis, comment). */
+export async function recordTrainingReview(lessonId: string, input: { favorable: boolean | null; comment: string }): Promise<ActionResult<{ studentName: string }>> {
+  const { user, tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeTrainingReview(tenant, instructorId, `${user.firstName} ${user.lastName}`, lessonId, input, now);
+}
+
+/** The kept attestation of the student of one of the instructor's lessons; `version` null: the current one. */
+export async function getLessonAffi(lessonId: string, version: number | null): Promise<parcours.AffiDocument | null> {
+  const { tenant, instructorId, now } = await readContext();
+  return parcours.readInstructorAffi(tenant, instructorId, lessonId, version, now);
+}
+
 /**
  * Signs the AFFI (PNG data URL of the instructor's signature, 200 Ko max): the student's log book
  * opens at once. The prerequisites are checked again here. Codes: "introuvable", "profil", "lecon",
- * "deja_validee", "prerequis", "signature_invalide", "signature_trop_lourde", "interdit",
+ * "autorisation", "deja_validee", "prerequis", "signature_invalide", "signature_trop_lourde", "interdit",
  * "lecture_seule", "suspendu".
  */
 export async function validateAffi(
@@ -406,6 +420,14 @@ export async function publishMockExam(input: MockExamInput): Promise<ActionResul
   if (blocked) return blocked;
   await settle();
   return instructorOffice.writeOfficeMockExam(tenant, instructorId, input, now);
+}
+
+/** Corrects one of the instructor's own mock exams. Codes: those of publishMockExam. */
+export async function correctMockExam(examId: string, input: MockExamInput): Promise<ActionResult<{ mockExam: MockExam }>> {
+  const { tenant, instructorId, now, blocked } = await writeContext();
+  if (blocked) return blocked;
+  await settle();
+  return instructorOffice.writeCorrectMockExam(tenant, instructorId, examId, input, now);
 }
 
 /** « Disponibilités & secrétariat »: my requests (pending first) and the students the form may propose a slot for. */

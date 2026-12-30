@@ -502,6 +502,13 @@ function CancellationSummary({ lesson }: { lesson: Lesson }) {
       </Alert>
     );
   }
+  if (lesson.excused) {
+    return (
+      <Alert tone="neutral" title="Absence excusée">
+        Votre auto-école a excusé votre absence. Aucune heure n&apos;a été décomptée de votre forfait.
+      </Alert>
+    );
+  }
   const cancellation = lesson.cancellation;
   if (!cancellation) {
     return (

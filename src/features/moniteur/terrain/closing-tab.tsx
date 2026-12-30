@@ -3,11 +3,11 @@
 // Tab 4 of the lesson sheet, « Clôturer & signer » (M11):
 // - « Clôturer la leçon & double signature »: effective duration (1 h, 1 h 30, 2 h), the student's
 //   pad (or the legal guardian's for a minor) and the instructor's, « Effacer » on each, then
-//   « Valider et horodater la séance (+1 h) »: the engine adds the local timestamp and the SHA-256
-//   fingerprint of the signed payload, queues LESSON_COMPLETE_AND_SIGN and keeps the proof. The
+//   « Valider et horodater la séance (+1 h) »: both sign the lesson summed up above the pads (a change
+//   clears them); the engine adds the instant and the SHA-256 of the frozen version, queues LESSON_COMPLETE_AND_SIGN and keeps the proof. The
 //   lesson shows « Séance clôturée & signée » at once and the student's hours réalisées go up
 //   locally; then « Planifier la prochaine leçon » (online).
-// - « Signaler une annulation / absence »: one of the 4 structured reasons and a comment, queued as
+// - « Signaler une annulation / absence »: one of the structured reasons and a comment, queued as
 //   LESSON_CANCEL_FIELD (the API applies the hour rules at sync; the secretariat sees it then).
 // Works offline from the tablet's local copy. A lesson outside it (older than yesterday, further
 // than 7 days) is closed online with the émargement (`legacy`, rendered by the server).
@@ -35,9 +35,11 @@ import { SyncNowButton } from "@/components/moniteur/sync/sync-badge";
 import { useFieldDraft, useLessonOverlay, useLocalProof, useStudentOverlay, useSync } from "@/components/moniteur/sync/use-sync";
 import { hoursRatio } from "@/features/moniteur/bureau/meta";
 import { cn } from "@/lib/cn";
-import { formatDateLong, formatHours, formatTime } from "@/lib/format";
-import { FIELD_CANCEL_COMMENT_MAX, FIELD_CANCEL_REASONS, FIELD_DURATIONS, fieldCancelLabel, isFieldCancelReason } from "@/lib/pedagogy";
+import { authorizationIssue, checkSeal, type SealContent } from "@/lib/closing-seal";
+import { dayKey, formatDate, formatDateLong, formatHours, formatTime } from "@/lib/format";
+import { FIELD_CANCEL_COMMENT_MAX, FIELD_CANCEL_REASONS, FIELD_DURATIONS, fieldCancelLabel, isAbsenceReason, isFieldCancelReason } from "@/lib/pedagogy";
 import type { FieldCancelReason, FieldLesson, FieldSigner, FieldStudent } from "@/lib/types";
+import { SealDetails, VerifySeal } from "../seal-details";
 import { BookingDialog } from "./booking-dialog";
 import { studentOptionOf } from "./model";
 import { SignaturePad, cleanSignature, isSigned, type SignatureStrokes } from "./signature-pad";
@@ -222,7 +224,31 @@ export function ClosingTab({ lesson, student, local, now, instructor, readOnly, 
 // ---------------------------------------------------------------------------------------------
 // Closing and dual signature
 
-type ClosingDraft = { duration: number; signer: FieldSigner; student: SignatureStrokes; instructor: SignatureStrokes };
+/** `agreed`: the content the signatures were drawn under. `refusedAt`: the student refuses to sign. */
+type ClosingDraft = {
+  duration: number;
+  signer: FieldSigner;
+  student: SignatureStrokes;
+  instructor: SignatureStrokes;
+  studentAt: string | null;
+  instructorAt: string | null;
+  agreed: string | null;
+  refusedAt: string | null;
+};
+const isoOf = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null);
+
+/** The remarks of this lesson the student may read: internal notes are never shown on the pad. */
+const remarksOf = (student: FieldStudent | null, lessonId: string) =>
+  (student?.observations ?? []).filter((o) => o.lessonId === lessonId && o.visibleToStudent).map((o) => [o.tags.join(", "), o.text].filter(Boolean).join(" : "));
+
+function RecapRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-0.5 py-1.5">
+      <dt className="w-40 shrink-0 text-ink-muted">{label}</dt>
+      <dd className="min-w-0 flex-1 font-semibold text-ink">{children}</dd>
+    </div>
+  );
+}
 
 function ClosingForm({
   lesson,
@@ -242,21 +268,51 @@ function ClosingForm({
     signer: "eleve",
     student: [],
     instructor: [],
+    studentAt: null,
+    instructorAt: null,
+    agreed: null,
+    refusedAt: null,
   };
   const [stored, setStored, clearStored] = useFieldDraft<ClosingDraft>(`terrain:cloture:${lesson.id}`, initial);
   const guardianAllowed = Boolean(student?.signers.includes("representant_legal") && student.legalGuardianName);
+  const duration = FIELD_DURATIONS.includes(stored?.duration) ? stored.duration : initial.duration;
+  const signer: FieldSigner = stored?.signer === "representant_legal" && guardianAllowed ? "representant_legal" : "eleve";
+  const studentName = fullName(lesson.student);
+  const signerName = signer === "representant_legal" && student?.legalGuardianName ? student.legalGuardianName : studentName;
+  const instructorName = fullName(instructor);
+  const content: SealContent = {
+    fileReference: student?.fileReference ?? null,
+    studentId: lesson.studentId,
+    studentName,
+    lessonId: lesson.id,
+    lessonVersion: lesson.version,
+    kind: lesson.kindLabel,
+    start: lesson.start,
+    durationMinutes: duration * 60,
+    plannedInstructor: lesson.plannedInstructor ?? null,
+    instructor: { id: instructor.id, name: instructorName },
+    authorization: { number: instructor.teachingAuthorization ?? "", validUntil: instructor.authorizationValidUntil },
+    remarks: remarksOf(student, lesson.id),
+    signer,
+    signerName,
+  };
+  const contentKey = JSON.stringify(content);
+  // Signed for another content (duration, signer, remark, schedule…): those signatures no longer count.
+  const outdated = Boolean(stored?.agreed && stored.agreed !== contentKey && (stored.student?.length || stored.instructor?.length));
   const draft: ClosingDraft = {
-    duration: FIELD_DURATIONS.includes(stored?.duration) ? stored.duration : initial.duration,
-    signer: stored?.signer === "representant_legal" && guardianAllowed ? "representant_legal" : "eleve",
-    student: cleanSignature(stored?.student),
-    instructor: cleanSignature(stored?.instructor),
+    duration,
+    signer,
+    student: outdated ? [] : cleanSignature(stored?.student),
+    instructor: outdated ? [] : cleanSignature(stored?.instructor),
+    studentAt: isoOf(stored?.studentAt),
+    instructorAt: isoOf(stored?.instructorAt),
+    agreed: stored?.agreed ?? null,
+    refusedAt: isoOf(stored?.refusedAt),
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const studentName = fullName(lesson.student);
-  const signerName = draft.signer === "representant_legal" && student?.legalGuardianName ? student.legalGuardianName : studentName;
-  const instructorName = fullName(instructor);
+  const issue = authorizationIssue({ number: instructor.teachingAuthorization, validUntil: instructor.authorizationValidUntil }, dayKey(lesson.start));
   const studentSigned = isSigned(draft.student);
   const instructorSigned = isSigned(draft.instructor);
   const missing = [
@@ -268,9 +324,15 @@ function ClosingForm({
     setError(null);
     setStored({ ...draft, ...next });
   };
+  /** Another content: the signatures already drawn are kept aside as outdated, never reused. */
+  const change = (next: Partial<ClosingDraft>) => {
+    setError(null);
+    setStored({ ...draft, student: stored?.student ?? [], instructor: stored?.instructor ?? [], ...next });
+  };
+  const now = () => new Date().toISOString();
 
   async function validate() {
-    if (busy || missing.length > 0) return;
+    if (busy || missing.length > 0 || issue || draft.refusedAt) return;
     setBusy(true);
     setError(null);
     try {
@@ -281,6 +343,9 @@ function ClosingForm({
         signerName,
         studentSignature: { format: "strokes", strokes: draft.student },
         instructorSignature: { format: "strokes", strokes: draft.instructor },
+        studentSignedAt: draft.studentAt ?? now(),
+        instructorSignedAt: draft.instructorAt ?? now(),
+        content,
       });
       // The lesson now shows « Séance clôturée & signée » (overlay); this form goes away with it.
       onDone();
@@ -331,7 +396,7 @@ function ClosingForm({
                   checked ? "border-ink bg-ink text-surface" : "border-line-strong bg-surface text-ink hover:bg-subtle",
                 )}
               >
-                <input type="radio" name={`${uid}-duree`} value={hours} checked={checked} onChange={() => update({ duration: hours })} className="sr-only" />
+                <input type="radio" name={`${uid}-duree`} value={hours} checked={checked} onChange={() => change({ duration: hours })} className="sr-only" />
                 {formatHours(hours)}
               </label>
             );
@@ -363,8 +428,7 @@ function ClosingForm({
                     name={`${uid}-signataire`}
                     value={option.value}
                     checked={checked}
-                    // Another person signs: the pad starts blank.
-                    onChange={() => update({ signer: option.value, student: [] })}
+                    onChange={() => change({ signer: option.value })}
                     className="size-5 shrink-0 accent-brand"
                   />
                   {option.label}
@@ -375,36 +439,83 @@ function ClosingForm({
         </fieldset>
       )}
 
+      <section aria-labelledby={`${uid}-relecture`} className="rounded-2xl border border-line p-3.5">
+        <h3 id={`${uid}-relecture`} className="text-sm font-bold text-ink">
+          À relire ensemble avant de signer
+        </h3>
+        <dl className="mt-1.5 divide-y divide-line text-sm">
+          <RecapRow label="Élève">{studentName}</RecapRow>
+          <RecapRow label="Séance">
+            {lesson.kindLabel}, {formatDateLong(lesson.start).toLowerCase()}, {formatTime(lesson.start)} – {formatTime(new Date(Date.parse(lesson.start) + draft.duration * 3_600_000).toISOString())} ({formatHours(draft.duration)})
+          </RecapRow>
+          <RecapRow label="Moniteur">
+            {instructorName}
+            {content.plannedInstructor && <span className="font-normal text-ink-muted"> (remplace {content.plannedInstructor.name}, prévu au départ)</span>}
+          </RecapRow>
+          <RecapRow label="Autorisation d'enseigner">
+            {instructor.teachingAuthorization ?? <span className="text-danger">Non renseignée</span>}
+            {instructor.authorizationValidUntil && <span className="font-normal text-ink-muted"> (valable jusqu&apos;au {formatDate(instructor.authorizationValidUntil)})</span>}
+          </RecapRow>
+          <RecapRow label="Remarques">{content.remarks.length > 0 ? content.remarks.map((r) => <span key={r} className="block font-normal">{r}</span>) : <span className="font-normal text-ink-muted">Aucune remarque partagée pour cette séance</span>}</RecapRow>
+        </dl>
+      </section>
+
+      {issue && (
+        <Alert tone="warning" title="La séance ne peut pas encore être clôturée">
+          {issue} Le gérant la complète dans Réglages, Conformité. Votre saisie et les signatures restent sur la tablette : synchronisez ensuite, puis validez.
+        </Alert>
+      )}
+      {outdated && (
+        <Alert tone="warning" role="status" title="Le contenu a changé depuis la signature">
+          Relisez la séance ci-dessus, puis faites signer à nouveau : les signatures précédentes ne s&apos;appliquent plus.
+        </Alert>
+      )}
+
       <div className="grid gap-3 @3xl:grid-cols-2">
         <SignaturePad
           label={draft.signer === "eleve" ? `Signature élève (${studentName})` : `Signature du représentant légal (${signerName})`}
           description={
             draft.signer === "eleve"
-              ? `Atteste avoir suivi la séance (${lesson.kindLabel.toLowerCase()})`
-              : `Atteste que ${lesson.student.firstName} a suivi la séance (${lesson.kindLabel.toLowerCase()})`
+              ? "Atteste avoir relu et suivi la séance ci-dessus"
+              : `Atteste avoir relu la séance ci-dessus, suivie par ${lesson.student.firstName}`
           }
           value={draft.student}
-          onChange={(strokes) => update({ student: strokes })}
+          onChange={(strokes) => update({ student: strokes, studentAt: strokes.length > 0 ? now() : null, agreed: contentKey })}
+          disabled={draft.refusedAt !== null}
         />
         <SignaturePad
           label={`Signature moniteur (${instructorName})`}
-          description={instructor.teachingAuthorization ? `Autorisation d'enseigner ${instructor.teachingAuthorization}` : "Atteste avoir assuré la séance"}
+          description={instructor.teachingAuthorization ? `Atteste avoir assuré la séance · autorisation d'enseigner ${instructor.teachingAuthorization}` : "Atteste avoir assuré la séance"}
           value={draft.instructor}
-          onChange={(strokes) => update({ instructor: strokes })}
+          onChange={(strokes) => update({ instructor: strokes, instructorAt: strokes.length > 0 ? now() : null, agreed: contentKey })}
         />
       </div>
+      {draft.refusedAt ? (
+        <Alert tone="warning" role="status" title={`Refus de signer noté à ${formatTime(draft.refusedAt)}`}>
+          <p>La séance reste à clôturer : elle n&apos;est ni validée, ni comptée comme une absence. Prévenez l&apos;accueil.</p>
+          <Button variant="secondary" className="mt-2" onClick={() => update({ refusedAt: null })}>
+            Finalement, {lesson.student.firstName} signe
+          </Button>
+        </Alert>
+      ) : (
+        !studentSigned && (
+          <Button variant="secondary" icon={<Ban className="size-4" aria-hidden />} onClick={() => update({ student: [], studentAt: null, refusedAt: now() })}>
+            {draft.signer === "eleve" ? "L'élève refuse de signer" : "Le représentant légal refuse de signer"}
+          </Button>
+        )
+      )}
 
       <div className="flex flex-col gap-3 border-t border-line pt-4 @3xl:flex-row @3xl:items-center @3xl:justify-between">
         <p id={`${uid}-preuve`} className="flex items-start gap-2 text-sm text-ink-muted">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-          Horodatage de la tablette et empreinte SHA-256 de la séance signée, transmis au bureau à la synchronisation.
+          Heure UTC de la tablette et empreinte locale de démonstration (SHA-256), transmises au bureau à la synchronisation.
         </p>
         <Button
           fullWidth
           className="min-h-14 shrink-0 py-2 @3xl:w-auto"
           icon={<CircleCheck className="size-5 shrink-0" aria-hidden />}
           loading={busy}
-          disabled={missing.length > 0}
+          disabled={missing.length > 0 || issue !== null || draft.refusedAt !== null}
           aria-describedby={`${uid}-manque ${uid}-preuve`}
           onClick={() => void validate()}
         >
@@ -412,7 +523,7 @@ function ClosingForm({
         </Button>
       </div>
       <p id={`${uid}-manque`} aria-live="polite" className={cn("text-sm", missing.length > 0 ? "text-ink-muted" : "font-semibold text-success")}>
-        {missing.length > 0 ? `Il manque ${missing.join(" et ")}.` : "Les deux signatures sont prêtes."}
+        {draft.refusedAt ? "Séance terminée, en attente de signature : l'élève refuse de signer." : missing.length > 0 ? `Séance en attente de signature : il manque ${missing.join(" et ")}.` : "Les deux signatures sont prêtes."}
       </p>
       {error && (
         <Alert tone="danger" role="alert" title="La séance n'a pas été clôturée">
@@ -496,8 +607,27 @@ function ClosedPanel({
             Séance de {formatHours(proof.durationHours)} clôturée et doublement signée ({proof.signer === "representant_legal" ? "représentant légal" : "élève"} :{" "}
             {proof.signerName}, et moniteur).
           </p>
-          <p className="mt-3 text-xs font-semibold text-white/70">Empreinte SHA-256</p>
+          <SealDetails sealed={proof.sealed} className="mt-1 text-sm text-white/80" />
+          {serverProof?.corrections?.map((c) => (
+            <p key={c.version} className="mt-1 text-sm text-white/80">
+              Corrigée par {c.by} le {formatDate(c.at)} à {formatTime(c.at)} : {formatHours(c.durationHours)}. Motif : {c.reason}
+            </p>
+          ))}
+          <p className="mt-3 text-xs font-semibold text-white/70">Empreinte locale de démonstration (SHA-256)</p>
           <p className="mt-1 rounded-xl bg-white/10 px-3 py-2 font-mono text-xs break-all text-white">{proof.fingerprint}</p>
+          <VerifySeal
+            key={proof.fingerprint}
+            className="mt-2"
+            verify={() =>
+              checkSeal(proof, {
+                lessonId: lesson.id,
+                studentId: lesson.studentId,
+                start: lesson.start,
+                // A correction is a version of its own: the signed one is compared with what was signed.
+                durationHours: serverProof?.corrections?.length ? proof.durationHours : lesson.durationHours,
+              })
+            }
+          />
           <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold">
             {notRetained ? (
               <>
@@ -533,7 +663,7 @@ function CancelledPanel({ lesson, planNext, focusOnMount }: { lesson: FieldLesso
   const headingRef = useFocusOnMount<HTMLParagraphElement>(focusOnMount);
   const field = lesson.cancellation?.field;
   const reason = field ? FIELD_CANCEL_REASONS.find((r) => r.id === field.reason) : null;
-  const Icon = lesson.noShow ? UserX : Ban;
+  const Icon = lesson.noShow || lesson.excused ? UserX : Ban;
   return (
     <Panel>
       <p
@@ -542,7 +672,7 @@ function CancelledPanel({ lesson, planNext, focusOnMount }: { lesson: FieldLesso
         className={cn("flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em] outline-none", lesson.noShow ? "text-danger" : "text-ink")}
       >
         <Icon className="size-6 shrink-0" aria-hidden />
-        {lesson.noShow ? "Élève absent" : "Leçon annulée"}
+        {lesson.noShow ? "Élève absent" : lesson.excused ? "Absence excusée" : "Leçon annulée"}
       </p>
       {reason ? (
         <>
@@ -592,7 +722,7 @@ function CancelForm({ lesson, started, now, onDone }: { lesson: FieldLesson; sta
   // In or out of time is the lesson's free-cancellation deadline (the API decides with it too).
   const late = now >= lesson.freeCancellationUntil;
   const unavailable = (id: FieldCancelReason) =>
-    (id === "absence_retard" && !started) || (id === "annulation_plus_48h" && late) || (id === "annulation_moins_48h" && !late);
+    (isAbsenceReason(id) && !started) || (id === "annulation_plus_48h" && late) || (id === "annulation_moins_48h" && !late);
   const chosen = (draft.reason && !unavailable(draft.reason) ? FIELD_CANCEL_REASONS.find((r) => r.id === draft.reason) : null) ?? null;
   const tooLong = draft.comment.length > FIELD_CANCEL_COMMENT_MAX;
 
@@ -627,7 +757,7 @@ function CancelForm({ lesson, started, now, onDone }: { lesson: FieldLesson; sta
             const checked = chosen?.id === reason.id;
             const deadline = `${formatDateLong(lesson.freeCancellationUntil).toLowerCase()} à ${formatTime(lesson.freeCancellationUntil)}`;
             const why =
-              reason.id === "absence_retard"
+              isAbsenceReason(reason.id)
                 ? `Possible à partir de ${formatTime(lesson.start)}, l'heure du rendez-vous.`
                 : reason.id === "annulation_plus_48h"
                   ? `Délai d'annulation gratuite passé (le ${deadline}) : c'est une annulation < ${freeDelayHours(lesson)} h.`
@@ -696,7 +826,7 @@ function CancelForm({ lesson, started, now, onDone }: { lesson: FieldLesson; sta
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button variant="danger" className="min-h-14" loading={busy} onClick={() => void send()}>
-              Confirmer {chosen.id === "absence_retard" ? "l'absence" : "l'annulation"}
+              Confirmer {isAbsenceReason(chosen.id) ? "l'absence" : "l'annulation"}
             </Button>
             <Button variant="secondary" className="min-h-14" onClick={() => setConfirming(false)} disabled={busy}>
               Revenir
@@ -712,7 +842,7 @@ function CancelForm({ lesson, started, now, onDone }: { lesson: FieldLesson; sta
           disabled={!chosen || tooLong}
           onClick={() => setConfirming(true)}
         >
-          {chosen?.id === "absence_retard" ? "Signaler l'absence" : "Signaler l'annulation"}
+          {chosen && isAbsenceReason(chosen.id) ? "Signaler l'absence" : "Signaler l'annulation"}
         </Button>
       )}
       {error && (

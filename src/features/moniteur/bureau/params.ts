@@ -95,12 +95,13 @@ export const studentAnchor = (studentId: string) => `eleve-${studentId}`;
 // ---------------------------------------------------------------------------
 // Tab 3 « Examens blancs »: ?eleve=<id>
 
-export function parseExamsQuery(params: BureauSearchParams): { studentId: string | null } {
-  return { studentId: idParam(params.eleve) };
+export function parseExamsQuery(params: BureauSearchParams): { studentId: string | null; examId: string | null } {
+  return { studentId: idParam(params.eleve), examId: idParam(params.examen) };
 }
 
-export function examsHref(studentId: string | null): string {
-  return withParams(BUREAU_EXAMS_PATH, [["eleve", studentId]]);
+/** `examId`: the exam to correct; without it, a new one. */
+export function examsHref(studentId: string | null, examId: string | null = null): string {
+  return withParams(BUREAU_EXAMS_PATH, [["eleve", studentId], ["examen", examId]]);
 }
 
 // ---------------------------------------------------------------------------

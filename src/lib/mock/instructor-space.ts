@@ -116,6 +116,8 @@ function view(t: TenantState, lesson: Lesson): InstructorLesson {
     meetingPoint: lesson.meetingPoint,
     freeCancellationUntil: lesson.freeCancellationUntil,
     noShow: lesson.noShow,
+    // The motif stays at the office.
+    excused: lesson.excused && { at: lesson.excused.at, by: lesson.excused.by },
     studentReadyAt: lesson.studentReadyAt,
     // The session's pedagogical instruction; never the cancellation's proof (gérant only).
     objective: lesson.objective,

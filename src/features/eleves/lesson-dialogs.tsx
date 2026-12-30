@@ -5,6 +5,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
+import { DictationField } from "@/features/moniteur/dictation-field";
 import { inputStyles } from "@/components/ui/field";
 import { CompactButton, DialogFooter, ErrorNote, ModuleDialog, useRun } from "@/features/relances/ui";
 import { SCHEMA_VIEWBOX, SchemaBackground } from "@/features/schemas/schema-backgrounds";
@@ -50,12 +51,13 @@ const rowsOf = (skills: LessonSkill[]): SkillRow[] => (skills.length ? skills : 
 /** An untouched empty row is not a mistake. */
 const filled = (rows: SkillRow[]) => rows.filter((r) => r.label.trim() || r.percent.trim());
 
-function Area({ label, hint, ...props }: { label: string; hint?: string } & React.ComponentProps<"textarea">) {
+function Area({ label, hint, dictate, ...props }: { label: string; hint?: string; /** Takes a dictated text too. */ dictate?: (value: string) => void } & React.ComponentProps<"textarea">) {
   const id = useId();
   return (
     <div>
       <label htmlFor={id} className={LABEL}>{label}{hint && <span className="ml-1 font-normal text-ink-muted">{hint}</span>}</label>
       <textarea id={id} className={cn(AREA, "mt-1.5")} {...props} />
+      {dictate && <DictationField targetId={id} field="Bilan" value={String(props.value ?? "")} maxLength={props.maxLength ?? LESSON_LIMITS.comment} onChange={dictate} />}
     </div>
   );
 }
@@ -78,7 +80,7 @@ export function ReportDialog({ sheet, save = saveReportAction, onClose, onDone }
     <ModuleDialog title="Bilan du moniteur" description={`${sheet.title} · modifiable jusqu’à la première signature`} onClose={onClose}>
       <Form onSubmit={() => run(() => save(sheet.id, { skills: skills(), comment, nextGoal }), () => onDone("Bilan enregistré"))}>
         <SkillRows rows={rows} setRows={setRows} assessed />
-        <Area label="Commentaire pédagogique" rows={4} maxLength={LESSON_LIMITS.comment} value={comment} onChange={(e) => setComment(e.target.value)} />
+        <Area label="Commentaire pédagogique" dictate={setComment} rows={4} maxLength={LESSON_LIMITS.comment} value={comment} onChange={(e) => setComment(e.target.value)} />
         <Area label="Objectif de la prochaine leçon" hint="facultatif" rows={2} maxLength={LESSON_LIMITS.nextGoal} value={nextGoal} onChange={(e) => setNextGoal(e.target.value)} />
         <ErrorNote>{error}</ErrorNote>
         <Footer pending={pending} submit="Enregistrer le bilan" onClose={onClose} />

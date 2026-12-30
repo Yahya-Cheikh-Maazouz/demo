@@ -108,9 +108,9 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
               <span>{detail.licence}</span>
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 sm:shrink-0">
             <ButtonLink href={examsHref(detail.id)} icon={<ClipboardCheck className="size-4" aria-hidden />}>
-              Rédiger un examen blanc
+              Nouvel examen blanc
             </ButtonLink>
             <ButtonLink
               href={secretariatHref({ kind: "creneau_eleve", studentId: detail.id })}
@@ -269,7 +269,7 @@ export async function StudentDetailPanel({ studentId, focus, backHref }: { stude
               className="az-btn -mx-3 text-brand hover:bg-brand-soft"
             >
               <ClipboardCheck className="size-4" aria-hidden />
-              Rédiger un examen blanc
+              Nouvel examen blanc
             </Link>
           </div>
           {detail.mockExams.length === 0 ? (

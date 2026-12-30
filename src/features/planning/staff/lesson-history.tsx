@@ -143,6 +143,16 @@ export function LessonCancellationDetails({
   if (lesson.status !== "annule") return null;
   const charged = lesson.chargedHours ?? 0;
 
+  if (lesson.excused) {
+    return (
+      <div className="space-y-3">
+        <Alert tone="neutral" icon={UserX} title="Absence excusée">
+          Aucune heure décomptée du solde de l&apos;élève.
+        </Alert>
+        <FieldReport lesson={lesson} />
+      </div>
+    );
+  }
   if (lesson.noShow) {
     return (
       <div className="space-y-3">

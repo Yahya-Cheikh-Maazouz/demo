@@ -34,6 +34,7 @@ import {
   findTenantBySlug,
   findUserById,
   fullName,
+  lessonsForFamily,
   logAudit,
   nextId,
   packageNameOf,
@@ -148,7 +149,7 @@ function installmentsOf(s: StudentRecord, now: Date): Installment[] {
 
 function lessonsOf(t: TenantState, s: StudentRecord, now: Date) {
   const nowIso = now.toISOString();
-  const lessons = t.lessons.filter((l) => l.studentId === s.profile.id).sort((a, b) => a.start.localeCompare(b.start));
+  const lessons = lessonsForFamily(t, s.profile.id);
   return {
     upcoming: lessons.filter((l) => l.start > nowIso && l.status !== "annule"),
     history: lessons.filter((l) => l.start <= nowIso || l.status === "annule").reverse(),

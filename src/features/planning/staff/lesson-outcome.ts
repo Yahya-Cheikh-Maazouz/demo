@@ -18,7 +18,7 @@ export const JUSTIFICATION_DECISION_META: Record<CancellationJustification["deci
   refusee: { label: "Justificatif refusé", tone: "danger", icon: FileX },
 };
 
-type OutcomeLesson = Pick<Lesson, "status" | "noShow" | "chargedHours" | "cancellation" | "rescheduled">;
+type OutcomeLesson = Pick<Lesson, "status" | "noShow" | "excused" | "chargedHours" | "cancellation" | "rescheduled">;
 
 /**
  * Status of a lesson as the staff reads it (student file, planning panel): a cancelled lesson says
@@ -36,6 +36,7 @@ export function staffLessonStatus(lesson: OutcomeLesson): StatusMeta {
     case "a_replanifier":
       return meta;
     case "annule": {
+      if (lesson.excused) return { label: "Absence excusée", tone: "neutral", icon: UserX };
       if (lesson.noShow) return { label: "Absence non justifiée", tone: "danger", icon: UserX };
       const cancellation = lesson.cancellation;
       // By contract, a cancelled lesson with neither noShow nor cancellation is a refused request.

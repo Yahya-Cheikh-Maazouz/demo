@@ -3,15 +3,16 @@
 // Tab 1 of the lesson sheet, « Séance & livret REMC » (M11): the student's grid C1–C4 with each
 // sub-competency rated 0 Non abordé · 1 En cours · 2 À consolider · 3 Acquis (one tap, native radios),
 // the competence % and the global % computed live as on the server (remcPercent), quick observation
-// tags, a pedagogical comment (the keyboard's dictation works there) and « Enregistrer les
+// tags, the remarks (typed or dictated) and « Enregistrer les
 // observations », which queues REMC_SKILL_UPDATE (the changed levels, with the level shown before as
 // `baseline`: a level changed meanwhile by someone else is never overwritten) and OBSERVATION_SAVE.
 // Online or not, one path: the queue. Until then the taps stay on the device (draft).
 
 import { useId, useMemo, useState } from "react";
-import { Check, CircleAlert, CloudUpload, Mic, Plus, Save } from "lucide-react";
+import { Check, CircleAlert, CloudUpload, Plus, Save } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DictationField } from "@/features/moniteur/dictation-field";
 import { inputStyles } from "@/components/ui/field";
 import { TONE_SOFT, TONE_SOLID, type Tone } from "@/components/ui/tone";
 import { useFieldDraft, useStudentOverlay, useSync } from "@/components/moniteur/sync/use-sync";
@@ -323,7 +324,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={`${uid}-commentaire`} className="text-sm font-semibold text-ink">
-                  Commentaire pédagogique
+                  Remarques
                 </label>
                 <textarea
                   id={`${uid}-commentaire`}
@@ -332,15 +333,11 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
                   maxLength={OBSERVATION_LIMITS.textMax}
                   autoCapitalize="sentences"
                   spellCheck
-                  aria-describedby={`${uid}-dictee`}
                   placeholder="Ce qui a été travaillé, les progrès, ce qu'il reste à consolider…"
                   onChange={(event) => update({ text: event.target.value })}
                   className={cn(inputStyles, "h-auto min-h-28 resize-y py-3 leading-relaxed")}
                 />
-                <p id={`${uid}-dictee`} className="flex items-start gap-1.5 text-sm text-ink-subtle">
-                  <Mic className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  Dictée vocale : touchez le micro du clavier de la tablette.
-                </p>
+                <DictationField key={lessonId} targetId={`${uid}-commentaire`} field="Remarques" value={draft.text} maxLength={OBSERVATION_LIMITS.textMax} onChange={(text) => update({ text })} />
               </div>
               <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl py-1 text-sm text-ink">
                 <input

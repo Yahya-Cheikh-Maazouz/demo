@@ -463,6 +463,12 @@ export async function getTrainingTrack(): Promise<TrainingTrack> {
   return parcours.readTrainingTrack(userId, now);
 }
 
+/** The signed-in student's own attestation, nobody else's. */
+export async function getMyAffi(version: number | null): Promise<parcours.AffiDocument | null> {
+  const { userId, now } = await context();
+  return parcours.readStudentAffi(userId, version, now);
+}
+
 /** "Mon parcours" (AAC / CS): null for a B student, whose page answers "not found". */
 export async function getParcours(): Promise<StudentParcours | null> {
   const { userId, now } = await context();

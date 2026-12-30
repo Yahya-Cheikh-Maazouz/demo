@@ -4,12 +4,14 @@ import { Alert } from "@/components/ui/alert";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ReadOnlyGate } from "@/features/abonnement/read-only-gate";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
-import { GEARBOX_META, TRAINING_PROFILE_META, missingLines } from "@/features/parcours/training-meta";
-import { formatDate, formatDateLong, formatHours, formatPercent } from "@/lib/format";
+import { AffiDownloads, ReviewHistory } from "@/features/parcours/affi-documents";
+import { GEARBOX_META, TRAINING_PROFILE_META, affiLines, missingLines } from "@/features/parcours/training-meta";
+import { formatDate, formatDateLong, formatDuration, formatHours, formatPercent } from "@/lib/format";
 import type { InstructorTraining, LessonStatus, RdvPrealableBlock } from "@/lib/types";
 import { AffiSheet } from "./affi-sheet";
 import { LessonKindForm } from "./affi-lesson-kind";
 import { RdvPrealableForm } from "./affi-rdv-form";
+import { TrainingReviewForm } from "./affi-review-form";
 
 const READ_ONLY_TEXT = "L'espace de l'auto-école est en lecture seule : rien ne peut être enregistré pour le moment. Voyez avec l'accueil.";
 
@@ -39,12 +41,12 @@ const RDV_BLOCK_TEXT: Record<Exclude<RdvPrealableBlock, "deja" | "affi">, (durat
 };
 
 /**
- * AAC / CS student of the lesson: the prerequisites of the AFFI and "Valider l'AFFI" (signature on
- * the phone), then the rendez-vous préalable. Nothing for a B student (`training` null).
+ * AAC / CS student of the lesson: the prerequisites of the AFFI, the end-of-training reviews and
+ * "Générer l'AFFI" (signature on the phone), then the rendez-vous préalable. Nothing for a B student (`training` null).
  */
 export function AffiCard({ training, lessonStatus }: { training: InstructorTraining | null; lessonStatus: LessonStatus }) {
   if (!training) return null;
-  const { student, readiness, affi, rdvPrealable, profile, gearbox, phase } = training;
+  const { student, readiness, affi, affiRevision, reviews, reviewRequest, authorizationIssue, rdvPrealable, profile, gearbox, phase } = training;
   const name = fullName(student);
   const meta = TRAINING_PROFILE_META[profile];
   const { hours, competences } = readiness;
@@ -60,17 +62,25 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
         description={`${phase === "accompagnement" ? "Formation initiale terminée" : "Formation initiale"} · ${GEARBOX_META[gearbox].label.toLowerCase()}, ${formatHours(hours.required)} minimum`}
       />
       <CardBody className="space-y-5">
-        {affi ? (
+        {affi && (
           <div className="space-y-3">
-            <Alert tone="success" title={`AFFI validée le ${formatDate(affi.validatedAt)}`}>
-              Signée par {fullName(affi.instructor)}. Le carnet de bord de {student.firstName} est ouvert.
-            </Alert>
+            {affiRevision ? (
+              <Alert tone="warning" title={`AFFI du ${formatDate(affi.validatedAt)} à réviser`}>
+                {affiRevision} L&apos;exemplaire déjà généré reste conservé.
+              </Alert>
+            ) : (
+              <Alert tone="success" title={`AFFI générée le ${formatDate(affi.validatedAt)}`}>
+                Signée par {fullName(affi.instructor)}. Le carnet de bord de {student.firstName} est ouvert.
+              </Alert>
+            )}
             <figure className="rounded-2xl border border-line bg-surface p-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- data URL of the signature, nothing to optimize */}
               <img src={affi.signatureDataUrl} alt={`Signature de l'AFFI par ${fullName(affi.instructor)}`} className="h-24 w-full object-contain" />
             </figure>
+            <AffiDownloads affi={affi} href={`/moniteur/lecons/${encodeURIComponent(training.lessonId)}/affi`} />
           </div>
-        ) : (
+        )}
+        {(!affi || affiRevision) && (
           <>
             <section aria-labelledby={`${reasonId}-titre`}>
               <h3 id={`${reasonId}-titre`} className="text-sm font-bold text-ink">
@@ -86,19 +96,44 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
                   </Prerequisite>
                 ))}
                 <Prerequisite met={hours.done >= hours.required} label="Heures de conduite">
-                  {formatHours(hours.done)} effectuées sur {formatHours(hours.required)} minimum
+                  {formatDuration(hours.done)} effectuées sur {formatHours(hours.required)} minimum
+                  {hours.done < hours.required && `, il reste ${formatDuration(hours.required - hours.done)}`}
                 </Prerequisite>
                 {hours.requiredOpenRoad !== null && (
                   <Prerequisite met={(hours.openRoad ?? 0) >= hours.requiredOpenRoad} label="Sur voies ouvertes à la circulation">
-                    {formatHours(hours.openRoad ?? 0)} sur {formatHours(hours.requiredOpenRoad)} minimum
+                    {formatDuration(hours.openRoad ?? 0)} sur {formatHours(hours.requiredOpenRoad)} minimum
                   </Prerequisite>
                 )}
+                <Prerequisite met={Boolean(readiness.review?.favorable)} label="Bilan de fin de formation">
+                  {readiness.review ? `${readiness.review.favorable ? "Favorable" : "Défavorable"}, le ${formatDate(readiness.review.at)}` : "Pas encore fait"}
+                </Prerequisite>
               </ul>
+            </section>
+
+            <section aria-labelledby={`${reasonId}-bilan`} className="space-y-3 border-t border-line pt-5">
+              <div>
+                <h3 id={`${reasonId}-bilan`} className="font-bold text-ink">
+                  Bilan de fin de formation
+                </h3>
+                <p className="mt-0.5 text-sm text-ink-muted">
+                  {reviewRequest
+                    ? `Demandé le ${formatDate(reviewRequest.at)} par ${reviewRequest.by}.`
+                    : "Il peut se faire à tout moment, même avant le minimum d'heures. C'est votre décision : rien n'est déduit des heures ni du texte."}
+                </p>
+              </div>
+              <ReviewHistory reviews={reviews} />
+              {authorizationIssue ? (
+                <Alert tone="warning">{authorizationIssue} Votre auto-école la renseigne dans Réglages, Conformité.</Alert>
+              ) : lessonUsable ? (
+                <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
+                  <TrainingReviewForm key={reviews.length} lessonId={training.lessonId} />
+                </ReadOnlyGate>
+              ) : null}
             </section>
 
             <div id={reasonId}>
               {!readiness.ready ? (
-                <Alert tone="warning" title="L'AFFI ne peut pas encore être validée">
+                <Alert tone="warning" title="L'AFFI ne peut pas encore être générée">
                   <ul className="list-disc space-y-0.5 pl-5">
                     {missing.map((line) => (
                       <li key={line}>{line}</li>
@@ -107,10 +142,10 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
                   {readiness.missing.includes("competences") && <p className="mt-1.5">Mettez à jour le livret ci-dessus si besoin.</p>}
                 </Alert>
               ) : !lessonUsable ? (
-                <Alert tone="neutral">L&apos;AFFI se valide depuis une leçon confirmée ou effectuée de {student.firstName}.</Alert>
+                <Alert tone="neutral">L&apos;AFFI se génère depuis une leçon confirmée ou effectuée de {student.firstName}.</Alert>
               ) : (
                 <p className="text-sm text-ink-muted">
-                  Tous les prérequis sont validés. Vous signez sur votre téléphone : le carnet de bord de {student.firstName} s&apos;ouvre aussitôt.
+                  Tous les prérequis sont validés. Vous relisez l&apos;attestation puis vous la signez.
                 </p>
               )}
             </div>
@@ -119,7 +154,9 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
                 lessonId={training.lessonId}
                 studentName={name}
                 summary={`${meta.label} · ${GEARBOX_META[gearbox].label.toLowerCase()}`}
-                ready={readiness.ready && lessonUsable}
+                preview={affiLines(training.subject, readiness)}
+                revising={affi !== null}
+                ready={readiness.ready && lessonUsable && !authorizationIssue}
                 describedBy={reasonId}
               />
             </ReadOnlyGate>

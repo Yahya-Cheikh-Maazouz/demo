@@ -1130,6 +1130,11 @@ export function readContractDetail(tenantSlug: string, permissions: Permission[]
   };
 }
 
+/** « Délai de prévenance » of the student's signed contract; null without one (the school's rule applies). */
+export function contractNoticeHours(t: TenantState, studentId: string): number | null {
+  return [...stateOf(t).contracts].reverse().find((x) => x.studentId === studentId && x.status === "signe_verrouille")?.cancellationRule.noticeHours ?? null;
+}
+
 /** The contract chip of a student: the latest contract that is not cancelled. Takes the state (store.ts calls it). */
 export function readStudentContractSummary(t: TenantState, studentId: string, now: Date): StudentContractSummary {
   const c = [...stateOf(t).contracts].reverse().find((x) => x.studentId === studentId && x.status !== "annule");

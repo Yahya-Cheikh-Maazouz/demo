@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 type Props = { searchParams: Promise<BureauSearchParams> };
 
 async function Exams({ searchParams }: Props) {
-  return <ExamsTab studentId={parseExamsQuery(await searchParams).studentId} />;
+  return <ExamsTab {...parseExamsQuery(await searchParams)} />;
 }
 
 /** Tab 3 (M7), ?eleve=<id> (preselected from « Rédiger un examen blanc »). The frame shows the access notice. */

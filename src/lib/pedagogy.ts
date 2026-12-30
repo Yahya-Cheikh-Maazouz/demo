@@ -270,9 +270,8 @@ export function mockExamFavorable(total: number, eliminatingError: boolean): boo
 export const FIELD_DURATIONS: ReadonlyArray<number> = [1, 1.5, 2];
 
 /**
- * The text the tablet hashes (SHA-256 with crypto.subtle, hex) for « Valider et horodater la
- * séance »: a canonical JSON of the closing, so every screen fingerprints the same thing. The API
- * stores the fingerprint as sent (the real backend may recompute it from the same fields).
+ * The text hashed for the lessons closed before closing-seal.ts, still used to check them: their
+ * fingerprint never changes.
  */
 export function closingFingerprintText(closing: {
   lessonId: string;
@@ -305,6 +304,7 @@ export const FIELD_CANCEL_REASONS: ReadonlyArray<{
   hint: string;
 }> = [
   { id: "absence_retard", label: "Absence / retard de l'élève", charged: "always", hint: "La séance est décomptée, comme une absence non justifiée." },
+  { id: "absence_excusee", label: "Absence excusée", charged: "never", hint: "L'élève a justifié son absence : rien n'est décompté." },
   { id: "annulation_plus_48h", label: "Annulation > 48 h", charged: "never", hint: "Annulée dans les temps : rien n'est décompté." },
   {
     id: "annulation_moins_48h",
@@ -327,6 +327,9 @@ export function fieldCancelLabel(reason: FieldCancelReason, lesson?: { start: st
   const delay = Math.max(0, Math.round((Date.parse(lesson.start) - Date.parse(lesson.freeCancellationUntil)) / 3_600_000));
   return reason === "annulation_plus_48h" ? `Annulation > ${delay} h` : `Annulation < ${delay} h`;
 }
+
+/** An absence is reported once the lesson has started, a cancellation before or after. */
+export const isAbsenceReason = (reason: FieldCancelReason) => reason === "absence_retard" || reason === "absence_excusee";
 
 export function isFieldCancelReason(value: unknown): value is FieldCancelReason {
   return FIELD_CANCEL_REASONS.some((r) => r.id === value);

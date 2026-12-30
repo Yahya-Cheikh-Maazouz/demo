@@ -477,18 +477,19 @@ export async function deleteLesson(lessonId: string): Promise<PlanningResult<{ m
 /**
  * « Confirmer la séance signée » ("signee"), « Marquer absent » ("absent"), « Corriger : présent »
  * ("corriger"); idempotent. `chargedHours`: debited (> 0) or re-credited (< 0). Codes:
- * "pas_commence", "a_confirmer", "non_modifiable", "introuvable", "invalide".
+ * "pas_commence", "a_confirmer", "non_modifiable", "modifie", "introuvable", "invalide".
  */
 export async function declarePresence(
   lessonId: string,
   presence: "signee" | "absent" | "corriger" | "excusee",
+  decision?: { reason?: string; seen?: string },
 ): Promise<PlanningResult<{ message: string; chargedHours: number }>> {
   const { user, tenant, now } = await context();
   if (!can(user, "planning.presence")) return forbidden("planning.presence");
   const blocked = subscriptionBlock(tenant, now);
   if (blocked) return blocked;
   await settle();
-  return planningStaff.writeDeclarePresence(tenant, user, lessonId, presence, now);
+  return planningStaff.writeDeclarePresence(tenant, user, lessonId, presence, now, decision);
 }
 
 /** « Préparer un rappel SMS » (nothing is sent). Null when the lesson does not exist. Needs "planning.exporter". */
@@ -1052,6 +1053,22 @@ export async function getStudentTraining(
 ): Promise<ReturnType<typeof parcours.readStaffTraining>> {
   const { tenant, now } = await readContext("eleves.voir");
   return parcours.readStaffTraining(tenant, studentId, now);
+}
+
+/** « Demander un bilan » de fin de formation to the student's instructors. Codes: "introuvable", "archive", "profil", "deja", "deja_validee". */
+export async function requestTrainingReview(studentId: string): Promise<ActionResult> {
+  const { user, tenant, now } = await context();
+  if (!can(user, "eleves.gerer")) return forbidden("eleves.gerer");
+  const blocked = subscriptionBlock(tenant, now);
+  if (blocked) return blocked;
+  await settle();
+  return parcours.writeRequestReview(tenant, user, studentId, now);
+}
+
+/** The kept attestation; `version` null: the current one. */
+export async function getStudentAffi(studentId: string, version: number | null): Promise<parcours.AffiDocument | null> {
+  const { tenant, now } = await readContext("eleves.voir");
+  return parcours.readStaffAffi(tenant, studentId, version, now);
 }
 
 /** Relationships offered for an accompagnateur (pass them to the form). */

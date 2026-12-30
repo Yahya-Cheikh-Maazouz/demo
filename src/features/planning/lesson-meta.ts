@@ -91,7 +91,7 @@ export function isRescheduledPending(lesson: Pick<Lesson, "rescheduled">): boole
  * `ended`: the lesson's end has passed (a lesson still "confirme" then waits for its closure).
  */
 export function studentStatusMeta(
-  lesson: Pick<Lesson, "status" | "type" | "noShow" | "chargedHours" | "cancellation" | "rescheduled">,
+  lesson: Pick<Lesson, "status" | "type" | "noShow" | "excused" | "chargedHours" | "cancellation" | "rescheduled">,
   ended = false,
 ): StudentStatusMeta {
   switch (lesson.status) {
@@ -119,7 +119,8 @@ export function studentStatusMeta(
 }
 
 /** History badge of a cancelled lesson (see the JSDoc of Lesson.cancellation). */
-function cancelledStatusMeta(lesson: Pick<Lesson, "noShow" | "chargedHours" | "cancellation">): StudentStatusMeta {
+function cancelledStatusMeta(lesson: Pick<Lesson, "noShow" | "excused" | "chargedHours" | "cancellation">): StudentStatusMeta {
+  if (lesson.excused) return { label: "Absence excusée", tone: "neutral", icon: UserX };
   if (lesson.noShow) return { label: "Absence non justifiée", tone: "danger", icon: UserX };
   const cancellation = lesson.cancellation;
   // Neither a no-show nor a cancellation: a request refused by the instructor or the agency.

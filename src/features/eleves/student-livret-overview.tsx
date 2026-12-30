@@ -90,12 +90,9 @@ function Milestones({ steps, data, canEdit }: { steps: Step[]; data: LivretData;
   const done = steps.filter((s) => s.done).length;
   const { track } = data.training;
   return (
-    <section aria-labelledby="etapes-titre" className={cn(CARD, "px-4 pt-4 pb-2.5")}>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-ink-muted">Parcours et étapes</p>
-          <h3 id="etapes-titre" className="text-base font-bold text-ink">Étapes du parcours</h3>
-        </div>
+    <section aria-labelledby="etapes-titre" className={cn(CARD, "p-4 pb-2.5")}>
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <h3 id="etapes-titre" className="text-base font-bold text-ink">Étapes du parcours</h3>
         <div className="w-28">
           <p className="mb-1.5 text-right text-xs text-ink-muted"><strong className="text-brand">{done} / {steps.length}</strong> validées</p>
           <div className="h-1 rounded-full bg-line"><div className="h-full rounded-full bg-brand" style={{ width: `${(done / steps.length) * 100}%` }} /></div>
@@ -259,16 +256,16 @@ export function StudentLivretOverview({ data, blockers, rights }: { data: Livret
       </div>
       <ul aria-label="Progression des quatre compétences REMC" className="grid grid-cols-1 gap-3 @md:grid-cols-2 @[50rem]:grid-cols-4">
         {REMC_CODES.map((code) => (
-          <li key={code} className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
-            <span className="min-w-0">
-              <span className="block text-sm leading-tight font-bold" style={{ color: REMC_LOOK[code].color }}>{code} · {REMC_LOOK[code].name}</span>
+          <li key={code} className="flex min-w-0 items-center justify-between gap-1 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
+            <span className="min-w-0 self-start">
+              <span className="block text-sm leading-tight font-bold tracking-tight" style={{ color: REMC_LOOK[code].color }}>{code} · {REMC_LOOK[code].name}</span>
               <span className="mt-1 block text-xs leading-[1.3] text-ink-muted">{REMC_LOOK[code].text}</span>
             </span>
             <Ring code={code} value={data.record?.remc.updatedAt ? (data.record.remc.competences.find((c) => c.code === code)?.percent ?? null) : null} />
           </li>
         ))}
       </ul>
-      <div className="grid items-start gap-3.5 @[50rem]:grid-cols-2">
+      <div className="grid gap-3.5 @[50rem]:grid-cols-2">
         <Milestones steps={journeySteps(data)} data={data} canEdit={rights.edit} />
         <Exams data={data} rights={rights} blockers={blockers} />
       </div>

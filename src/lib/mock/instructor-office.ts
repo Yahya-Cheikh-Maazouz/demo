@@ -15,8 +15,8 @@
 // demo of M15 (dupont: Sophie Laurent, and a lighter set for Karim Benali).
 
 import { createHash } from "node:crypto";
-import { dayKey, formatDate, formatDateLong, formatHours, formatTime, formatTimeRange } from "@/lib/format";
-import { countsHours, instructorLabel, motifsOf, orderMotifs } from "@/lib/planning-motifs";
+import { dayKey, formatDate, formatDateLong, formatDuration, formatHours, formatTime, formatTimeRange } from "@/lib/format";
+import { countsHours, instructorLabel, motifsOf, orderMotifs, isDriving } from "@/lib/planning-motifs";
 import { addDays, mondayOf, parisDateTime, parisMinutes, weekdayOf } from "@/lib/paris-time";
 import {
   MOCK_EXAM_GRID,
@@ -24,8 +24,8 @@ import {
   MOCK_EXAM_REPORT_MAX,
   OBSERVATION_LIMITS,
   SCHEMA_LIMITS,
-  closingFingerprintText,
   filiereOf,
+  isAbsenceReason,
   isMockExamScore,
   isSchemaTemplateId,
   isSchemaTool,
@@ -60,6 +60,7 @@ import type {
   LessonPreparationInput,
   LessonType,
   MockExam,
+  MockExamAppointment,
   MockExamCriterionId,
   MockExamInput,
   ObservationInput,
@@ -84,6 +85,8 @@ import type {
   SyncConflictDecision,
   TabletSyncStatus,
 } from "@/lib/types";
+import { sealText, signatureText } from "@/lib/closing-seal";
+import { fileReferenceOf } from "./contracts";
 import { USERS } from "./data";
 import { readEvaluatedHours, readEvaluationStatus } from "./evaluation";
 import { emargementOf, instructorContactOf } from "./instructor-space";
@@ -104,7 +107,7 @@ import {
 } from "./store";
 import { instructorUnavailable } from "./unavailability";
 import { livretRecordOf, readRemcGrid, writeObservation } from "./student-space";
-import { cleanText, isValidTime } from "./validators";
+import { cleanText, isValidTime, normalizeDate } from "./validators";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -215,6 +218,8 @@ export type OfficeState = {
   conflicts: ConflictRecord[];
   /** Field cancellations the secretariat marked handled, by lesson id. */
   handledCancellations: Map<string, { at: string; by: string }>;
+  /** Teaching authorisations typed by the school, by instructor id: they replace the demo ones. */
+  authorizations?: Map<string, { number: string; validUntil: string | null; at: string; by: string }>;
   /** By lesson id (lesson-file.ts); absent on the states saved before it. */
   lessonFiles?: Map<string, LessonFileRecord>;
 };
@@ -396,7 +401,7 @@ function affiOf(t: TenantState, s: StudentRecord, now: Date): { status: StudentA
   if (s.profile.training === "B") return { status: { state: "non_concerne", label: "Non concerné (formation B)" }, alert: null };
   const training = readStaffTraining(t.slug, s.profile.id, now);
   if (!training) return { status: { state: "en_formation", label: "En formation initiale" }, alert: null };
-  const { track, readiness } = training;
+  const { track, readiness, reviewRequest } = training;
   const name = fullName(s.profile);
   const alert = (kind: PedagogicalAlert["kind"], label: string, tone: PedagogicalAlert["tone"]): PedagogicalAlert => ({
     kind,
@@ -406,6 +411,7 @@ function affiOf(t: TenantState, s: StudentRecord, now: Date): { status: StudentA
     date: null,
     tone,
   });
+  if (track.affiRevision) return { status: { state: "proche", label: "AFFI à réviser : une séance comptée a été corrigée" }, alert: alert("affi_a_signer", "AFFI à réviser", "warning") };
   if (track.affi) {
     const label = `AFFI validée le ${formatDate(track.affi.validatedAt)}${track.rdvPrealable ? "" : " · RDV préalable à faire"}`;
     return {
@@ -424,16 +430,18 @@ function affiOf(t: TenantState, s: StudentRecord, now: Date): { status: StudentA
     return {
       status: {
         state: "en_formation",
-        label: `En formation initiale (${formatHours(readiness.hours.done)} / ${formatHours(readiness.hours.required)})${readiness.codeObtainedAt ? "" : " · code à obtenir"}`,
+        label: `En formation initiale (${formatDuration(readiness.hours.done)} / ${formatHours(readiness.hours.required)})${readiness.codeObtainedAt ? "" : " · code à obtenir"}`,
       },
-      alert: null,
+      alert: reviewRequest ? alert("affi_proche", "Bilan de fin de formation demandé", "info") : null,
     };
   }
   const parts: string[] = [];
-  if (hoursMissing > 0) parts.push(formatHours(hoursMissing));
-  if (openRoadMissing > hoursMissing) parts.push(`${formatHours(openRoadMissing)} sur voies ouvertes`);
+  if (hoursMissing > 0) parts.push(formatDuration(hoursMissing));
+  if (openRoadMissing > hoursMissing) parts.push(`${formatDuration(openRoadMissing)} sur voies ouvertes`);
   const codes = readiness.competences.filter((c) => c.status !== "acquis").map((c) => c.code);
   if (codes.length > 0) parts.push(`${codes.join(", ")} à valider`);
+  if (readiness.missing.includes("filiere")) parts.push("filière à préciser");
+  if (readiness.missing.includes("bilan")) parts.push(reviewRequest ? "bilan demandé" : "bilan à faire");
   const missing = parts.join(" + ");
   return {
     status: { state: "proche", label: `Presque ${readyWord(s)} (manque ${missing})` },
@@ -544,16 +552,41 @@ function studentRecords(t: TenantState, state: OfficeState, s: StudentRecord, no
   return {
     schemas: state.schemas.filter((x) => x.studentId === s.profile.id).map((x) => structuredClone(x)),
     observations: livretRecordOf(t, s, now).observations.map((o) => structuredClone(o)),
-    mockExams: state.mockExams.filter((x) => x.studentId === s.profile.id).map((x) => structuredClone(x)),
+    mockExams: mockExamsOf(state, s.profile.id),
   };
+}
+
+/** A student's mock exams with their number, newest first. The ones older than the numbers follow their dates. */
+export function mockExamsOf(state: OfficeState, studentId: string): Array<MockExam & { number: number }> {
+  let rank = 0;
+  return state.mockExams
+    .filter((x) => x.studentId === studentId)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((x) => ({ ...structuredClone(x), number: x.number ?? ++rank }))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.number - a.number);
+}
+
+/** Before a new exam or a corrected date could change the order: writes the numbers the screens already show. */
+function keepMockExamNumbers(state: OfficeState, studentId: string): number {
+  const numbers = new Map(mockExamsOf(state, studentId).map((x) => [x.id, x.number]));
+  for (const x of state.mockExams) x.number = numbers.get(x.id) ?? x.number;
+  return Math.max(0, ...numbers.values());
+}
+
+/** Booked mock exams still to come, and the cancelled ones: apart from the exams taken. */
+function mockExamAppointmentsOf(t: TenantState, studentId: string, now: Date): MockExamAppointment[] {
+  return t.lessons
+    .filter((l) => l.studentId === studentId && motifsOf(l).includes("examen_blanc") && (l.status === "annule" || (l.status !== "effectue" && l.start > now.toISOString())))
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((l) => ({ lessonId: l.id, start: l.start, cancelled: l.status === "annule" }));
 }
 
 /** Signed on the tablet, or émargement of the former PWA flow. */
 export function proofOf(t: TenantState, state: OfficeState, lesson: Lesson): FieldLessonProof | null {
   const proof = state.proofs.get(lesson.id);
   if (proof) {
-    const { signedAtLocal, receivedAt, durationHours, signer, signerName, fingerprint, source } = proof;
-    return { signedAtLocal, receivedAt, durationHours, signer, signerName, fingerprint, source };
+    const { signedAtLocal, receivedAt, durationHours, signer, signerName, fingerprint, source, sealed, corrections } = proof;
+    return { signedAtLocal, receivedAt, durationHours, signer, signerName, fingerprint, source, ...(sealed && { sealed }), ...(corrections && { corrections: structuredClone(corrections) }) };
   }
   const emargement = lesson.status === "effectue" ? emargementOf(t, lesson.id) : null;
   if (!emargement) return null;
@@ -621,15 +654,24 @@ const INSTRUCTOR_PROFILES: Record<string, { licenceTypes: Filiere[]; vehicleId: 
 
 const FILIERE_ORDER: Filiere[] = ["B", "B78", "AAC", "CS"];
 
+/** The authorisation on file: the one the school typed, else the demo one, else none. */
+export function authorizationOf(state: OfficeState, instructorId: string): { number: string | null; validUntil: string | null } {
+  const typed = state.authorizations?.get(instructorId);
+  if (typed) return { number: typed.number || null, validUntil: typed.validUntil };
+  return { number: Object.hasOwn(INSTRUCTOR_PROFILES, instructorId) ? INSTRUCTOR_PROFILES[instructorId].teachingAuthorization : null, validUntil: null };
+}
+
 export function instructorProfileOf(t: TenantState, instructorId: string, now: Date): InstructorProfile {
   const instructor = instructorOf(t, instructorId);
+  const { number: teachingAuthorization, validUntil: authorizationValidUntil } = authorizationOf(officeState(t, now), instructorId);
   const fixture = Object.hasOwn(INSTRUCTOR_PROFILES, instructorId) ? INSTRUCTOR_PROFILES[instructorId] : null;
   if (fixture) {
     return {
       instructor,
       licenceTypes: [...fixture.licenceTypes],
       vehicle: t.staff.vehicles.find((v) => v.id === fixture.vehicleId) ?? null,
-      teachingAuthorization: fixture.teachingAuthorization,
+      teachingAuthorization,
+      authorizationValidUntil,
     };
   }
   // An instructor created later: the tracks of their students, the vehicle they use most.
@@ -641,7 +683,8 @@ export function instructorProfileOf(t: TenantState, instructorId: string, now: D
     instructor,
     licenceTypes: tracks.size > 0 ? FILIERE_ORDER.filter((f) => tracks.has(f)) : ["B"],
     vehicle: t.staff.vehicles.find((v) => v.id === vehicleId) ?? null,
-    teachingAuthorization: null,
+    teachingAuthorization,
+    authorizationValidUntil,
   };
 }
 
@@ -854,7 +897,8 @@ export function readStudentMockExams(tenantSlug: string, instructorId: string, s
   return {
     now: now.toISOString(),
     student: { id: s.profile.id, firstName: s.profile.firstName, lastName: s.profile.lastName, filiere: studentFiliere(s) },
-    exams: state.mockExams.filter((x) => x.studentId === s.profile.id).map((x) => structuredClone(x)),
+    exams: mockExamsOf(state, s.profile.id),
+    appointments: mockExamAppointmentsOf(t, s.profile.id, now),
   };
 }
 
@@ -930,15 +974,18 @@ export function readStaffFieldRecord(tenantSlug: string, studentId: string, now:
     .sort((a, b) => b.start.localeCompare(a.start))
     .flatMap((l) => {
       const proof = proofOf(t, state, l);
-      return proof ? [{ ...proof, lessonId: l.id, start: l.start, instructor: instructorLabel(l) }] : [];
+      return proof ? [{ ...proof, lessonId: l.id, start: l.start, instructor: instructorLabel(l), currentHours: l.durationHours }] : [];
     });
+  const done = t.lessons.filter((l) => l.studentId === studentId && l.status === "effectue" && isDriving(l));
   return {
     now: now.toISOString(),
     student: { id: s.profile.id, firstName: s.profile.firstName, lastName: s.profile.lastName, filiere: studentFiliere(s) },
     remc: readRemcGrid(t, s, now),
     hours: fieldHoursOf(t, s, now),
     ...studentRecords(t, state, s, now),
+    mockExamAppointments: mockExamAppointmentsOf(t, studentId, now),
     proofs,
+    unproven: done.filter((l) => !proofs.some((p) => p.lessonId === l.id)).length,
     openConflicts: state.conflicts.filter((c) => c.studentId === studentId && c.status === "ouvert" && c.code === "CONFLICT_REVIEW").length,
   };
 }
@@ -1028,6 +1075,8 @@ export function normalizeSchema(input: unknown): Normalized<SchemaInput> {
   return { ok: true, value: { studentId, lessonId: lessonId ?? null, templateId, title, caption, strokes } };
 }
 
+const TAKEN_AT = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+
 export function normalizeMockExam(input: unknown): Normalized<MockExamInput> {
   if (!isRecord(input)) return invalid({ report: "Bilan illisible." });
   const fieldErrors: Record<string, string> = {};
@@ -1045,8 +1094,10 @@ export function normalizeMockExam(input: unknown): Normalized<MockExamInput> {
   const report = typeof input.report === "string" ? input.report.trim() : "";
   if (!report) fieldErrors.report = "Rédigez le compte-rendu pédagogique.";
   else if (report.length > MOCK_EXAM_REPORT_MAX) fieldErrors.report = "2 000 caractères au maximum.";
+  const takenAt = typeof input.takenAt === "string" ? input.takenAt : "";
+  if (takenAt && !(TAKEN_AT.test(takenAt) && normalizeDate(takenAt.slice(0, 10)))) fieldErrors.takenAt = "Date ou heure invalide.";
   if (Object.keys(fieldErrors).length > 0) return invalid(fieldErrors);
-  return { ok: true, value: { studentId, lessonId: lessonId ?? null, scores, eliminatingError: input.eliminatingError === true, report } };
+  return { ok: true, value: { studentId, lessonId: lessonId ?? null, scores, eliminatingError: input.eliminatingError === true, report, takenAt } };
 }
 
 /** The lesson of a record: one of the instructor's lessons with this student, else an error. */
@@ -1144,6 +1195,7 @@ export function addMockExam(
   const lesson = checkRecordLesson(t, instructorId, s.profile.id, input.lessonId);
   if (isFailure(lesson)) return lesson;
   const total = mockExamTotal(input.scores);
+  const number = keepMockExamNumbers(state, s.profile.id) + 1;
   const exam: MockExam = {
     id: recordId(t, clientId, (id) => state.mockExams.some((x) => x.id === id), "examen-blanc"),
     studentId: s.profile.id,
@@ -1157,6 +1209,7 @@ export function addMockExam(
     max: MOCK_EXAM_MAX,
     favorable: mockExamFavorable(total, input.eliminatingError),
     source,
+    number,
   };
   state.mockExams.push(exam);
   state.mockExams.sort((a, b) => b.date.localeCompare(a.date));
@@ -1219,6 +1272,40 @@ export function writeOfficeObservation(
   return addObservation(t, instructorId, s, normalized.value, "bureau", now.toISOString(), now);
 }
 
+/** The typed Paris date and time as an instant, never to come; `now` when nothing was typed. */
+function takenAtOf({ takenAt }: MockExamInput, now: Date): string | Failure {
+  if (!takenAt) return now.toISOString();
+  const at = parisDateTime(takenAt.slice(0, 10), Number(takenAt.slice(11, 13)), Number(takenAt.slice(14))).toISOString();
+  return at > now.toISOString() ? invalid({ takenAt: "Un examen blanc à venir se réserve au planning." }) : at;
+}
+
+/**
+ * Corrects one exam and no other: its id, number, lesson and instructor stay, what it said before
+ * is kept. Codes "introuvable", "interdit" (another instructor's exam), "invalide".
+ */
+export function writeCorrectMockExam(tenantSlug: string, instructorId: string, examId: string, input: MockExamInput, now: Date): ActionResult<{ mockExam: MockExam }> {
+  const { t, state } = officeContext(tenantSlug, now);
+  const normalized = normalizeMockExam(input);
+  if (!normalized.ok) return normalized;
+  const { studentId, scores, eliminatingError, report } = normalized.value;
+  const s = activeStudentOf(t, instructorId, studentId, now);
+  if (!s) return NOT_ACTIVE_STUDENT;
+  const exam = state.mockExams.find((x) => x.id === examId && x.studentId === studentId);
+  if (!exam) return { ok: false, code: "introuvable", error: "Cet examen blanc est introuvable." };
+  if (exam.instructor.id !== instructorId) return { ok: false, code: "interdit", error: `Seul ${fullName(exam.instructor)}, qui a fait passer cet examen, peut le corriger.` };
+  const date = normalized.value.takenAt ? takenAtOf(normalized.value, now) : exam.date;
+  if (typeof date !== "string") return date;
+  keepMockExamNumbers(state, studentId);
+  const by = fullName(instructorOf(t, instructorId));
+  const previous = structuredClone({ date: exam.date, scores: exam.scores, eliminatingError: exam.eliminatingError, report: exam.report, total: exam.total, favorable: exam.favorable });
+  const total = mockExamTotal(scores);
+  Object.assign(exam, { date, scores: { ...scores }, eliminatingError, report, total, favorable: mockExamFavorable(total, eliminatingError) });
+  (exam.corrections ??= []).push({ at: now.toISOString(), by, previous });
+  state.mockExams.sort((a, b) => b.date.localeCompare(a.date));
+  logAudit(t, by, "eleves", `Examen blanc n° ${exam.number} de ${fullName(s.profile)} corrigé`, now);
+  return { ok: true, data: { mockExam: structuredClone(exam) } };
+}
+
 /**
  * « Publier le bilan d'examen blanc dans le dossier élève » from the Bureau (source "bureau").
  * Codes "introuvable", "invalide" (fieldErrors "scores.<id>", eliminatingError, report).
@@ -1234,7 +1321,9 @@ export function writeOfficeMockExam(
   if (!normalized.ok) return normalized;
   const s = activeStudentOf(t, instructorId, normalized.value.studentId, now);
   if (!s) return NOT_ACTIVE_STUDENT;
-  const result = addMockExam(t, state, instructorId, s, normalized.value, "bureau", now.toISOString());
+  const date = takenAtOf(normalized.value, now);
+  if (typeof date !== "string") return date;
+  const result = addMockExam(t, state, instructorId, s, normalized.value, "bureau", date);
   if (result.ok) {
     const e = result.data.mockExam;
     logAudit(
@@ -1456,7 +1545,7 @@ export function conflictView(t: TenantState, c: ConflictRecord): SyncConflict {
 function decisionRightOf(c: ConflictRecord): Permission {
   const operation = c.operation;
   if (operation.type === "LESSON_COMPLETE_AND_SIGN") return "planning.presence";
-  if (operation.type === "LESSON_CANCEL_FIELD") return operation.payload?.reason === "absence_retard" ? "planning.presence" : "planning.annuler";
+  if (operation.type === "LESSON_CANCEL_FIELD") return operation.payload && isAbsenceReason(operation.payload.reason) ? "planning.presence" : "planning.annuler";
   return "planning.gerer";
 }
 
@@ -1718,12 +1807,37 @@ const GENERIC_OBSERVATION: SeedObservation = {
   visible: true,
 };
 
-/**
- * The SHA-256 of the signed values (closingFingerprintText), as the tablet computes it: a seeded
- * proof or conflict passes the server's check like a real one (instructor-sync completionPayload).
- */
-function seedFingerprint(closing: Parameters<typeof closingFingerprintText>[0]): string {
-  return createHash("sha256").update(closingFingerprintText(closing), "utf8").digest("hex");
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+
+/** The frozen version of a seeded closing, as the tablet writes it: it passes the server's check like a real one. */
+function seedSeal(t: TenantState, state: OfficeState, lesson: Lesson, durationHours: number, signerName: string, signedAt: string): { sealed: string; fingerprint: string } {
+  const instructor = { id: lesson.instructor!.id, name: instructorLabel(lesson) };
+  const drawing = sha256(signatureText(SEED_SIGNATURE));
+  const sealed = sealText(
+    t.slug,
+    {
+      fileReference: fileReferenceOf(t, lesson.studentId),
+      studentId: lesson.studentId,
+      studentName: signerName,
+      lessonId: lesson.id,
+      lessonVersion: lessonVersionOf({ ...lesson, status: "confirme" }),
+      kind: kindLabelOf(t.students.get(lesson.studentId), lesson),
+      start: lesson.start,
+      durationMinutes: durationHours * 60,
+      plannedInstructor: null,
+      instructor,
+      authorization: { number: authorizationOf(state, instructor.id).number ?? "", validUntil: null },
+      remarks: [],
+      signer: "eleve",
+      signerName,
+    },
+    [
+      { role: "eleve", name: signerName, at: signedAt, sha256: drawing },
+      { role: "moniteur", name: instructor.name, at: signedAt, sha256: drawing },
+    ],
+    signedAt,
+  );
+  return { sealed, fingerprint: sha256(sealed) };
 }
 
 /** A signature drawn on the tablet, as strokes (seed only). */
@@ -1870,16 +1984,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
         studentSignature: SEED_SIGNATURE,
         instructorSignature: SEED_SIGNATURE,
         signedAtLocal: signedAt,
-        fingerprint: seedFingerprint({
-          lessonId: conflictLesson.id,
-          studentId: conflictLesson.studentId,
-          durationHours,
-          signer: "eleve",
-          signerName,
-          signedAtLocal: signedAt,
-          studentSignature: SEED_SIGNATURE,
-          instructorSignature: SEED_SIGNATURE,
-        }),
+        ...seedSeal(t, state, conflictLesson, durationHours, signerName, signedAt),
       },
     };
     const createdAt = new Date(Math.min(Date.parse(conflictLesson.end) + 3 * HOUR_MS, now.getTime() - HOUR_MS)).toISOString();
@@ -1923,16 +2028,7 @@ function seedOffice(t: TenantState, state: OfficeState, now: Date): void {
       durationHours: l.durationHours,
       signer: "eleve",
       signerName,
-      fingerprint: seedFingerprint({
-        lessonId: l.id,
-        studentId: l.studentId,
-        durationHours: l.durationHours,
-        signer: "eleve",
-        signerName,
-        signedAtLocal,
-        studentSignature: SEED_SIGNATURE,
-        instructorSignature: SEED_SIGNATURE,
-      }),
+      ...seedSeal(t, state, l, l.durationHours, signerName, signedAtLocal),
       source: "tablette",
       studentSignature: SEED_SIGNATURE,
       instructorSignature: SEED_SIGNATURE,

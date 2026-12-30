@@ -8,6 +8,7 @@ import { getParcours, getTrainingTrack } from "@/lib/api/eleve";
 import { cn } from "@/lib/cn";
 import { formatHours } from "@/lib/format";
 import type { Accompagnateur, TrainingTrack } from "@/lib/types";
+import { MyAffi } from "./affi-documents";
 import { CarnetCard } from "./carnet-card";
 import { ParcoursChecklist } from "./parcours-checklist";
 import { ParcoursTable } from "./parcours-table";
@@ -174,6 +175,7 @@ export async function ParcoursOverview() {
               </Alert>
             )}
             <ParcoursChecklist steps={steps} />
+            {track.affi && <MyAffi affi={track.affi} revision={track.affiRevision} />}
           </CardBody>
         </Card>
 

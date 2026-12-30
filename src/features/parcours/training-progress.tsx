@@ -2,7 +2,7 @@ import { CircleCheck, CircleDashed, GraduationCap, Gauge, TrendingUp } from "luc
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
-import { formatDate, formatHours } from "@/lib/format";
+import { formatDate, formatDuration, formatHours } from "@/lib/format";
 import type { TrainingGearbox, TrainingHours, TrainingProfile } from "@/lib/types";
 import { GEARBOX_META, minimumHoursMet, minimumHoursTitle } from "./training-meta";
 
@@ -57,7 +57,7 @@ export function MinimumHoursCard({
           <p className="flex items-baseline justify-between gap-3">
             <span className={cn("font-semibold text-ink-muted", compact ? "text-xs" : "text-sm")}>Heures de conduite en auto-école</span>
             <span className={cn("font-extrabold whitespace-nowrap text-ink tabular-nums", compact ? "text-lg" : "text-xl")}>
-              {formatHours(hours.done)}
+              {formatDuration(hours.done)}
               <span className={cn("font-semibold text-ink-subtle", compact ? "text-xs" : "text-sm")}> / {formatHours(hours.required)}</span>
             </span>
           </p>
@@ -70,7 +70,7 @@ export function MinimumHoursCard({
             <p className="flex items-baseline justify-between gap-3">
               <span className={cn("font-semibold text-ink-muted", compact ? "text-xs" : "text-sm")}>Dont sur voies ouvertes à la circulation</span>
               <span className="font-extrabold whitespace-nowrap text-ink tabular-nums">
-                {formatHours(hours.openRoad ?? 0)}
+                {formatDuration(hours.openRoad ?? 0)}
                 <span className={cn("font-semibold text-ink-subtle", compact ? "text-xs" : "text-sm")}> / {formatHours(hours.requiredOpenRoad)}</span>
               </span>
             </p>

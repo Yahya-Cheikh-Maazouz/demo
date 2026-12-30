@@ -12,7 +12,7 @@ import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { MOCK_EXAM_GRID, PASS_RULE, formatPoints, formatTotal, verdictOf } from "@/features/examens-blancs/meta";
 import { getFieldFollowUp } from "@/lib/api/eleve";
 import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import type { MockExam, StudentFieldFollowUp } from "@/lib/types";
 import { ObservationList, SchemaGallery } from "./field-records";
 
@@ -145,7 +145,7 @@ function MockExamReport({ exam }: { exam: MockExam }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow">
-              Examen blanc · <time dateTime={exam.date}>{formatDate(exam.date)}</time>
+              Examen blanc n° {exam.number} · <time dateTime={exam.date}>{formatDate(exam.date)} à {formatTime(exam.date)}</time>
             </p>
             <h3 id={titleId} className="mt-1.5 text-2xl font-extrabold tracking-[-0.03em] text-ink tabular-nums">
               {formatTotal(exam.total, exam.max)}

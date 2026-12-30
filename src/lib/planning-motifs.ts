@@ -151,8 +151,16 @@ export const STAFF_STATUS_LABELS: Record<LessonStatus, string> = {
 export const shownStatus = (lesson: Pick<Lesson, "status" | "presence" | "end">, now: Date): LessonStatus =>
   lesson.status === "confirme" && !lesson.presence && Date.parse(lesson.end) <= now.getTime() ? "effectue" : lesson.status;
 
+/** The absence decided for a lesson, null when there is none. */
+export const absenceOf = (lesson: Pick<Lesson, "status" | "noShow" | "excused">): "absent" | "excusee" | null =>
+  lesson.status !== "annule" ? null : lesson.excused ? "excusee" : lesson.noShow ? "absent" : null;
+
+/** Longest « Motif » of an absence. */
+export const ABSENCE_REASON_MAX = 300;
+
 /** Badge of a lesson in the staff planning: « Absent » for a no-show, « Effectué · signé » once declared. */
-export function staffStatusLabel(lesson: Pick<Lesson, "status" | "noShow" | "presence">): string {
+export function staffStatusLabel(lesson: Pick<Lesson, "status" | "noShow" | "excused" | "presence">): string {
+  if (lesson.status === "annule" && lesson.excused) return "Absence excusée";
   if (lesson.status === "annule" && lesson.noShow) return "Absent";
   if (lesson.status === "effectue" && lesson.presence?.kind === "signee") return "Effectué · signé";
   if (lesson.status === "effectue") return "Effectué · signature en attente";

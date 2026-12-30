@@ -41,7 +41,7 @@
 //         after SCHEDULE_UPDATED_BY_OFFICE: the office's record closes)
 //   Lesson operations carry the `lessonVersion` of the snapshot they were made on. Client ids of
 //   schemas / observations / mock exams (schemaId…) are kept by the server when unused.
-//   Fingerprint of a closing: SHA-256 hex of closingFingerprintText(...) (src/lib/pedagogy.ts); the
+//   Fingerprint of a closing: SHA-256 hex of sealText(...) (src/lib/closing-seal.ts); the
 //   server computes it again over what it received and refuses a mismatch.
 //
 // TRANSPORT: one Server Action per call (src/features/moniteur/sync-actions.ts) → API
@@ -86,6 +86,6 @@
 export * from "./types";
 export { FieldSyncEngine, initialSyncState, type FieldSyncEngineOptions, type FieldSyncStartOptions } from "./engine";
 export { buildFieldView, mergeSyncResult } from "./overlays";
-export { fingerprintClosing, newOperationId, sha256Hex } from "./crypto";
+export { newOperationId, sha256Hex } from "./crypto";
 export { describeOperation, deviceLabel, formatLastSync, operationTypeLabel } from "./describe";
 export { FIELD_DB_PREFIX, FIELD_DB_VERSION, deleteFieldDb, fieldDbName, forgetFieldSnapshots, listFieldDbNames, openFieldDb, type FieldDb } from "./db";

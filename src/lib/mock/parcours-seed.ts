@@ -15,7 +15,7 @@
 //   `offRoadLessonIds` (a lesson on a private track). The instructor will mark such lessons later;
 //   today only the seed does.
 
-import { dayKey } from "@/lib/format";
+import { dayKey, formatDate, formatDuration } from "@/lib/format";
 import { parisTime, parisWeekday } from "@/lib/paris-time";
 import type {
   Accompagnateur,
@@ -28,6 +28,7 @@ import type {
   TrainingHours,
   TrainingPhase,
   TrainingProfile,
+  TrainingReview,
 } from "@/lib/types";
 import { countsHours } from "@/lib/planning-motifs";
 import type { StudentRecord, TenantState } from "./store";
@@ -57,6 +58,11 @@ export type TrackRecord = {
   codeObtainedAt: string | null;
   accompagnateurs: Accompagnateur[];
   affi: AffiRecord | null;
+  /** Replaced versions of the AFFI, oldest first. */
+  affiHistory?: AffiRecord[];
+  /** End-of-training reviews, oldest first. */
+  reviews?: TrainingReview[];
+  reviewRequest?: { at: string; by: string } | null;
   rdvPrealable: RdvPrealableRecord | null;
   lessonKinds: Record<string, RecordedLessonKind>;
   offRoadLessonIds: string[];
@@ -122,8 +128,11 @@ export function beforeAffi(lesson: Lesson, affi: AffiRecord | null): boolean {
   return !affi || dayKey(lesson.start) <= dayKey(affi.validatedAt);
 }
 
-/** Done practical lessons of the formation initiale (the appointments of phase 2 excluded). */
-export function initialTrainingLessons(t: TenantState, s: StudentRecord): Lesson[] {
+/**
+ * Done practical lessons of the formation initiale (the appointments of phase 2 excluded), up to
+ * `affi`. An absence is a cancelled lesson, even debited: never practice.
+ */
+export function initialTrainingLessons(t: TenantState, s: StudentRecord, affi = trackOf(s).affi): Lesson[] {
   const track = trackOf(s);
   return t.lessons.filter(
     (l) =>
@@ -133,15 +142,35 @@ export function initialTrainingLessons(t: TenantState, s: StudentRecord): Lesson
       countsHours(l) &&
       track.lessonKinds[l.id] !== "rdv_prealable" &&
       track.lessonKinds[l.id] !== "rdv_pedagogique" &&
-      beforeAffi(l, track.affi),
+      beforeAffi(l, affi),
   );
 }
 
+/** Why the AFFI must be looked at again: a lesson it counted has changed since. Computed, never stored. */
+export function affiRevision(t: TenantState, s: StudentRecord): string | null {
+  const counted = new Map(initialTrainingLessons(t, s).map((l) => [l.id, l.durationHours]));
+  const changed = (trackOf(s).affi?.lessons ?? []).filter((l) => counted.get(l.id) !== l.hours);
+  if (changed.length === 0) return null;
+  return changed
+    .map((l) => {
+      const now = counted.get(l.id);
+      return `Séance du ${formatDate(l.start)} : ${formatDuration(l.hours)} sur l'attestation, ${now === undefined ? "elle n'est plus comptée" : `${formatDuration(now)} aujourd'hui`}.`;
+    })
+    .join(" ");
+}
+
+/** An AFFI to revise closes nothing: the lessons done since count too. */
+export const openAffi = (t: TenantState, s: StudentRecord) => (affiRevision(t, s) ? null : trackOf(s).affi);
+
+/** False for a track or a gearbox without a rule: no minimum is guessed. */
+export const hasTrainingRule = (s: StudentRecord) => TRAINING_PROFILES.includes(s.profile.training) && Object.hasOwn(MINIMUM_HOURS, s.profile.gearbox);
+
 export function trainingHours(t: TenantState, s: StudentRecord): TrainingHours {
-  const minimum = MINIMUM_HOURS[s.profile.gearbox];
-  const lessons = initialTrainingLessons(t, s);
+  const minimum = hasTrainingRule(s) ? MINIMUM_HOURS[s.profile.gearbox] : { total: 0, openRoad: null };
+  const lessons = initialTrainingLessons(t, s, openAffi(t, s));
   const offRoad = new Set(trackOf(s).offRoadLessonIds);
-  const sum = (list: Lesson[]) => list.reduce((total, l) => total + l.durationHours, 0);
+  // To the minute: 19 h 59 is not 20 h, and a sum of fractions must reach 20 exactly.
+  const sum = (list: Lesson[]) => list.reduce((total, l) => total + Math.round(l.durationHours * 60), 0) / 60;
   return {
     done: sum(lessons),
     required: minimum.total,
@@ -349,7 +378,12 @@ export function seedTrainingTracks(
           },
         },
         signatureDataUrl: SEED_SIGNATURE,
+        version: 1,
+        lessons: lessons.map((l) => ({ id: l.id, start: l.start, hours: l.durationHours })),
       };
+      const review = { id: `bilan-${s.profile.id}-1`, at: validatedAt, instructor: referent, favorable: true };
+      track.affi.prerequisites.review = review;
+      track.reviews = [{ ...review, comment: "Conduite autonome et prudente sur tous les parcours travaillés." }];
       const rdv = placeLesson(t, s, {
         id: `${s.profile.id}-rdv-prealable`,
         start: parisTime(now, workday(now, -fixture.affi.rdvPrealableDaysAgo, -1), fixture.historyHour),

@@ -2,8 +2,6 @@
 // crypto.subtle only exist in secure contexts (https, localhost): a tablet reaching a dev server by
 // its LAN address is not one, so both have a small fallback (getRandomValues, a plain SHA-256).
 
-import { closingFingerprintText } from "@/lib/pedagogy";
-
 /** operationId of a new operation: crypto.randomUUID(), else a v4 UUID from getRandomValues. */
 export function newOperationId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
@@ -62,9 +60,4 @@ export async function sha256Hex(text: string): Promise<string> {
   const data = new TextEncoder().encode(text);
   const digest = typeof crypto.subtle?.digest === "function" ? new Uint8Array(await crypto.subtle.digest("SHA-256", data)) : sha256Fallback(data);
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Fingerprint of « Valider et horodater la séance »: SHA-256 of closingFingerprintText (src/lib/pedagogy.ts). */
-export function fingerprintClosing(closing: Parameters<typeof closingFingerprintText>[0]): Promise<string> {
-  return sha256Hex(closingFingerprintText(closing));
 }

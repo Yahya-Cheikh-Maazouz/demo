@@ -96,10 +96,11 @@ function done(tx: IDBTransaction): Promise<void> {
 
 class IndexedFieldDb implements FieldDb {
   readonly persistent = true;
-  constructor(
-    readonly name: string,
-    private readonly db: IDBDatabase,
-  ) {
+  readonly name: string;
+  private readonly db: IDBDatabase;
+  constructor(name: string, db: IDBDatabase) {
+    this.name = name;
+    this.db = db;
     // Another tab upgrades or deletes this database (logout): let it, this tab reopens on demand.
     db.onversionchange = () => db.close();
   }
@@ -146,7 +147,10 @@ class IndexedFieldDb implements FieldDb {
 class MemoryFieldDb implements FieldDb {
   readonly persistent = false;
   private readonly stores = new Map<FieldStoreName, Map<IDBValidKey, unknown>>(STORES.map((s) => [s, new Map()]));
-  constructor(readonly name: string) {}
+  readonly name: string;
+  constructor(name: string) {
+    this.name = name;
+  }
 
   private keyOf(store: FieldStoreName, value: unknown): IDBValidKey {
     const key = (value as Record<string, unknown>)[KEY_PATHS[store]];

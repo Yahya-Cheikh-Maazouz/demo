@@ -120,7 +120,7 @@ import { codeSessionConflicts, ensureCodeSessions } from "./code-sessions";
 import { readEvaluationStatus, readPaperEvaluation } from "./evaluation";
 // Training contracts (contracts.ts imports this file too): seeded with the school's state, read by
 // the student list and file.
-import { readStudentContractSummary, seedContracts } from "./contracts";
+import { contractNoticeHours, readStudentContractSummary, seedContracts } from "./contracts";
 import { withdrawAccess } from "./lesson-access";
 // Unavailability rules (unavailability.ts imports this file too) and the planning demo (planning-seed.ts).
 import { instructorUnavailable, seedRule, unavailabilityIssues, vehicleUnavailable } from "./unavailability";
@@ -768,8 +768,13 @@ export function newLesson(
     meetingPoint:
       input.meetingPoint ??
       (input.vehicle && input.instructor ? (t.staff.meetingPoints[input.instructor.id] ?? t.staff.agency) : t.staff.agency),
-    freeCancellationUntil: new Date(start - t.settings.rules.booking.freeCancellationHours * HOUR_MS).toISOString(),
+    freeCancellationUntil: freeCancellationUntil(t, input.studentId, start),
   };
+}
+
+/** Last instant to cancel for free: the notice of the student's signed contract, else the school's rule. */
+export function freeCancellationUntil(t: TenantState, studentId: string, start: number): string {
+  return new Date(start - (contractNoticeHours(t, studentId) ?? t.settings.rules.booking.freeCancellationHours) * HOUR_MS).toISOString();
 }
 
 /** REMC competences of the livret (same labels as student-space.ts), for the lessons' compte-rendu. */
@@ -1413,7 +1418,8 @@ export function computeBalance(t: TenantState, studentId: string, now: Date): Ba
   const consumedHours =
     counted.filter((l) => l.status === "effectue").reduce((sum, l) => sum + l.durationHours, 0) +
     counted.reduce((sum, l) => sum + (l.chargedHours ?? 0), 0);
-  const reservedHours = counted.filter((l) => l.start > nowIso && isActive(l)).reduce((sum, l) => sum + l.durationHours, 0);
+  // A started lesson keeps its hours until it is closed (done, absent, cancelled); a request never answered holds nothing.
+  const reservedHours = counted.filter((l) => isActive(l) && (l.start > nowIso || l.status !== "a_confirmer")).reduce((sum, l) => sum + l.durationHours, 0);
 
   const availableHours = paidHours - consumedHours;
   const afterReservationsHours = availableHours - reservedHours;
@@ -1778,7 +1784,15 @@ export function readProfile(userId: string, now: Date): StudentProfile {
 
 export function readLessons(userId: string, now: Date): Lesson[] {
   const { t } = studentContext(userId, now);
-  return t.lessons.filter((l) => l.studentId === userId).sort((a, b) => a.start.localeCompare(b.start));
+  return lessonsForFamily(t, userId);
+}
+
+/** A student's lessons as they and their parents read them: the team's motifs, notes and movements stay at the school. */
+export function lessonsForFamily(t: TenantState, studentId: string): Lesson[] {
+  return t.lessons
+    .filter((l) => l.studentId === studentId)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((l) => ({ ...l, history: undefined, regularizations: undefined, excused: l.excused && { at: l.excused.at, by: l.excused.by } }));
 }
 
 export function readBalance(userId: string, now: Date): Balance {
@@ -2910,7 +2924,7 @@ export function readStudentFile(tenantSlug: string, studentId: string, now: Date
       noShows,
       completedLessons: completed.length,
       completedHours: completedDriving.reduce((sum, lesson) => sum + lesson.durationHours, 0),
-      cancellations: lessons.filter((lesson) => lesson.status === "annule" && !lesson.noShow).length,
+      cancellations: lessons.filter((lesson) => lesson.status === "annule" && !lesson.noShow && !lesson.excused).length,
       lateCancellations: lessons.filter((lesson) => lesson.status === "annule" && lesson.cancellation?.late).length,
       attendanceRate: attendedOrMissed > 0 ? Math.round((completed.length / attendedOrMissed) * 100) : null,
       hoursByMonth,
@@ -3137,12 +3151,13 @@ export function applyMove(
   lesson.durationHours = (move.end - move.start) / HOUR_MS;
   // Another instructor: the link the previous replacement received no longer opens this lesson.
   if (instructorChanged) withdrawAccess(t, lesson.id, "moniteur", now);
+  if (instructorChanged && lesson.instructor) lesson.initialInstructor ??= { id: lesson.instructor.id, name: fullName(lesson.instructor) };
   lesson.instructor = move.instructor;
   lesson.vehicle = move.vehicle;
   if (instructorChanged && move.vehicle && move.instructor && !lesson.office) {
     lesson.meetingPoint = t.staff.meetingPoints[move.instructor.id] ?? lesson.meetingPoint;
   }
-  lesson.freeCancellationUntil = new Date(move.start - t.settings.rules.booking.freeCancellationHours * HOUR_MS).toISOString();
+  lesson.freeCancellationUntil = freeCancellationUntil(t, lesson.studentId, move.start);
 }
 
 /** "effectue" (only once started) or "annule" (a no-show is charged like a late cancellation). */

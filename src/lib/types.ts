@@ -184,6 +184,8 @@ export type Lesson = {
   reservedBy?: { source: "agence"; name: string; role: "gerant" | "assistante" | "moniteur" } | { source: "eleve"; name: string };
   /** What happened to the appointment, oldest first (staff planning). */
   history?: LessonHistoryEntry[];
+  /** Who it was first given to, once another instructor has it. */
+  initialInstructor?: { id: string; name: string };
   /** Set while an unavailability rule has displaced it (status "a_replanifier"); cleared once re-planned (the history keeps the initial time). */
   replan?: LessonReplan;
   /** « Effectué · signé »: the presence declared by the staff, or by the instructor's tablet signature (status "effectue"). */
@@ -196,8 +198,13 @@ export type Lesson = {
   freeCancellationUntil: string;
   /** Hours of a late cancellation that were charged to the balance. */
   chargedHours?: number;
-  /** Cancelled because the student did not show up. */
+  /** Cancelled because the student did not show up: an unexcused absence, its hours are charged. */
   noShow?: boolean;
+  /**
+   * « Absence excusée » (status "annule", never with `noShow`): nothing is charged. Out of the staff
+   * planning, kept in the student file, where the decision can be corrected. `reason`: staff only.
+   */
+  excused?: { at: string; by: string; reason?: string };
   /** When the student said "Je suis prêt(e)" for this lesson. */
   studentReadyAt?: string;
   /** Pedagogical instruction of the session, set by the school (« Consigne : travail sur les giratoires »). */
@@ -2525,8 +2532,17 @@ export type TrainingHours = {
   requiredOpenRoad: number | null;
 };
 
-/** What the AFFI needs; "voies_ouvertes" only applies to BM. */
-export type AffiRequirement = "code" | "competences" | "heures" | "voies_ouvertes";
+/**
+ * What the AFFI needs. "filiere": the track or the gearbox is unknown, so is its minimum.
+ * "voies_ouvertes" only applies to BM. "bilan": the latest end-of-training review is missing or unfavourable.
+ */
+export type AffiRequirement = "filiere" | "code" | "competences" | "heures" | "voies_ouvertes" | "bilan";
+
+/**
+ * « Bilan de fin de formation »: the instructor's decision, never deduced from a text, the hours or
+ * a mock exam. Not the initial evaluation, not a lesson report. Every review is kept.
+ */
+export type TrainingReview = { id: string; at: string; instructor: Instructor; favorable: boolean; comment: string };
 
 /** Where the student stands before the AFFI (computed by the API, which checks it again on validation). */
 export type AffiReadiness = {
@@ -2539,6 +2555,8 @@ export type AffiReadiness = {
   /** REMC competences of the livret: validated once "acquis". */
   competences: Array<Pick<Competence, "code" | "label" | "progress" | "status">>;
   hours: TrainingHours;
+  /** The latest review, without its comment (the student reads this too). */
+  review: Omit<TrainingReview, "comment"> | null;
 };
 
 /** Attestation de Fin de Formation Initiale, signed by the instructor on the phone. */
@@ -2546,10 +2564,18 @@ export type AffiRecord = {
   validatedAt: string;
   instructor: Instructor;
   /** The prerequisites as they were when the instructor signed. */
-  prerequisites: Omit<AffiReadiness, "ready" | "missing">;
+  prerequisites: Omit<AffiReadiness, "ready" | "missing" | "review"> & Partial<Pick<AffiReadiness, "review">>;
   /** Image data URL of the instructor's signature (a PNG drawn on the phone). */
   signatureDataUrl: string;
+  /** From 1. Absent on the attestations signed before versions existed: the first one. */
+  version?: number;
+  /** The lessons it counted, to see when one of them is corrected later. */
+  lessons?: Array<{ id: string; start: string; hours: number }>;
+  /** Who and where, as they were that day. */
+  subject?: AffiSubject;
 };
+
+export type AffiSubject = { studentName: string; fileReference: string; training: string; school: { name: string; address: string } };
 
 /** The 2-hour rendez-vous préalable with the instructor and an accompagnateur, after the AFFI. */
 export type RdvPrealableRecord = {
@@ -2575,6 +2601,10 @@ export type TrainingTrack = {
   hours: TrainingHours;
   accompagnateurs: Accompagnateur[];
   affi: AffiRecord | null;
+  /** The versions replaced by `affi`, oldest first. */
+  affiHistory: AffiRecord[];
+  /** Why `affi` must be revised (a lesson it counted was corrected since); null when it still stands. */
+  affiRevision: string | null;
   rdvPrealable: RdvPrealableRecord | null;
   carnetUnlocked: boolean;
   /** Per-milestone target dates set by the school; selecting one marks that milestone as planned. */
@@ -2632,6 +2662,14 @@ export type InstructorTraining = {
   phase: TrainingPhase;
   readiness: AffiReadiness;
   affi: AffiRecord | null;
+  affiRevision: string | null;
+  /** End-of-training reviews, latest first, and the one the office asked for. */
+  reviews: TrainingReview[];
+  reviewRequest: { at: string; by: string } | null;
+  /** Why this instructor cannot decide (teaching authorisation missing or expired); null when they can. */
+  authorizationIssue: string | null;
+  /** What the attestation will say about the student, the training and the school. */
+  subject: AffiSubject;
   rdvPrealable: RdvPrealableRecord | null;
   accompagnateurs: Array<Pick<Accompagnateur, "id" | "name" | "relationship">>;
   /** On this lesson; null when the instructor can record it. */
@@ -3625,7 +3663,14 @@ export type MockExam = {
   /** total ≥ 20 and no eliminating error. */
   favorable: boolean;
   source: FieldSource;
+  /** Stable rank in the student's file, never reused. Absent while the exam waits on the tablet. */
+  number?: number;
+  /** What each correction replaced, oldest first. */
+  corrections?: Array<{ at: string; by: string; previous: Pick<MockExam, "date" | "scores" | "eliminatingError" | "report" | "total" | "favorable"> }>;
 };
+
+/** A booked mock exam (a lesson of the planning): to come, or cancelled. Never a result. */
+export type MockExamAppointment = { lessonId: string; start: string; cancelled: boolean };
 
 /** « Publier le bilan d'examen blanc dans le dossier élève ». */
 export type MockExamInput = {
@@ -3634,6 +3679,8 @@ export type MockExamInput = {
   scores: Record<MockExamCriterionId, number>;
   eliminatingError: boolean;
   report: string;
+  /** When it was taken, "YYYY-MM-DDTHH:mm" in Paris (Bureau); absent or empty: now. */
+  takenAt?: string;
 };
 
 /** A student's mock exams, for « Examens blancs & bilans » (newest first). */
@@ -3641,6 +3688,7 @@ export type StudentMockExams = {
   now: string;
   student: { id: string; firstName: string; lastName: string; filiere: Filiere };
   exams: MockExam[];
+  appointments: MockExamAppointment[];
 };
 
 /** What the instructor may know of a balance: a light and a word, never hours nor euros. */
@@ -3807,6 +3855,8 @@ export type InstructorProfile = {
   vehicle: Vehicle | null;
   /** « Autorisation d'enseigner E 15 075 0123 4 », printed under the instructor's signature. */
   teachingAuthorization: string | null;
+  /** "YYYY-MM-DD"; null when the school did not give it. */
+  authorizationValidUntil: string | null;
 };
 
 /**
@@ -3914,7 +3964,7 @@ export type SecretariatDecisionResult = {
 // --- Field operations and sync (offline-first tablet, M11 / M12) ---------------------------
 
 /** « Signaler une annulation / absence » (FIELD_CANCEL_REASONS). */
-export type FieldCancelReason = "absence_retard" | "annulation_plus_48h" | "annulation_moins_48h" | "incident_vehicule_meteo";
+export type FieldCancelReason = "absence_retard" | "absence_excusee" | "annulation_plus_48h" | "annulation_moins_48h" | "incident_vehicule_meteo";
 
 /** A signature drawn on the tablet: a PNG data URL (200 Ko max) or its strokes (normalized 0..1). */
 export type FieldSignature =
@@ -3976,6 +4026,8 @@ export type FieldOperation =
         signedAtLocal: string;
         /** SHA-256 (hex, 64 characters) of the signed payload, computed on the tablet (crypto.subtle). */
         fingerprint: string;
+        /** The exact text hashed (closing-seal.ts); absent on a closing queued before it existed. */
+        sealed?: string;
       }
     >
   | FieldOperationOf<"LESSON_CANCEL_FIELD", { lessonId: string; lessonVersion: string; reason: FieldCancelReason; comment: string }>
@@ -4046,6 +4098,22 @@ export type FieldLessonProof = {
   /** SHA-256 hex; "" for an émargement of the former PWA flow. */
   fingerprint: string;
   source: "tablette" | "emargement";
+  /** The exact text behind the fingerprint (closing-seal.ts); absent on the older closings. */
+  sealed?: string;
+  /** Corrections made by the school since, oldest first. The signed version above never changes. */
+  corrections?: ClosingCorrection[];
+};
+
+/** A later version of a closed lesson: only the difference of hours counts. No new signature. */
+export type ClosingCorrection = {
+  version: number;
+  at: string;
+  by: string;
+  reason: string;
+  durationHours: number;
+  /** Fingerprint of the version it corrects. */
+  previous: string;
+  fingerprint: string;
 };
 
 /** A lesson of the tablet's window (J-1 to J+7). */
@@ -4059,6 +4127,8 @@ export type FieldLesson = InstructorLesson & {
   goal: { text: string; source: "preparation" | "derniere_seance" } | null;
   /** The instructor's private preparation notes ("" when none). */
   prepNotes: string;
+  /** Who it was first given to, when it is somebody else. */
+  plannedInstructor: { id: string; name: string } | null;
   readyForTabletAt: string | null;
   /** LESSON_CHECKIN (« Démarrer »). */
   checkedInAt: string | null;
@@ -4070,6 +4140,8 @@ export type FieldLesson = InstructorLesson & {
 /** A student of the tablet's window, with what the lesson sheet needs (never a balance amount). */
 export type FieldStudent = {
   id: string;
+  /** File number (the registration); null from the page of a lesson outside the tablet's copy. */
+  fileReference: string | null;
   firstName: string;
   lastName: string;
   filiere: Filiere;
@@ -4220,8 +4292,11 @@ export type StaffFieldRecord = {
   schemas: FieldSchema[];
   observations: FieldObservation[];
   mockExams: MockExam[];
+  mockExamAppointments: MockExamAppointment[];
   /** Lessons closed with a proof (tablet or émargement). */
-  proofs: Array<FieldLessonProof & { lessonId: string; start: string; instructor: string }>;
+  proofs: Array<FieldLessonProof & { lessonId: string; start: string; instructor: string; /** Today's duration, corrections included. */ currentHours: number }>;
+  /** Done driving lessons without any kept signature. */
+  unproven: number;
   /** Open sync conflicts about this student. */
   openConflicts: number;
 };

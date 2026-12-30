@@ -204,6 +204,7 @@ export function buildFieldView(snapshot: FieldSnapshot, queue: readonly QueuedOp
         fieldStatus: "annulee",
         light: null,
         noShow: c.reason === "absence_retard" || undefined,
+        excused: c.reason === "absence_excusee" ? { at: c.at, by: author } : undefined,
         cancellation: {
           at: c.at,
           by: "ecole",

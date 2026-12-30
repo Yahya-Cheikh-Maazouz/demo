@@ -17,6 +17,8 @@ import { EXAM_BLOCKED, examBlockersOf } from "@/lib/student-dossier";
 import {
   DRAFT_DURATIONS,
   IN_ROOM_LABEL,
+  ABSENCE_REASON_MAX,
+  absenceOf,
   instructorLabel,
   MOTIF_LABELS,
   motifNeeds,
@@ -74,6 +76,7 @@ import {
   type TenantState,
 } from "./store";
 import { planningPlaces } from "./planning-board";
+import { cleanText } from "./validators";
 import { vehicleUnavailable } from "./unavailability";
 import { notifyStudent } from "./student-space";
 
@@ -864,10 +867,11 @@ export function writeDeleteLesson(tenantSlug: string, actor: User, lessonId: str
 }
 
 /**
- * « Confirmer la séance signée » ("signee"), « Marquer absent » ("absent"), « Corriger : présent »
- * ("corriger"), once the lesson has started. Idempotent: a no-show is debited once; the correction
- * re-credits it (traced regularisation) and the lesson becomes « Effectué · signé ». Codes:
- * "introuvable", "pas_commence", "a_confirmer", "non_modifiable", "invalide".
+ * « Confirmer la séance signée » ("signee"), « Absence non excusée » ("absent"), « Absence excusée »
+ * ("excusee"), « Corriger : présent » ("corriger"), once the lesson has started. Idempotent: an
+ * absence is debited once, whatever was reserved before; correcting it moves the difference only
+ * (traced regularisation). `seen`: the status the screen showed, refused when it changed since.
+ * Codes: "introuvable", "pas_commence", "a_confirmer", "non_modifiable", "modifie", "invalide".
  */
 export function writeDeclarePresence(
   tenantSlug: string,
@@ -875,6 +879,7 @@ export function writeDeclarePresence(
   lessonId: string,
   presence: "signee" | "absent" | "corriger" | "excusee",
   now: Date,
+  { reason = "", seen }: { reason?: string; seen?: string } = {},
 ): PlanningResult<{ message: string; chargedHours: number }> {
   const t = tenantState(tenantSlug, now);
   const lesson = t.lessons.find((l) => l.id === lessonId);
@@ -898,59 +903,51 @@ export function writeDeclarePresence(
     return { ok: true, data: { message: "Séance confirmée : effectuée et signée.", chargedHours: 0 } };
   }
 
-  // « Absence excusée » (client's review §10): not billed, so the lesson leaves the planning; the
-  // hours of an absence already debited are re-credited with it. Traced in the activity log.
-  if (presence === "excusee") {
+  // An absence, excused or not. The excused one leaves the planning (client's review §10) and stays
+  // in the student file, where the decision can still change.
+  if (presence === "excusee" || presence === "absent") {
+    const excused = presence === "excusee";
+    const current = absenceOf(lesson);
+    if (current === presence) return { ok: true, data: { message: excused ? "Absence déjà excusée." : "Absence déjà enregistrée.", chargedHours: 0 } };
     if (lesson.status === "a_confirmer") return { ok: false, code: "a_confirmer", error: "Confirmez d'abord la demande de l'élève." };
-    if (!(lesson.status === "annule" && lesson.noShow) && lesson.status !== "confirme" && lesson.status !== "attente_paiement") {
-      return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée ou une absence peut être excusée." };
+    if (!current && lesson.status !== "confirme" && lesson.status !== "attente_paiement") {
+      return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée ou une absence peut recevoir cette décision." };
     }
-    const recredited = lesson.chargedHours ?? 0;
-    withHourBalanceChange(t, lesson.studentId, now, () => {
-      t.lessons.splice(t.lessons.indexOf(lesson), 1);
-    });
-    const student = t.students.get(lesson.studentId)?.profile;
-    logAudit(
-      t,
-      actorName,
-      "planning",
-      `Absence excusée, non facturée : RDV supprimé · ${motifsLabel(lesson)} · ${student ? fullName(student) : ""} · ${when(lesson.start)} · ${instructorLabel(lesson)}${recredited > 0 ? ` · ${formatDuration(recredited)} recréditée${recredited > 1 ? "s" : ""}` : ""}`,
-      now,
-    );
-    return { ok: true, data: { message: "Absence excusée : le rendez-vous est supprimé, aucune heure n'est facturée.", chargedHours: -recredited } };
-  }
-
-  if (presence === "absent") {
-    if (lesson.status === "annule" && lesson.noShow) return { ok: true, data: { message: "Absence déjà enregistrée.", chargedHours: 0 } };
-    if (lesson.status === "a_confirmer") return { ok: false, code: "a_confirmer", error: "Confirmez d'abord la demande de l'élève." };
-    if (lesson.status !== "confirme" && lesson.status !== "attente_paiement") {
-      return { ok: false, code: "non_modifiable", error: "Seule une séance confirmée peut être marquée absente." };
+    if (seen !== undefined && seen !== (current ?? lesson.status)) {
+      return { ok: false, code: "modifie", error: "Cette séance a changé depuis l'affichage : actualisez la page avant de décider." };
     }
-    const charged = countsHours(lesson) ? lesson.durationHours : 0;
+    const why = cleanText(reason, ABSENCE_REASON_MAX) ?? "";
+    if (reason.trim() && !why) return { ok: false, code: "invalide", error: `Le motif fait ${ABSENCE_REASON_MAX} caractères au plus.` };
+    if (current && !why) return { ok: false, code: "invalide", error: "Indiquez le motif de la correction." };
+    const before = lesson.chargedHours ?? 0;
+    const charged = !excused && countsHours(lesson) ? lesson.durationHours : 0;
     withHourBalanceChange(t, lesson.studentId, now, () => {
       lesson.status = "annule";
-      lesson.noShow = true;
+      lesson.noShow = excused ? undefined : true;
+      lesson.excused = excused ? { at: nowIso, by: actorName, ...(why && { reason: why }) } : undefined;
       lesson.chargedHours = charged || undefined;
     });
-    lesson.cancellation = undefined;
-    history(lesson, {
-      at: nowIso,
-      by: actorName,
-      action: "absence",
-      detail: charged > 0 ? `Élève absent : ${formatDuration(charged)} débitée${charged > 1 ? "s" : ""}.` : "Élève absent.",
-    });
-    return { ok: true, data: { message: "Absence enregistrée.", chargedHours: charged } };
+    if (!current) lesson.cancellation = undefined;
+    const label = excused ? "Absence excusée" : "Absence non excusée";
+    const moved = charged - before;
+    const hours = moved > 0 ? `${formatDuration(moved)} débitée${moved > 1 ? "s" : ""}` : moved < 0 ? `${formatDuration(-moved)} recréditée${moved < -1 ? "s" : ""}` : "aucune heure décomptée";
+    if (current && moved !== 0) (lesson.regularizations ??= []).push({ at: nowIso, by: actorName, hours: -moved, reason: `${label} : ${why}` });
+    history(lesson, { at: nowIso, by: actorName, action: current ? "correction" : "absence", detail: `${current ? "Décision corrigée : " : ""}${label}, ${hours}.${why ? ` Motif : ${why}` : ""}` });
+    const student = t.students.get(lesson.studentId)?.profile;
+    logAudit(t, actorName, "planning", `${label} · ${motifsLabel(lesson)} · ${student ? fullName(student) : ""} · ${when(lesson.start)} · ${instructorLabel(lesson)} · ${hours}`, now);
+    return { ok: true, data: { message: excused ? "Absence excusée : elle reste dans le dossier de l'élève." : "Absence non excusée enregistrée.", chargedHours: moved } };
   }
 
   // « Corriger : présent »
   if (lesson.status === "effectue") return { ok: true, data: { message: "Séance déjà effectuée.", chargedHours: 0 } };
-  if (!(lesson.status === "annule" && lesson.noShow)) return { ok: false, code: "non_modifiable", error: "Seule une absence peut être corrigée." };
+  if (!absenceOf(lesson)) return { ok: false, code: "non_modifiable", error: "Seule une absence peut être corrigée." };
   const recredited = lesson.chargedHours ?? 0;
   if (recredited > 0) {
     (lesson.regularizations ??= []).push({ at: nowIso, by: actorName, hours: recredited, reason: "Correction : élève présent (absence annulée)." });
   }
   withHourBalanceChange(t, lesson.studentId, now, () => {
     lesson.noShow = undefined;
+    lesson.excused = undefined;
     lesson.chargedHours = undefined;
     lesson.status = "effectue";
   });

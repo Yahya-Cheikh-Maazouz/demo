@@ -31,12 +31,12 @@ const HALF_HOUR_MS = 1_800_000;
 // Status of a lesson in the Terrain view
 
 /**
- * « À venir », « En cours », « À clôturer », « Clôturée », « Annulée » (or « Absent »), the
+ * « À venir », « En cours », « À clôturer », « Clôturée », « Annulée » (or « Absent », « Absence excusée »), the
  * students' requests « À confirmer », and « À replanifier » (an unavailability rule took the lesson
  * out of the planning: nothing to start, close nor sign until the office re-plans it). Computed
  * with the device clock, so a card turns « En cours » at the lesson's start even offline.
  */
-export type TerrainStatus = "a_confirmer" | "a_venir" | "en_cours" | "a_cloturer" | "cloturee" | "annulee" | "absent" | "a_replanifier";
+export type TerrainStatus = "a_confirmer" | "a_venir" | "en_cours" | "a_cloturer" | "cloturee" | "annulee" | "absent" | "excusee" | "a_replanifier";
 
 type Meta = { label: string; tone: Tone; icon: LucideIcon };
 
@@ -48,15 +48,16 @@ export const TERRAIN_STATUS_META: Record<TerrainStatus, Meta> = {
   cloturee: { label: "Clôturée", tone: "success", icon: CircleCheck },
   annulee: { label: "Annulée", tone: "neutral", icon: CircleX },
   absent: { label: "Absent", tone: "danger", icon: UserX },
+  excusee: { label: "Absence excusée", tone: "neutral", icon: UserX },
   a_replanifier: { label: "À replanifier", tone: "warning", icon: CalendarClock },
 };
 
-type StatusInput = { status: LessonStatus; noShow?: boolean; start: string; end: string; checkedInAt?: string | null };
+type StatusInput = { status: LessonStatus; noShow?: boolean; excused?: unknown; start: string; end: string; checkedInAt?: string | null };
 
 /** `now`: the device clock (sync engine) or the API's `now`; "" while unknown. */
 export function terrainStatusOf(lesson: StatusInput, now: string): TerrainStatus {
   if (lesson.status === "a_confirmer") return "a_confirmer";
-  if (lesson.status === "annule") return lesson.noShow ? "absent" : "annulee";
+  if (lesson.status === "annule") return lesson.excused ? "excusee" : lesson.noShow ? "absent" : "annulee";
   if (lesson.status === "effectue") return "cloturee";
   if (lesson.status === "a_replanifier") return "a_replanifier";
   if (now && lesson.end <= now) return "a_cloturer";

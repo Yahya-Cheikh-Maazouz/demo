@@ -4,7 +4,8 @@
 // through hooks. Never imported by server code.
 
 import { buildFieldView, mergeSyncResult } from "./overlays";
-import { fingerprintClosing, newOperationId } from "./crypto";
+import { sealText, signatureText } from "@/lib/closing-seal";
+import { newOperationId, sha256Hex } from "./crypto";
 import { deleteFieldDb, fieldDbName, openFieldDb, storageError, type FieldDb } from "./db";
 import { describeOperation, deviceLabel } from "./describe";
 import type { FieldOperation, FieldOperationType, FieldSnapshot, FieldSyncResult } from "@/lib/types";
@@ -119,6 +120,7 @@ export class FieldSyncEngine {
   private snapshotStale = false;
   private running: Promise<void> | null = null;
   private rerun: SyncOptions | null = null;
+  private readonly closings = new Map<string, Promise<LocalProof>>();
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private clockTimer: ReturnType<typeof setInterval> | null = null;
@@ -457,20 +459,49 @@ export class FieldSyncEngine {
 
   /**
    * « Valider et horodater la séance »: local timestamp, SHA-256 fingerprint of the signed payload
-   * (closingFingerprintText), LESSON_COMPLETE_AND_SIGN queued and the local proof stored, in one
+   * (sealText, closing-seal.ts), LESSON_COMPLETE_AND_SIGN queued and the local proof stored, in one
    * transaction. Throws when the lesson is not in the stored snapshot.
    */
-  async enqueueClosing(input: ClosingInput): Promise<LocalProof> {
+  enqueueClosing(input: ClosingInput): Promise<LocalProof> {
+    // A double tap gets the closing already on its way: one instant, one operation.
+    const running = this.closings.get(input.lessonId);
+    if (running) return running;
+    const closing = this.closeLesson(input).finally(() => this.closings.delete(input.lessonId));
+    this.closings.set(input.lessonId, closing);
+    return closing;
+  }
+
+  private async closeLesson({ content, studentSignedAt, instructorSignedAt, ...input }: ClosingInput): Promise<LocalProof> {
     await this.ensureLoaded();
-    const lesson = this.state.snapshot?.lessons.find((l) => l.id === input.lessonId);
+    const find = () => this.state.snapshot?.lessons.find((l) => l.id === input.lessonId);
+    const lesson = find();
     if (!lesson) throw new Error("Cette leçon n'est pas dans la copie de votre planning sur cet appareil : synchronisez puis réessayez.");
+    const waiting = this.state.proofs.get(lesson.id);
+    if (waiting && this.state.queue.some((q) => q.id === waiting.operationId && q.state !== "rejected")) return waiting;
     const signedAtLocal = nowIso();
-    const fingerprint = await fingerprintClosing({ ...input, studentId: lesson.studentId, signedAtLocal });
+    let sealed: string;
+    let fingerprint: string;
+    try {
+      sealed = sealText(
+        this.scope.tenant,
+        content,
+        [
+          { role: input.signer, name: input.signerName, at: studentSignedAt, sha256: await sha256Hex(signatureText(input.studentSignature)) },
+          { role: "moniteur", name: content.instructor.name, at: instructorSignedAt, sha256: await sha256Hex(signatureText(input.instructorSignature)) },
+        ],
+        signedAtLocal,
+      );
+      fingerprint = await sha256Hex(sealed);
+    } catch {
+      throw new Error("L'empreinte de la séance n'a pas pu être calculée sur cet appareil. Rien n'est clôturé : votre saisie est gardée, réessayez.");
+    }
+    // The planning may have been synchronised while the fingerprint was computed.
+    if (find()?.version !== content.lessonVersion) throw new Error("Le secrétariat vient de modifier cette leçon : relisez-la, puis faites signer à nouveau.");
     const operation: FieldOperation = {
       operationId: newOperationId(),
       clientTimestamp: signedAtLocal,
       type: "LESSON_COMPLETE_AND_SIGN",
-      payload: { ...input, lessonVersion: lesson.version, signedAtLocal, fingerprint },
+      payload: { ...input, lessonVersion: lesson.version, signedAtLocal, fingerprint, sealed },
     };
     const proof: LocalProof = {
       lessonId: lesson.id,
@@ -481,6 +512,7 @@ export class FieldSyncEngine {
       signerName: input.signerName,
       signedAtLocal,
       fingerprint,
+      sealed,
     };
     await this.add(operation, proof);
     return proof;

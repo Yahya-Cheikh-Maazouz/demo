@@ -68,7 +68,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
 
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-      <div className="overscroll-contain xl:max-h-[calc(100dvh-var(--staff-bar-height)-3.5rem)] xl:overflow-y-auto xl:[scrollbar-color:var(--color-line-strong)_transparent] xl:[scrollbar-width:thin]" tabIndex={0} role="region" aria-label="Carte d’identité de l’élève">
+      <div className="overscroll-contain xl:max-h-[calc(100dvh-var(--staff-bar-height)-1.75rem-2px)] xl:overflow-y-auto xl:[scrollbar-color:var(--color-line-strong)_transparent] xl:[scrollbar-width:thin]" tabIndex={0} role="region" aria-label="Carte d’identité de l’élève">
         <div className="flex flex-col items-center az-profil px-3.5 pt-3.5 pb-4 text-center">
           <span className="relative">
             <StudentPhoto src={dossier.photo} initials={initials(profile.firstName, profile.lastName)} className="size-[84px] bg-(image:--az-avatar) text-xl font-bold text-white ring-4 ring-white" />

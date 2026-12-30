@@ -8,6 +8,7 @@ import { refreshOfflineCopy } from "@/components/moniteur/service-worker";
 import { useOnline } from "@/components/moniteur/use-online";
 import { INITIAL_PARCOURS_STATE, type ParcoursActionState } from "@/features/parcours/action-state";
 import { validateAffiAction } from "@/features/parcours/actions";
+import { AFFI_DEMO_MARK } from "@/features/parcours/training-meta";
 import { useInstructorFeedback } from "./feedback";
 import { bigButton } from "./lesson-card";
 import { guardNetwork } from "./network-guard";
@@ -24,6 +25,10 @@ type AffiSheetProps = {
   studentName: string;
   /** "Conduite accompagnée · boîte manuelle, 20 h minimum" */
   summary: string;
+  /** What the attestation will say, read before signing. */
+  preview: Array<[label: string, value: string]>;
+  /** A version already exists and must be revised. */
+  revising: boolean;
   /** Every prerequisite is met, as the page was rendered (the API checks again). */
   ready: boolean;
   /** Id of the text saying why the button is disabled. */
@@ -31,11 +36,11 @@ type AffiSheetProps = {
 };
 
 /**
- * "Valider l'AFFI": a full-screen pad where the instructor signs the attestation de fin de
+ * "Générer l'AFFI": the preview, then a full-screen pad where the instructor signs the attestation de fin de
  * formation initiale with a finger (same pad as the émargement, signature-sheet.tsx). Disabled
  * offline and while a prerequisite is missing; the API refuses it anyway ("prerequis").
  */
-export function AffiSheet({ lessonId, studentName, summary, ready, describedBy }: AffiSheetProps) {
+export function AffiSheet({ lessonId, studentName, summary, preview, revising, ready, describedBy }: AffiSheetProps) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
   const online = useOnline();
@@ -60,9 +65,9 @@ export function AffiSheet({ lessonId, studentName, summary, ready, describedBy }
           setOpen(true);
         }}
       >
-        Valider l&apos;AFFI
+        {revising ? "Générer la version révisée de l'AFFI" : "Générer l'AFFI"}
       </Button>
-      {open && <AffiDialog key={session} lessonId={lessonId} studentName={studentName} summary={summary} onClose={close} />}
+      {open && <AffiDialog key={session} lessonId={lessonId} studentName={studentName} summary={summary} preview={preview} revising={revising} onClose={close} />}
     </>
   );
 }
@@ -71,6 +76,8 @@ function AffiDialog({
   lessonId,
   studentName,
   summary,
+  preview,
+  revising,
   onClose,
 }: Omit<AffiSheetProps, "ready" | "describedBy"> & { onClose: (validated: boolean) => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -91,7 +98,7 @@ function AffiDialog({
       const next = await validateAffiAction(prev, formData);
       if (next.status === "success") {
         onClose(true);
-        announce(next.message ?? "AFFI validée.");
+        announce(next.message ?? "AFFI générée.");
         refreshOfflineCopy();
       }
       return next;
@@ -212,21 +219,30 @@ function AffiDialog({
             type="button"
             onClick={() => onClose(false)}
             className="az-btn-icon -mr-2 shrink-0 text-ink-subtle hover:bg-subtle hover:text-ink"
-            aria-label="Fermer sans valider"
+            aria-label="Fermer sans générer"
           >
             <X className="size-6" aria-hidden />
           </button>
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-6">
+          <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm font-semibold text-ink">{AFFI_DEMO_MARK}</p>
+          <dl className="grid gap-x-4 gap-y-1.5 rounded-2xl border border-line bg-subtle/50 px-4 py-3 text-sm sm:grid-cols-2" aria-label="Aperçu de l'attestation">
+            {preview.map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs font-semibold text-ink-subtle">{label}</dt>
+                <dd className="font-semibold text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
           <p id={statementId} className="text-base font-semibold text-ink">
-            Je certifie que {studentName} a terminé sa formation initiale : code de la route obtenu, compétences C1 à C4 validées et
-            heures minimales effectuées.
+            Je certifie que {studentName} a terminé sa formation initiale.
             <span className="mt-0.5 block text-sm font-medium text-ink-muted">
-              Son carnet de bord s&apos;ouvre dès la validation.
+              {revising ? "La version précédente est conservée." : "Son carnet de bord s'ouvre aussitôt."} L&apos;attestation ne remplace pas le rendez-vous préalable avec un
+              accompagnateur.
             </span>
           </p>
-          <div className="relative min-h-56 flex-1 overflow-hidden rounded-3xl border-2 border-dashed border-line-strong bg-subtle/50">
+          <div className="relative min-h-44 flex-1 overflow-hidden rounded-3xl border-2 border-dashed border-line-strong bg-subtle/50">
             <canvas
               ref={canvasRef}
               role="img"
@@ -255,7 +271,7 @@ function AffiDialog({
           )}
           {state.status === "error" && (
             <div ref={errorRef} tabIndex={-1} className="rounded-2xl outline-none">
-              <Alert key={state.attempt} tone="danger" role="alert" title="L'AFFI n'a pas été validée">
+              <Alert key={state.attempt} tone="danger" role="alert" title="L'AFFI n'a pas été générée">
                 {state.message}
               </Alert>
             </div>
@@ -266,8 +282,8 @@ function AffiDialog({
           <Button variant="secondary" className={bigButton} icon={<Eraser className="size-5" aria-hidden />} onClick={setup}>
             Effacer
           </Button>
-          <OnlineSubmitButton className={bigButton} disabled={!signed} pendingLabel="Validation…">
-            Valider l&apos;AFFI
+          <OnlineSubmitButton className={bigButton} disabled={!signed} pendingLabel="Génération…">
+            Générer l&apos;AFFI
           </OnlineSubmitButton>
         </div>
       </form>

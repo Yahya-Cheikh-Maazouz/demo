@@ -2,9 +2,9 @@
 
 import { refresh } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
-import { addAccompagnateur, removeAccompagnateur, updateStudentTraining, updateStudentTrainingStepDate } from "@/lib/api/gestion";
-import { recordRdvPrealable, setLessonKind, validateAffi } from "@/lib/api/moniteur";
-import type { LessonKindChoice, TrainingGearbox, TrainingProfile, TrainingStepId } from "@/lib/types";
+import { addAccompagnateur, removeAccompagnateur, requestTrainingReview, updateStudentTraining, updateStudentTrainingStepDate } from "@/lib/api/gestion";
+import { recordRdvPrealable, recordTrainingReview, setLessonKind, validateAffi } from "@/lib/api/moniteur";
+import type { ActionResult, LessonKindChoice, TrainingGearbox, TrainingProfile, TrainingStepId } from "@/lib/types";
 import { OTHER_ACCOMPAGNATEUR, type ParcoursActionState } from "./action-state";
 
 // Ids are opaque to the UI: only check they look like ids before calling the API.
@@ -152,8 +152,38 @@ export async function removeAccompagnateurAction(prev: ParcoursActionState, form
   return { status: "success", message: name ? `${name} retiré·e des accompagnateurs.` : "Accompagnateur retiré.", attempt };
 }
 
+/** « Demander un bilan » in the student's file. */
+export async function requestReviewAction(studentId: string): Promise<ActionResult> {
+  if (!ID.test(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const result = await requestTrainingReview(studentId);
+  if (result.ok || result.code === "deja") refresh();
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Instructor (PWA moniteur): AFFI and rendez-vous préalable, from a lesson of the student
+
+/** « Bilan de fin de formation »: the instructor picks favourable or not, nothing is picked for them. */
+export async function recordReviewAction(prev: ParcoursActionState, formData: FormData): Promise<ParcoursActionState> {
+  const attempt = (prev.attempt ?? 0) + 1;
+  const lessonId = read(formData, "lessonId");
+  const avis = read(formData, "avis");
+  if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Cette leçon est introuvable.", attempt };
+  let result: Awaited<ReturnType<typeof recordTrainingReview>>;
+  try {
+    result = await recordTrainingReview(lessonId, { favorable: avis === "favorable" ? true : avis === "defavorable" ? false : null, comment: read(formData, "comment") });
+  } catch (error) {
+    unstable_rethrow(error);
+    return { status: "error", code: "reseau", message: NETWORK_ERROR, attempt };
+  }
+  if (!result.ok) {
+    if (result.fieldErrors) return invalid(result.fieldErrors, attempt);
+    if (result.code === "deja_validee") refresh();
+    return { status: "error", code: result.code, message: result.error, attempt };
+  }
+  refresh();
+  return { status: "success", message: `Bilan de ${result.data.studentName} enregistré : avis ${avis === "favorable" ? "favorable" : "défavorable"}.`, attempt };
+}
 
 /** The instructor signs the AFFI on the phone. The API checks the prerequisites again. */
 export async function validateAffiAction(prev: ParcoursActionState, formData: FormData): Promise<ParcoursActionState> {
@@ -162,7 +192,7 @@ export async function validateAffiAction(prev: ParcoursActionState, formData: Fo
   const signature = read(formData, "signature");
   if (!ID.test(lessonId)) return { status: "error", code: "introuvable", message: "Cette leçon est introuvable.", attempt };
   if (!signature.startsWith("data:image/png;base64,")) {
-    return { status: "error", code: "signature_manquante", message: "Signez dans le cadre avant de valider l'AFFI.", attempt };
+    return { status: "error", code: "signature_manquante", message: "Signez dans le cadre avant de générer l'AFFI.", attempt };
   }
   if (signature.length > SIGNATURE_MAX_CHARS) {
     return {
@@ -187,7 +217,7 @@ export async function validateAffiAction(prev: ParcoursActionState, formData: Fo
   refresh();
   return {
     status: "success",
-    message: `AFFI de ${result.data.studentName} validée : son carnet de bord est ouvert.`,
+    message: `AFFI de ${result.data.studentName} générée. Son carnet de bord est ouvert.`,
     attempt,
   };
 }

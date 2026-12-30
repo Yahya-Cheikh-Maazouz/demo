@@ -28,7 +28,7 @@ export type TerrainStudentOption = {
 };
 
 /** The instructor as the signature pad and the SMS show them. */
-export type TerrainInstructor = { firstName: string; lastName: string; teachingAuthorization: string | null };
+export type TerrainInstructor = { id: string; firstName: string; lastName: string; teachingAuthorization: string | null; authorizationValidUntil: string | null };
 
 /**
  * What the server knows of a lesson sheet, used until (or instead of) the tablet's local copy: the

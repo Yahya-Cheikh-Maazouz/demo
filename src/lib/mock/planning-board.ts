@@ -480,7 +480,8 @@ export function readPlanningBoard(
   });
 
   const lessons = t.lessons
-    .filter((l) => overlaps(l, from, to) && t.students.has(l.studentId))
+    // An excused absence is not billed: it leaves the planning (client's review §10) and stays in the student file.
+    .filter((l) => overlaps(l, from, to) && t.students.has(l.studentId) && !l.excused)
     .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id))
     .map(view);
   const toReplan = t.lessons

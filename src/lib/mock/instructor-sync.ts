@@ -19,6 +19,7 @@
 // - « Planifier la prochaine leçon » / « + RDV » (online only): the instructor's free slots for one
 //   of their active students over 15 days (the staff slot finder's rules) and the booking.
 
+import { authorizationIssue, readSeal, signatureText } from "@/lib/closing-seal";
 import { countsHours, instructorLabel } from "@/lib/planning-motifs";
 import { createHash } from "node:crypto";
 import { dayKey, formatDate, formatDateLong, formatHours, formatTime } from "@/lib/format";
@@ -29,6 +30,7 @@ import {
   FIELD_DURATIONS,
   REMC_COMPETENCES,
   closingFingerprintText,
+  isAbsenceReason,
   isFieldCancelReason,
   isRemcLevel,
   remcLevelLabel,
@@ -63,9 +65,11 @@ import {
   NOT_ACTIVE_STUDENT,
   activeStudentOf,
   addMockExam,
+  mockExamsOf,
   addObservation,
   addSchema,
   affiStatusOf,
+  authorizationOf,
   balanceLightOf,
   conflictView,
   fieldHoursOf,
@@ -88,6 +92,7 @@ import {
   type ConflictRecord,
   type OfficeState,
 } from "./instructor-office";
+import { fileReferenceOf } from "./contracts";
 import { checkSignature, emargementOf, instructorContactOf, instructorLessonView } from "./instructor-space";
 import { recordTabletSkills, sealLesson } from "./lesson-file";
 import { remcCodeOf, remcSkillLabel } from "./remc";
@@ -187,6 +192,7 @@ export function fieldLessonView(t: TenantState, state: OfficeState, lesson: Less
     filiere: s ? studentFiliere(s) : "B",
     goal: goalOf(t, s, lesson, now),
     prepNotes: prep?.notes ?? "",
+    plannedInstructor: lesson.initialInstructor && lesson.initialInstructor.id !== lesson.instructor?.id ? { ...lesson.initialInstructor } : null,
     readyForTabletAt: prep?.readyForTabletAt ?? null,
     checkedInAt: state.checkins.get(lesson.id) ?? null,
     proof: proofOf(t, state, lesson),
@@ -198,6 +204,7 @@ export function fieldStudentView(t: TenantState, state: OfficeState, s: StudentR
   const guardian = s.profile.isMinor ? s.profile.legalGuardian : null;
   return {
     id: s.profile.id,
+    fileReference: fileReferenceOf(t, s.profile.id),
     firstName: s.profile.firstName,
     lastName: s.profile.lastName,
     filiere: studentFiliere(s),
@@ -212,10 +219,7 @@ export function fieldStudentView(t: TenantState, state: OfficeState, s: StudentR
     observations: livretRecordOf(t, s, now)
       .observations.slice(0, 10)
       .map((o) => structuredClone(o)),
-    mockExams: state.mockExams
-      .filter((x) => x.studentId === s.profile.id)
-      .slice(0, 3)
-      .map((x) => structuredClone(x)),
+    mockExams: mockExamsOf(state, s.profile.id).slice(0, 3),
     evaluationStatus: readEvaluationStatus(t.slug, s.profile.id, now),
     affi: affiStatusOf(t, s, now),
     signers: guardian ? ["eleve", "representant_legal"] : ["eleve"],
@@ -506,9 +510,14 @@ type CompletionPayload = {
   instructorSignature: FieldSignature;
   signedAtLocal: string;
   fingerprint: string;
+  sealed?: string;
 };
 
-function completionPayload(t: TenantState, lesson: Lesson | null, payload: unknown): CompletionPayload | string {
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+/** The frozen text of a closing: names, remarks and two digests, never the drawings. */
+const SEALED_MAX = 40_000;
+
+function completionPayload(t: TenantState, instructorId: string, lesson: Lesson | null, payload: unknown): CompletionPayload | string {
   if (!isRecord(payload)) return "Clôture illisible.";
   const durationHours = payload.durationHours;
   if (typeof durationHours !== "number" || !FIELD_DURATIONS.includes(durationHours)) return "Durée effective invalide : 1 h, 1 h 30 ou 2 h.";
@@ -532,22 +541,31 @@ function completionPayload(t: TenantState, lesson: Lesson | null, payload: unkno
   // The server computes the fingerprint again over what it received (contract for the backend): a
   // proof stored at the office always matches its fingerprint.
   if (lesson) {
-    const expected = createHash("sha256")
-      .update(
-        closingFingerprintText({
-          lessonId: lesson.id,
-          studentId: lesson.studentId,
-          durationHours,
-          signer,
-          signerName,
-          signedAtLocal,
-          studentSignature,
-          instructorSignature,
-        }),
-        "utf8",
-      )
-      .digest("hex");
-    if (expected !== fingerprint) return "Empreinte SHA-256 invalide : la séance signée a été modifiée après la signature. Faites signer à nouveau.";
+    const altered = "Empreinte SHA-256 invalide : la séance signée a été modifiée après la signature. Faites signer à nouveau.";
+    if (payload.sealed === undefined) {
+      // Closed before the frozen version existed, and still queued on the device.
+      const text = closingFingerprintText({ lessonId: lesson.id, studentId: lesson.studentId, durationHours, signer, signerName, signedAtLocal, studentSignature, instructorSignature });
+      if (sha256(text) !== fingerprint) return altered;
+    } else {
+      const sealed = typeof payload.sealed === "string" && payload.sealed.length <= SEALED_MAX ? payload.sealed : "";
+      const seal = readSeal(sealed);
+      if (!seal || sha256(sealed) !== fingerprint) return altered;
+      const [student, teacher] = seal.agreements;
+      const same =
+        seal.lessonId === lesson.id &&
+        seal.studentId === lesson.studentId &&
+        seal.instructor.id === instructorId &&
+        seal.durationMinutes === durationHours * 60 &&
+        seal.closedAt === signedAtLocal &&
+        student.role === signer &&
+        student.name === signerName &&
+        student.sha256 === sha256(signatureText(studentSignature)) &&
+        teacher.role === "moniteur" &&
+        teacher.sha256 === sha256(signatureText(instructorSignature));
+      if (!same) return altered;
+      if (!seal.authorization.number) return "Autorisation d'enseigner manquante : le gérant la complète dans Réglages, puis la séance se clôture.";
+      return { durationHours, signer, signerName, studentSignature, instructorSignature, signedAtLocal, fingerprint, sealed };
+    }
   }
   return { durationHours, signer, signerName, studentSignature, instructorSignature, signedAtLocal, fingerprint };
 }
@@ -567,6 +585,7 @@ function applyCompletion(t: TenantState, state: OfficeState, instructorId: strin
     lesson.chargedHours = undefined;
   });
   lesson.noShow = undefined;
+  lesson.excused = undefined;
   lesson.cancellation = undefined;
   lesson.presence = { kind: "signee", declaredBy: instructorName, declaredAt: receivedAt };
   (lesson.history ??= []).push({
@@ -583,6 +602,7 @@ function applyCompletion(t: TenantState, state: OfficeState, instructorId: strin
     signer: p.signer,
     signerName: p.signerName,
     fingerprint: p.fingerprint,
+    ...(p.sealed && { sealed: p.sealed }),
     source: "tablette",
     studentSignature: p.studentSignature,
     instructorSignature: p.instructorSignature,
@@ -613,6 +633,7 @@ function applyCancellation(t: TenantState, instructorId: string, lesson: Lesson,
     lesson.chargedHours = chargedHours || undefined;
   });
   lesson.noShow = reason === "absence_retard" || undefined;
+  lesson.excused = reason === "absence_excusee" ? { at, by: fullName(instructorOf(t, instructorId)), ...(comment && { reason: comment }) } : undefined;
   lesson.cancellation = {
     at,
     by: "ecole",
@@ -706,7 +727,7 @@ function handleComplete(c: Context): Outcome {
   if (isOutcome(found)) return found;
   const lesson = found;
   const ids = { lessonId: lesson.id, studentId: lesson.studentId };
-  const checked = completionPayload(c.t, lesson, c.operation.payload);
+  const checked = completionPayload(c.t, c.instructorId, lesson, c.operation.payload);
   if (typeof checked === "string") return rejected(checked, ids);
   const summary = summaryOf(c.t, c.operation);
   const review = (reason: string) => conflict(c.t, c.state, c.instructorId, c.operation, "CONFLICT_REVIEW", reason, summary, ids, c.now);
@@ -752,6 +773,13 @@ function handleComplete(c: Context): Outcome {
     );
   }
   if (lesson.start > c.now.toISOString()) return rejected("La séance n'a pas encore commencé : elle se clôture à la fin.", ids);
+  const signed = readSeal(checked.sealed)?.authorization;
+  if (signed) {
+    // Signed with an authorisation that is no longer the one on file, or did not cover that day: the office decides.
+    const onFile = authorizationOf(c.state, c.instructorId);
+    const issue = signed.number !== onFile.number ? "L'autorisation d'enseigner signée n'est plus celle du dossier du moniteur." : authorizationIssue(onFile, dayKey(lesson.start));
+    if (issue) return review(issue);
+  }
   applyCompletion(c.t, c.state, c.instructorId, lesson, checked, c.now);
   settleRescheduled(c.state, c.instructorId, lesson.id, "LESSON_COMPLETE_AND_SIGN", c.author, c.now);
   const firstName = c.t.students.get(lesson.studentId)?.profile.firstName ?? "l'élève";
@@ -775,6 +803,7 @@ function applyProofOnly(c: Context, lesson: Lesson, p: CompletionPayload) {
     signer: p.signer,
     signerName: p.signerName,
     fingerprint: p.fingerprint,
+    ...(p.sealed && { sealed: p.sealed }),
     source: "tablette",
     studentSignature: p.studentSignature,
     instructorSignature: p.instructorSignature,
@@ -796,6 +825,7 @@ function cancellationMessage(reason: FieldCancelReason, chargedHours: number, st
   if (reason === "absence_retard") {
     return `Absence de ${studentLabel} enregistrée${chargedHours > 0 ? ` : ${counted(chargedHours)}` : ""}. Le secrétariat est prévenu.`;
   }
+  if (reason === "absence_excusee") return `Absence excusée de ${studentLabel} enregistrée : rien n'est décompté. Le secrétariat est prévenu.`;
   if (reason === "annulation_moins_48h") {
     return `Annulation tardive enregistrée : ${chargedHours > 0 ? counted(chargedHours) : "rien n'est décompté"}. Le créneau est libéré.`;
   }
@@ -848,7 +878,7 @@ function handleCancel(c: Context): Outcome {
       c.now,
     );
   }
-  if (checked.reason === "absence_retard" && lesson.start > c.now.toISOString()) {
+  if (isAbsenceReason(checked.reason) && lesson.start > c.now.toISOString()) {
     return rejected("La séance n'a pas commencé : une absence se signale à l'heure du rendez-vous.", ids);
   }
   const charged = applyCancellation(c.t, c.instructorId, lesson, checked.reason, checked.comment, c.at, c.now);
@@ -1249,7 +1279,7 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
       if (notTheirs) return notTheirs;
       if (toReplan) return toReplan;
       if (lesson.start > now.toISOString()) return { ok: false, code: "invalide", error: "La leçon n'a pas encore commencé : elle ne peut pas être clôturée." };
-      const checked = completionPayload(t, lesson, operation.payload);
+      const checked = completionPayload(t, record.instructorId, lesson, operation.payload);
       if (typeof checked === "string") return { ok: false, code: "invalide", error: checked };
       applyCompletion(t, state, record.instructorId, lesson, checked, now);
       state.locks.delete(lesson.id);
@@ -1261,7 +1291,7 @@ function applyAccepted(t: TenantState, state: OfficeState, record: ConflictRecor
       if (toReplan) return toReplan;
       const checked = cancelPayload(operation.payload);
       if (typeof checked === "string") return { ok: false, code: "invalide", error: checked };
-      if (checked.reason === "absence_retard" && lesson.start > atNow) return { ok: false, code: "invalide", error: "Une absence ne peut pas être enregistrée avant l'heure de la leçon." };
+      if (isAbsenceReason(checked.reason) && lesson.start > atNow) return { ok: false, code: "invalide", error: "Une absence ne peut pas être enregistrée avant l'heure de la leçon." };
       state.proofs.delete(lesson.id);
       applyCancellation(t, record.instructorId, lesson, checked.reason, checked.comment, atNow, now);
       return null;

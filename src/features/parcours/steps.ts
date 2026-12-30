@@ -3,7 +3,7 @@
 
 import { CircleCheck, CircleDashed, PenLine, TrendingUp, type LucideIcon } from "lucide-react";
 import type { Tone } from "@/components/ui/tone";
-import { formatDate, formatHours } from "@/lib/format";
+import { formatDate, formatDuration, formatHours } from "@/lib/format";
 import type { AffiReadiness, TrainingTrack } from "@/lib/types";
 import { minimumHoursMet } from "./training-meta";
 
@@ -44,12 +44,12 @@ export function parcoursSteps(track: TrainingTrack, readiness: AffiReadiness, au
   const openRoad =
     hours.requiredOpenRoad === null
       ? ""
-      : `, dont ${formatHours(hours.openRoad ?? 0)} sur voies ouvertes à la circulation (${formatHours(hours.requiredOpenRoad)} minimum)`;
+      : `, dont ${formatDuration(hours.openRoad ?? 0)} sur voies ouvertes à la circulation (${formatHours(hours.requiredOpenRoad)} minimum)`;
   const hoursStep: ParcoursStep = {
     key: "heures",
     title: `Formation pratique : ${formatHours(hours.required)} minimum`,
     state: minimumHoursMet(hours) ? "valide" : hours.done > 0 ? "en_cours" : "a_faire",
-    detail: `${formatHours(hours.done)} de conduite en auto-école sur ${formatHours(hours.required)}${openRoad}.`,
+    detail: `${formatDuration(hours.done)} de conduite en auto-école sur ${formatHours(hours.required)}${openRoad}.`,
     progress: { value: hours.done, max: hours.required },
   };
 
@@ -94,8 +94,8 @@ export function parcoursSteps(track: TrainingTrack, readiness: AffiReadiness, au
           ? "Tout est validé : votre moniteur·rice peut signer votre AFFI à la prochaine leçon."
           : "Tous les prérequis sont validés : le moniteur peut la signer depuis son espace."
         : you
-          ? "Délivrée et signée par votre moniteur·rice quand les trois étapes ci-dessus sont validées."
-          : "Signée par le moniteur depuis son espace, quand les trois étapes ci-dessus sont validées.",
+          ? "Délivrée et signée par votre moniteur·rice quand les trois étapes ci-dessus et son bilan de fin de formation sont validés."
+          : "Signée par le moniteur depuis son espace, quand les trois étapes ci-dessus et son bilan de fin de formation sont validés.",
   };
 
   const rdvStep: ParcoursStep = {
