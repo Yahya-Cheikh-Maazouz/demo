@@ -228,7 +228,8 @@ export async function CreditCard() {
       <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand">
         <WalletCards className="size-5" aria-hidden />
       </span>
-      <div className="min-w-0 flex-1">
+      {/* Its own width at least: on a phone the button goes to the next line instead of covering the label. */}
+      <div className="flex-1 min-[22rem]:min-w-fit max-[22rem]:min-w-0">
         <p className="text-sm text-ink-muted">Mon solde</p>
         <p className="font-bold text-ink tabular-nums">
           {undetermined ? meta.label : <>{hours} {hours > 1 ? "heures" : "heure"}

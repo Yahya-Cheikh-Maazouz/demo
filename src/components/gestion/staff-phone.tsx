@@ -67,7 +67,7 @@ export function StaffPhone({ student }: { student: IncomingCallPreview | null })
         <section
           role="dialog"
           aria-label="Aperçu d’appel entrant"
-          className="absolute top-full right-0 z-50 mt-2 w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-[#D8E6DF] bg-white shadow-[0_20px_60px_-18px_rgba(18,40,34,0.3)]"
+          className="absolute top-full right-0 z-50 mt-2 max-h-[calc(100dvh-4.5rem)] w-96 overflow-y-auto rounded-2xl max-sm:fixed max-sm:inset-x-2 max-sm:top-14 max-sm:w-auto border border-[#D8E6DF] bg-white shadow-[0_20px_60px_-18px_rgba(18,40,34,0.3)]"
         >
           <header className="flex items-center justify-between gap-3 border-b border-[#D6F3E2] bg-[#ECFDF3] px-3.5 py-3">
             <div className="flex min-w-0 items-center gap-2.5">

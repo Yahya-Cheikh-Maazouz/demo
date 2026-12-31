@@ -95,7 +95,7 @@ export function StaffNotifications({ alerts, replies }: { alerts: DashboardAlert
         </span>
         {count > 0 && <span aria-hidden className="absolute -top-1 -right-1 flex min-h-5 min-w-5 items-center justify-center rounded-full border-2 border-canvas bg-danger px-1 text-[9px] leading-none font-bold tabular-nums text-white shadow-sm">{count > 9 ? "9+" : count}</span>}
       </summary>
-      <section aria-label="Centre des notifications internes" className="invisible absolute top-full right-0 z-50 mt-2 w-[26rem] origin-top-right max-sm:fixed max-sm:inset-x-2 max-sm:top-14 max-sm:w-auto overflow-hidden rounded-2xl border border-line bg-surface opacity-0 shadow-raised transition-[opacity,translate,visibility] duration-150 starting:-translate-y-1 group-open:visible group-open:translate-y-0 group-open:opacity-100">
+      <section aria-label="Centre des notifications internes" className="invisible absolute top-full right-0 z-50 mt-2 w-[26rem] origin-top-right max-sm:fixed max-sm:inset-x-2 max-sm:top-14 max-sm:w-auto max-h-[calc(100dvh-4.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface opacity-0 shadow-raised transition-[opacity,translate,visibility] duration-150 starting:-translate-y-1 group-open:visible group-open:translate-y-0 group-open:opacity-100">
         <header className="flex items-center justify-between gap-3 border-b border-line bg-subtle/45 px-3 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-xl text-brand"><BellRing className="size-5" aria-hidden /></span>

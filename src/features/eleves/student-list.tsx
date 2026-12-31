@@ -212,7 +212,7 @@ function PhoneCard({ row, auto, rights, showFinances, now, listKey }: RowProps) 
         <Identity row={row} rights={rights} listKey={listKey} />
         <StudentRowCheckbox id={row.id} name={nameOf(row)} />
       </div>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-3">
         <Path row={row} />
         <Hours row={row} />
         <div><NextLesson row={row} now={now} /></div>
@@ -306,8 +306,8 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
           ) : (
             <>
               {/* From 1280 px the table fits: no scroll of its own, so its header can stay under the top bar. */}
-              <div className="relative overflow-x-auto max-md:hidden xl:overflow-visible">
-                <table className="w-full min-w-[1240px] table-fixed border-collapse text-left lg:min-w-[960px]">
+              <div className="relative overflow-x-auto max-lg:not-print:hidden xl:overflow-visible">
+                <table className="w-full min-w-[900px] print:min-w-[1240px] table-fixed border-collapse text-left">
                   <caption className="sr-only">Élèves : parcours, heures, prochaine leçon, moniteur, solde, statut et relances</caption>
                   <thead className="z-10 bg-surface text-[11px] leading-[1.25] text-ink uppercase shadow-[inset_0_-1px_0_var(--color-line)] xl:sticky xl:top-[calc(var(--staff-bar-height)+var(--selection-bar,0px))]">
                     <tr className="h-10 [&>th]:font-bold">
@@ -325,7 +325,7 @@ export function StudentList({ rows, instructors, financers, query, showFinances,
                   <tbody>{pageRows.map((row) => <DesktopRow key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</tbody>
                 </table>
               </div>
-              <ul className="md:hidden">{pageRows.map((row) => <PhoneCard key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</ul>
+              <ul className="lg:hidden print:hidden">{pageRows.map((row) => <PhoneCard key={row.id} row={row} auto={auto} rights={rights} showFinances={showFinances} now={now} listKey={listKey} />)}</ul>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-[#fafbfb] px-3.5 py-1.5 text-[13px] text-ink-muted">
                 <p className="tabular-nums">{(page - 1) * PER_PAGE + 1}–{Math.min(page * PER_PAGE, visible.length)} sur {visible.length} élève{visible.length > 1 ? "s" : ""}</p>
                 <nav aria-label="Pages des élèves" className="flex items-center gap-1">

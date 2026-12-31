@@ -11,7 +11,7 @@ export function Badge({ tone = "neutral", icon: Icon, children, className, title
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold min-[22rem]:whitespace-nowrap",
         TONE_SOFT[tone],
         className,
       )}

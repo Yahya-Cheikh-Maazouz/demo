@@ -496,7 +496,7 @@ function LinesForm({
             Par défaut
           </Link>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-end gap-2.5 [&_label]:text-xs!">
+        <div className="grid min-[22rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)] items-end gap-2.5 [&_label]:text-xs!">
           {UNIT_PRICE_ORDER.map((kind) => (
             <Field key={kind} label={`${UNIT_PRICE_SHORT[kind].label} (€/${UNIT_PRICE_SHORT[kind].per})`} error={errors[`unitPrices.${kind}`]} required>
               {({ id, describedBy, invalid }) => (

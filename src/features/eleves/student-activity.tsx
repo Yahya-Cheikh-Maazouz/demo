@@ -108,7 +108,7 @@ export function StudentRecap({ file }: { file: Pick<StudentFile, "stats" | "now"
           </div>
           <div className="relative h-24">
             {[25, 50, 75, 100].map((p) => <span key={p} className="absolute inset-x-0 border-t border-line" style={{ top: `${p}%` }} />)}
-            {target > 0 && <><span className="absolute inset-x-0 border-t border-dashed border-brand/60" style={{ top: `${y(target)}%` }} /><span className="absolute right-0 -translate-y-[125%]" style={{ top: `${y(target)}%` }}>Objectif {formatDuration(target)}</span></>}
+            {target > 0 && <><span className="absolute inset-x-0 border-t border-dashed border-brand/60" style={{ top: `${y(target)}%` }} /><span className="absolute left-0 translate-y-[10%]" style={{ top: `${y(target)}%` }}>Objectif {formatDuration(target)}</span></>}
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
               <polygon points={`${x(0)},100 ${line} ${x(months.length - 1)},100`} fill="var(--color-brand)" fillOpacity="0.13" />
               <polyline points={line} fill="none" stroke="var(--color-brand)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />

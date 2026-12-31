@@ -48,7 +48,7 @@ export function StaffAccountMenu({ user, roleLabel, schoolName, schoolInitials }
         <ChevronDown className="hidden size-3.5 shrink-0 text-ink-subtle transition-transform group-open:rotate-180 sm:block" aria-hidden />
       </summary>
 
-      <div className="invisible absolute top-full right-0 z-50 mt-2 w-[min(19rem,calc(100vw-1rem))] origin-top-right overflow-hidden rounded-2xl border border-line bg-surface opacity-0 shadow-raised transition-[opacity,translate,visibility] duration-150 starting:-translate-y-1 group-open:visible group-open:translate-y-0 group-open:opacity-100">
+      <div className="invisible absolute top-full right-0 z-50 mt-2 w-[min(19rem,calc(100vw-1rem))] origin-top-right max-h-[calc(100dvh-4.5rem)] overflow-y-auto rounded-2xl border border-line bg-surface opacity-0 shadow-raised transition-[opacity,translate,visibility] duration-150 starting:-translate-y-1 group-open:visible group-open:translate-y-0 group-open:opacity-100">
         <div className="flex items-center gap-2.5 border-b border-line bg-subtle/45 px-3 py-3">
           <Avatar initials={initials(user.firstName, user.lastName)} size="md" solid />
           <span className="min-w-0">

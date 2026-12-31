@@ -49,14 +49,14 @@ function Neph({ neph }: { neph: string | null }) {
   return neph ? <NephValue neph={neph} /> : <span className="text-sm text-ink-subtle italic">Non renseigné</span>;
 }
 
-/** One student per row (name and file, NEPH, state, action), the columns lined up from `sm`. */
+/** One student per row (name and file, NEPH, state, action), the columns lined up when the list is wide enough (it shares the page with a second column). */
 function Rows({ rows, label }: { rows: NephCorrespondence[]; label: string }) {
   return (
-    <ul aria-label={label} className="space-y-1.5">
+    <ul aria-label={label} className="@container space-y-1.5">
       {rows.map((row) => (
         <li
           key={row.studentId}
-          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-line px-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_12rem_10.5rem_auto]"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-line px-3 py-2 @2xl:grid @2xl:grid-cols-[minmax(0,1fr)_12rem_10.5rem_auto]"
         >
           <div className="min-w-0 basis-full leading-tight">
             <p className="text-sm font-semibold text-ink">{row.name}</p>
@@ -68,7 +68,7 @@ function Rows({ rows, label }: { rows: NephCorrespondence[]; label: string }) {
             <Neph neph={row.neph} />
           </div>
           <StateBadge row={row} />
-          <div className="ml-auto sm:ml-0">
+          <div className="ml-auto @2xl:ml-0">
             <ActionLink row={row} />
           </div>
         </li>

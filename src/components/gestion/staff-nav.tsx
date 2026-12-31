@@ -68,7 +68,7 @@ const SECTIONS: Record<StaffSection, NavigationItem> = {
   automatisations: { href: "/gestion/automatisations", label: "Automatisations", icon: Sparkles },
   reglages: { href: "/gestion/reglages", label: "Réglages", icon: Settings },
   abonnement: { href: "/gestion/abonnement", label: "Abonnement", short: "Formule", icon: CreditCard },
-  comptabilite: { href: "/gestion/comptabilite", label: "Tableau de bord", icon: LayoutDashboard },
+  comptabilite: { href: "/gestion/comptabilite", label: "Tableau de bord", short: "Accueil", icon: LayoutDashboard },
   "compta-documents": { href: "/gestion/comptabilite/documents", label: "Factures et devis", short: "Pièces", icon: ReceiptText, activePrefix: "/gestion/comptabilite/documents" },
   "compta-finances": { href: "/gestion/comptabilite/finances", label: "Finances", icon: ChartNoAxesCombined },
   "compta-statistiques": { href: "/gestion/comptabilite/statistiques", label: "Statistiques · 12 mois", short: "Stats", icon: ChartNoAxesCombined },
@@ -145,7 +145,7 @@ export function StaffNav({ sections, variant, counts }: { sections: StaffSection
                   active ? "text-brand" : "text-ink-subtle hover:text-ink",
                 )}
               >
-                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200", active && "bg-brand-soft")}>
+                <span className={cn("flex h-7 w-full max-w-12 items-center justify-center rounded-full transition-colors duration-200", active && "bg-brand-soft")}>
                   <Icon className="size-5" strokeWidth={active ? 2.4 : 2} aria-hidden />
                 </span>
                 {short ?? label}

@@ -148,20 +148,39 @@ function EventCard({ event, audience, compact = false }: { event: PersonalCalend
 
 function MonthGrid({ props, days, byDay }: { props: PersonalCalendarProps; days: string[]; byDay: Map<string, PersonalCalendarEvent[]> }) {
   return (
-    <div className="overflow-x-auto border-t border-line pt-3">
-      <div className="grid min-w-[840px] grid-cols-7 border-l border-t border-line">
-        {["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."].map((label) => <div key={label} className="border-b border-r border-line bg-subtle px-2 py-2 text-center text-[11px] font-bold text-ink-muted">{label}</div>)}
+    <div className="border-t border-line pt-3">
+      <div className="grid grid-cols-7 border-l border-t border-line">
+        {["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."].map((label) => <div key={label} className="border-b border-r border-line bg-subtle py-2 text-center text-[11px] font-bold text-ink-muted">{label}</div>)}
         {days.map((day) => {
           const dayEvents = byDay.get(day) ?? [];
           const inMonth = day.startsWith(props.query.date.slice(0, 7));
           const today = day === props.todayKey;
-          return <div key={day} className={`min-h-28 border-b border-r border-line p-1.5 ${inMonth ? "bg-surface" : "bg-subtle/70"}`}>
+          return <div key={day} className={`min-h-28 border-b border-r border-line p-1.5 max-md:min-h-16 max-md:p-1 max-md:text-center ${inMonth ? "bg-surface" : "bg-subtle/70"}`}>
             <Link href={hrefFor(props, { view: "jour", date: day })} aria-current={today ? "date" : undefined} className={`inline-flex size-7 items-center justify-center rounded-lg text-xs font-bold tabular-nums ${today ? "bg-brand text-on-brand" : inMonth ? "text-ink hover:bg-subtle" : "text-ink-subtle hover:bg-subtle"}`}>{Number(day.slice(8))}</Link>
-            <div className="mt-1 space-y-1">{dayEvents.slice(0, 4).map((event) => <EventCard key={event.id} event={event} audience={props.audience} compact />)}{dayEvents.length > 4 && <p className="px-1 text-[10px] font-semibold text-ink-muted">+{dayEvents.length - 4} rendez-vous</p>}</div>
+            {/* A phone has no room for the cards: how many, and the day opens on a tap. */}
+            {dayEvents.length > 0 && <p className="mx-auto w-fit rounded-full bg-brand-soft px-1.5 text-[11px] font-bold text-brand tabular-nums md:hidden">{dayEvents.length}<span className="sr-only"> rendez-vous</span></p>}
+            <div className="mt-1 space-y-1 max-md:hidden">{dayEvents.slice(0, 4).map((event) => <EventCard key={event.id} event={event} audience={props.audience} compact />)}{dayEvents.length > 4 && <p className="px-1 text-[10px] font-semibold text-ink-muted">+{dayEvents.length - 4} rendez-vous</p>}</div>
           </div>;
         })}
       </div>
     </div>
+  );
+}
+
+/** A phone shows the week as a list, the days one under the other: seven columns would leave the screen. */
+function DayList({ props, days }: { props: PersonalCalendarProps; days: string[] }) {
+  return (
+    <ol className="space-y-3 p-3 md:hidden">
+      {days.map((day) => {
+        const events = props.events.filter((event) => eventRange(event, day));
+        return events.length > 0 && (
+          <li key={day}>
+            <h3 className="mb-1.5 text-sm font-bold text-ink first-letter:uppercase">{formatDateLong(noonOf(day))}{day === props.todayKey && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-xs text-on-brand">Aujourd&apos;hui</span>}</h3>
+            <ul className="space-y-1.5">{events.map((event) => <li key={event.id}><EventCard event={event} audience={props.audience} /></li>)}</ul>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -171,11 +190,12 @@ function TimeGrid({ props, days }: { props: PersonalCalendarProps; days: string[
   const toPx = (minutes: number) => ((Math.min(Math.max(minutes, range.start), range.end) - range.start) / 60) * HOUR_PX;
   const hours = Array.from({ length: (range.end - range.start) / 60 + 1 }, (_, index) => range.start + index * 60);
   const halfHours = Array.from({ length: (range.end - range.start) / 30 }, (_, index) => range.start + index * 30);
-  const minimumColumn = props.query.view === "jour" ? "16rem" : "9rem";
-  const minimumWidth = 64 + days.length * (props.query.view === "jour" ? 256 : 144);
+  // The whole week fits from 768 px.
+  const minimumColumn = props.query.view === "jour" ? "12rem" : "5.75rem";
+  const minimumWidth = 64 + days.length * (props.query.view === "jour" ? 192 : 92);
   const gridStyle = { gridTemplateColumns: `4rem repeat(${days.length}, minmax(${minimumColumn}, 1fr))`, minWidth: `${minimumWidth}px` };
   return (
-    <div role="region" aria-label="Grille horaire, heure de Paris" className="overflow-x-auto rounded-xl border border-line bg-surface">
+    <div role="region" aria-label="Grille horaire, heure de Paris" className={`overflow-x-auto rounded-xl border border-line bg-surface ${props.query.view === "semaine" ? "max-md:hidden" : ""}`}>
       <div className="grid" style={gridStyle}>
         <div className="sticky left-0 z-20 bg-surface" />
         {days.map((day) => <div key={day} className={`border-b border-l border-line px-2 py-2 text-center ${day === props.todayKey ? "bg-brand-soft/45" : "bg-surface"}`}>
@@ -230,11 +250,11 @@ export function PersonalCalendar(props: PersonalCalendarProps) {
         <div className="flex flex-wrap gap-1.5">
           {[["Rendez-vous", String(appointments.length)], ["Heures", formatHours(bookedHours)], ["Examens", String(exams)], [extraLabel, String(extraCount)]].map(([label, value]) => <div key={label} className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted"><span className="font-semibold">{label}</span><strong className="ml-1.5 text-sm text-ink">{value}</strong></div>)}
         </div>
-        <div className="flex items-center gap-1 rounded-xl border border-line bg-surface p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1">
           <ButtonLink href={hrefFor(props, { view: props.query.view, date: props.todayKey })} variant="secondary" className="min-h-9 px-3 text-xs">Aujourd&apos;hui</ButtonLink>
           <ButtonLink href={hrefFor(props, { date: shiftedDate(props.query, -1) })} variant="ghost" className="min-h-9 px-2" aria-label="Période précédente"><ArrowLeft className="size-4" aria-hidden /></ButtonLink>
           <ButtonLink href={hrefFor(props, { date: shiftedDate(props.query, 1) })} variant="ghost" className="min-h-9 px-2" aria-label="Période suivante"><ArrowRight className="size-4" aria-hidden /></ButtonLink>
-          <span className="min-w-0 px-2 text-sm font-extrabold text-ink sm:min-w-56">{periodLabel(props.query)}</span>
+          <span className="min-w-0 px-2 text-sm font-extrabold text-ink max-sm:basis-full max-sm:py-1 sm:min-w-56">{periodLabel(props.query)}</span>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 sm:px-4" aria-label="Légende des rendez-vous">
@@ -244,7 +264,7 @@ export function PersonalCalendar(props: PersonalCalendarProps) {
           return <span key={category} className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted"><Icon className={`size-4 ${style.text}`} aria-hidden />{style.label}</span>;
         })}
       </div>
-      {props.events.length === 0 ? <EmptyState className="m-3 border border-line" icon={CalendarDays} title="Aucun rendez-vous sur cette période" description="Vos rendez-vous apparaîtront ici." /> : props.query.view === "mois" ? <MonthGrid props={props} days={days} byDay={byDay} /> : <TimeGrid props={props} days={days} />}
+      {props.events.length === 0 ? <EmptyState className="m-3 border border-line" icon={CalendarDays} title="Aucun rendez-vous sur cette période" description="Vos rendez-vous apparaîtront ici." /> : props.query.view === "mois" ? <MonthGrid props={props} days={days} byDay={byDay} /> : <>{props.query.view === "semaine" && <DayList props={props} days={days} />}<TimeGrid props={props} days={days} /></>}
       {isCurrentPeriod(props.query, props.todayKey) && <p className="sr-only" role="status">Planning de la période actuelle.</p>}
     </Card>
   );

@@ -96,6 +96,26 @@
   font-weight: 500;
 }
 :is(.az-btn, .az-btn-icon) > svg { width: var(--icon-size); height: var(--icon-size); flex-shrink: 0; }
+/* A very small phone: a long label goes on two lines instead of leaving the screen. */
+@media (max-width: 22rem) {
+  .az-btn { height: auto; white-space: normal; }
+}
+/* A finger: iOS zooms on a control under 16 px, and a target needs at least 24 px. */
+@media screen and (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 1rem; }
+  main :is(a, button, summary) { min-height: 1.5rem; }
+}
+/*
+ * A wide table on a phone or a tablet (`az-stack`): each row becomes a card, the name of the column (`data-label`) before its value.
+ */
+@media screen and (max-width: 64rem) {
+  .az-stack { min-width: 0; }
+  .az-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .az-stack tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.25rem 1.5rem; padding: 0.625rem 0.75rem; }
+  .az-stack :is(tbody, tfoot) :is(td, th) { display: flex; justify-content: space-between; gap: 1rem; max-width: none; padding: 0; text-align: right; white-space: normal; }
+  .az-stack :is(td, th):not([data-label]) { text-align: left; }
+  .az-stack [data-label]::before { content: attr(data-label); flex-shrink: 0; color: var(--color-ink-muted); font-weight: 500; }
+}
 /* One stroke for every pictogram; drawings and charts are not Lucide icons. */
 svg.lucide { stroke-width: 2; }
 
@@ -434,12 +454,11 @@ svg.lucide { stroke-width: 2; }
 
 /* Desktop density shared by every signed-in space: fewer artificial holes between cards while
    preserving the larger rhythm on touch/mobile layouts. */
+/* Keep every signed-in grid column aligned instead of letting long labels push cards wider. */
+[data-premium-layout] .grid > * {
+  min-width: 0;
+}
 @media (min-width: 64rem) {
-  /* Keep every signed-in grid column aligned instead of letting long labels push cards wider. */
-  [data-premium-layout] .grid > * {
-    min-width: 0;
-  }
-
   [data-premium-layout] .grid > .rounded-3xl {
     align-self: stretch;
   }

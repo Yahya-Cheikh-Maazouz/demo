@@ -58,7 +58,7 @@ export function ReservationsList({ items, now, highlightId, policy, agencyPhone,
 
   return (
     <>
-      <ul className="mt-4 divide-y divide-line border-t border-line">
+      <ul className="@container mt-4 divide-y divide-line border-t border-line">
         {items.map((item) => (
           <ReservationRow
             key={keyOf(item)}
@@ -119,8 +119,8 @@ function ReservationRow({ item, highlighted, onOpen }: { item: Reservation; high
         <span className="sr-only">
           {highlighted ? "Demande que vous venez d'envoyer. " : ""}Détails du rendez-vous :{" "}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-5 lg:gap-2">
-          <span className="flex shrink-0 items-center gap-2 font-bold whitespace-nowrap text-ink sm:w-36 lg:w-32">
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5 @lg:flex-row @lg:items-center @lg:gap-5 lg:gap-2">
+          <span className="flex shrink-0 items-center gap-2 font-bold whitespace-nowrap text-ink @lg:w-36 lg:w-32">
             <CalendarDays className="size-5 shrink-0 text-brand" aria-hidden />
             <time dateTime={item.start}>{shortDay(item.start)}</time>
           </span>

@@ -213,8 +213,8 @@ export function SchoolGridDetail({ grid, automatic }: { grid: SchoolGrid; automa
                 {qcmFor(automatic).map((q) => {
                   const right = grid.qcm[q.id] === q.answer;
                   return (
-                    <tr key={q.id} className="break-inside-avoid">
-                      <th scope="row" className={cn(cell, "text-left font-normal")}>
+                    <tr key={q.id} className="break-inside-avoid max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <th scope="row" className={cn(cell, "text-left font-normal max-sm:col-span-2 max-sm:pb-0")}>
                         {q.number}. {q.question}
                       </th>
                       <td className={cn(cell, "font-semibold")}>{optionLabel(q.choices, grid.qcm[q.id] ?? "")}</td>

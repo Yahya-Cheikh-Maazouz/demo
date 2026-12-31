@@ -35,6 +35,7 @@ async function Statement({ params }: Pick<Props, "params">) {
   const billed = documents.filter((d) => d.kind !== "devis").reverse();
   const payments = accountPayments(documents, file.payments).reverse();
   const totals = [["Total facturé TTC", account.billed], ["Encaissé", account.received], ["Reste à payer", account.left], ["Dont en retard", account.overdue]] as const;
+  const stateOf = (d: (typeof billed)[number]) => (isLate(d, now) ? "En retard" : d.status === "payee" ? "Réglée" : STATUS_META[d.status].label);
   const fileName = `Relevé ${name} ${formatDateShort(now)}`;
   const head = (labels: string[]) => <thead className="border-y border-line text-left text-xs text-ink-muted"><tr>{labels.map((label, i) => <th key={label} scope="col" className={i === labels.length - 1 ? "py-1.5 text-right font-semibold" : "py-1.5 pr-3 font-semibold"}>{label}</th>)}</tr></thead>;
   return (
@@ -61,14 +62,15 @@ async function Statement({ params }: Pick<Props, "params">) {
 
         <h2 className="mt-6 mb-2 text-base font-bold">Factures et avoirs</h2>
         {billed.length === 0 ? <p className="text-ink-muted">Aucune facture.</p> : (
-          <table className="w-full">
+          // On a phone the state goes under the name of the document.
+          <table className="w-full max-sm:[&_:is(td,th):nth-child(3)]:hidden">
             {head(["Date", "Document", "État", "Montant TTC", "Reste"])}
             <tbody className="divide-y divide-line">
               {billed.map((d) => (
                 <tr key={d.id} className="break-inside-avoid align-top">
                   <td className="py-1.5 pr-3 whitespace-nowrap">{formatDateShort(d.issuedAt)}</td>
-                  <th scope="row" className="py-1.5 pr-3 text-left font-normal"><span className="font-semibold">{d.title}</span><span className="block text-xs text-ink-muted">{KIND_LABEL[d.kind]} {d.number}</span></th>
-                  <td className="py-1.5 pr-3">{isLate(d, now) ? "En retard" : d.status === "payee" ? "Réglée" : STATUS_META[d.status].label}</td>
+                  <th scope="row" className="py-1.5 pr-3 text-left font-normal"><span className="font-semibold">{d.title}</span><span className="block text-xs text-ink-muted">{KIND_LABEL[d.kind]} {d.number}<span className="sm:hidden"> · {stateOf(d)}</span></span></th>
+                  <td className="py-1.5 pr-3">{stateOf(d)}</td>
                   <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{money(d.totals.totalTtc)}</td>
                   <td className="py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">{money(d.left ?? 0)}</td>
                 </tr>

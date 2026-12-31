@@ -401,7 +401,7 @@ function AnswersAnnex({ bilan }: { bilan: EvaluationBilan }) {
                   <th scope="row" className="py-1.5 pr-3 text-left align-top font-normal">
                     {criterion.label}
                   </th>
-                  <td className="py-1.5 text-right align-top whitespace-nowrap">
+                  <td className="py-1.5 text-right align-top sm:whitespace-nowrap">
                     {answer ? (
                       <>
                         <span className="font-semibold">{answer.levelLabel}</span>{" "}

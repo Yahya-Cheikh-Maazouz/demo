@@ -117,7 +117,7 @@ export function AccountingYearChart({ months }: { months: Array<{ label: string;
     <Card>
       <CardHeader title="Flux comptables · douze mois" description="Facturé net et encaissements confirmés par mois." icon={<ReceiptText className="size-5" aria-hidden />} />
       <CardBody><div className="overflow-x-auto"><div className="grid min-w-[760px] grid-cols-12 items-end gap-2" role="img" aria-label="Comparaison mensuelle du facturé net et des encaissements sur douze mois">
-        {months.map((month) => <div key={month.label} className="grid min-w-0 justify-items-center gap-2"><div className="flex h-36 w-full items-end justify-center gap-1 rounded-t-lg border-b border-line bg-subtle px-1"><span title={`Facturé ${money(month.billed)}`} className={`w-1/2 rounded-t ${month.billed < 0 ? "bg-danger/70" : "bg-brand/85"}`} style={{ height: `${Math.max(2, Math.abs(month.billed) / maximum * 100)}%` }} /><span title={`Encaissé ${money(month.collected)}`} className="w-1/2 rounded-t bg-[#9bbdb5]" style={{ height: `${Math.max(2, month.collected / maximum * 100)}%` }} /></div><span className="truncate text-xs font-semibold capitalize text-ink-muted">{month.label}</span></div>)}
+        {months.map((month) => <div key={month.label} className="grid min-w-0 justify-items-center gap-2"><div className="flex h-36 w-full items-end justify-center gap-1 rounded-t-lg border-b border-line bg-subtle px-1"><span title={`Facturé ${money(month.billed)}`} className={`w-1/2 rounded-t ${month.billed < 0 ? "bg-danger/70" : "bg-brand/85"}`} style={{ height: `${Math.max(2, Math.abs(month.billed) / maximum * 100)}%` }} /><span title={`Encaissé ${money(month.collected)}`} className="w-1/2 rounded-t bg-[#9bbdb5]" style={{ height: `${Math.max(2, month.collected / maximum * 100)}%` }} /></div><span className="truncate text-xs font-semibold capitalize text-ink-muted max-sm:text-[10px]">{month.label}</span></div>)}
       </div></div><div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted"><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-brand/85" />Facturé net</span><span className="inline-flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#9bbdb5]" />Encaissé confirmé</span></div></CardBody>
     </Card>
   );
@@ -140,20 +140,20 @@ export function AccountingRowsTable({ rows, total, page, pageCount, office, tab,
           <div className="grid min-h-40 place-content-center justify-items-center gap-2 rounded-xl border border-dashed border-line px-4 text-center text-sm text-ink-muted"><FileSearch className="size-6" aria-hidden /><p>Aucune pièce ne correspond à ces filtres.</p></div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+            <table className="az-stack w-full min-w-[880px] border-collapse text-left text-sm">
               <thead className="bg-subtle text-xs font-bold uppercase tracking-wide text-ink-muted"><tr><th className="px-2 py-2.5">Date</th><th className="px-2 py-2.5">Référence</th><th className="px-2 py-2.5">Payeur</th><th className="px-2 py-2.5">Type / statut</th><th className="px-2 py-2.5 text-right">TTC</th><th className="px-2 py-2.5 text-right">Réglé</th><th className="px-2 py-2.5 text-right">Reste dû</th><th className="px-2 py-2.5">Échéance</th><th className="px-2 py-2.5">Mode</th></tr></thead>
               <tbody className="divide-y divide-line">
                 {rows.map((row) => (
                   <tr key={row.id} className="bg-surface hover:bg-subtle/60">
-                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{formatDateShort(row.date)}</td>
-                    <td className="px-2 py-2.5 font-semibold text-ink">{row.documentNumber ? <Link className="underline decoration-line-strong underline-offset-2 hover:text-brand" href={`/gestion/comptabilite/documents/${encodeURIComponent(row.documentNumber)}?${new URLSearchParams({ ...Object.fromEntries(query), office: office ?? "" })}`}>{row.reference}</Link> : row.reference}</td>
-                    <td className="max-w-56 truncate px-2 py-2.5 text-ink">{row.client}{row.beneficiary && row.beneficiary !== row.client ? <span className="block text-xs text-ink-muted">Élève bénéficiaire : {row.beneficiary}</span> : null}</td>
-                    <td className="px-2 py-2.5"><span className="font-medium">{row.kind}</span><span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs text-ink-muted">{statusLabel[row.status] ?? row.status}</span></td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.total)}</td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.paid)}</td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-right font-semibold tabular-nums">{money(row.left)}</td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.dueAt ? formatDateShort(row.dueAt) : "—"}</td>
-                    <td className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.method ? methodLabel[row.method] ?? row.method : "—"}</td>
+                    <td data-label="Date" className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{formatDateShort(row.date)}</td>
+                    <td data-label="Référence" className="px-2 py-2.5 font-semibold text-ink">{row.documentNumber ? <Link className="underline decoration-line-strong underline-offset-2 hover:text-brand" href={`/gestion/comptabilite/documents/${encodeURIComponent(row.documentNumber)}?${new URLSearchParams({ ...Object.fromEntries(query), office: office ?? "" })}`}>{row.reference}</Link> : row.reference}</td>
+                    <td data-label="Payeur" className="max-w-56 truncate px-2 py-2.5 text-ink"><span>{row.client}{row.beneficiary && row.beneficiary !== row.client ? <span className="block text-xs text-ink-muted">Élève bénéficiaire : {row.beneficiary}</span> : null}</span></td>
+                    <td data-label="Type / statut" className="px-2 py-2.5"><span><span className="font-medium">{row.kind}</span><span className="ml-2 rounded-full bg-subtle px-2 py-0.5 text-xs text-ink-muted">{statusLabel[row.status] ?? row.status}</span></span></td>
+                    <td data-label="TTC" className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.total)}</td>
+                    <td data-label="Réglé" className="whitespace-nowrap px-2 py-2.5 text-right tabular-nums">{money(row.paid)}</td>
+                    <td data-label="Reste dû" className="whitespace-nowrap px-2 py-2.5 text-right font-semibold tabular-nums">{money(row.left)}</td>
+                    <td data-label="Échéance" className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.dueAt ? formatDateShort(row.dueAt) : "—"}</td>
+                    <td data-label="Mode" className="whitespace-nowrap px-2 py-2.5 text-ink-muted">{row.method ? methodLabel[row.method] ?? row.method : "—"}</td>
                   </tr>
                 ))}
               </tbody>
