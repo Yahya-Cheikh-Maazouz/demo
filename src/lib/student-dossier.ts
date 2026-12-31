@@ -18,6 +18,9 @@ export const ANTS_STATUS_LABELS: Record<AntsStatus, string> = {
   incomplet: "Incomplet · À corriger",
   valide: "Validé · NEPH attribué",
 };
+/** What the NEPH line says: the number (masked), else whether the ANTS gave one. */
+export const nephStateOf = (d: { nephMasked: string | null; status: AntsStatus }) =>
+  d.nephMasked ?? (d.status === "valide" ? "Attribué · numéro à saisir" : "À renseigner");
 
 export const PIECE_STATUS_LABELS: Record<DocumentStatus, string> = {
   manquant: "À fournir",

@@ -1,7 +1,7 @@
 "use client";
 
-// « Créer un contrat » from Administratif > Contrats: choose an enrolled student who has no
-// contract yet, then the draft opens on its first step. Prospects are not built (C2).
+// « Créer un contrat » from Administratif > Contrats: choose an evaluated student whose quote is
+// signed and who has no contract yet, then the draft opens on its first step. Prospects are not built (C2).
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
@@ -30,11 +30,11 @@ export function CreateContractButton({ students, canEnrol }: { students: Contrac
         open={open}
         onClose={() => setOpen(false)}
         title="Créer un contrat"
-        description="Pour un élève déjà inscrit. Ses données sont reprises de sa fiche ; le brouillon s'enregistre à chaque étape."
+        description="Pour un élève évalué, avec un devis signé. Sa fiche et son devis sont repris ; le brouillon s'enregistre à chaque étape."
       >
         {students.length === 0 ? (
           <div className="space-y-4">
-            <p className="text-sm text-ink-muted">Tous les élèves inscrits ont déjà un contrat (en cours ou signé).</p>
+            <p className="text-sm text-ink-muted">Aucun élève à proposer : il faut une évaluation de départ et un devis signé, sans contrat en cours ni signé.</p>
             {canEnrol && (
               <Link href="/gestion/eleves/nouveau" className="az-btn text-brand hover:underline">
                 <UserPlus className="size-4" aria-hidden />
@@ -45,7 +45,7 @@ export function CreateContractButton({ students, canEnrol }: { students: Contrac
         ) : (
           <form key={state.attempt ?? 0} action={formAction} className="space-y-4">
             {state.status === "error" && !error && <ActionMessage state={state} />}
-            <Field label="Élève" error={error} hint={`${students.length} élève${students.length > 1 ? "s" : ""} sans contrat.`} required>
+            <Field label="Élève" error={error} hint={`${students.length} élève${students.length > 1 ? "s" : ""} prêt${students.length > 1 ? "s" : ""} pour un contrat.`} required>
               {({ id, describedBy, invalid }) => (
                 <select
                   id={id}

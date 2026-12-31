@@ -8,7 +8,7 @@ import * as administratif from "@/lib/mock/administratif";
 import * as contracts from "@/lib/mock/contracts";
 import { readContractDefaults, writeContractDefaults, writeFormula } from "@/lib/mock/school-identity";
 import { findTenantBySlug, findUserById, tenantState } from "@/lib/mock/store";
-import { readDossier, writePaperEvaluation } from "@/lib/mock/student-dossier";
+import { contractSourceOf, readDossier, writePaperEvaluation } from "@/lib/mock/student-dossier";
 import { readFile, writeFile } from "@/lib/mock/student-files";
 import { customisedLines, draftLineOf, drivingDetail, emptyQuoteDraft, evaluationDraft, fundingNames, isDemoSigned, matchingFormulas, quoteFor, readQuoteDraft, refit, withClient, withFileEvaluation, withFormula, withHours, withOption, withTotal } from "@/lib/quote-rules";
 import { FINANCERS } from "@/lib/mock/data";
@@ -729,4 +729,19 @@ test("échéance datée d'avant la signature du contrat : due le jour de la sign
   const first = (now: Date) => detail(id, now).contract.payment.instalments[0];
   assert.deepEqual([first(later(3)).status, first(later(3)).dueDate], ["programmee", day]);
   assert.equal(first(later(5)).status, "en_retard");
+});
+
+test("« Générer contrat » : après l'évaluation et le devis signé seulement, et le contrat reprend ce devis", () => {
+  const button = (id: string) => readDossier(SCHOOL, id, NOW, gerant)!.money.find((x) => x.id === "contrat")!.actions[0];
+  const blocked = (id: string) => (button(id) as { blocked?: string }).blocked ?? "";
+  assert.match(blocked("s-dupont-1"), /évaluation de départ/, "sans évaluation");
+  assert.match(blocked("s-camille"), /Créez d’abord le devis/, "évaluée, sans devis");
+  const { number } = ok(save(reference())).data.document;
+  assert.match(blocked("s-camille"), new RegExp(`${number} ne l’est pas`), "devis pas encore signé");
+  ok(onSite(number, "eleve"));
+  assert.deepEqual(button("s-camille"), { label: "Générer contrat", action: "contrat" });
+  const source = contractSourceOf(SCHOOL, "s-camille", NOW);
+  assert.ok("quote" in source);
+  const { contract } = ok(contracts.writeCreateContract(SCHOOL, gerant, "s-camille", NOW, source.quote)).data;
+  assert.equal(contract.formula!.totals.totalTtc, doc(number).totals.totalTtc);
 });

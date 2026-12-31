@@ -15,6 +15,7 @@ import { connection } from "next/server";
 import * as administratif from "@/lib/mock/administratif";
 import * as contracts from "@/lib/mock/contracts";
 import * as store from "@/lib/mock/store";
+import { BROKEN_SEAL, contractSourceOf } from "@/lib/mock/student-dossier";
 import { can } from "@/lib/permissions";
 import { requireStaff } from "@/lib/session";
 import type {
@@ -123,16 +124,25 @@ export async function getContract(id: string): Promise<ContractDetail | null> {
 // ---------------------------------------------------------------------------
 // Draft
 
+/** The students a contract can be made for: evaluated, with a signed quote. Archived files and existing contracts are not looked at. */
+export async function getContractReadyIds(): Promise<string[]> {
+  const { tenant, now } = await readContext();
+  return [...store.tenantState(tenant, now).students.keys()].filter((id) => "quote" in contractSourceOf(tenant, id, now));
+}
+
 /**
- * « Créer le contrat » for a student (file header, list, Administratif). Codes "introuvable",
- * "archive", "contrat_existant" (a contract in progress or signed: reprendre / avenant).
+ * « Générer contrat » (« Dossier »), « Créer le contrat » (student file, Administratif): the signed
+ * quote of an evaluated student becomes the draft. Codes "introuvable", "prerequis" (evaluation or
+ * signed quote missing), "archive", "contrat_existant" (in progress or signed: reprendre / avenant).
  */
 export async function createContract(studentId: string): Promise<ActionResult<{ contract: TrainingContract }>> {
   const w = await writeContext();
   if ("error" in w) return w.error;
   const { user, tenant, now } = w.ctx;
-  if (!ID_PATTERN.test(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
-  return contracts.writeCreateContract(tenant, user, studentId, now);
+  if (!ID_PATTERN.test(studentId) || !store.tenantState(tenant, now).students.has(studentId)) return { ok: false, code: "introuvable", error: "Élève introuvable." };
+  const source = contractSourceOf(tenant, studentId, now);
+  if ("blocked" in source) return { ok: false, code: "prerequis", error: source.blocked };
+  return contracts.writeCreateContract(tenant, user, studentId, now, source.quote);
 }
 
 /**
@@ -147,7 +157,7 @@ export async function createContractFromQuote(number: string): Promise<ActionRes
   const quote = administratif.readBillingDocument(tenant, number, now);
   if (!quote || quote.kind !== "devis") return { ok: false, code: "introuvable", error: "Ce devis est introuvable. Rechargez la page." };
   if (quote.status !== "signe") return { ok: false, code: "etat", error: "Le contrat se prépare à partir d'un devis signé par toutes les parties." };
-  if (quote.seal && !quote.seal.verified) return { ok: false, code: "scelle", error: "Le scellé de ce devis ne correspond plus à ce qui a été signé : dupliquez-le et faites-le signer de nouveau." };
+  if (quote.seal && !quote.seal.verified) return { ok: false, code: "scelle", error: BROKEN_SEAL };
   if (quote.client.kind !== "eleve" || !quote.client.refId) return { ok: false, code: "etat", error: "Ce client n'est pas encore élève : inscrivez-le d'abord." };
   return contracts.writeCreateContract(tenant, user, quote.client.refId, now, quote);
 }

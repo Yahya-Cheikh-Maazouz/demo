@@ -8,13 +8,13 @@ import * as billing from "@/lib/mock/administratif";
 import { recipientsOf, writePieceRequest, writeTransmitted } from "@/lib/mock/relances";
 import { findUserById, readStudentFile, tenantState, writeCashEntry, writePayInstallment, type StudentRecord, type TenantState } from "@/lib/mock/store";
 import { readStudentDirectory, readStudentDue } from "@/lib/mock/student-directory";
-import { readDossier, writeInactive } from "@/lib/mock/student-dossier";
+import { readDossier, writeAntsStatus, writeInactive, writeNeph } from "@/lib/mock/student-dossier";
 import { readPhoto } from "@/lib/mock/student-files";
 import { readStudentMessages } from "@/lib/mock/student-space";
 import { readStudentFormOptions, writeCreateStudent, writeUpdateStudent } from "@/lib/mock/students-admin";
 import { normalizeEmail, normalizeNeph, normalizePhone, normalizePostalCode } from "@/lib/mock/validators";
 import { acceptsChannel, addressLines, mergeAddress, parentsOf } from "@/lib/student-contact";
-import { adaptClaimMessage, claimContent, claimMessage, claimsOf, countDossier, pieceNeed, pieceReminderOf } from "@/lib/student-dossier";
+import { adaptClaimMessage, claimContent, claimMessage, claimsOf, countDossier, nephStateOf, pieceNeed, pieceReminderOf } from "@/lib/student-dossier";
 import { studentBadges } from "@/lib/student-status";
 import type { NewStudentInput } from "@/lib/types";
 
@@ -279,4 +279,25 @@ test("acompte sans contrat signé, ou après un premier règlement : refusé", (
   underContract(600, 10);
   ok(writePayInstallment("u-jules", "ech-1", "carte", NOW));
   assert.equal(code(deposit(20000, 1)), "deja_regle");
+});
+
+test("NEPH : « attribué » se dit sans numéro, et saisir le numéro ne valide pas le dossier ANTS", () => {
+  const says = (id: string) => { const d = readDossier(SCHOOL, id, NOW, gerant)!; return [d.status, nephStateOf(d)]; };
+  // Room under the limit of the school's plan.
+  for (const old of ["s-dupont-1", "s-dupont-2"]) t.students.get(old)!.profile.archived = true;
+  const id = ok(enrol()).data.studentId;
+  assert.deepEqual(says(id), ["a_constituer", "À renseigner"]);
+  ok(writeAntsStatus(SCHOOL, "Accueil", id, "valide", NOW));
+  assert.deepEqual(says(id), ["valide", "Attribué · numéro à saisir"]);
+  ok(writeNeph(SCHOOL, gerant, id, "1234 5678 9012", NOW));
+  assert.deepEqual(says(id), ["valide", "12••••••••12"]);
+
+  // The number first, from the file as from the enrolment: the status stays the office's.
+  const other = ok(enrol({ email: "autre@exemple.fr", firstName: "Lou" })).data.studentId;
+  ok(writeNeph(SCHOOL, gerant, other, "123456789013", NOW));
+  assert.deepEqual(says(other), ["a_constituer", "12••••••••13"]);
+  ok(writeAntsStatus(SCHOOL, "Accueil", other, "en_instruction", NOW));
+  assert.deepEqual([says(other)[0], profileOf(other).nephStatus], ["en_instruction", "attribue"]);
+  assert.equal(says(ok(enrol({ email: "tiers@exemple.fr", firstName: "Max", neph: "123456789014" })).data.studentId)[0], "a_constituer");
+  assert.equal(says("u-jules")[0], "valide", "les fiches d'avant gardent leur statut");
 });

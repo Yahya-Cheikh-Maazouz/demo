@@ -7,7 +7,7 @@ import { ContractList, ContractListSkeleton } from "@/features/contrats/list/con
 import { CreateContractButton, type ContractCandidate } from "@/features/contrats/list/create-contract-button";
 import { parseContractListParams } from "@/features/contrats/meta";
 import { TRAINING_PROFILE_META } from "@/features/parcours/training-meta";
-import { getContracts } from "@/lib/api/contrats";
+import { getContractReadyIds, getContracts } from "@/lib/api/contrats";
 import { getStaffUser, getStudentRows } from "@/lib/api/gestion";
 import { isReadOnly } from "@/lib/api/subscription-status";
 import { can } from "@/lib/permissions";
@@ -16,13 +16,13 @@ export const metadata: Metadata = { title: "Contrats" };
 
 type SearchParams = PageProps<"/gestion/administratif/contrats">["searchParams"];
 
-/** « Créer un contrat »: a student enrolled without a contract. Nothing while the space is read-only. */
+/** « Créer un contrat »: an evaluated student with a signed quote and no contract. Nothing while the space is read-only. */
 async function CreateAction() {
   const [user, readOnly] = await Promise.all([getStaffUser(), isReadOnly()]);
   if (!can(user, "contrats.gerer") || !can(user, "eleves.voir") || readOnly) return null;
-  const rows = await getStudentRows();
+  const [rows, ready] = await Promise.all([getStudentRows(), getContractReadyIds()]);
   const students: ContractCandidate[] = rows
-    .filter((r) => !r.archived && r.contract.state === "a_creer")
+    .filter((r) => !r.archived && r.contract.state === "a_creer" && ready.includes(r.id))
     .sort((a, b) => Number(b.isNew) - Number(a.isNew) || a.lastName.localeCompare(b.lastName, "fr"))
     .map((r) => ({
       id: r.id,

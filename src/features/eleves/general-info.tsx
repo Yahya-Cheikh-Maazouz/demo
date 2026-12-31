@@ -13,7 +13,7 @@ import { GUARDIAN_QUALITY_LABELS } from "@/lib/contract-rules";
 import { ageAt, dayKey, formatDate, formatDuration, formatRelativeDay, formatTime, initials, maskEmail, maskPhone } from "@/lib/format";
 import { instructorLabel, motifsLabel } from "@/lib/planning-motifs";
 import { addressLines, CONTACT_CHANNELS, parentsOf } from "@/lib/student-contact";
-import type { StudentDossier } from "@/lib/student-dossier";
+import { nephStateOf, type StudentDossier } from "@/lib/student-dossier";
 import type { Lesson, StudentFile, TrainingTrack } from "@/lib/types";
 import { ArchiveButton } from "./archive-button";
 import { NephCell } from "./list-controls";
@@ -84,7 +84,7 @@ export function GeneralInfo({ file, dossier, track, rights }: { file: StudentFil
 
         <Section title="Identité et inscription" action={pencil}>
           <dl>
-            <Row label="NEPH">{dossier.nephMasked ? <NephCell studentId={profile.id} name={name} masked={dossier.nephMasked} canReveal={rights.manage} /> : missing(null)}</Row>
+            <Row label="NEPH">{dossier.nephMasked ? <NephCell studentId={profile.id} name={name} masked={dossier.nephMasked} canReveal={rights.manage} /> : missing(null, nephStateOf(dossier))}</Row>
             <Row label="Genre">{missing(profile.gender, "Non renseigné")}</Row>
             {profile.nationality && <Row label="Nationalité">{profile.nationality}</Row>}
             <Row label="Âge">{dossier.age === null ? missing(null) : `${dossier.age} ans`}</Row>

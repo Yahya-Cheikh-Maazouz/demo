@@ -22,6 +22,7 @@ import { FINANCERS, PLATFORM_PLANS } from "./data";
 import { ensureTrack, GEARBOXES, MINIMUM_AGE, nextAccompagnateurId, TRAINING_PROFILES, licenceLabel, trackOf, welcomeGuardianAsAccompagnateur } from "./parcours-seed";
 import {
   ageAt,
+  antsStatusOf,
   detailsOf,
   findDuplicateStudent,
   fullName,
@@ -458,6 +459,8 @@ export function writeCreateStudent(
   const stored = photo && "bytes" in photo ? storePhoto(photo.bytes, photo.contentType) : undefined;
   const record = insertStudent(t, { ...checked.value, enrolledOn, lodged: input.lodged === true }, now);
   record.photo = stored;
+  // A number typed is not a file accepted by the ANTS: the office says where it stands.
+  if (record.profile.neph) record.ants = { status: "a_constituer" };
   if (input.initialState === "inactif") record.inactive = { by: fullName(actor), at: now.toISOString() };
   if (input.initialState === "actif") record.markedActive = true;
   if (checked.value.companion) setCompanion(record, checked.value.companion);
@@ -526,6 +529,8 @@ export function writeUpdateStudent(
   if (patch.photo !== undefined) changed.push("photo");
 
   const referent = t.staff.instructors.find((i) => i.id === value.referentInstructorId) ?? record.profile.referentInstructor;
+  // Typing the number leaves the ANTS file where it was.
+  if (value.neph && !record.profile.neph) record.ants = { ...record.ants, status: antsStatusOf(record) };
   record.profile = {
     ...record.profile,
     firstName: value.firstName,

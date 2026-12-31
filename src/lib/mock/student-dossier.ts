@@ -17,6 +17,7 @@ import {
   conditionalPieces,
   countDossier,
   examBlockersOf,
+  nephStateOf,
   extraPieceApplies,
   PIECE_STATUS_LABELS,
   currentQuote,
@@ -35,14 +36,14 @@ import {
 } from "@/lib/student-dossier";
 import { addressLines } from "@/lib/student-contact";
 import type { JournalEntry } from "@/lib/student-reminders";
-import type { ActionResult, DocumentStatus, Permission, RequiredDocument, User } from "@/lib/types";
-import { readAllBillingDocuments } from "./administratif";
+import type { ActionResult, BillingDocument, DocumentStatus, Permission, RequiredDocument, User } from "@/lib/types";
+import { evaluationOf, readAllBillingDocuments } from "./administratif";
 import { fileReferenceOf, readStudentContractSummary } from "./contracts";
 import { pipelineStatusOf } from "./dashboard";
 import { hasLockedGrid, readEvaluationStatus, readPaperEvaluation } from "./evaluation";
 import { linkedParentId } from "./parent-space";
 import { depositOf, pendingRequestOf, recipientsOf, splitMessage } from "./relances";
-import { ageOf, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, officeMeetingPoint, requirePiece, syncPieces, tenantState, type StudentRecord, type TenantState } from "./store";
+import { ageOf, antsStatusOf, findTenantBySlug, findUserById, fullName, isActive, logAudit, nextId, officeMeetingPoint, requirePiece, syncPieces, tenantState, type StudentRecord, type TenantState } from "./store";
 import { versionsOf } from "./student-files";
 import { writeUpdateStudent } from "./students-admin";
 
@@ -53,11 +54,6 @@ const NO_PIECE = { ok: false as const, code: "introuvable", error: "Pièce intro
 export function traceStudent(t: TenantState, s: StudentRecord, actor: string, now: Date, entry: Pick<JournalEntry, "category" | "label" | "result"> & Partial<JournalEntry>) {
   (s.journal ??= []).unshift({ id: nextId(t, "journal"), date: now.toISOString(), channel: "Bureau", author: actor, message: "", ...entry });
   logAudit(t, actor, "eleves", `${fullName(s.profile)} · ${entry.label} · ${entry.result}`, now);
-}
-
-function antsStatusOf(s: StudentRecord): AntsStatus {
-  if (s.profile.neph) return "valide";
-  return s.ants?.status ?? (s.profile.nephStatus === "a_demander" ? "a_constituer" : "en_instruction");
 }
 
 const stamp = (iso: string) => `${formatDate(iso)} à ${formatTime(iso)}`;
@@ -135,10 +131,25 @@ function livretStep(t: TenantState, s: StudentRecord, may: May): DossierStep {
   return { ...base, status: "À activer", tone: "info", actions: may("eleves.gerer") ? [{ label: "Activer", action: "livret" }] : [] };
 }
 
+/** The quotes and invoices of a student, oldest first. */
+const billingOf = (tenantSlug: string, studentId: string, now: Date) =>
+  readAllBillingDocuments(tenantSlug, now).filter((d) => d.client.kind === "eleve" && d.client.refId === studentId).sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
+
+export const BROKEN_SEAL = "Le scellé de ce devis ne correspond plus à ce qui a été signé : dupliquez-le et faites-le signer de nouveau.";
+
+/** What a contract is made from: the signed quote of an evaluated student. `blocked`: what is still to be done first. */
+export function contractSourceOf(tenantSlug: string, studentId: string, now: Date): { quote: BillingDocument } | { blocked: string } {
+  if (evaluationOf(tenantSlug, studentId, now) === null) return { blocked: "Faites d’abord l’évaluation de départ, ou reportez son compte rendu papier : elle décide des heures et du prix." };
+  const quote = currentQuote(billingOf(tenantSlug, studentId, now));
+  if (quote?.status !== "signe") return { blocked: quote ? `Il faut un devis signé : le devis ${quote.number} ne l’est pas.` : "Créez d’abord le devis et faites-le signer : le contrat reprend sa formule et ses prix." };
+  if (quote.seal && !quote.seal.verified) return { blocked: BROKEN_SEAL };
+  return { quote };
+}
+
 /** Quote, contract, deposit: the state each document has in its own module, never one kept here. */
 function moneySteps(t: TenantState, s: StudentRecord, now: Date, may: May): DossierStep[] {
   const id = s.profile.id;
-  const mine = readAllBillingDocuments(t.slug, now).filter((d) => d.client.kind === "eleve" && d.client.refId === id).sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
+  const mine = billingOf(t.slug, id, now);
   const documentHref = (number: string) => `/gestion/administratif/devis-factures/${encodeURIComponent(number)}`;
   const newHref = (params: Record<string, string>) => `/gestion/administratif/devis-factures/nouveau?${new URLSearchParams({ ...params, eleve: id })}`;
   const invoices = may("administratif.gerer");
@@ -164,8 +175,10 @@ function moneySteps(t: TenantState, s: StudentRecord, now: Date, may: May): Doss
   const contractHref = (step?: string) => `/gestion/administratif/contrats/${encodeURIComponent(contract.contractId ?? "")}${step ? `?etape=${step}` : ""}`;
   const go = (label: string, step?: string) => (may("contrats.gerer") ? [{ label, href: contractHref(step) }] : []);
   const contractBase = { id: "contrat" as const, label: "Contrat de formation", detail: contract.reference ?? "Soumis après évaluation de départ", priority: "critique" as const, done: false };
+  const source = contractSourceOf(t.slug, id, now);
+  const generate = { label: "Générer contrat", ..."blocked" in source ? source : { action: "contrat" as const } };
   const contractStep: DossierStep = {
-    a_creer: { ...contractBase, status: "À générer", tone: "neutral" as const, actions: may("contrats.gerer") ? [{ label: "Générer contrat", action: "contrat" as const }] : [] },
+    a_creer: { ...contractBase, status: "À générer", tone: "neutral" as const, actions: may("contrats.gerer") ? [generate] : [] },
     brouillon: { ...contractBase, status: `Brouillon · ${contract.completeness ?? 0} %`, tone: "neutral" as const, actions: go("Reprendre") },
     a_signer: { ...contractBase, status: "À signer", tone: "warning" as const, actions: go("Faire signer", "signatures") },
     signe_verrouille: { ...contractBase, status: "Signé", tone: "success" as const, done: true, actions: go("Ouvrir") },
@@ -279,7 +292,7 @@ export function writeNeph(tenantSlug: string, actor: User, studentId: string, ne
   const saved = writeUpdateStudent(tenantSlug, actor, studentId, { neph }, now);
   if (!saved.ok) return { ...saved, error: saved.fieldErrors?.neph ?? saved.error };
   if (saved.data.profile.neph !== before) {
-    traceStudent(t, s, fullName(actor), now, { category: "Dossier", label: before ? "NEPH corrigé" : "NEPH enregistré", result: ANTS_STATUS_LABELS.valide });
+    traceStudent(t, s, fullName(actor), now, { category: "Dossier", label: before ? "NEPH corrigé" : "NEPH enregistré", result: `Statut ANTS : ${ANTS_STATUS_LABELS[antsStatusOf(s)]}` });
   }
   return { ok: true };
 }
@@ -289,11 +302,9 @@ export function writeAntsStatus(tenantSlug: string, actor: string, studentId: st
   const s = t.students.get(studentId);
   if (!s) return NOT_FOUND;
   if (!antsStatuses.includes(status)) return { ok: false, code: "invalide", error: "Statut inconnu." };
-  if (status === "valide" && !s.profile.neph) return { ok: false, code: "neph", error: "Saisissez le NEPH : c’est lui qui valide le dossier ANTS." };
-  if (status !== "valide" && s.profile.neph) return { ok: false, code: "etat", error: "Le NEPH est attribué : le dossier ANTS est validé." };
   if (status === antsStatusOf(s)) return { ok: true };
   s.ants = { ...s.ants, status };
-  s.profile = { ...s.profile, nephStatus: status === "valide" ? "attribue" : status === "a_constituer" ? "a_demander" : "demande_en_cours" };
+  s.profile = { ...s.profile, nephStatus: s.profile.neph || status === "valide" ? "attribue" : status === "a_constituer" ? "a_demander" : "demande_en_cours" };
   traceStudent(t, s, actor, now, { category: "Dossier", label: "Statut ANTS modifié", result: ANTS_STATUS_LABELS[status] });
   return { ok: true };
 }
@@ -469,7 +480,7 @@ export function readDossierSummary(tenantSlug: string, studentId: string, now: D
     const last = claims.at(-1);
     return `${last ? ` · réclamée ${claims.length} fois${last.at ? `, dernière demande le ${stamp(last.at)}` : ""}` : ""}${pending ? ` · demande préparée le ${stamp(pending.at)}, envoi à confirmer` : ""}`;
   };
-  const neph = p.neph ? (canSeeNeph ? p.neph : maskNeph(p.neph)) : "À renseigner";
+  const neph = canSeeNeph && p.neph ? p.neph : nephStateOf(dossier);
   const lines = [
     `Dossier ANTS n° ${dossier.fileReference}`,
     `Édité le ${stamp(now.toISOString())}`,

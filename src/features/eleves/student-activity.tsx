@@ -152,7 +152,8 @@ const ANTS_STEPS = ["Préparer", "Déposer", "Instruction", "NEPH reçu"];
 const CURRENT_STEP: Record<StudentDossier["status"], number> = { a_constituer: 0, incomplet: 1, en_instruction: 2, valide: 4 };
 
 export function PrefectureSteps({ dossier }: { dossier: StudentDossier }) {
-  const current = CURRENT_STEP[dossier.status];
+  // Accepted, but the number is still to be typed: the last step is under way.
+  const current = dossier.status === "valide" && !dossier.nephMasked ? 3 : CURRENT_STEP[dossier.status];
   return (
     <BilanCard id="ants" title="Démarches préfecture" subtitle="Inscription au permis auprès de France Titres" badge="ANTS">
       <ol className="grid grid-cols-4 gap-1">

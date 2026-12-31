@@ -23,7 +23,7 @@ import { CompactButton, ErrorNote, Tag, useRun } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { formatDateShort, formatFileSize } from "@/lib/format";
 import {
-  ANTS_STATUS_LABELS, antsStatuses, FILE_ORIGINS, isAwaited, PIECE_STATE_LABELS, PIECE_STATUS_LABELS, pieceStateOf, PRIORITY_LABELS, studentFileHref,
+  ANTS_STATUS_LABELS, antsStatuses, FILE_ORIGINS, isAwaited, nephStateOf, PIECE_STATE_LABELS, PIECE_STATUS_LABELS, pieceStateOf, PRIORITY_LABELS, studentFileHref,
   type AntsStatus, type DossierPiece, type DossierStep, type PieceClaim, type PiecePriority, type StudentDossier, type StudentSituation,
 } from "@/lib/student-dossier";
 import type { DocumentStatus } from "@/lib/types";
@@ -379,14 +379,13 @@ function Identity({ dossier: d, name, rights }: { dossier: StudentDossier; name:
     <Column title="Identité & certification ANTS">
       <div id="neph" className={cn(BOX, "mt-2 scroll-mt-60 target:border-brand target:ring-3 target:ring-brand/20")}>
         <h3 className="text-[15px] font-bold text-ink">Numéro NEPH</h3>
-        <div className="my-1 text-sm font-semibold text-ink">{d.nephMasked ? <NephCell studentId={d.studentId} name={name} masked={d.nephMasked} canReveal={rights.reveal} /> : "À renseigner"}</div>
+        <div className="my-1 text-sm font-semibold text-ink">{d.nephMasked ? <NephCell studentId={d.studentId} name={name} masked={d.nephMasked} canReveal={rights.reveal} /> : nephStateOf(d)}</div>
         {rights.edit && <InlineField button={d.nephMasked ? "Corriger le NEPH" : "Saisir le NEPH"} label="Numéro NEPH" hint="12 chiffres." inputMode="numeric" save={(value) => saveNephAction(d.studentId, value)} />}
         <label className="mt-2 block text-[13px] text-ink">Statut du dossier ANTS
-          <select value={d.status} disabled={!rights.edit || pending || d.nephMasked !== null} onChange={(e) => { const next = e.target.value as AntsStatus; run(() => antsStatusAction(d.studentId, next)); }} className={cn(INPUT, "mt-1 h-auto! min-h-(--input-height) py-1.5 leading-5")}>
+          <select value={d.status} disabled={!rights.edit || pending} onChange={(e) => { const next = e.target.value as AntsStatus; run(() => antsStatusAction(d.studentId, next)); }} className={cn(INPUT, "mt-1 h-auto! min-h-(--input-height) py-1.5 leading-5")}>
             {antsStatuses.map((key) => <option key={key} value={key}>{ANTS_STATUS_LABELS[key]}</option>)}
           </select>
         </label>
-        {d.nephMasked !== null && <p className="mt-1 text-xs text-ink-muted">Le NEPH attribué valide le dossier ANTS.</p>}
         <ErrorNote>{error}</ErrorNote>
         <a href="https://permisdeconduire.ants.gouv.fr/" target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[13px] text-brand underline underline-offset-2">Ouvrir France Titres <span aria-hidden>↗</span><span className="sr-only">(nouvel onglet)</span></a>
       </div>

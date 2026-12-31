@@ -10,7 +10,7 @@
 
 import { CASH_LIMIT, CASH_LIMIT_ERROR } from "@/lib/billing-amounts";
 import { dayKey, formatCurrency, formatDate, formatDateLong, formatDuration, formatHours, formatTime } from "@/lib/format";
-import { allPieces, antsPieces, claimsOf, conditionalPieces, extraPieceApplies, pieceNeed, pieceOf, requestWording, type StudentSituation } from "@/lib/student-dossier";
+import { allPieces, antsPieces, claimsOf, conditionalPieces, extraPieceApplies, pieceNeed, pieceOf, requestWording, type AntsStatus, type StudentSituation } from "@/lib/student-dossier";
 import { mergeAddress } from "@/lib/student-contact";
 import { isEffectiveContact, isPieceRequest } from "@/lib/student-reminders";
 import type {
@@ -388,7 +388,7 @@ export type StudentRecord = {
   /** Profile photo: its bytes are kept with the files (student-files.ts). */
   photo?: { id: string; contentType: string };
   /** Administrative file (student-dossier.ts). `status`: as set by the office, ignored once the NEPH is known. */
-  ants?: { status?: import("@/lib/student-dossier").AntsStatus; ephotoCode?: string; validated?: { by: string; at: string } };
+  ants?: { status?: AntsStatus; ephotoCode?: string; validated?: { by: string; at: string } };
   /** Mailbox, seeded on first read by student-space.ts (the starting evaluation lives in evaluation.ts). */
   messages?: Message[];
   /** Mailbox of a minor's legal guardian about this student (parent space). */
@@ -554,6 +554,10 @@ function updateOldRequests(s: StudentRecord): void {
 }
 
 /** Null when the birth date is missing (old files): nothing is guessed from it. */
+/** What the office last said of the ANTS file, never read from the number; the files older than this answer count as accepted once they have one. */
+export const antsStatusOf = (s: StudentRecord): AntsStatus =>
+  s.ants?.status ?? (s.profile.neph ? "valide" : s.profile.nephStatus === "a_demander" ? "a_constituer" : "en_instruction");
+
 export const ageOf = (s: StudentRecord, now: Date) => (/^\d{4}-\d{2}-\d{2}/.test(s.profile.birthDate ?? "") ? ageAt(s.profile.birthDate, now) : null);
 
 /** Adds a document to the file, with everything already known about it if it was asked for before. */

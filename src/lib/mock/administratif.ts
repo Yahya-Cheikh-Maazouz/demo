@@ -495,7 +495,7 @@ function licenceOf(s: StudentRecord): QuoteLicence {
 }
 
 /** The only evaluation a student's quote relies on: the hours validated by the school, else the signed sheet's estimate, else the paper report of the file. A lesson booked for it, or its price on a quote, is not one. */
-function evaluationOf(tenantSlug: string, studentId: string, now: Date): QuoteEvaluation | null {
+export function evaluationOf(tenantSlug: string, studentId: string, now: Date): QuoteEvaluation | null {
   const sheet = readQuoteEvaluationSource(tenantSlug, studentId, now);
   if (sheet) return { source: "fiche", date: dayKey(sheet.at), evaluator: sheet.evaluator, support: sheet.support, hours: sheet.hours, estimated: sheet.source === "estimation", ...(sheet.gearbox && { gearbox: sheet.gearbox }) };
   const paper = readPaperEvaluation(tenantSlug, studentId, now);

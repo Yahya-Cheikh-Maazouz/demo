@@ -53,7 +53,7 @@ export async function StudentContractCard({ studentId, summary, archived }: { st
         {!contract ? (
           <div className="flex flex-col gap-3 rounded-xl border border-dashed border-line-strong p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-ink-muted">
-              Aucun contrat pour l&apos;instant. Préparez-le en 6 étapes à partir de cette fiche, puis faites-le signer sur place ou à distance.
+              Aucun contrat pour l&apos;instant. Une fois l&apos;évaluation faite et le devis signé, préparez-le en 6 étapes, puis faites-le signer sur place ou à distance.
             </p>
             {!archived && !readOnly && <CreateContractForm studentId={studentId} className="shrink-0" />}
           </div>
