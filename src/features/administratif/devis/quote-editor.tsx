@@ -12,6 +12,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { PrintButton } from "@/components/ui/print-button";
 import { PrintStyle } from "@/components/ui/print-style";
+import { evaluationForQuoteHref } from "@/features/evaluation/staff/meta";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatHours } from "@/lib/format";
@@ -203,6 +204,13 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
     setMessage(proposalOf(next, read(next), options) ?? { tone: "info", text: `« ${before.title} » ne convient plus : choisissez la formule.` });
   }
 
+  /** The evaluation of a student of the list; it comes back to a new quote for them. */
+  function evaluate(student: BillingClientChoice) {
+    const href = evaluationForQuoteHref(student.id, null);
+    if (dirty) setLeaving(href);
+    else router.push(href);
+  }
+
   /** Another quote, from nothing: no price, hours, option nor confirmation of the previous one is left. */
   function start(choice: BillingClientChoice | null) {
     const next = choice ? quoteFor(choice, options, wanted) : emptyQuoteDraft(options.today, options.defaultQuoteValidityDays);
@@ -348,7 +356,7 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
               {index + 1}. {QUOTE_SECTIONS[index].label}
             </h2>
             {message?.tone === "info" && messageLine}
-            {section === "eleve" && <StudentSection {...props} canEditFile={canEvaluate} onChoose={(choice) => (dirty || !choice ? setStarting({ choice }) : start(choice))} />}
+            {section === "eleve" && <StudentSection {...props} canEditFile={canEvaluate} onEvaluate={canEvaluate ? evaluate : undefined} onChoose={(choice) => (dirty || !choice ? setStarting({ choice }) : start(choice))} />}
             {section === "evaluation" && <EvaluationSection {...props} number={number} canEvaluate={canEvaluate} canPlan={canPlan} />}
             {section === "formule" && <FormulaSection {...props} />}
             {section === "options" && <OptionsSection {...props} />}

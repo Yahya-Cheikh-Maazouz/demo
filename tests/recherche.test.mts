@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readBillingClients, readAllBillingDocuments } from "@/lib/mock/administratif";
 import { fillDemo } from "@/lib/mock/demo-fill";
-import { evaluatedClients } from "@/lib/quote-rules";
+import { evaluatedClients, studentsToEvaluate } from "@/lib/quote-rules";
 import { matchesWords, searchIn } from "@/lib/search";
 
 const NOW = new Date();
@@ -33,6 +33,11 @@ test("un nouveau devis ne propose que les élèves dont l'évaluation est enregi
   for (const id of ["u-jules", "s-hugo", "s-nina", "s-mehdi", "s-lea", "s-tom"]) assert.ok(ids.has(id), id);
   assert.ok(proposed.length < all.length);
   assert.ok(proposed.every((c) => c.kind === "eleve"));
+  // The other students are listed after them, to do their evaluation; prospects are in neither list.
+  const waiting = studentsToEvaluate(all);
+  assert.ok(waiting.some((c) => c.name === "Adèle Renaud"));
+  assert.equal(proposed.length + waiting.length, all.filter((c) => c.kind === "eleve").length);
+  assert.ok(waiting.every((c) => c.kind === "eleve" && !ids.has(c.id)));
   // The demo's own quotes: an evaluation for each student, dated before the first of them.
   for (const slug of ["dupont", "conduite-plus"]) {
     const clients = readBillingClients(slug, NOW);

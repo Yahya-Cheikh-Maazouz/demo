@@ -29,6 +29,7 @@ import {
   customisedLines,
   drivingDetail,
   evaluatedClients,
+  studentsToEvaluate,
   evaluationDraft,
   formulaFits,
   freeLine,
@@ -452,7 +453,7 @@ function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentI
   );
 }
 
-export function StudentSection({ draft, setDraft, reading, options, errorOf, say, setTraining, onFile, onChoose, canEditFile }: SectionProps & { /** Somebody else, or nobody: another quote starts. */ onChoose: (choice: BillingClientChoice | null) => void; canEditFile: boolean }) {
+export function StudentSection({ draft, setDraft, reading, options, errorOf, say, setTraining, onFile, onChoose, onEvaluate, canEditFile }: SectionProps & { onEvaluate?: (student: BillingClientChoice) => void; /** Somebody else, or nobody: another quote starts. */ onChoose: (choice: BillingClientChoice | null) => void; canEditFile: boolean }) {
   const [compared, setCompared] = useState<QuoteDraft | null>(null);
   const [picking, setPicking] = useState(false);
   const picker = useRef<HTMLDivElement>(null);
@@ -569,7 +570,9 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
         <div ref={picker} className="space-y-2">
           <ClientPicker
             clients={evaluatedClients(options.clients)}
-            empty="Aucun élève évalué ne correspond. Un élève apparaît ici dès que son évaluation de départ est enregistrée."
+            toEvaluate={studentsToEvaluate(options.clients)}
+            onEvaluate={onEvaluate}
+            empty="Aucun élève trouvé. Tapez un autre nom, ou remplissez les cases ci-dessous."
             selected={null}
             onSelect={(choice) => {
               setPicking(false);
@@ -581,7 +584,7 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
               Garder {draft.name}
             </Button>
           ) : (
-            <Hint>Seuls les élèves qui ont passé l&apos;évaluation de départ sont proposés. Une personne pas encore inscrite ? Remplissez les cases ci-dessous.</Hint>
+            <Hint>Sans évaluation de départ, pas de devis : faites-la d&apos;abord depuis la liste. Une personne pas encore inscrite ? Remplissez les cases ci-dessous.</Hint>
           )}
         </div>
       )}

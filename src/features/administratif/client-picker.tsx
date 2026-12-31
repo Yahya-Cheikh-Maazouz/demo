@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, UserRound, X } from "lucide-react";
+import { ClipboardCheck, Search, UserRound, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,7 @@ import type { BillingClientChoice, BillingClientKind } from "@/lib/types";
 
 const GROUP_LABEL: Record<Exclude<BillingClientKind, "manuel">, string> = { eleve: "Élèves", prospect: "Prospects" };
 const MAX_RESULTS = 60;
+const NOBODY: BillingClientChoice[] = [];
 
 type ClientPickerProps = {
   clients: BillingClientChoice[];
@@ -19,6 +20,10 @@ type ClientPickerProps = {
   hintId?: string;
   /** Shown when nobody matches. */
   empty?: string;
+  /** Students without an evaluation: listed after the others, never picked. */
+  toEvaluate?: BillingClientChoice[];
+  /** Opens their evaluation; absent when the person may not do it. */
+  onEvaluate?: (student: BillingClientChoice) => void;
 };
 
 /**
@@ -26,7 +31,7 @@ type ClientPickerProps = {
  * by kind. Picking one fills the client's details in the form.
  * WAI-ARIA combobox: arrows move, Enter picks, Escape closes.
  */
-export function ClientPicker({ clients, selected, onSelect, error, hintId, empty = "Personne ne correspond. Saisissez le client à la main ci-dessous." }: ClientPickerProps) {
+export function ClientPicker({ clients, selected, onSelect, error, hintId, empty = "Personne ne correspond. Saisissez le client à la main ci-dessous.", toEvaluate = NOBODY, onEvaluate }: ClientPickerProps) {
   const id = useId();
   const listId = `${id}-list`;
   const errorId = `${id}-error`;
@@ -36,9 +41,13 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId, empty
   const inputRef = useRef<HTMLInputElement>(null);
 
   const matching = useMemo(
-    () => (["eleve", "prospect"] as const).flatMap((kind) => searchIn(clients.filter((c) => c.kind === kind), query, (c) => `${c.name} ${c.detail}`)),
-    [clients, query],
+    () => [
+      ...(["eleve", "prospect"] as const).flatMap((kind) => searchIn(clients.filter((c) => c.kind === kind), query, (c) => `${c.name} ${c.detail}`)),
+      ...searchIn(toEvaluate, query, (c) => `${c.name} ${c.detail}`),
+    ],
+    [clients, toEvaluate, query],
   );
+  const groupOf = (c: BillingClientChoice) => (toEvaluate.includes(c) ? "Évaluation de départ à faire" : toEvaluate.length > 0 && c.kind === "eleve" ? "Évaluation de départ faite" : GROUP_LABEL[c.kind]);
   const results = matching.slice(0, MAX_RESULTS);
 
   useEffect(() => {
@@ -46,7 +55,9 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId, empty
   }, [id, open, active]);
 
   function pick(choice: BillingClientChoice) {
-    onSelect(choice);
+    if (!toEvaluate.includes(choice)) onSelect(choice);
+    else if (onEvaluate) onEvaluate(choice);
+    else return;
     setQuery("");
     setOpen(false);
   }
@@ -147,9 +158,10 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId, empty
           </li>
         )}
         {results.map((client, i) => {
-          const group = GROUP_LABEL[client.kind];
-          // A heading before the first person of each kind (the list is grouped by kind).
-          const heading = i === 0 || results[i - 1].kind !== client.kind ? group : null;
+          const group = groupOf(client);
+          const late = toEvaluate.includes(client);
+          // A heading before the first person of each group.
+          const heading = i === 0 || groupOf(results[i - 1]) !== group ? group : null;
           return [
             heading && (
               <li key={`g-${group}`} role="presentation" className="px-3 pt-2 pb-1 text-xs font-bold tracking-wide text-ink-subtle uppercase">
@@ -161,16 +173,25 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId, empty
               id={`${id}-opt-${i}`}
               role="option"
               aria-selected={i === active}
+              aria-disabled={(late && !onEvaluate) || undefined}
               // mousedown: pick before the input loses focus and closes the list.
               onMouseDown={(e) => {
                 e.preventDefault();
                 pick(client);
               }}
               onMouseEnter={() => setActive(i)}
-              className={cn("flex min-h-11 cursor-pointer flex-col justify-center rounded-xl px-3 py-2", i === active && "bg-brand-soft")}
+              className={cn("flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl px-3 py-2", late && !onEvaluate ? "cursor-default" : "cursor-pointer", i === active && "bg-brand-soft")}
             >
-              <span className="font-semibold text-ink">{client.name}</span>
-              <span className="text-sm text-ink-muted">{client.detail}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className={cn("font-semibold", late ? "text-ink-muted" : "text-ink")}>{client.name}</span>
+                <span className="text-sm text-ink-muted">{client.detail}</span>
+              </span>
+              {late && onEvaluate && (
+                <span className="az-btn border border-brand bg-surface px-3 text-sm font-semibold text-brand">
+                  <ClipboardCheck className="size-4" aria-hidden />
+                  Faire l&apos;évaluation
+                </span>
+              )}
             </li>,
           ];
         })}
