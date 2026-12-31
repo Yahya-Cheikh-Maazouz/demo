@@ -62,14 +62,14 @@ async function Statement({ params }: Pick<Props, "params">) {
 
         <h2 className="mt-6 mb-2 text-base font-bold">Factures et avoirs</h2>
         {billed.length === 0 ? <p className="text-ink-muted">Aucune facture.</p> : (
-          // On a phone the state goes under the name of the document.
-          <table className="w-full max-sm:[&_:is(td,th):nth-child(3)]:hidden">
+          // On a phone the date and the state go under the name of the document.
+          <table className="w-full max-sm:[&_:is(td,th):is(:nth-child(1),:nth-child(3))]:hidden">
             {head(["Date", "Document", "État", "Montant TTC", "Reste"])}
             <tbody className="divide-y divide-line">
               {billed.map((d) => (
                 <tr key={d.id} className="break-inside-avoid align-top">
                   <td className="py-1.5 pr-3 whitespace-nowrap">{formatDateShort(d.issuedAt)}</td>
-                  <th scope="row" className="py-1.5 pr-3 text-left font-normal"><span className="font-semibold">{d.title}</span><span className="block text-xs text-ink-muted">{KIND_LABEL[d.kind]} {d.number}<span className="sm:hidden"> · {stateOf(d)}</span></span></th>
+                  <th scope="row" className="py-1.5 pr-3 text-left font-normal"><span className="font-semibold">{d.title}</span><span className="block text-xs text-ink-muted">{KIND_LABEL[d.kind]} {d.number}<span className="sm:hidden"> · {formatDateShort(d.issuedAt)} · {stateOf(d)}</span></span></th>
                   <td className="py-1.5 pr-3">{stateOf(d)}</td>
                   <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{money(d.totals.totalTtc)}</td>
                   <td className="py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">{money(d.left ?? 0)}</td>
@@ -81,13 +81,13 @@ async function Statement({ params }: Pick<Props, "params">) {
 
         <h2 className="mt-6 mb-2 text-base font-bold">Règlements reçus</h2>
         {payments.length === 0 ? <p className="text-ink-muted">Aucun règlement.</p> : (
-          <table className="w-full">
+          <table className="w-full max-sm:[&_:is(td,th):nth-child(3)]:hidden">
             {head(["Date", "Moyen", "Facture", "Montant"])}
             <tbody className="divide-y divide-line">
               {payments.map((p) => (
                 <tr key={p.id} className="break-inside-avoid">
                   <td className="py-1.5 pr-3 whitespace-nowrap">{formatDateShort(p.at)}</td>
-                  <td className="py-1.5 pr-3">{PAYMENT_METHOD_META[p.method].label}</td>
+                  <td className="py-1.5 pr-3">{PAYMENT_METHOD_META[p.method].label}<span className="block text-xs text-ink-muted sm:hidden">{p.number}</span></td>
                   <td className="py-1.5 pr-3">{p.number}</td>
                   <td className="py-1.5 text-right font-semibold whitespace-nowrap tabular-nums">{money(p.amount)}</td>
                 </tr>
