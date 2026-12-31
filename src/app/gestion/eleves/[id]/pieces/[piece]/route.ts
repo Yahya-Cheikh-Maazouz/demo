@@ -1,6 +1,7 @@
 // The file of one document of a student (supporting document, contract or amendment).
 // POST: a new version, as multipart (« file », « version », « replaces »). A route and not a Server
-// Action, for the progress and the cancelling. GET: ?version=, else the one in force, as a download;
+// Action, for the progress and the cancelling. GET: ?version=, else the one in force, as a download
+// (&ouvrir=1: shown by the browser);
 // ?partie=annexe: the evaluation sheet annexed to the contract, in its own file.
 // The rights are checked by the API at every call.
 
@@ -67,7 +68,7 @@ export async function GET(request: Request, { params }: Context) {
     headers: {
       "Content-Type": MIME[version.kind],
       "Content-Length": String(bytes.length),
-      "Content-Disposition": `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(version.fileName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
+      "Content-Disposition": `${search.has("ouvrir") ? "inline" : "attachment"}; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(version.fileName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`,
       ...PRIVATE,
     },
   });

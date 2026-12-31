@@ -36,11 +36,13 @@ export function MailPreview({ html, live = false, selected = false }: { html: st
 /** The four steps: open the mailbox, paste the table over the text, add the PDF, send. */
 export function MailHandOver({ mail: { studentId, to, subject, text, html, account }, outcome, onOutcome }: { mail: MailToPaste; outcome: CopyOutcome; onOutcome: (outcome: CopyOutcome) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  // They replace the form, maybe scrolled down to its end: back in sight, and next for the keyboard.
+  // They replace the form, maybe scrolled down to its end: back in sight, and next for the keyboard. Not when a page opens on a request prepared before.
+  const handedOver = outcome !== null;
   useEffect(() => {
+    if (!handedOver) return;
     ref.current?.focus({ preventScroll: true });
-    ref.current?.scrollIntoView({ block: "end" });
-  }, []);
+    ref.current?.scrollIntoView({ block: "nearest" });
+  }, [handedOver]);
   const mailbox = useMailbox();
   const copy = () => onOutcome(copyMessage(text, html) ? "copie" : "manuel");
   return (
@@ -57,7 +59,7 @@ export function MailHandOver({ mail: { studentId, to, subject, text, html, accou
         <li>Pour le tableau en couleurs : cliquez dans le message, <strong className="font-bold">⌘ + A, puis ⌘ + V</strong> (Ctrl sur Windows). Il remplace le texte.</li>
         <li>
           Pour la pièce jointe : <strong className="font-bold">faites glisser la liste (PDF)</strong> de vos téléchargements dans l’e-mail.
-          <div className="mt-1.5"><a href={piecesListHref(studentId)} download className={compact()}><Download className="size-3.5" aria-hidden />Télécharger la liste (PDF)</a></div>
+          <div className="mt-1.5"><a href={piecesListHref(studentId)} download aria-label="Télécharger la liste (PDF)" className={compact()}><Download className="size-3.5" aria-hidden />Liste (PDF)</a></div>
         </li>
         <li>Envoyez l’e-mail, puis répondez ici.</li>
       </ol>

@@ -74,21 +74,22 @@ const IN_WORDS = ["aucune", "une", "deux", "trois", "quatre", "cinq", "six", "se
 
 /** Where the documents are sent: the student's own space (`until` null), or a secret link that closes. */
 export type ClaimLink = { url: string; until: string | null };
-/** `link`: null when the documents are to be handed in at the `office`. The address stands alone on its line: some phones take what follows as part of it. */
+/** `link`: null when the documents are to be handed in at the `office`, as with an address that only opens on this computer. The address stands alone on its line: some phones take what follows as part of it. */
 export function claimContent(channel: ClaimChannel, pieces: ReadonlyArray<Pick<DossierPiece, "id" | "status">>, link: ClaimLink | null, office: string): ClaimContent {
   const n = pieces.length;
   const words = IN_WORDS[n] ?? String(n);
   const agency = `à l’agence${office && ` (${office})`}.`;
+  const open = link && !isLocalHost(new URL(link.url).host) ? link : null;
   return {
     count: channel === "sms" ? `${words} pièce${n > 1 ? "s" : ""}` : n === 1 ? "la pièce suivante" : `les ${words} pièces suivantes`,
     list: pieces.map((p, i) => `${i + 1}. ${askOf(p.id)}${p.status === "refuse" ? " (à corriger)" : ""}`).join("\n"),
-    deposit: link ? [claimLinkText(link), ...(channel === "email" ? [`Vous pouvez aussi les apporter ${agency}`] : [])].join("\n") : `À remettre ${agency}`,
+    deposit: open ? [claimLinkText(open), ...(channel === "email" ? [`Vous pouvez aussi les apporter ${agency}`] : [])].join("\n") : `À remettre ${agency}`,
   };
 }
 
-/** The link in a message. An address of this computer says so: nobody else can open it. */
+/** The link in a message. */
 export const claimLinkText = ({ url, until }: ClaimLink) =>
-  `${until ? `Déposez vos fichiers ici, jusqu’au ${formatDateShort(until)} :` : "Déposez vos fichiers dans votre compte élève :"}\n${url}${isLocalHost(new URL(url).host) ? "\n(lien de démonstration : il ne s’ouvre que sur cet ordinateur)" : ""}`;
+  `${until ? `Déposez vos fichiers ici, jusqu’au ${formatDateShort(until)} :` : "Déposez vos fichiers dans votre compte élève :"}\n${url}`;
 
 /** The message proposed for a request: one document per line, shorter in an SMS. The e-mail goes with « Liste (PDF) ». */
 export function claimMessage(channel: ClaimChannel, to: { firstName: string; schoolName: string }, { count, list, deposit }: ClaimContent): string {

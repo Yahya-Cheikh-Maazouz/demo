@@ -9,7 +9,7 @@ import { CompactButton, Tag } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { toCsv } from "@/lib/csv";
 import { dayKey, formatDate, formatDateShort, formatMonthYear, formatTime } from "@/lib/format";
-import { RequestAnswer } from "./piece-request-panel";
+import { RequestAnswer } from "./request-parts";
 import { HISTORY_FILTERS, type HistoryEvent, type HistoryKind } from "./student-history";
 
 const KINDS: Record<HistoryKind, { label: string; pill: string; dot: string }> = {

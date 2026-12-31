@@ -2,7 +2,7 @@
 // copy. Nothing is sent by opening one, and none can carry a file nor a table.
 
 import { parisTime } from "@/lib/paris-time";
-import { claimLinkText, DEPOSIT_DAYS, type ClaimLink } from "@/lib/student-dossier";
+import { claimLinkText, DEPOSIT_DAYS, isLocalHost, type ClaimLink } from "@/lib/student-dossier";
 import type { ReminderRecipient } from "@/lib/student-reminders";
 
 export type Mail = { to: string[]; subject: string; body: string };
@@ -37,8 +37,9 @@ export function copyMessage(text: string, html?: string): boolean {
     if (html) e.clipboardData?.setData("text/html", html);
     filled = e.clipboardData !== null;
   };
-  // Safari copies nothing while nothing is selected.
-  const title = [...document.querySelectorAll("dialog[open] h2")].at(-1);
+  // Safari copies nothing while nothing is selected. Next keeps the pages already seen, hidden.
+  const shown = (selector: string) => [...document.querySelectorAll(selector)].findLast((x) => x.checkVisibility());
+  const title = shown("dialog[open] h2") ?? shown("h2");
   if (title) getSelection()?.selectAllChildren(title);
   document.addEventListener("copy", fill, true);
   const allowed = document.execCommand("copy");
@@ -88,8 +89,9 @@ export const newDepositSecret = () => ({
 export const claimLinkOf = (origin: string, account: boolean, recipients: ReminderRecipient[], { secret, until }: ReturnType<typeof newDepositSecret>): ClaimLink =>
   account && recipients.every((r) => r.role === "eleve") ? { url: `${origin}/mes-documents`, until: null } : { url: `${origin}/depot/${secret}`, until };
 
-/** The link under the numbered list, else before the signature, the last paragraph. A secret link is for who has no « espace élève » to go to. */
+/** The link under the numbered list, else before the signature, the last paragraph. A secret link is for who has no « espace élève » to go to. An address of this computer is never written: the documents are brought to the school. */
 export function withClaimLink(message: string, link: ClaimLink): string {
+  if (isLocalHost(new URL(link.url).host)) return link.until ? message.replace("vous en occuper dans votre espace élève ou passer", "passer") : message;
   const parts = (link.until ? message.replace("dans votre espace élève", "en ligne") : message).split("\n\n");
   const list = parts.findIndex((part) => /^1\. /m.test(part));
   parts.splice(list < 0 ? Math.max(1, parts.length - 1) : list + 1, 0, claimLinkText(link));

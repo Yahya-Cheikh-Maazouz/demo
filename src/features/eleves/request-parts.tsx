@@ -1,7 +1,7 @@
 "use client";
 
-// Requests for documents of « Dossier »: the card « Modèle de relance », the notice of a request
-// waiting for its answer or due again, and the secret deposit link. The window is request-dialog.tsx.
+// Requests for documents of « Dossier »: the notice of a request waiting for its answer or due
+// again, its two answers, and the secret deposit link. The card « Modèle de relance » is request-panel.tsx.
 // A message prepared is not a message sent: only the person who sends it can say it left.
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -11,17 +11,19 @@ import { confirmSentAction, notSentAction, revokeDepositAction } from "@/feature
 import { compact } from "@/features/relances/compact";
 import { CompactButton, ErrorNote, useRun } from "@/features/relances/ui";
 import { formatDateShort, formatTime } from "@/lib/format";
-import { claimContent, isAwaited, isLocalHost, type ClaimChannel, type StudentDossier } from "@/lib/student-dossier";
+import { isLocalHost, type StudentDossier } from "@/lib/student-dossier";
 
 /** How an e-mail leaves: from the school's own mailbox, or directly when it is connected. */
 export type MailSetup = { address: string | null; directSend: boolean };
-/** Opens the window: on these documents, on this channel. Nothing said: everything still awaited, by the usual channel. */
-export type AskFor = (pieces?: string[], channel?: ClaimChannel) => void;
+/** Brings « Modèle de relance » forward, on these documents. Nothing said: everything still awaited. */
+export type AskFor = (pieces?: string[]) => void;
 
 const never = () => () => {};
 /** Address of this site, empty until the browser says it. */
 export const useOrigin = () => useSyncExternalStore(never, () => window.location.origin, () => "");
 export const stamp = (iso: string) => `${formatDateShort(iso)} à ${formatTime(iso)}`;
+/** The site only opens on this computer: its addresses stay out of the messages. */
+export const useLocalSite = () => { const origin = useOrigin(); return origin !== "" && isLocalHost(new URL(origin).host); };
 export const plural = (n: number) => `${n} pièce${n > 1 ? "s" : ""}`;
 
 /** « Le message est-il parti ? », from the file, the window or the history: all the documents of the request follow at once. */
@@ -44,12 +46,12 @@ export function DepositLink({ studentId, deposit }: { studentId: string; deposit
   const origin = useOrigin();
   const [closing, setClosing] = useState(false);
   const { pending, error, run } = useRun();
-  const local = origin !== "" && isLocalHost(new URL(origin).host);
+  const local = useLocalSite();
   return (
     <div className="@container rounded-lg border border-line bg-subtle/50 p-2.5 text-[13px]">
       <h3 className="text-[13px]! font-bold text-ink">Lien de dépôt de l’élève</h3>
       <p className="mt-0.5 text-xs text-ink-muted">
-        {local ? "Lien local de démonstration : il ne s’ouvre que sur cet ordinateur. " : "Adresse secrète, sans compte, pour les pièces de cette demande seulement. "}
+        {local ? "Lien local de démonstration, pour essayer : il ne s’ouvre que sur cet ordinateur. " : "Adresse secrète, sans compte, pour les pièces de cette demande seulement. "}
         Ouvert jusqu’au {formatDateShort(deposit.expiresAt)}.
       </p>
       {!local && origin && <div className="mt-2 @max-xs:[&>div]:grid-cols-1!"><CopyLinkField url={`${origin}${deposit.path}`} label="Adresse à transmettre" /></div>}
@@ -86,37 +88,6 @@ export function RequestNotice({ dossier: d, onAsk }: { dossier: StudentDossier; 
       {r
         ? <div><RequestAnswer studentId={d.studentId} requestId={r.id}><CompactButton onClick={() => onAsk()}>Voir la demande</CompactButton></RequestAnswer></div>
         : <CompactButton tone="green" onClick={() => onAsk(d.reminder!.pieces)}>Relancer</CompactButton>}
-    </section>
-  );
-}
-
-/** « Modèle de relance »: what the next message asks for, and the two ways to prepare it. */
-export function PieceRequestPanel({ dossier: d, onAsk, className }: { dossier: StudentDossier; onAsk: AskFor; className?: string }) {
-  const awaited = d.pieces.filter(isAwaited);
-  return (
-    <section id="demande-pieces" aria-labelledby="demande-pieces-titre" className={className}>
-      <h2 id="demande-pieces-titre" className="text-base! leading-6 font-bold text-ink">Modèle de relance</h2>
-      {d.pending ? (
-        <div className="mt-1.5 text-[13px] text-ink">
-          <p><strong className="font-semibold">{d.pending.label}</strong> · {d.pending.channel} · envoi à confirmer</p>
-          <CompactButton className="mt-2 w-full" onClick={() => onAsk()}>Voir la demande</CompactButton>
-        </div>
-      ) : awaited.length === 0 ? (
-        <p className="mt-1.5 text-[13px] text-ink-muted">Aucune pièce à réclamer : celles qui sont demandées sont déjà reçues ou validées.</p>
-      ) : (
-        <>
-          <p className="mt-1 text-xs font-medium text-ink-muted">{plural(awaited.length)} à fournir</p>
-          <p className="mt-1 text-[13px] leading-5 whitespace-pre-line text-ink">{claimContent("sms", awaited, null, "").list}</p>
-          <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-            <CompactButton tone="green" onClick={() => onAsk(undefined, "sms")}>SMS</CompactButton>
-            <CompactButton tone="green" onClick={() => onAsk(undefined, "email")}>E-mail</CompactButton>
-          </div>
-        </>
-      )}
-      {d.remindersPaused
-        ? <p className="mt-2 text-xs font-medium text-warning">Rappels suspendus pour cet élève.</p>
-        : d.reminder && <p className="mt-2 text-xs text-ink-muted">Rappel prévu le {formatDateShort(d.reminder.at)} · {plural(d.reminder.pieces.length)}</p>}
-      {d.deposit && <div className="mt-2.5"><DepositLink key={d.deposit.requestId} studentId={d.studentId} deposit={d.deposit} /></div>}
     </section>
   );
 }

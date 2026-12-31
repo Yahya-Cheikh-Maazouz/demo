@@ -5,11 +5,12 @@
 // ANTS identity and the activity. A refusal is written next to what was refused.
 
 import Link from "next/link";
-import { useActionState, useId, useOptimistic, useState, type ReactNode } from "react";
+import { useActionState, useId, useOptimistic, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen, ChartNoAxesColumnIncreasing, ChevronDown, Download, Ellipsis, FileText, Flag, FolderClosed, ImageIcon, LockKeyhole, MapPin, Plus, TriangleAlert, UserRound, UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
 import { inputStyles } from "@/components/ui/field";
 import { INITIAL_CONTRACT_STATE } from "@/features/contrats/action-state";
 import { createContractAction } from "@/features/contrats/actions";
@@ -30,9 +31,9 @@ import type { DocumentStatus } from "@/lib/types";
 import { FileActions, FormerFiles } from "./file-actions";
 import { NephCell } from "./list-controls";
 import { PaperEvaluationForm } from "./paper-evaluation-form";
-import { PieceRequestPanel, RequestNotice, stamp, type AskFor, type MailSetup } from "./piece-request-panel";
+import { RequestNotice, stamp, type AskFor, type MailSetup } from "./request-parts";
 import { PIECE_PRIORITY_TONES, PIECE_STATE_TONES, type TagTone } from "./piece-tones";
-import { RequestDialog, type RequestTarget } from "./request-dialog";
+import { PieceRequestPanel, type RequestTarget } from "./request-panel";
 import type { HistoryEvent } from "./student-history";
 
 const CARD = "rounded-xl border border-line bg-surface shadow-card";
@@ -425,6 +426,39 @@ function Activity({ dossier: d, events, canCheck }: { dossier: StudentDossier; e
   );
 }
 
+/** What was really received, apart from what is expected. */
+function DepositedFiles({ dossier: d }: { dossier: StudentDossier }) {
+  const received = d.pieces.flatMap((p) => (p.file ? [{ ...p, file: p.file }] : []));
+  return (
+    <Column title="Documents déposés">
+      {received.length === 0 ? (
+        <EmptyState icon={FolderClosed} title="Aucun document déposé" description="Les pièces administratives ajoutées ou demandées seront classées dans cet espace." />
+      ) : (
+        <ul className="mt-1 divide-y divide-line">
+          {received.map(({ file, ...p }) => {
+            const state = pieceStateOf(p);
+            const href = studentFileHref(d.studentId, p.id, file.id);
+            return (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2">
+                <div className="min-w-0 flex-1 basis-64">
+                  <h3 className="text-[13px]! leading-5 font-semibold text-ink">{p.label}</h3>
+                  <p className="text-xs break-words text-ink-muted"><span className="font-medium break-all text-ink">{file.fileName}</span> · {[FILE_KIND_LABEL[file.kind], file.size > 0 && formatFileSize(file.size), `déposé le ${stamp(file.at)}`, FILE_ORIGINS[file.origin]].filter(Boolean).join(" · ")}</p>
+                </div>
+                <Tag tone={PIECE_STATE_TONES[state]} className="border-transparent!">{PIECE_STATE_LABELS[state]}</Tag>
+                <span className="flex gap-1.5">
+                  {/* A deposit of the demo data has no content to show. */}
+                  {file.size > 0 && <a href={`${href}&ouvrir=1`} target="_blank" rel="noopener" aria-label={`Ouvrir : ${p.label} (nouvel onglet)`} className={compact()}>Ouvrir</a>}
+                  <a href={href} download aria-label={`Télécharger : ${p.label}`} className={compact()}><Download className="size-3.5" aria-hidden />Télécharger</a>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Column>
+  );
+}
+
 export function DossierWorkspace({ dossier: d, name, events, mail, rights }: {
   dossier: StudentDossier;
   name: string;
@@ -433,10 +467,16 @@ export function DossierWorkspace({ dossier: d, name, events, mail, rights }: {
   mail: MailSetup | null;
   rights: Rights;
 }) {
-  // Kept once opened: closing the window loses neither the selection nor the text.
-  const [target, setTarget] = useState<RequestTarget | null>(null);
-  const usual = d.recipients.sms.problem && !d.recipients.email.problem ? "email" : "sms";
-  const ask: AskFor = (ids = d.pieces.filter(isAwaited).map((p) => p.id), channel = usual) => setTarget({ open: true, pieces: ids, channel });
+  const panel = useRef<HTMLElement>(null);
+  // Null: everything still awaited, by the usual channel.
+  const [chosen, setChosen] = useState<RequestTarget | null>(null);
+  const awaited = d.pieces.filter(isAwaited).map((p) => p.id);
+  const target: RequestTarget = chosen ?? { pieces: awaited, channel: d.recipients.sms.problem && !d.recipients.email.problem ? "email" : "sms" };
+  const ask: AskFor = (pieces = awaited) => {
+    setChosen({ ...target, pieces });
+    panel.current?.scrollIntoView();
+    panel.current?.focus({ preventScroll: true });
+  };
   const { pieces, training, money } = d.counts;
   const canClaim = rights.edit && mail !== null;
   return (
@@ -455,13 +495,13 @@ export function DossierWorkspace({ dossier: d, name, events, mail, rights }: {
             <Section title="Contrats & facturation" badge={`${money.done} / ${money.total} validé${s(money.done)}`}>{d.money.map((x) => <StepRow key={x.id} studentId={d.studentId} step={x} />)}</Section>
           </div>
           <div className="min-w-0 space-y-2.5">
-            {canClaim && <PieceRequestPanel dossier={d} onAsk={ask} className={cn(CARD, "scroll-mt-60 px-3.5 py-3")} />}
+            {canClaim && <PieceRequestPanel ref={panel} dossier={d} target={target} onTarget={setChosen} mail={mail} className={cn(CARD, "scroll-mt-60 px-3.5 py-3 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none")} />}
             <Identity dossier={d} name={name} rights={rights} />
             <Activity dossier={d} events={events} canCheck={rights.check} />
           </div>
         </div>
+        <DepositedFiles dossier={d} />
       </div>
-      {canClaim && target && <RequestDialog dossier={d} target={target} onTarget={setTarget} mail={mail} />}
     </div>
   );
 }

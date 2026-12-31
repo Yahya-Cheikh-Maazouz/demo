@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Copy, ExternalLink, Eye, Link2 } from "lucide-react";
 import { Dialog, PINNED_ACTIONS } from "@/components/ui/dialog";
 import { inputStyles } from "@/components/ui/field";
-import { stamp, useOrigin } from "@/features/eleves/piece-request-panel";
+import { stamp, useOrigin } from "@/features/eleves/request-parts";
 import { MailboxSelect, useMailbox } from "@/features/relances/mailbox-choice";
 import { copyMessage, MAILBOXES, newLinkSecret, openMailbox, openOnceSaved } from "@/features/relances/message-links";
 import { CompactButton, ErrorNote, useRun } from "@/features/relances/ui";

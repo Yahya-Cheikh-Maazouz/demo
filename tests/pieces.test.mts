@@ -191,7 +191,7 @@ test("e-mail sans liste numérotée : le tableau avant le lien, sinon avant la s
   assert.ok(withClaimLink("Il manque :\n1. Certificat\n\nMerci\n\nL’équipe", ACCOUNT_LINK).startsWith("Il manque :\n1. Certificat\n\nDéposez vos fichiers dans votre compte élève :\nhttps://ecole.fr/mes-documents\n\nMerci"));
 });
 
-test("lien : le compte de l'élève s'il reçoit seul le message, sinon le lien secret ; une adresse locale le dit", () => {
+test("lien : le compte de l'élève s'il reçoit seul le message, sinon le lien secret ; une adresse locale reste hors du message", () => {
   const secret = { secret: "s".repeat(32), until: "2027-01-28T11:00:00.000Z" };
   const to = (...roles: ReminderRecipient["role"][]): ReminderRecipient[] => roles.map((role) => ({ role, name: "Test", address: "test@exemple.fr", problem: null }));
   assert.deepEqual(claimLinkOf("https://ecole.fr", true, to("eleve"), secret), ACCOUNT_LINK);
@@ -200,7 +200,11 @@ test("lien : le compte de l'élève s'il reçoit seul le message, sinon le lien 
   assert.deepEqual(claimLinkOf("https://ecole.fr", true, to("eleve", "representant_legal"), secret), deposit);
   assert.deepEqual([dossier("u-jules").account, dossier(a).account], [true, false]);
   const { message, html } = request({ url: "http://dupont.localhost:3000/mes-documents", until: null });
-  assert.ok(message.includes("/mes-documents\n(lien de démonstration : il ne s’ouvre que sur cet ordinateur)\n") && html.includes("(lien de démonstration"));
+  assert.doesNotMatch(message + html, /https?:|localhost/);
+  assert.match(message, /À remettre à l’agence/);
+  // Same rule for a reminder of the day: the school instead of an address nobody can open.
+  const day = "Vous pouvez vous en occuper dans votre espace élève ou passer à l’auto-école.";
+  assert.equal(withClaimLink(day, { url: "http://dupont.localhost:3000/depot/abc", until: secret.until }), "Vous pouvez passer à l’auto-école.");
 });
 
 test("message : la pièce refusée est à corriger, la pièce médicale n'est pas nommée", () => {
