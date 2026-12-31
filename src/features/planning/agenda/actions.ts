@@ -24,6 +24,7 @@ import { dayKey, formatDateLong, formatTime } from "@/lib/format";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import { can } from "@/lib/permissions";
 import { STAFF_CANCEL_REASONS } from "@/lib/planning-motifs";
+import { matchesWords } from "@/lib/search";
 import type { ActionResult, DayMoment, LessonDraft, LessonType, PlanningResult, StaffCancelReason } from "@/lib/types";
 import type {
   AgendaActionState,
@@ -45,8 +46,8 @@ const NETWORK_ERROR = "Le serveur n'a pas répondu. Vérifiez votre connexion pu
 
 /** Finds the next (or most recent) appointment for the planning toolbar's student search. */
 export async function findStudentLessonAction(query: string, includeCancelled = false): Promise<{ date: string; lessonId: string } | null> {
-  const normalized = query.trim().toLocaleLowerCase("fr");
-  if (normalized.length < 2 || normalized.length > 120) return null;
+  const wanted = query.trim();
+  if (wanted.length < 2 || wanted.length > 120) return null;
 
   try {
     const nowIso = await getStaffNow();
@@ -56,7 +57,7 @@ export async function findStudentLessonAction(query: string, includeCancelled = 
       new Date(now + 62 * 24 * 60 * 60 * 1000).toISOString(),
     );
     const matches = planning.lessons
-      .filter((lesson) => (includeCancelled || lesson.status !== "annule" || lesson.noShow) && `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalized))
+      .filter((lesson) => (includeCancelled || lesson.status !== "annule" || lesson.noShow) && matchesWords(`${lesson.student.firstName} ${lesson.student.lastName}`, wanted))
       .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     if (matches.length === 0) return null;
     const next = matches.find((lesson) => Date.parse(lesson.start) >= now) ?? matches[matches.length - 1];

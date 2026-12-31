@@ -6,6 +6,7 @@ import { AccessDenied } from "@/components/gestion/access-denied";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { LoadingLabel, Skeleton } from "@/components/ui/skeleton";
 import { DOCUMENT_NUMBER_PATTERN, newQuoteHref } from "@/features/administratif/devis/meta";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
@@ -108,7 +109,7 @@ async function BackToQuote({ params, searchParams }: { params: Params; searchPar
 export default function EvaluationGridPage({ params, searchParams }: PageProps<"/gestion/evaluations/[id]/grille">) {
   return (
     <div data-evaluation-bilan className="w-full">
-      <style>{SHEET_PRINT_CSS}</style>
+      <PrintStyle css={SHEET_PRINT_CSS} />
       <Suspense>
         <BackToQuote params={params} searchParams={searchParams} />
       </Suspense>

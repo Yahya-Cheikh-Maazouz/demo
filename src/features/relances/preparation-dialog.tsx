@@ -6,13 +6,13 @@ import { ExternalLink } from "lucide-react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatDateShort, formatTime } from "@/lib/format";
-import { requestMailHtml, requestMailText } from "@/lib/request-mail";
+import { requestMailHtml } from "@/lib/request-mail";
 import type { StudentDossier } from "@/lib/student-dossier";
 import { addressesOf, type ReminderPreparation } from "@/lib/student-reminders";
 import { confirmSentAction, notSentAction, paymentReceivedAction, preparationAction, saveDraftAction, sendDirectAction } from "./actions";
 import { MailHandOver, MailPreview, PASTE_HINT, type CopyOutcome } from "./formatted-mail";
 import { MailboxSelect, useMailbox } from "./mailbox-choice";
-import { claimLinkOf, copyMessage, MAILBOXES, newDepositSecret, openMailbox, withClaimLink } from "./message-links";
+import { claimLinkOf, copyMessage, downloadPiecesList, MAILBOXES, newDepositSecret, openMailbox, withClaimLink } from "./message-links";
 import { compact, CompactButton, DialogFooter, ErrorNote, ModuleDialog, Tag, useRun } from "./ui";
 
 /** The message is open in the mail software, since now or since an earlier visit. */
@@ -95,14 +95,17 @@ function MessageEditor({ preparation: p, dossier, mailAddress, directSend, opene
   const blocked = p.problem ?? p.wait;
   const date = p.draft?.at ?? dossier?.paper.today ?? "";
   const html = dossier && requestMailHtml(body, dossier, p.pieces, date);
-  const text = dossier ? requestMailText(body, dossier, p.pieces, date) : body.trim();
+  const text = body.trim();
 
   function open() {
     // Before the new tab takes the focus.
     const copied = html !== null && copyMessage(text, html);
     const hrefOf = (to: string[]) => MAILBOXES[mailbox].href({ to, subject: subject.trim(), body: text }, mailAddress);
     run(() => openMailbox(mailbox, () => saveDraftAction(p.caseId, { subject, body, opened: true, deposit }), ({ data }) => hrefOf(data.to)), ({ data, opened: tab }) => {
-      if (html) setOutcome(!copied ? "manuel" : tab ? "ouvert" : "copie");
+      if (html) {
+        setOutcome(!copied ? "manuel" : tab ? "ouvert" : "copie");
+        downloadPiecesList(p.studentId);
+      }
       setOpened({ draftId: data.draftId, href: hrefOf(data.to) });
     });
   }
@@ -127,7 +130,7 @@ function MessageEditor({ preparation: p, dossier, mailAddress, directSend, opene
 
         {opened && html ? (
           <>
-            <MailHandOver mail={{ to: addressesOf(p.recipients), subject: subject.trim(), text, html, account: mailAddress }} outcome={outcome} onOutcome={setOutcome} />
+            <MailHandOver mail={{ studentId: p.studentId, to: addressesOf(p.recipients), subject: subject.trim(), text, html, account: mailAddress }} outcome={outcome} onOutcome={setOutcome} />
             <MailPreview html={html} live selected={outcome === "manuel"} />
           </>
         ) : opened ? (

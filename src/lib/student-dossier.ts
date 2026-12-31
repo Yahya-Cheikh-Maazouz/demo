@@ -87,11 +87,11 @@ export function claimContent(channel: ClaimChannel, pieces: ReadonlyArray<Pick<D
 export const claimLinkText = ({ url, until }: ClaimLink) =>
   `${until ? `Déposez vos fichiers ici, jusqu’au ${formatDateShort(until)} :` : "Déposez vos fichiers dans votre compte élève :"}\n${url}${isLocalHost(new URL(url).host) ? "\n(lien de démonstration : il ne s’ouvre que sur cet ordinateur)" : ""}`;
 
-/** The message proposed for a request: one document per line, shorter in an SMS. */
+/** The message proposed for a request: one document per line, shorter in an SMS. The e-mail goes with « Liste (PDF) ». */
 export function claimMessage(channel: ClaimChannel, to: { firstName: string; schoolName: string }, { count, list, deposit }: ClaimContent): string {
   return channel === "sms"
     ? `Bonjour ${to.firstName}, il manque ${count} à votre dossier de permis B :\n${list}\n${deposit}\n${to.schoolName}`
-    : `Bonjour ${to.firstName},\nPour compléter votre dossier de permis B, merci de transmettre ${count}.\n\n${list}\n\n${deposit}\nMerci,\n${to.schoolName}`;
+    : `Bonjour ${to.firstName},\n\nAfin de finaliser votre dossier de permis B, nous vous remercions de bien vouloir nous transmettre ${count} :\n\n${list}\n\nVous trouverez en pièce jointe, au format PDF, la liste complète des pièces de votre dossier et leur statut.\n\n${deposit}\n\nNous restons à votre disposition pour toute question.\n\nCordialement,\n${to.schoolName}`;
 }
 
 /** A message edited by hand keeps its wording: only the number, the list and the deposit follow the screen. */

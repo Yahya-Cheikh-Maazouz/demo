@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AccessDenied } from "@/components/gestion/access-denied";
 import { BackLink } from "@/components/ui/back-link";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { BillingDocumentSkeleton } from "@/features/administratif/devis/document-view";
 import { KIND_LABEL, legalFooter, PRINT_CSS, STATUS_META } from "@/features/administratif/devis/meta";
@@ -101,7 +102,7 @@ async function Statement({ params }: Pick<Props, "params">) {
 export default function StudentStatementPage({ params }: Props) {
   return (
     <div data-billing-page className="mx-auto w-full max-w-7xl">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <Suspense fallback={<BillingDocumentSkeleton />}><Statement params={params} /></Suspense>
     </div>
   );

@@ -26,7 +26,7 @@ export async function SettingsNav({ active }: { active: SettingsSection }) {
   const missing: Record<SettingsSection, string | null> = {
     reservations: null,
     identite: identity && !identity.complete ? "À compléter" : null,
-    messagerie: mail && !mail.directSend && !mail.mailAddress ? "Adresse à renseigner" : null,
+    messagerie: mail && !mail.mailAddress ? "Adresse à renseigner" : null,
     conformite: compliance?.missing.length ? `${compliance.missing.length} à compléter` : null,
     facturation: catalogue && !catalogue.formulas.some((formula) => formula.active) ? "Aucune formule active" : null,
     image: identity && !identity.logoUrl ? "Logo à ajouter" : null,

@@ -189,7 +189,7 @@ export function NephCell({ studentId, name, masked, canReveal }: { studentId: st
           <Icon className="size-3.5" aria-hidden />
         </button>
       )}
-      {error && <span role="alert" className="text-danger">{error}</span>}
+      {error && <span role="alert" className="whitespace-normal text-danger">{error}</span>}
     </span>
   );
 }

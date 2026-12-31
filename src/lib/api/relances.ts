@@ -5,13 +5,15 @@
 // need "impayes.voir". Reads throw on a missing right (pages check can() first); mutations return
 // { ok: false, code: "interdit" }. Every function reads the session: render callers in <Suspense>.
 //
-// Direct sending is off unless MAIL_RELAY_URL is set (see sendThroughRelay): without it the message
-// opens in the school's own mailbox and the person confirms once it is sent.
+// The server sends the e-mails once Brevo is set (src/lib/brevo.ts); until then the message opens in
+// the school's own mailbox and the person confirms once it is sent.
 
+import { canSendMail, sendMail, type OutgoingMail } from "@/lib/brevo";
 import * as relances from "@/lib/mock/relances";
 import * as store from "@/lib/mock/store";
 import { can } from "@/lib/permissions";
-import { requestMailHtml } from "@/lib/request-mail";
+import { requestMailHtml, toStudent } from "@/lib/request-mail";
+import { isLocalHost } from "@/lib/student-dossier";
 import type { ManualReminderDraft, ReminderPreparation, ReminderReply, ReminderRules, RemindersDay, ReminderSimulation, StudentFollowUp } from "@/lib/student-reminders";
 import type { ActionResult } from "@/lib/types";
 import { getStudentDossier } from "./dossier";
@@ -39,7 +41,7 @@ export async function getReminderRules(): Promise<{ rules: ReminderRules; school
     rules: structuredClone(relances.readReminderRules(store.tenantState(tenant, now))),
     schoolName: store.findTenantBySlug(tenant)?.name ?? "",
     mailAddress: relances.readMailAddress(tenant, now),
-    directSend: Boolean(process.env.MAIL_RELAY_URL),
+    directSend: canSendMail(),
     canEdit: can(user, "regles.gerer"),
   };
 }
@@ -110,43 +112,35 @@ export async function reportReminderNotSent(studentId: string, draftId: string, 
   return write("eleves.gerer", [studentId, draftId], ({ tenant, actor, now }) => relances.writeNotTransmitted(tenant, studentId, draftId, actor, error?.slice(0, 300) ?? null, now));
 }
 
-/**
- * Mail provider behind a small HTTP relay: POST { to, subject, body, html, replyTo } with
- * MAIL_RELAY_TOKEN as bearer, any 2xx meaning accepted. `body` is the plain text, `html` the same
- * message with its table when it asks for documents. Returns an error message, or null.
- */
-async function sendThroughRelay(message: { to: string[]; subject: string; body: string; html?: string; replyTo: string | null }): Promise<string | null> {
-  try {
-    const response = await fetch(process.env.MAIL_RELAY_URL!, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${process.env.MAIL_RELAY_TOKEN ?? ""}` },
-      body: JSON.stringify(message),
-      signal: AbortSignal.timeout(15_000),
-    });
-    return response.ok ? null : `La messagerie a refusé l'envoi (${response.status}).`;
-  } catch {
-    return "La messagerie n'a pas répondu.";
-  }
-}
+/** Who writes: the school, and where its students answer. */
+const senderOf = (tenant: string, now: Date) => ({ school: store.findTenantBySlug(tenant)?.name ?? "Auto-école", replyTo: relances.readMailAddress(tenant, now) });
 
-/** The e-mail with the table of the documents it asks for; undefined when it asks for none. */
-async function mailHtmlOf(studentId: string, body: string, pieces: string[], now: Date): Promise<string | undefined> {
+/** The e-mail with the table of the documents it asks for, and the list in PDF; nothing when it asks for none. */
+async function requestFilesOf(studentId: string, body: string, pieces: string[], now: Date): Promise<Pick<OutgoingMail, "html" | "attachments"> | null> {
   const dossier = pieces.length > 0 ? await getStudentDossier(studentId) : null;
-  return dossier ? requestMailHtml(body, dossier, pieces, now.toISOString()) : undefined;
+  if (!dossier) return null;
+  // Loaded here only: every staff page reads this file, none of the others needs the PDF engine.
+  const { piecesListPdf } = await import("@/features/eleves/pieces-list-pdf");
+  const link = body.match(/https?:\/\/\S+\/depot\//)?.[0];
+  const pdf = await piecesListPdf({ ...dossier, pieces: dossier.pieces.map(toStudent) }, { awaitedOnly: false, only: null, local: !link || isLocalHost(new URL(link).host) }, now);
+  return {
+    html: requestMailHtml(body, dossier, pieces, now.toISOString()),
+    attachments: [{ name: "Pieces-du-dossier-de-permis.pdf", content: Buffer.from(await pdf.arrayBuffer()).toString("base64") }],
+  };
 }
 
 /** « Envoyer », only when the direct sending is configured. A failure keeps the draft. */
 export async function sendReminder(caseId: string, input: { subject: string; body: string; deposit?: string | null }): Promise<ActionResult> {
   return write("eleves.gerer", [caseId], async ({ tenant, actor, now }): Promise<ActionResult> => {
-    if (!process.env.MAIL_RELAY_URL) return { ok: false, code: "non_connecte", error: "L'envoi direct n'est pas connecté." };
+    if (!canSendMail()) return { ok: false, code: "non_connecte", error: "L'envoi direct n'est pas connecté." };
     const studentId = caseId.split(":")[0];
     const found = relances.readPreparation(tenant, caseId, now);
-    const html = await mailHtmlOf(studentId, input.body, found.ok ? found.data.preparation.pieces : [], now);
+    const files = await requestFilesOf(studentId, input.body, found.ok ? found.data.preparation.pieces : [], now);
     const saved = relances.writeDraft(tenant, caseId, actor, { ...input, opened: true }, now);
     if (!saved.ok) return saved;
     const { draftId, to } = saved.data;
     if (!relances.claimDirectSend(tenant, draftId, now)) return { ok: false, code: "en_cours", error: "Cet envoi est déjà en cours." };
-    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.body.trim(), html, replyTo: relances.readMailAddress(tenant, now) });
+    const error = await sendMail({ to, ...senderOf(tenant, now), subject: input.subject.trim(), body: input.body.trim(), ...files });
     if (error) {
       relances.writeNotTransmitted(tenant, studentId, draftId, actor, error, new Date());
       return { ok: false, code: "echec", error };
@@ -195,8 +189,8 @@ export async function requestPieces(studentId: string, input: relances.PieceRequ
     const saved = relances.writePieceRequest(tenant, studentId, actor, input, now);
     if (!saved.ok) return saved;
     const { entryId, created, to } = saved.data;
-    if (!created || input.channel !== "email" || !process.env.MAIL_RELAY_URL) return { ok: true, data: { to } };
-    const error = await sendThroughRelay({ to, subject: input.subject.trim(), body: input.message.trim(), html: await mailHtmlOf(studentId, input.message, input.pieces, now), replyTo: relances.readMailAddress(tenant, now) });
+    if (!created || input.channel !== "email" || !canSendMail()) return { ok: true, data: { to } };
+    const error = await sendMail({ to, ...senderOf(tenant, now), subject: input.subject.trim(), body: input.message.trim(), ...(await requestFilesOf(studentId, input.message, input.pieces, now)) });
     if (error) {
       relances.writeNotTransmitted(tenant, studentId, entryId, actor, error, new Date());
       return { ok: false, code: "echec", error };

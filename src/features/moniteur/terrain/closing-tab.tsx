@@ -567,7 +567,7 @@ function ClosedPanel({
   const delta = studentOverlay?.hoursDoneDelta ?? 0;
 
   return (
-    <div className="space-y-4">
+    <div className={cn("grid gap-3", proof && "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
       <Panel>
         <p ref={headingRef} tabIndex={-1} className="flex items-center gap-2 text-lg font-extrabold tracking-[-0.02em] text-success outline-none">
           <CircleCheck className="size-6 shrink-0" aria-hidden />

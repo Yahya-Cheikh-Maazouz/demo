@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { BackLink } from "@/components/ui/back-link";
 import { buttonStyles } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BilanDocument, BilanDocumentSkeleton } from "@/features/evaluation/bilan-document";
 import { SheetTracker } from "@/features/evaluation/sheet-tracker";
@@ -57,7 +58,7 @@ async function BilanContent() {
 export default function EvaluationBilanPage() {
   return (
     <div data-evaluation-bilan className="w-full">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <BackLink href="/eleve/evaluation">Évaluation de départ</BackLink>
       <Suspense
         fallback={

@@ -4,18 +4,11 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent, type Ref } fro
 import { ChevronDown, Search } from "lucide-react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
+import { fold, searchIn } from "@/lib/search";
 import type { PlanningStudent } from "@/lib/types";
 
 /** « Jules Durand ». */
 export const studentLabel = (student: Pick<PlanningStudent, "firstName" | "lastName">) => `${student.firstName} ${student.lastName}`;
-
-/** Lower case without accents, for the search. */
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .trim();
 
 /** Students sharing a first and last name with another one: their list entry says which file it is. */
 export function homonymIds(students: PlanningStudent[]): Set<string> {
@@ -66,15 +59,8 @@ export function StudentCombobox({
 
   const selected = students.find((s) => s.id === selectedId) ?? null;
   // Opened again on a chosen student: show the whole list, not only that name.
-  const filter = selected && query === studentLabel(selected) ? "" : fold(query);
-  const matches = useMemo(() => {
-    if (!filter) return students;
-    const words = filter.split(/\s+/);
-    return students.filter((s) => {
-      const haystack = fold(`${s.firstName} ${s.lastName} ${s.fileReference}`);
-      return words.every((word) => haystack.includes(word));
-    });
-  }, [students, filter]);
+  const filter = selected && query === studentLabel(selected) ? "" : query;
+  const matches = useMemo(() => searchIn(students, filter, (s) => `${studentLabel(s)} ${s.fileReference}`), [students, filter]);
   const shown = matches.slice(0, MAX_OPTIONS);
   const optionId = (index: number) => `${listId}-option-${index}`;
 

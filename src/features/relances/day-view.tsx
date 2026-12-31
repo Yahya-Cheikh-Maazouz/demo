@@ -16,7 +16,7 @@ const NAME = "font-semibold text-ink hover:text-brand";
 const fileHref = (studentId: string, tab?: string) => `/gestion/eleves/${studentId}${tab ? `?onglet=${tab}` : ""}`;
 
 /** « Relances du jour »: what AutoZen prepared for today. Nothing leaves without a click. */
-export function DayView({ day, canManage }: { day: RemindersDay; canManage: boolean }) {
+export function DayView({ day, directSend, canManage }: { day: RemindersDay; directSend: boolean; canManage: boolean }) {
   const [preparing, setPreparing] = useState<string | null>(null);
   const [calling, setCalling] = useState<ReminderQueueItem | null>(null);
   const { pending, error, run } = useRun();
@@ -34,7 +34,7 @@ export function DayView({ day, canManage }: { day: RemindersDay; canManage: bool
           <h1 data-bar-title="" className="text-2xl leading-7 font-bold tracking-tight text-ink">Relances du jour</h1>
           <p className="mt-1 text-[13px] text-ink">
             {day.enabled
-              ? "L’application prépare le message. Vous l’envoyez depuis votre messagerie, puis vous confirmez."
+              ? directSend ? "L’application prépare le message. Il part quand vous cliquez sur « Envoyer »." : "L’application prépare le message. Vous l’envoyez depuis votre messagerie, puis vous confirmez."
               : "Les relances sont suspendues. Aucune relance n’est proposée tant que vous ne les reprenez pas."}
           </p>
         </div>

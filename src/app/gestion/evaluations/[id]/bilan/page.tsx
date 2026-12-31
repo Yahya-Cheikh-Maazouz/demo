@@ -6,6 +6,7 @@ import { AccessDenied } from "@/components/gestion/access-denied";
 import { BackLink } from "@/components/ui/back-link";
 import { buttonStyles } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BilanDocument, BilanDocumentSkeleton } from "@/features/evaluation/bilan-document";
 import { SHEET_PRINT_CSS, studentEvaluationHref } from "@/features/evaluation/staff/meta";
@@ -68,7 +69,7 @@ async function BilanContent({ params }: { params: Params }) {
 export default function StaffEvaluationBilanPage({ params }: PageProps<"/gestion/evaluations/[id]/bilan">) {
   return (
     <div data-evaluation-bilan className="w-full">
-      <style>{SHEET_PRINT_CSS}</style>
+      <PrintStyle css={SHEET_PRINT_CSS} />
       <Suspense fallback={<Skeleton className="mb-4 h-(--button-height) w-48" />}>
         <EvaluationBackLink params={params} />
       </Suspense>

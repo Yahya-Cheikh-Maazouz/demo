@@ -11,7 +11,7 @@ import { readDossier, writePieceStatus, writeSituation } from "@/lib/mock/studen
 import { readFile, writeFile } from "@/lib/mock/student-files";
 import { readStudentMessages } from "@/lib/mock/student-space";
 import { readStudentFormOptions, writeCreateStudent } from "@/lib/mock/students-admin";
-import { requestMailHtml, requestMailText } from "@/lib/request-mail";
+import { requestMailHtml } from "@/lib/request-mail";
 import { claimContent, claimMessage, isAwaited, pieceReminderOf, pieceStateOf, type ClaimChannel, type ClaimLink } from "@/lib/student-dossier";
 import type { ReminderRecipient } from "@/lib/student-reminders";
 import type { NewStudentInput } from "@/lib/types";
@@ -89,7 +89,7 @@ test("message : une pièce par ligne, numérotée, encodée une seule fois", () 
   const to = { firstName: "Alix", schoolName: "L’École & Cie" };
   const list = "1. Pièce d’identité en cours de validité\n2. Photo-signature numérique\n3. Justificatif de domicile\n4. Attestation ASSR2 ou ASR\n5. Certificat individuel JDC";
   const mail = claimMessage("email", to, claimContent("email", pieces, null, "12 rue des Lilas"));
-  assert.equal(mail, `Bonjour Alix,\nPour compléter votre dossier de permis B, merci de transmettre les cinq pièces suivantes.\n\n${list}\n\nÀ remettre à l’agence (12 rue des Lilas).\nMerci,\nL’École & Cie`);
+  assert.equal(mail, `Bonjour Alix,\n\nAfin de finaliser votre dossier de permis B, nous vous remercions de bien vouloir nous transmettre les cinq pièces suivantes :\n\n${list}\n\nVous trouverez en pièce jointe, au format PDF, la liste complète des pièces de votre dossier et leur statut.\n\nÀ remettre à l’agence (12 rue des Lilas).\n\nNous restons à votre disposition pour toute question.\n\nCordialement,\nL’École & Cie`);
   const sms = claimMessage("sms", to, claimContent("sms", pieces, { url: "https://ecole.fr/depot/abc", until: "2027-01-28T22:59:00.000Z" }, ""));
   assert.equal(sms, `Bonjour Alix, il manque cinq pièces à votre dossier de permis B :\n${list}\nDéposez vos fichiers ici, jusqu’au 28/01/2027 :\nhttps://ecole.fr/depot/abc\nL’École & Cie`);
 
@@ -130,31 +130,43 @@ test("e-mail : le tableau de la liste PDF à la place des lignes, le lien en bou
     ["3", "Justificatif de domicile · Moins de 6 mois, au 1 rue des Lilas, 75011 Paris", "Haute", "À fournir", ""],
     ["4", "ASSR2 (ou ASR) · Moins de 21 ans (1er permis)", "Haute", "À fournir", ""],
     ["5", "Certificat individuel JDC · Obligatoire de 18 à 25 ans", "Haute", "À fournir", ""],
+    ["Non requises pour ce dossier (4)"],
+    ["", "Attestation d’hébergement · Non requis · Élève majeur, non hébergé", "Conditionnelle", "Non requis", "—"],
+    ["", "Pièce d’identité du représentant légal · Non requis · Élève de 20 ans", "Conditionnelle", "Non requis", "—"],
+    ["", "Attestation de recensement · Non requis · Élève de 20 ans", "Conditionnelle", "Non requis", "—"],
+    ["", "Avis médical (Cerfa) · Non requis · Aucune situation déclarée", "Conditionnelle", "Non requis", "—"],
   ]);
-  for (const said of ["Bonjour Alix,", "Pièces obligatoires du dossier de permis", "AUTO-ÉCOLE DUPONT · Élève : Alix Aubin (20 ans, majeur) · Permis B · 29/12/2026", "À fournir uniquement", "0 / 5 pièces validées.", "Vous pouvez aussi les apporter à l’agence (12 rue des Lilas)."]) assert.ok(html.includes(said), said);
+  for (const said of ["Bonjour Alix,", "Pièces obligatoires du dossier de permis", "AUTO-ÉCOLE DUPONT · Élève : Alix Aubin (20 ans, majeur) · Permis B · 29/12/2026", "0/5 pièces validées • 4 non requises.", "Vous pouvez aussi les apporter à l’agence (12 rue des Lilas)."]) assert.ok(html.includes(said), said);
   assert.match(html, /color:#b91c1c">Critique<.*color:#b45309">Haute</);
   assert.match(html, /<a href="https:\/\/ecole\.fr\/mes-documents"[^>]*>Déposer mes documents<\/a>/);
   assert.ok(message.includes("1. Pièce d’identité") && !html.includes("1. Pièce d’identité"));
 });
 
-test("e-mail en texte, pour l'adresse qui ouvre la messagerie : le même contenu que le tableau, jamais vide", () => {
-  const { d, message } = request(ACCOUNT_LINK);
-  ok(writePieceStatus(SCHOOL, "Claire", a, "doc-assr", "en_verification", "", NOW));
-  ok(writePieceStatus(SCHOOL, "Claire", a, "doc-assr", "refuse", "Document illisible", NOW));
-  const text = requestMailText(message, dossier(a), ["doc-identite", "doc-assr"], NOW.toISOString());
-  assert.ok(text.startsWith("Bonjour Alix,\n"));
-  assert.ok(text.includes([
-    "PIÈCES OBLIGATOIRES DU DOSSIER DE PERMIS\nAUTO-ÉCOLE DUPONT · Élève : Alix Aubin (20 ans, majeur) · Permis B · 29/12/2026", "À FOURNIR UNIQUEMENT",
-    "1. Pièce d’identité de l’élève\nCNI ou passeport en cours de validité\nPriorité : Critique · Statut : À fournir",
-  ].join("\n\n")));
-  assert.match(text, /2\. ASSR2 \(ou ASR\)\n.+\nPriorité : Haute · Statut : À corriger · Reçu le 29\/12\/2026/);
-  assert.ok(text.includes("0 / 5 pièces validées.\n\nDéposez vos fichiers dans votre compte élève :\nhttps://ecole.fr/mes-documents"));
-  assert.equal(requestMailText(message.replace("JDC\n", "JDC\n6. Chèque\n"), d, FIVE, NOW.toISOString()).match(/^\d\. .+$/gm)?.at(-1), "6. Chèque");
+test("e-mail : une pièce déjà validée y reste avec sa date, une pièce décochée n'y est pas", () => {
+  ok(writePieceStatus(SCHOOL, "Claire", a, "doc-identite", "en_verification", "", NOW));
+  ok(writePieceStatus(SCHOOL, "Claire", a, "doc-identite", "valide", "", NOW));
+  const d = dossier(a);
+  const message = claimMessage("email", { firstName: "Alix", schoolName: d.schoolName }, claimContent("email", d.pieces.filter((p) => p.id === "doc-jdc"), null, ""));
+  const html = requestMailHtml(message, d, ["doc-jdc"], NOW.toISOString());
+  assert.deepEqual(cellsOf(html).slice(1, 4), [
+    ["1", "Pièce d’identité de l’élève · CNI ou passeport en cours de validité", "Critique", "Validée", "29/12/2026"],
+    ["2", "Certificat individuel JDC · Obligatoire de 18 à 25 ans", "Haute", "À fournir", ""],
+    ["Non requises pour ce dossier (4)"],
+  ]);
+  assert.match(html, /color:#15803d">Validée</);
+  assert.ok(html.includes("1/5 pièces validées • 4 non requises."));
+});
+
+test("e-mail en texte, pour l'adresse qui ouvre la messagerie : la pièce jointe y est annoncée, et Windows l'ouvre", () => {
+  const { message } = request(ACCOUNT_LINK);
+  assert.ok(message.includes("\n\nVous trouverez en pièce jointe, au format PDF, la liste complète des pièces de votre dossier et leur statut.\n\nDéposez vos fichiers dans votre compte élève :\nhttps://ecole.fr/mes-documents"));
+  // Longer, Windows would not open the mailbox.
+  assert.ok(MAILBOXES.appareil.href({ to: ["alix@example.invalid"], subject: "Pièces à fournir pour votre inscription · Auto-école Dupont", body: message }).length < 2048);
 });
 
 test("e-mail : ce qui est tapé reste du texte, ce qui est ajouté à la liste reste dans le tableau", () => {
   const { d, message } = request(ACCOUNT_LINK);
-  const typed = message.replace("Photo-signature numérique", "Photo-signature numérique, <b>en couleur</b>").replace("JDC\n", "JDC\n6. Chèque & « acompte »\n").replace("Merci,", '<script>alert("x")</script>\njavascript:alert(1)\nMerci,');
+  const typed = message.replace("Photo-signature numérique", "Photo-signature numérique, <b>en couleur</b>").replace("JDC\n", "JDC\n6. Chèque & « acompte »\n").replace("Cordialement,", '<script>alert("x")</script>\njavascript:alert(1)\nCordialement,');
   const html = requestMailHtml(typed, { ...d, profile: { ...d.profile, name: '<img src="x">' }, brand: 'red"onclick="x' }, FIVE, NOW.toISOString());
   assert.doesNotMatch(html, /<script|<img|<b>|onclick|href="javascript/);
   assert.ok(html.includes("javascript:alert(1)") && html.includes("&#60;script&#62;"));
@@ -171,7 +183,8 @@ test("e-mail sans liste numérotée : le tableau avant le lien, sinon avant la s
   assert.ok(alone[2] < 0 && alone[0] < alone[1] && alone[1] < alone[3]);
   const linked = order(withClaimLink(old, ACCOUNT_LINK));
   assert.deepEqual(linked, linked.toSorted((x, y) => x - y));
-  assert.equal(cellsOf(requestMailHtml("Bonjour", d, ["doc-domicile"], NOW.toISOString())).length, 2);
+  // Its head, the document, then the four not required under their title.
+  assert.equal(cellsOf(requestMailHtml("Bonjour", d, ["doc-domicile"], NOW.toISOString())).length, 7);
   const online = "Vous pouvez vous en occuper dans votre espace élève.\n\nL’équipe";
   assert.ok(withClaimLink(online, ACCOUNT_LINK).startsWith("Vous pouvez vous en occuper dans votre espace élève.\n\nDéposez vos fichiers dans votre compte élève :"));
   assert.ok(withClaimLink(online, { url: "https://ecole.fr/depot/abc", until: "2027-01-28T11:00:00.000Z" }).startsWith("Vous pouvez vous en occuper en ligne.\n\nDéposez vos fichiers ici, jusqu’au 28/01/2027 :"));

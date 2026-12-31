@@ -14,6 +14,7 @@ import { getStaffUser } from "@/lib/api/gestion";
 import { formatDate, formatHours, formatPercent, initials } from "@/lib/format";
 import { can } from "@/lib/permissions";
 import { GRID_DOMAINS, GRID_MAX } from "@/lib/school-grid";
+import { matchesWords } from "@/lib/search";
 import type { EvaluationStatus, EvaluationsOverviewRow } from "@/lib/types";
 import { rangeLabel } from "../meta";
 import { ACCOMPANIMENT_LABEL, evaluationGridHref, quoteHref, REGISTER_STATES, STAFF_STATUS_META, studentEvaluationHref, TEMPLATE_SHORT, type RegisterQuery } from "./meta";
@@ -58,18 +59,11 @@ const SECTIONS: Record<PendingStatus, { id: string; title: string; description: 
 const ORDER: PendingStatus[] = ["a_realiser", "terminee", "signee"];
 const LIBRARY_ID = "modeles";
 
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
 const stateOf = (row: Row): keyof typeof REGISTER_STATES => (row.paper ? "papier" : row.status !== "validee" ? row.status : row.tracking.sentAt ? "envoyee" : "a_envoyer");
 
 /** The student (first and last name in either order) or the instructor of the grid, accents ignored. */
 function matches(row: Row, query: RegisterQuery): boolean {
-  const text = normalize(`${row.firstName} ${row.lastName} ${row.firstName} ${row.saved?.instructor ?? ""}`);
-  return text.includes(normalize(query.q)) && (!query.etat || stateOf(row) === query.etat) && (!query.permis || row.templateId === query.permis);
+  return matchesWords(`${row.firstName} ${row.lastName} ${row.saved?.instructor ?? ""}`, query.q) && (!query.etat || stateOf(row) === query.etat) && (!query.permis || row.templateId === query.permis);
 }
 
 /** Repeated or unknown values are ignored. */

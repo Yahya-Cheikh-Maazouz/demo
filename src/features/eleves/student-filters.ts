@@ -1,3 +1,4 @@
+import { matchesWords } from "@/lib/search";
 import type { StudentDirectoryRow, TrainingProfile } from "@/lib/types";
 
 export const STUDENT_FILTERS = [
@@ -68,19 +69,10 @@ export function studentsHref(query: StudentQuery, path = "/gestion/eleves"): str
   return search ? `${path}?${search}` : path;
 }
 
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-
 /** Name (either order), e-mail, or at least 3 digits of the phone or, with the right to read it, of the NEPH. */
 export function matchesSearch(row: Pick<StudentDirectoryRow, "firstName" | "lastName" | "email" | "phone" | "neph">, q: string, withNeph: boolean): boolean {
-  const needle = normalize(q.trim());
-  if (!needle) return true;
-  const text = normalize(`${row.firstName} ${row.lastName} ${row.lastName} ${row.firstName} ${row.email}`);
-  if (text.includes(needle)) return true;
-  const digits = needle.replace(/\D/g, "");
+  if (matchesWords(`${row.firstName} ${row.lastName} ${row.email}`, q)) return true;
+  const digits = q.replace(/\D/g, "");
   return digits.length >= 3 && ((withNeph && row.neph?.includes(digits)) || row.phone.replace(/\D/g, "").includes(digits));
 }
 

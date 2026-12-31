@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import { Suspense } from "react";
 import { TenantTheme } from "@/components/tenant-theme";
+import { SearchableSelects } from "@/components/ui/searchable-selects";
 import "./globals.css";
 
 // Variable font (weights 200–800). The optical size axis gives large titles their display cut.
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <TenantTheme />
         </Suspense>
         {children}
+        <SearchableSelects />
       </body>
     </html>
   );

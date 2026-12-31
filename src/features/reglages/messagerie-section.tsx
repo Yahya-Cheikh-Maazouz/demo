@@ -12,7 +12,7 @@ export async function MailboxSection() {
       <Card>
         <CardHeader
           title={<span id="messagerie-titre">Messagerie</span>}
-          description="AutoZen ouvre chaque relance dans votre messagerie. Vous l’envoyez, puis vous le confirmez."
+          description={directSend ? "AutoZen envoie chaque relance au nom de l’école. Les réponses arrivent à l’adresse ci-dessous." : "AutoZen ouvre chaque relance dans votre messagerie. Vous l’envoyez, puis vous le confirmez."}
           icon={<Mail className="size-5" aria-hidden />}
         />
         <CardBody>

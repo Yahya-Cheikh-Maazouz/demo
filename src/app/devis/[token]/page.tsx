@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { BillingDocumentSkeleton, BillingDocumentView } from "@/features/administratif/devis/document-view";
 import { LinkSignature, NoteOpened } from "@/features/administratif/devis/link-signature";
 import { PRINT_CSS, staffDocumentHref } from "@/features/administratif/devis/meta";
@@ -86,7 +87,7 @@ async function Quote({ params }: Pick<PageProps<"/devis/[token]">, "params">) {
 export default function QuoteLinkPage({ params }: PageProps<"/devis/[token]">) {
   return (
     <div data-billing-page className="mx-auto w-full max-w-5xl px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+2rem)] print:p-0">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <div className="mb-6 flex min-h-14 items-center print:hidden">
         <Suspense fallback={<TenantBrandSkeleton size="lg" />}><TenantBrand size="lg" subtitle="Devis à signer" /></Suspense>
       </div>

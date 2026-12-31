@@ -21,6 +21,7 @@ import { CASH_LIMIT, CASH_LIMIT_ERROR, computeLines, computeTotals, QUOTE_LICENC
 import { canonicalJson, REMOTE_SIGNATURE_DAYS } from "@/lib/contract-rules";
 import { dayKey, formatCurrency, maskPhone } from "@/lib/format";
 import { draftLineOf, NO_COMPANY, parseQuoteDraft, quoteDetailsOf, quoteSignersOf, readQuoteDraft, withFileEvaluation } from "@/lib/quote-rules";
+import { matchesWords } from "@/lib/search";
 import { PAPER_EVALUATION_KEY } from "@/lib/student-dossier";
 import { addressLines } from "@/lib/student-contact";
 import { addDays, parisDateTime } from "@/lib/paris-time";
@@ -592,12 +593,6 @@ function findClient(t: TenantState, kind: BillingClient["kind"], refId: string |
 // ---------------------------------------------------------------------------
 // Reads
 
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-
 /** [from, to) of the period containing `date` (Paris calendar). */
 export function periodBounds(unit: BillingListQuery["unit"], date: string): { from: string; to: string } {
   const [year, month] = date.split("-");
@@ -646,7 +641,6 @@ function normalizeQuery(query: BillingListQuery, now: Date): BillingListQuery {
 export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, now: Date): BillingList {
   const query = normalizeQuery(rawQuery, now);
   const { from, to } = periodBounds(query.unit, query.date);
-  const needle = normalize(query.q.trim());
   const all = allDocuments(tenantSlug, now);
   const matches = all.filter((d) => {
     // A counter counts every period: so does the list it opens.
@@ -654,8 +648,7 @@ export function readBillingList(tenantSlug: string, rawQuery: BillingListQuery, 
     if (query.type === "devis" && d.kind !== "devis") return false;
     if (query.type === "factures" && d.kind === "devis") return false;
     if (!query.showCancelled && (d.status === "annulee" || d.kind === "avoir")) return false;
-    if (!needle) return true;
-    return normalize(`${d.client.name} ${d.number} ${d.title} ${d.quote?.formula?.name ?? ""}`).includes(needle);
+    return matchesWords(`${d.client.name} ${d.number} ${d.title} ${d.quote?.formula?.name ?? ""}`, query.q);
   });
   const monthCounts = query.unit === "annee" ? Array.from({ length: 12 }, (_, index) => matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === index + 1).length) : undefined;
   const filtered = query.month ? matches.filter((doc) => Number(doc.issuedAt.slice(5, 7)) === query.month) : matches;

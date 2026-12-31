@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { BackLink } from "@/components/ui/back-link";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
+import { PrintStyle } from "@/components/ui/print-style";
 import { ReadOnlyNotice } from "@/features/abonnement/read-only-notice";
 import { BillingDocumentSkeleton, BillingDocumentView } from "@/features/administratif/devis/document-view";
 import { DOCUMENT_NUMBER_PATTERN, PRINT_CSS, STATUS_META, staffDocumentHref } from "@/features/administratif/devis/meta";
@@ -54,7 +55,7 @@ async function Content({ params }: { params: Props["params"] }) {
 export default function SignQuotePage({ params }: Props) {
   return (
     <div data-billing-page className="az-acte">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <Suspense>
         <Back params={params} />
       </Suspense>

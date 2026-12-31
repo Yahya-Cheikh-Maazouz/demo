@@ -67,13 +67,13 @@ export function SheetTabs<T extends string>({
             onClick={() => onSelect(item.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              "flex min-h-16 items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+              "flex min-h-16 items-center gap-3 rounded-2xl border p-3 text-left pc:py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
               selected ? "border-brand bg-brand text-on-brand shadow-sm" : "border-line bg-surface text-ink hover:bg-subtle",
             )}
           >
             <span
               aria-hidden
-              className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", selected ? "bg-on-brand/15" : "bg-subtle text-ink-muted")}
+              className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl pc:size-8", selected ? "bg-on-brand/15" : "bg-subtle text-ink-muted")}
             >
               <Icon className="size-5" />
             </span>

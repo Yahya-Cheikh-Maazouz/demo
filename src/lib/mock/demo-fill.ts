@@ -7,11 +7,11 @@
 // app, so balances, invoices, journals and signatures stay consistent. Fictional people and texts.
 
 import { dayKey } from "@/lib/format";
-import { addDays, parisTime, weekdayOf } from "@/lib/paris-time";
+import { addDays, parisDateTime, parisTime, weekdayOf } from "@/lib/paris-time";
 import { isDriving } from "@/lib/planning-motifs";
 import { REMC_COMPETENCES } from "@/lib/pedagogy";
 import type { MockExamCriterionId, RemcCode, SchemaTemplateId, SchoolStatusAction, User } from "@/lib/types";
-import { readBillingFormOptions, readStudentQuotes, writeBillingOperation, writeCreateBillingDocument } from "./administratif";
+import { readAllBillingDocuments, readBillingFormOptions, readStudentQuotes, writeBillingOperation, writeCreateBillingDocument } from "./administratif";
 import { readStudentCodeSessions, writeRegisterCodeSession } from "./code-sessions";
 import {
   readContractDetail,
@@ -21,6 +21,7 @@ import {
   writeCreateContract,
   writeCreateContractAmendment,
   writeResolveContractHoursGap,
+  writeRevertContract,
   writeSaveContractControl,
   writeSaveContractEvaluation,
   writeSaveContractPayment,
@@ -46,6 +47,7 @@ import {
 } from "./instructor-office";
 import { writeLessonReport, writeRequestSignature, writeSignLesson } from "./lesson-file";
 import { pushGuardianMessage, writeChildMessage } from "./parent-space";
+import { writeDeclarePresence } from "./planning-staff";
 import { writeCreateSchool, writeSchoolStatus } from "./platform";
 import {
   computeBalance,
@@ -56,10 +58,12 @@ import {
   settleInstallment,
   tenantState,
   writeLessonStatus,
+  writeReviewLessonRequest,
   type StudentRecord,
   type TenantState,
 } from "./store";
 import { readStudentDirectory } from "./student-directory";
+import { writePaperEvaluation } from "./student-dossier";
 import { writeCreateStudent } from "./students-admin";
 import { livretRecordOf, writeInternalStudentNote, writeSendMessage, writeStaffMessageToStudent } from "./student-space";
 
@@ -190,6 +194,17 @@ const EXAMS: Record<string, Array<{ id: string; days: number; scores: Record<Moc
     { id: "s-yanis", days: 7, scores: { vehicule: 2, route: 5, partage: 5, autonomie: 2.5, courtoisie: 3 }, report: "Contrôles oubliés avant deux changements de voie. À reprendre avant la date d'examen." },
   ],
 };
+
+/** A demo left alone for days: the lessons nobody closed. Today's stay to close, and Léa's, whose closing shows the AFFI. */
+function closings({ slug, now, t, gerant }: School): void {
+  const today = dayKey(now.toISOString());
+  for (const l of t.lessons.filter((l) => dayKey(l.start) < today && l.id !== "s-lea-j0")) {
+    if (l.status === "confirme") writeDeclarePresence(slug, gerant, l.id, "signee", minutes(new Date(l.end), 15, now));
+    // Never confirmed, or never paid: it did not take place, nothing is charged.
+    else if (l.status === "a_confirmer") writeReviewLessonRequest(slug, l.id, "refuse", now);
+    else if (l.status === "attente_paiement") writeLessonStatus(slug, l.id, "annule", new Date(Date.parse(l.start) - 72 * HOUR_MS));
+  }
+}
 
 function records({ slug, now, t }: School): void {
   const { state } = officeContext(slug, now);
@@ -419,7 +434,7 @@ function contract({ slug, now, gerant }: School, s: StudentRecord, plan: Contrac
   if (!formula || !writeChooseContractFormula(slug, gerant, id, formula.id, step(4)).ok) return null;
   if (plan.goal === "brouillon") return id;
   const evaluation = read().evaluationManualAllowed
-    ? { mode: "bureau" as const, date: dayKey(start.toISOString()), hours: formula.drivingHours, practicalPoints: null }
+    ? { mode: "bureau" as const, date: s.paperEvaluation?.date ?? dayKey(start.toISOString()), hours: formula.drivingHours, practicalPoints: null }
     : { mode: "auto" as const };
   if (!writeSaveContractEvaluation(slug, gerant, id, { evaluation, startDate: dayKey(now.toISOString()), durationMonths: 12 }, step(8)).ok) return null;
   if (read().contract.hoursGap) writeResolveContractHoursGap(slug, gerant, id, "garder", step(10));
@@ -470,6 +485,47 @@ function contracts(school: School): void {
 
 // ---------------------------------------------------------------------------
 // Quote, evaluations, exam results
+
+/** Quotes seeded before a quote needed an evaluation: the paper report goes to the file, dated before the first one. */
+function paperEvaluations({ slug, now, t, office }: School): void {
+  const evaluated = new Set(readBillingFormOptions(slug, now).clients.filter((c) => c.file?.evaluation).map((c) => c.id));
+  const quotes = readAllBillingDocuments(slug, now).filter((d) => d.kind === "devis").sort((a, b) => a.issuedAt.localeCompare(b.issuedAt));
+  for (const [id, s] of t.students) {
+    const first = quotes.find((q) => q.client.kind === "eleve" && q.client.refId === id);
+    if (!first || s.profile.archived || evaluated.has(id)) continue;
+    const before = addDays(dayKey(first.issuedAt), -1);
+    // The date and hours the contract already names, unless the quote came before.
+    const { contractId } = readStudentContractSummary(t, id, now);
+    const named = contractId ? readContractDetail(slug, [], false, contractId, now)?.contract.evaluation : null;
+    const enrolled = dayKey(s.profile.enrolledAt);
+    const day = enrolled < before ? enrolled : before;
+    const date = named && named.date <= before ? named.date : weekdayOf(day) === 0 ? addDays(day, -1) : day;
+    const hours = named?.hours ?? s.package?.hours ?? 20;
+    const saved = writePaperEvaluation(slug, office, id, { date, hours: String(hours), evaluator: fullName(s.profile.referentInstructor), role: "moniteur", support: "voiture", confirmed: true }, parisDateTime(date, 18));
+    if (!saved.ok) throw new Error(`${id} : ${saved.error}`);
+  }
+}
+
+/** Contracts of the demo made before those reports: same date as the file, then signed again as they were. */
+function contractDates({ slug, now, t, gerant }: School): void {
+  for (const { id: studentId } of CONTRACTS[slug] ?? []) {
+    const paper = t.students.get(studentId)?.paperEvaluation;
+    const { contractId: id } = readStudentContractSummary(t, studentId, now);
+    if (!paper || !id) continue;
+    const read = () => readContractDetail(slug, ["contrats.gerer", "contrats.signer"], false, id, now)!;
+    const { status, evaluation, training: { startDate, durationMonths }, payment: { split, method, followUp, customDates }, signers } = read().contract;
+    if (evaluation?.source !== "bureau" || evaluation.date === paper.date || !startDate || (status !== "brouillon" && status !== "a_signer")) continue;
+    if (status === "a_signer") writeRevertContract(slug, gerant, id, now);
+    const steps = [writeSaveContractEvaluation(slug, gerant, id, { evaluation: { mode: "bureau", date: paper.date, hours: evaluation.hours, practicalPoints: evaluation.practicalScore?.points ?? null }, startDate, durationMonths }, now)];
+    if (status === "a_signer") {
+      // The first instalment falls on the day of the signature.
+      if (split && method && followUp && !customDates) steps.push(writeSaveContractPayment(slug, gerant, id, { split, method, followUp }, now));
+      steps.push(writeSubmitContract(slug, gerant, id, { reread: true, version: read().version, channel: signers.some((x) => x.remoteRequest) ? "distance" : "face_a_face" }, now));
+      for (const { role, signature } of signers) if (signature) steps.push(writeSignContractInPerson(slug, gerant, true, id, null, { role, signature: signature.drawing, acknowledged: true }, now));
+    }
+    for (const step of steps) if (!step.ok) throw new Error(`${studentId} : ${step.error}`);
+  }
+}
 
 /** A quote sent to Nina's space, waiting for her signature. */
 function quote({ slug, now, gerant }: School): void {
@@ -553,10 +609,13 @@ function platform(now: Date): void {
 
 /** The order matters: Théa's lessons come with her contract, the schemas before the signatures that freeze them. */
 const STEPS: Array<{ since: number; step: (school: School) => void }> = [
+  { since: 4, step: paperEvaluations },
   { since: 1, step: contracts },
+  { since: 4, step: contractDates },
   { since: 1, step: lessons },
   { since: 1, step: records },
-  { since: 2, step: reports },
+  { since: 4, step: closings },
+  { since: 4, step: reports },
   { since: 1, step: office },
   { since: 1, step: notes },
   { since: 1, step: messages },
@@ -565,7 +624,7 @@ const STEPS: Array<{ since: number; step: (school: School) => void }> = [
   { since: 2, step: newcomer },
 ];
 /** `since`: a state already filled only plays the steps added after it. Raise it with a new step. */
-const VERSION = 2;
+const VERSION = 4;
 
 export function fillDemo(now: Date): void {
   const fill = (g.__aeDemoFill ??= { version: 0 });

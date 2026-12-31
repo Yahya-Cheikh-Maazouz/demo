@@ -24,7 +24,8 @@ export function studentIssues(row: StudentDirectoryRow): RowBadge[] {
   }
   const { motives } = row.followUp;
   const issues: RowBadge[] = motives.map((m) => ({
-    label: m.label.replace(/^Impayé/, "Paiement en retard"), tone: reminderTones[m.reason] === "danger" ? "danger" : "warning",
+    // The amount first: at the end, a narrow column would cut it into another one.
+    label: m.label.replace(/^Impayé · (.+)$/, "$1 en retard").replace(/^Échéance à venir · (.+)$/, "$1 à venir"), tone: reminderTones[m.reason] === "danger" ? "danger" : "warning",
   }));
   // Below the reminder threshold, a late payment is still a late payment.
   if (row.overdue && !motives.some((m) => m.reason === "impaye")) issues.unshift({ label: "Paiement en retard", tone: "danger" });

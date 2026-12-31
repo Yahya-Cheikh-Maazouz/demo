@@ -30,7 +30,7 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
         </Link>
         <Link href="/gestion/automatisations?vue=reglages" aria-current={onSettings ? "page" : undefined} className={tab(onSettings)}>Réglages</Link>
       </nav>
-      {onSettings ? <ReminderRulesForm {...rest} saved={rules} mailboxOpen={vue === "messagerie"} /> : <DayView day={day} canManage={settings.canEdit} />}
+      {onSettings ? <ReminderRulesForm {...rest} saved={rules} mailboxOpen={vue === "messagerie"} /> : <DayView day={day} directSend={settings.directSend} canManage={settings.canEdit} />}
     </>
   );
 }

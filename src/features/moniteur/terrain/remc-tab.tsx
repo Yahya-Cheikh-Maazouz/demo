@@ -165,7 +165,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
   }
 
   const chip =
-    "inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand";
+    "inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-full border px-4 text-sm font-semibold pc:px-2.5 pc:text-[13px] transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand";
 
   return (
     <div className="grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_19rem] @3xl:items-start @5xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -225,7 +225,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
                   const changed = value !== levelOf.get(skill.id);
                   const labelId = `${uid}-${skill.id}`;
                   return (
-                    <li key={skill.id} className="flex flex-col gap-2 py-3 @lg:flex-row @lg:items-center @lg:gap-4">
+                    <li key={skill.id} className="flex flex-col gap-2 py-3 pc:py-1.5 @lg:flex-row @lg:items-center @lg:gap-4">
                       <p id={labelId} className="min-w-0 flex-1 text-sm font-medium text-ink">
                         {skill.label}
                         {changed && (
@@ -288,7 +288,7 @@ export function RemcTab({ lessonId, studentId, firstName, grid, observations, lo
             <div className="mt-3 space-y-4">
               <fieldset>
                 <legend className="text-sm text-ink-muted">Touchez les mots-clés travaillés pendant la leçon :</legend>
-                <ul className="mt-2 flex flex-wrap gap-2">
+                <ul className="mt-2 flex flex-wrap gap-2 pc:gap-1.5">
                   {OBSERVATION_TAGS.map((tag) => {
                     const checked = draft.tags.includes(tag);
                     return (

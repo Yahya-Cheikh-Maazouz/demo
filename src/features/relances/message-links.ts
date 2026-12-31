@@ -70,6 +70,11 @@ export async function openOnceSaved<R extends { ok: boolean }>(save: () => Promi
 export const openMailbox = <R extends { ok: boolean }>(mailbox: Mailbox, save: () => Promise<R>, hrefOf: (saved: Extract<R, { ok: true }>) => string) =>
   mailbox === "appareil" ? openOnceSaved(save, hrefOf, window) : openOnceSaved(save, hrefOf);
 
+/** « Liste (PDF) », worded for the student. */
+export const piecesListHref = (studentId: string) => `/gestion/eleves/${encodeURIComponent(studentId)}/liste-pieces?pour=eleve`;
+/** No address can carry a file: the list is downloaded, to be dropped into the e-mail. */
+export const downloadPiecesList = (studentId: string) => Object.assign(document.createElement("a"), { href: piecesListHref(studentId), download: "" }).click();
+
 /** 24 random bytes in the 32 characters of an address. */
 export const newLinkSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, "-").replace(/\//g, "_");
 

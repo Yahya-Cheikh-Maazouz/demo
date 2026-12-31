@@ -4,6 +4,7 @@
 // Identité of the school; the result columns stay blank (filled in by the examiner). Server-safe.
 
 import type { ReactNode } from "react";
+import { PrintStyle } from "@/components/ui/print-style";
 import { cn } from "@/lib/cn";
 import { formatDate, formatDateShort, formatTime } from "@/lib/format";
 import type { RdvPermisSlip, RdvPermisSlipCandidate } from "@/lib/rdvpermis-types";
@@ -35,7 +36,7 @@ body:has([data-bordereau-page]) nextjs-portal{display:none!important}
 export function BordereauPage({ children }: { children: ReactNode }) {
   return (
     <div data-bordereau-page className="w-full print:mx-auto print:max-w-[210mm]">
-      <style>{BORDEREAU_PRINT_CSS}</style>
+      <PrintStyle css={BORDEREAU_PRINT_CSS} />
       {children}
     </div>
   );

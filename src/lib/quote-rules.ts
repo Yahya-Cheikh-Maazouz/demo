@@ -415,6 +415,9 @@ const fundingOf = (financer: string): Pick<QuoteDraft, "funding" | "funder" | "c
   return { funding, funder: funding === "autre" ? financer : "", company: NO_COMPANY };
 };
 
+/** Who a new quote is proposed for: the students whose starting evaluation is recorded. */
+export const evaluatedClients = (clients: BillingClientChoice[]) => clients.filter((c) => c.file?.evaluation);
+
 /** A new quote for this person: their file, then the formula their evaluation leads to. Nothing of another person nor quote is left. `wanted`: the formula of a shortcut, taken only among the ones that suit. */
 export function quoteFor(choice: BillingClientChoice, options: Pick<BillingFormOptions, "today" | "defaultQuoteValidityDays" | "formulas">, wanted?: string): QuoteDraft {
   return withMatch(withClient(emptyQuoteDraft(options.today, options.defaultQuoteValidityDays), choice), options.formulas, wanted);

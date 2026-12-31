@@ -54,7 +54,7 @@ export function TrainingReviewForm({ lessonId }: { lessonId: string }) {
             <label
               key={option.value}
               className={cn(
-                "flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-2.5 font-semibold text-ink transition-colors",
+                "flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border px-4 py-2.5 font-semibold text-ink transition-colors pc:text-sm",
                 choice === option.value ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle",
                 "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
               )}

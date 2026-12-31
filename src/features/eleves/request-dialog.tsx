@@ -6,7 +6,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { Copy, Download, ExternalLink, Mail, MessageSquare } from "lucide-react";
+import { Copy, Download, ExternalLink, Mail, MessageSquare, Paperclip } from "lucide-react";
 import { Dialog, PINNED_ACTIONS } from "@/components/ui/dialog";
 import { inputStyles } from "@/components/ui/field";
 import { smsHref } from "@/features/moniteur/terrain/model";
@@ -14,11 +14,11 @@ import { requestPiecesAction } from "@/features/relances/actions";
 import { compact } from "@/features/relances/compact";
 import { MailHandOver, MailPreview, PASTE_HINT, type CopyOutcome } from "@/features/relances/formatted-mail";
 import { MailboxSelect, useMailbox } from "@/features/relances/mailbox-choice";
-import { claimLinkOf, copyMessage, MAILBOXES, newDepositSecret, openMailbox } from "@/features/relances/message-links";
+import { claimLinkOf, copyMessage, downloadPiecesList, MAILBOXES, newDepositSecret, openMailbox } from "@/features/relances/message-links";
 import { CompactButton, ErrorNote, Tag, useRun } from "@/features/relances/ui";
 import { cn } from "@/lib/cn";
 import { formatDateShort } from "@/lib/format";
-import { requestMailHtml, requestMailText } from "@/lib/request-mail";
+import { requestMailHtml } from "@/lib/request-mail";
 import {
   adaptClaimMessage, ageLabel, CLAIM_CHANNEL_LABELS, claimContent, claimMessage, isAwaited, isLocalHost, PIECE_STATE_LABELS, pieceStateOf, PRIORITY_LABELS,
   type ClaimChannel, type ClaimContent, type PendingClaim, type StudentDossier,
@@ -70,7 +70,7 @@ function PendingRequest({ dossier: d, request: r, mail, outcome, onOutcome, onCl
           <p className="rounded-lg bg-warning-soft px-3 py-2 text-ink"><strong className="font-bold">{r.label}</strong> · {r.channel} · {stamp(r.at)}, par {r.by}. Envoi à confirmer : rien n’est compté tant que vous n’avez pas répondu.</p>
           <Recipients list={r.recipients} problem={null} />
           {email
-            ? <MailHandOver mail={{ to: addressesOf(r.recipients), subject: r.subject, text: requestMailText(r.message, d, r.pieces, r.at), html, account: mail.address }} outcome={outcome} onOutcome={onOutcome} />
+            ? <MailHandOver mail={{ studentId: d.studentId, to: addressesOf(r.recipients), subject: r.subject, text: r.message, html, account: mail.address }} outcome={outcome} onOutcome={onOutcome} />
             : (
               <>
                 {outcome && <p role="status" className={cn("rounded-lg px-3 py-2", outcome === "copie" ? "bg-success-soft text-brand" : "bg-danger-soft text-danger")}>{outcome === "copie" ? "Texte copié : collez-le dans votre message." : "Votre navigateur refuse la copie : le texte est sélectionné, copiez-le avec Ctrl + C ou par un appui long."}</p>}
@@ -80,10 +80,10 @@ function PendingRequest({ dossier: d, request: r, mail, outcome, onOutcome, onCl
                 </div>
               </>
             )}
-          <p className="text-xs text-ink-muted">
+          {!email && <p className="text-xs text-ink-muted">
             <a href={`/gestion/eleves/${encodeURIComponent(d.studentId)}/liste-pieces?pieces=${r.pieces.join(",")}`} download className="font-semibold text-brand underline underline-offset-2"><Download className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />Télécharger la liste (PDF)</a>
-            {email ? " : à ajouter vous-même au message, aucun fichier n’y est joint." : " : à imprimer ou à remettre à l’agence."}
-          </p>
+            {" : à imprimer ou à remettre à l’agence."}
+          </p>}
           {deposit && <DepositLink studentId={d.studentId} deposit={deposit} />}
           {!/https?:\/\//.test(r.message) && <p className="rounded-lg bg-subtle px-3 py-2 text-ink-muted">Ce message n’a pas de lien pour déposer les pièces. Pour en avoir un, répondez « Non envoyé », puis refaites la demande.</p>}
           {!deposit && r.message.includes("/depot/") && <p className="rounded-lg bg-danger-soft px-3 py-2 text-danger">Le lien écrit dans ce message est désactivé. Répondez « Non envoyé », puis refaites la demande.</p>}
@@ -145,7 +145,7 @@ function RequestForm({ dossier: d, target, onTarget, mail, onOutcome, onClose }:
   function prepare(how: "ouvrir" | "copier") {
     if (blocked) return;
     onOutcome(null);
-    const plain = channel === "email" ? requestMailText(text, d, asked, d.paper.today) : text.trim();
+    const plain = text.trim();
     // During the click, or the browser refuses.
     const copied = (how === "copier" || !direct) && copyMessage(plain, channel === "email" ? html : undefined);
     const save = async () => {
@@ -163,6 +163,7 @@ function RequestForm({ dossier: d, target, onTarget, mail, onOutcome, onClose }:
       setAttempt(newAttempt());
       setDrafts({});
       setEditing(false);
+      if (channel === "email" && !direct) downloadPiecesList(d.studentId);
       if (how === "copier" || opensMail) onOutcome(!copied ? "manuel" : opened ? "ouvert" : "copie");
       else if (direct) onClose();
       else if (channel === "sms" && to.length === 1) window.location.href = smsHref(to[0], text.trim());
@@ -242,6 +243,7 @@ function RequestForm({ dossier: d, target, onTarget, mail, onOutcome, onClose }:
           {shown
             ? <MailPreview html={html} />
             : <textarea id={`${id}-message`} maxLength={2000} value={text} rows={rowsOf(text)} aria-describedby={`${id}-a`} onChange={(e) => setDrafts({ ...drafts, [channel]: { text: e.target.value, about } })} className={MESSAGE} />}
+          {direct && <p className="mt-1.5 text-xs text-ink-muted"><Paperclip className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />Pièce jointe : liste des pièces (PDF)</p>}
           {outdated && <p role="status" className="mt-1.5 rounded-md bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger">Votre texte ne reprend pas la liste des pièces cochées : vérifiez-le. <button type="button" className="font-semibold underline underline-offset-2" onClick={() => setDrafts({ ...drafts, [channel]: undefined })}>Revenir au texte proposé</button></p>}
         </div>
       </div>

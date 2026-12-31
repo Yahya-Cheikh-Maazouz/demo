@@ -67,6 +67,7 @@ import { dayKey, formatCurrency, formatDateShort, formatHours, maskPhone } from 
 import { addDays, parisDateTime, parisTime } from "@/lib/paris-time";
 import { categoryOf, DRIVING_CATEGORIES, fundingNames } from "@/lib/quote-rules";
 import { GRID_MAX } from "@/lib/school-grid";
+import { matchesWords } from "@/lib/search";
 import type {
   ActionResult,
   BillingDocument,
@@ -1042,12 +1043,11 @@ export function readContractList(tenantSlug: string, rawQuery: Partial<ContractL
   };
   const all = stateOf(t).contracts;
   const counts = Object.fromEntries(STATUSES.map((st) => [st, all.filter((c) => c.status === st).length])) as Record<ContractStatus, number>;
-  const q = normalize(query.q);
   const filteredRows = all
     .filter((c) => query.status === "tous" || c.status === query.status)
     .filter((c) => inPeriod(c.seal?.sealedAt ?? c.createdAt, query.period, query.date))
     .map((c) => rowOf(t, c, now))
-    .filter((r) => !q || normalize(`${r.studentName} ${r.reference}`).includes(q) || normalize(r.studentName.split(" ").reverse().join(" ")).includes(q))
+    .filter((r) => matchesWords(`${r.studentName} ${r.reference}`, query.q))
     .sort((a, b) => b.reference.localeCompare(a.reference));
   const pageSize = 20;
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));

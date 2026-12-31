@@ -32,6 +32,7 @@ import {
   mockExamFavorable,
   mockExamTotal,
 } from "@/lib/pedagogy";
+import { matchesWords } from "@/lib/search";
 import type {
   ActionResult,
   FieldCancellationNotice,
@@ -856,20 +857,12 @@ export function readLessonPreparation(tenantSlug: string, instructorId: string, 
   };
 }
 
-const normalizeSearch = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .trim();
-
 /** « Mes élèves affectés »: active students, filtered by name or filière (`query`, case and accents ignored). */
 export function readAssignedStudents(tenantSlug: string, instructorId: string, query: string, now: Date): AssignedStudent[] {
   const { t, state } = officeContext(tenantSlug, now);
-  const q = normalizeSearch(query.slice(0, 80));
   return activeStudentsOf(t, instructorId, now)
     .map((s) => assignedStudentView(t, state, instructorId, s, now))
-    .filter((s) => !q || normalizeSearch(`${s.firstName} ${s.lastName} ${s.lastName} ${s.firstName} ${s.filiere} ${s.licence}`).includes(q));
+    .filter((s) => matchesWords(`${s.firstName} ${s.lastName} ${s.filiere} ${s.licence}`, query.slice(0, 80)));
 }
 
 /** One active student with the whole pedagogical record; null when not an active student of the instructor. */

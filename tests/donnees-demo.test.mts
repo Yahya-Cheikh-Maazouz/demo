@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dayKey } from "@/lib/format";
+import { addDays } from "@/lib/paris-time";
 import { SCHEMA_TEMPLATES } from "@/lib/pedagogy";
 import { readStudentBillingDocuments } from "@/lib/mock/administratif";
-import { readContractList, readStudentContractSummary } from "@/lib/mock/contracts";
+import { readContractDetail, readContractList, readStudentContractSummary } from "@/lib/mock/contracts";
 import { pipelineStatusOf } from "@/lib/mock/dashboard";
 import { fillDemo } from "@/lib/mock/demo-fill";
 import { officeContext } from "@/lib/mock/instructor-office";
@@ -87,4 +89,34 @@ test("chaque espace a de quoi être montré", () => {
   const { counts } = readContractList("dupont", {}, NOW);
   for (const status of ["brouillon", "a_signer", "signe_verrouille", "annule"] as const) assert.ok(counts[status] > 0, `contrat ${status}`);
   assert.ok(readContractList("conduite-plus", {}, NOW).counts.brouillon >= 3);
+});
+
+test("une démo laissée plusieurs jours : séances closes, dates du contrat et du dossier accordées", () => {
+  const { __aeDemoFill: fill } = globalThis as unknown as { __aeDemoFill: { version: number } };
+  const { t } = officeContext("dupont", NOW);
+  const evaluationOf = (id: string) => readContractDetail("dupont", [], false, readStudentContractSummary(t, id, NOW).contractId!, NOW)!.contract;
+  const lea = t.students.get("s-lea")!;
+  // As in a state saved before: the file and the contract, already signed by two people, name two dates.
+  const paper = lea.paperEvaluation!;
+  lea.paperEvaluation = { ...paper, date: addDays(paper.date, -7) };
+  const signed = evaluationOf("s-lea").signers.filter((x) => x.signature).map((x) => x.role);
+  assert.deepEqual(signed, ["etablissement", "eleve"]);
+
+  const later = new Date(NOW.getTime() + 6 * 86_400_000);
+  const today = dayKey(later.toISOString());
+  const past = () => t.lessons.filter((l) => dayKey(l.start) < today && ["confirme", "a_confirmer", "attente_paiement"].includes(l.status));
+  assert.ok(past().length > 1);
+  const upcoming = t.lessons.filter((l) => dayKey(l.start) >= today).map((l) => `${l.id} ${l.status}`);
+  const hours = [...t.students.keys()].map((id) => computeBalance(t, id, later).availableHours);
+  fill.version = 3;
+  fillDemo(later);
+
+  assert.deepEqual(past().map((l) => l.id).filter((id) => id !== "s-lea-j0"), []);
+  assert.deepEqual(t.lessons.filter((l) => dayKey(l.start) >= today).map((l) => `${l.id} ${l.status}`), upcoming);
+  assert.ok(hours.some((h, i) => computeBalance(t, [...t.students.keys()][i], later).availableHours < h));
+  const contract = evaluationOf("s-lea");
+  assert.equal(contract.evaluation!.date, lea.paperEvaluation.date);
+  assert.equal(contract.status, "a_signer");
+  assert.equal(contract.payment.instalments[0].dueDate, today);
+  assert.deepEqual(contract.signers.filter((x) => x.signature).map((x) => x.role), signed);
 });

@@ -9,6 +9,7 @@ import { NephValue } from "@/features/profil/neph-value";
 import { cn } from "@/lib/cn";
 import { initials } from "@/lib/format";
 import type { NephCorrespondence, NephCorrespondenceState } from "@/lib/rdvpermis-types";
+import { matchesWords } from "@/lib/search";
 import { studentFileHref } from "./href";
 
 const STATES: Record<NephCorrespondenceState, { label: string; tone: Tone; icon: LucideIcon; action: string }> = {
@@ -18,12 +19,6 @@ const STATES: Record<NephCorrespondenceState, { label: string; tone: Tone; icon:
 };
 
 const EASE_OUT = "ease-[cubic-bezier(0.23,1,0.32,1)]";
-
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
 
 function StateBadge({ row }: { row: NephCorrespondence }) {
   const meta = STATES[row.state];
@@ -128,11 +123,11 @@ export function CorrespondenceTable({ rows, heading }: { rows: NephCorrespondenc
   const [search, setSearch] = useState("");
   const [fullTable, setFullTable] = useState(false);
   const deferred = useDeferredValue(search);
-  const needle = fold(deferred.trim());
+  const needle = deferred.trim();
   const digits = deferred.replace(/\D/g, "");
   const found = needle
     ? rows.filter(
-        (r) => fold(r.name).includes(needle) || r.fileReference.includes(deferred.trim()) || (digits.length >= 3 && (r.neph ?? "").includes(digits)),
+        (r) => matchesWords(`${r.name} ${r.fileReference}`, needle) || (digits.length >= 3 && (r.neph ?? "").includes(digits)),
       )
     : null;
   const ready = rows.filter((r) => r.state === "prete");

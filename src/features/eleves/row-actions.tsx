@@ -29,6 +29,9 @@ export type RowStudent = {
 };
 export type RowRights = { manage: boolean; validate: boolean; quotes: boolean; debts: boolean };
 
+/** From 93rem the column is narrower than on a small screen: the others hold on one line. */
+const ROW_BUTTON = "font-medium min-[93rem]:px-1.5! min-[93rem]:text-[11.5px]!";
+
 type View = "menu" | "controle" | "suspendre" | "relance" | "forcer" | "valider" | "document" | "inactif" | "archiver";
 
 export function RowActions({ student: s, auto, rights }: { student: RowStudent; auto: boolean; rights: RowRights }) {
@@ -53,9 +56,9 @@ export function RowActions({ student: s, auto, rights }: { student: RowStudent; 
         {manual ? (
           <CompactButton tone="green" aria-haspopup="dialog" onClick={() => setView("relance")}><Send className="size-3" aria-hidden />Relancer</CompactButton>
         ) : (followed && auto && (s.remindable || s.paused)) || s.state === "archive" ? (
-          <Link href={history} className={compact("white", "font-medium")}>Voir l’historique</Link>
+          <Link href={history} className={compact("white", ROW_BUTTON)}>Voir l’historique</Link>
         ) : (
-          <Link href={file} className={compact("white", "font-medium")}>Voir la fiche</Link>
+          <Link href={file} className={compact("white", ROW_BUTTON)}>Voir la fiche</Link>
         )}
       {rights.manage && (
         <button

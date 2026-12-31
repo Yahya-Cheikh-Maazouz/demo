@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BackLink } from "@/components/ui/back-link";
 import {
@@ -30,7 +31,7 @@ export default function InvoicePage({ params }: Props) {
 
   return (
     <div data-invoice-page className="mx-auto w-full max-w-7xl">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <BackLink href="/eleve/paiements/factures" className="self-start">Factures et reçus</BackLink>

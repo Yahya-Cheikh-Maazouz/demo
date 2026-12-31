@@ -1,7 +1,7 @@
 "use client";
 
 // Editor of a quote: seven short sections on the left, the quote as it will be printed on the right
-// (one or the other below `xl`). Everything is one draft, read by the same rules as the server.
+// at the same time (under them on a phone). Everything is one draft, read by the same rules as the server.
 // The person first, then their evaluation: without it, no price, no preview and nothing to save.
 
 import { CircleAlert, CircleCheck, ClipboardCheck, Eye, FilePlus2, Info, PenLine, Printer, RotateCcw, Save, Send } from "lucide-react";
@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { toEuros } from "@/lib/billing-amounts";
 import { cn } from "@/lib/cn";
 import { formatCurrency, formatHours } from "@/lib/format";
@@ -113,7 +114,6 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
   const [saved, setSaved] = useState(initial);
   const [number, setNumber] = useState(resumed);
   const [section, setSection] = useState<QuoteSection>("eleve");
-  const [view, setView] = useState<"saisie" | "apercu">("saisie");
   /** The errors show under the fields once a creation was asked. */
   const [strict, setStrict] = useState(false);
   const [message, setMessage] = useState<Message | null>(() => (notice ? { tone: "info", text: notice } : resumed ? null : proposalOf(initial, read(initial), options, wanted)));
@@ -126,6 +126,14 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
   const requestId = useRef<string | null>(null);
   /** The draft as it is now, for an answer that comes after another change. */
   const latest = useRef(initial);
+
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = form.current!;
+    const observer = new ResizeObserver(() => element.style.setProperty("--form-height", `${element.offsetHeight}px`));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   const reading = useMemo(() => readQuoteDraft(draft, options), [draft, options]);
   const open = reading.checks.filter((c) => c.blocking || !draft.confirmed.includes(c.key));
@@ -157,10 +165,7 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
 
   /** Opens a section on a control, or on its title. */
   function show(next: QuoteSection, field = "devis-rubrique") {
-    flushSync(() => {
-      setSection(next);
-      setView("saisie");
-    });
+    flushSync(() => setSection(next));
     const target = document.getElementById(field) ?? document.getElementById("devis-rubrique")!;
     target.closest("details")?.setAttribute("open", "");
     target.scrollIntoView({ block: target.id === "devis-rubrique" ? "nearest" : "center" });
@@ -282,7 +287,7 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
 
   return (
     <div className="az-acte @container space-y-3" data-billing-page>
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <header className="print:hidden flex flex-wrap items-center gap-3 rounded-2xl border border-line az-profil px-3 py-2.5 sm:px-4">
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand text-xs font-extrabold text-on-brand">
           {initials}
@@ -304,18 +309,14 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
         </div>
       </header>
 
-      <div role="group" aria-label="Affichage" className="grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 @[66rem]:hidden print:hidden">
-        {(["saisie", "apercu"] as const).map((key) => (
-          <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={cn("min-h-(--button-height) rounded-lg text-sm font-semibold", view === key ? "bg-surface text-brand shadow-sm" : "text-ink-muted")}>
-            {key === "saisie" ? "Saisie" : "Aperçu du devis"}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid items-start gap-4 @[66rem]:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] print:block">
-        <div className={cn("min-w-0 space-y-3 print:hidden", view !== "saisie" && "@max-[66rem]:hidden")}>
-          <nav aria-label="Rubriques du devis">
-            <ol className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+      <div className="grid items-start gap-4 @[44rem]:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @[58rem]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @[70rem]:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] print:block">
+        {/* Stays in sight while the quote scrolls beside it: from its top, or from its bottom when it is taller than the screen. */}
+        <div
+          ref={form}
+          className="min-w-0 space-y-3 @[44rem]:sticky @[44rem]:top-[min(calc(var(--staff-bar-height)+1rem),calc(100dvh-var(--form-height,0px)-6rem))] print:hidden"
+        >
+          <nav aria-label="Rubriques du devis" className="@container">
+            <ol className="grid grid-cols-2 gap-1 @md:grid-cols-4">
               {QUOTE_SECTIONS.map(({ id, label }, i) => {
                 const left = !reachable(id) ? [] : id === "controle" ? open : open.filter((c) => c.section === id);
                 return (
@@ -342,7 +343,7 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
               })}
             </ol>
           </nav>
-          <section aria-labelledby="devis-rubrique" className="rounded-2xl border border-line bg-surface p-3 shadow-card sm:p-4">
+          <section aria-labelledby="devis-rubrique" className="@container rounded-2xl border border-line bg-surface p-3 shadow-card">
             <h2 id="devis-rubrique" tabIndex={-1} className="mb-3 scroll-mt-[calc(var(--staff-bar-height)+1.5rem)] scroll-mb-[50vh] text-base font-bold text-ink outline-none">
               {index + 1}. {QUOTE_SECTIONS[index].label}
             </h2>
@@ -365,14 +366,14 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
               {next && (
                 <Button disabled={!reachable(next.id)} onClick={() => go(next.id)}>
                   <span>
-                    Suivant<span className="max-sm:sr-only"> : {next.label}</span>
+                    Suivant<span className="@max-md:sr-only"> : {next.label}</span>
                   </span>
                 </Button>
               )}
             </div>
           </section>
         </div>
-        <div role="region" aria-label="Aperçu du devis" className={cn("min-w-0 rounded-2xl bg-[#e7ecef] p-2 sm:p-3 print:block! print:rounded-none print:bg-transparent print:p-0", view !== "apercu" && "@max-[66rem]:hidden")}>
+        <div role="region" aria-label="Aperçu du devis" className="min-w-0 rounded-2xl bg-[#e7ecef] p-2 print:rounded-none print:bg-transparent print:p-0">
           {locked ? (
             <div className="space-y-2 rounded-xl bg-surface px-4 py-10 text-center print:hidden">
               <p className="font-bold text-ink">{named ? "Évaluation de départ requise" : "Choisissez d'abord l'élève"}</p>
@@ -386,7 +387,7 @@ export function QuoteEditor({ options: given, number: resumed, initial, notice, 
                 <Eye className="size-3.5" aria-hidden />
                 Aperçu à jour de votre saisie
               </p>
-              <div className="@[66rem]:[zoom:0.85]">
+              <div className="@[44rem]:[zoom:0.74] @[58rem]:[zoom:0.8] @[70rem]:[zoom:0.85] print:[zoom:1]!">
                 <BillingDocumentView doc={previewOf(draft, reading, options, number)} schoolName={schoolName} initials={initials} preview />
               </div>
             </>

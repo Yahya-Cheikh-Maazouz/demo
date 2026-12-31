@@ -68,11 +68,11 @@ test("message de réclamation : un texte retouché garde sa rédaction, seuls le
   const piece = (id: string) => ({ id, status: "manquant" as const });
   const before = claimContent("email", [piece("doc-identite"), piece("doc-ephoto")], link, "12 rue des Lilas");
   const message = claimMessage("email", { firstName: "Alex", schoolName: "École test" }, before);
-  assert.ok(message.includes("les deux pièces suivantes.") && message.includes(`\n${link.url}\n`));
+  assert.ok(message.includes("les deux pièces suivantes :") && message.includes(`\n${link.url}\n`));
   const mine = `Bonjour,\n${message}\nÀ bientôt !`;
   const after = claimContent("email", [piece("doc-identite")], null, "12 rue des Lilas");
   const adapted = adaptClaimMessage(mine, before, after);
-  assert.ok(adapted.startsWith("Bonjour,\n") && adapted.endsWith("\nÀ bientôt !") && adapted.includes("la pièce suivante.") && !adapted.includes("https://") && !adapted.includes("2. "));
+  assert.ok(adapted.startsWith("Bonjour,\n") && adapted.endsWith("\nÀ bientôt !") && adapted.includes("la pièce suivante :") && !adapted.includes("https://") && !adapted.includes("2. "));
   assert.equal(adaptClaimMessage(adapted, after, before), mine);
 });
 

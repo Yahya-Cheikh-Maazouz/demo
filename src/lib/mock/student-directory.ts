@@ -79,7 +79,7 @@ export function readStudentDirectory(tenant: string, now: Date, showFinances: bo
       financer: profile.financer || "Personnel",
       blockers: [
         ...(row.neph ? [] : ["NEPH manquant"]),
-        ...student.requiredDocuments.filter((d) => d.status === "en_verification").map((d) => `${publicPieceLabel(d)} à contrôler`),
+        ...student.requiredDocuments.filter((d) => d.status === "en_verification").map((d) => `À contrôler · ${publicPieceLabel(d)}`),
         ...(bookingControlOf(t, student, now, balance).blocked ? ["Réservation bloquée · crédit épuisé"] : []),
       ],
       // Amounts need the right to see them: the reason stays, the figure goes.

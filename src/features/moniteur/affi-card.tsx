@@ -21,7 +21,7 @@ const fullName = (p: { firstName: string; lastName: string }) => `${p.firstName}
 function Prerequisite({ met, label, children }: { met: boolean; label: string; children: ReactNode }) {
   const Icon = met ? CircleCheck : CircleX;
   return (
-    <li className="flex items-start gap-3 py-3">
+    <li className="flex items-start gap-3 py-3 pc:text-sm">
       <Icon className={met ? "mt-0.5 size-5 shrink-0 text-success" : "mt-0.5 size-5 shrink-0 text-danger"} aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -55,7 +55,7 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
   const reasonId = `affi-raison-${training.lessonId}`;
 
   return (
-    <Card>
+    <Card className="@container">
       <CardHeader
         icon={<Route className="size-5" aria-hidden />}
         title={meta.label}
@@ -81,9 +81,9 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
           </div>
         )}
         {(!affi || affiRevision) && (
-          <>
+          <div className="grid gap-5 @3xl:grid-cols-2 @3xl:gap-6">
             <section aria-labelledby={`${reasonId}-titre`}>
-              <h3 id={`${reasonId}-titre`} className="text-sm font-bold text-ink">
+              <h3 id={`${reasonId}-titre`} className="font-bold text-ink">
                 Prérequis de l&apos;attestation de fin de formation initiale
               </h3>
               <ul className="mt-1 divide-y divide-line">
@@ -110,57 +110,59 @@ export function AffiCard({ training, lessonStatus }: { training: InstructorTrain
               </ul>
             </section>
 
-            <section aria-labelledby={`${reasonId}-bilan`} className="space-y-3 border-t border-line pt-5">
-              <div>
-                <h3 id={`${reasonId}-bilan`} className="font-bold text-ink">
-                  Bilan de fin de formation
-                </h3>
-                <p className="mt-0.5 text-sm text-ink-muted">
-                  {reviewRequest
-                    ? `Demandé le ${formatDate(reviewRequest.at)} par ${reviewRequest.by}.`
-                    : "Il peut se faire à tout moment, même avant le minimum d'heures. C'est votre décision : rien n'est déduit des heures ni du texte."}
-                </p>
-              </div>
-              <ReviewHistory reviews={reviews} />
-              {authorizationIssue ? (
-                <Alert tone="warning">{authorizationIssue} Votre auto-école la renseigne dans Réglages, Conformité.</Alert>
-              ) : lessonUsable ? (
-                <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
-                  <TrainingReviewForm key={reviews.length} lessonId={training.lessonId} />
-                </ReadOnlyGate>
-              ) : null}
-            </section>
+            <div className="min-w-0 space-y-4 border-line @max-3xl:border-t @max-3xl:pt-5 @3xl:border-l @3xl:pl-6">
+              <section aria-labelledby={`${reasonId}-bilan`} className="space-y-3">
+                <div>
+                  <h3 id={`${reasonId}-bilan`} className="font-bold text-ink">
+                    Bilan de fin de formation
+                  </h3>
+                  <p className="mt-0.5 text-sm text-ink-muted">
+                    {reviewRequest
+                      ? `Demandé le ${formatDate(reviewRequest.at)} par ${reviewRequest.by}.`
+                      : "Il peut se faire à tout moment, même avant le minimum d'heures. C'est votre décision : rien n'est déduit des heures ni du texte."}
+                  </p>
+                </div>
+                <ReviewHistory reviews={reviews} />
+                {authorizationIssue ? (
+                  <Alert tone="warning">{authorizationIssue} Votre auto-école la renseigne dans Réglages, Conformité.</Alert>
+                ) : lessonUsable ? (
+                  <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
+                    <TrainingReviewForm key={reviews.length} lessonId={training.lessonId} />
+                  </ReadOnlyGate>
+                ) : null}
+              </section>
 
-            <div id={reasonId}>
-              {!readiness.ready ? (
-                <Alert tone="warning" title="L'AFFI ne peut pas encore être générée">
-                  <ul className="list-disc space-y-0.5 pl-5">
-                    {missing.map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                  {readiness.missing.includes("competences") && <p className="mt-1.5">Mettez à jour le livret ci-dessus si besoin.</p>}
-                </Alert>
-              ) : !lessonUsable ? (
-                <Alert tone="neutral">L&apos;AFFI se génère depuis une leçon confirmée ou effectuée de {student.firstName}.</Alert>
-              ) : (
-                <p className="text-sm text-ink-muted">
-                  Tous les prérequis sont validés. Vous relisez l&apos;attestation puis vous la signez.
-                </p>
-              )}
+              <div id={reasonId}>
+                {!readiness.ready ? (
+                  <Alert tone="warning" title="L'AFFI ne peut pas encore être générée">
+                    <ul className="list-disc space-y-0.5 pl-5">
+                      {missing.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                    {readiness.missing.includes("competences") && <p className="mt-1.5">Mettez à jour le livret ci-dessus si besoin.</p>}
+                  </Alert>
+                ) : !lessonUsable ? (
+                  <Alert tone="neutral">L&apos;AFFI se génère depuis une leçon confirmée ou effectuée de {student.firstName}.</Alert>
+                ) : (
+                  <p className="text-sm text-ink-muted">
+                    Tous les prérequis sont validés. Vous relisez l&apos;attestation puis vous la signez.
+                  </p>
+                )}
+              </div>
+              <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
+                <AffiSheet
+                  lessonId={training.lessonId}
+                  studentName={name}
+                  summary={`${meta.label} · ${GEARBOX_META[gearbox].label.toLowerCase()}`}
+                  preview={affiLines(training.subject, readiness)}
+                  revising={affi !== null}
+                  ready={readiness.ready && lessonUsable && !authorizationIssue}
+                  describedBy={reasonId}
+                />
+              </ReadOnlyGate>
             </div>
-            <ReadOnlyGate fallback={<ReadOnlyNotice>{READ_ONLY_TEXT}</ReadOnlyNotice>}>
-              <AffiSheet
-                lessonId={training.lessonId}
-                studentName={name}
-                summary={`${meta.label} · ${GEARBOX_META[gearbox].label.toLowerCase()}`}
-                preview={affiLines(training.subject, readiness)}
-                revising={affi !== null}
-                ready={readiness.ready && lessonUsable && !authorizationIssue}
-                describedBy={reasonId}
-              />
-            </ReadOnlyGate>
-          </>
+          </div>
         )}
 
         {training.lessonKindChoices.length > 0 && (

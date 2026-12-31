@@ -7,6 +7,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { PrintButton } from "@/components/ui/print-button";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AutoPrint } from "@/features/administratif/devis/auto-print";
 import { DocumentActions } from "@/features/administratif/devis/document-actions";
@@ -135,7 +136,7 @@ export default function BillingDocumentPage({ params, searchParams }: Props) {
   const number = params.then((p) => p.numero);
   return (
     <div data-billing-page>
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       <BackLink href={LIST_PATH}>Devis et factures</BackLink>
       <Suspense fallback={<Skeleton className="mb-6 h-(--button-height) w-full max-w-xl rounded-xl" />}>
         <Toolbar number={number} search={searchParams} />

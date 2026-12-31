@@ -19,7 +19,7 @@ const GROUPS: Array<{ title: string; reasons: ReminderReason[]; note?: string }>
 ];
 const OTHERS: ReminderReason[] = ["devis", "inactivite"];
 const DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
-const COLUMNS = "md:grid-cols-[38px_163px_minmax(0,1fr)_56px_100px] md:gap-x-2";
+const COLUMNS = "md:grid-cols-[38px_150px_minmax(0,1fr)_56px_100px] md:gap-x-2";
 const SELECT = "flex h-(--input-height) items-center rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60 max-lg:min-h-11";
 
 const daysText = (days: number) => `${Number.isFinite(days) ? days : "…"} jour${days > 1 ? "s" : ""}`;
@@ -131,7 +131,7 @@ export function ReminderRulesForm({ saved, schoolName, mailAddress, directSend, 
       </header>
       <ErrorNote>{error}</ErrorNote>
 
-      <div className="mt-4 grid items-start gap-x-4 gap-y-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="mt-4 grid items-start gap-x-4 gap-y-3 xl:grid-cols-[minmax(0,1fr)_330px]">
         <fieldset disabled={!canEdit} className="min-w-0 space-y-3">
           <legend className="sr-only">Règles de relance</legend>
           <div aria-hidden className={cn("grid px-4 text-[13px] font-semibold text-ink-muted max-md:hidden", COLUMNS)}>
@@ -183,9 +183,10 @@ export function ReminderRulesForm({ saved, schoolName, mailAddress, directSend, 
   );
 }
 
-function NumberField({ label, value, unit, min, step = 1, invalid, onChange }: { label: string; value: number; unit: string; min: number; step?: number; invalid: boolean; onChange: (value: number) => void }) {
+/** A small box, the same everywhere, for the number alone; its unit is read beside it. */
+function NumberField({ label, value, unit, min, step = 1, invalid, className, onChange }: { label: string; value: number; unit: string; min: number; step?: number; invalid: boolean; className?: string; onChange: (value: number) => void }) {
   return (
-    <span className={cn("mx-1 inline-flex h-(--input-height) items-center gap-1 rounded-lg border bg-surface px-3 text-[13px] font-semibold text-ink focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20 max-lg:min-h-11", invalid ? "border-danger" : "border-[#b9c4c2]")}>
+    <span className={cn("inline-flex items-center gap-1.5", className)}>
       <input
         type="number"
         inputMode="decimal"
@@ -195,7 +196,7 @@ function NumberField({ label, value, unit, min, step = 1, invalid, onChange }: {
         step={step}
         value={Number.isFinite(value) ? value : ""}
         onChange={(event) => onChange(event.target.valueAsNumber)}
-        className="w-8 bg-transparent text-right outline-none [appearance:textfield] max-sm:text-base [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className={cn("h-7 w-11 rounded-md border bg-surface px-1 text-center text-[13px] font-semibold text-ink tabular-nums outline-none [appearance:textfield] focus:border-brand focus:ring-3 focus:ring-brand/20 max-lg:h-11 max-lg:w-14 max-sm:text-base [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none", invalid ? "border-danger" : "border-[#b9c4c2]")}
       />
       <span aria-hidden>{unit}</span>
     </span>
@@ -221,11 +222,13 @@ function RuleRow({ reason, rules, errors, selected, onSelect, onRule, onChange }
   const rule = rules.rules[reason];
   const label = reminderLabels[reason];
   const problem = errors[`rules.${reason}`] ?? (reason === "impaye" ? errors.minAmount : reason === "heures" ? errors.maxHours : undefined);
-  const days = <NumberField label={`${label} : nombre de jours`} value={rule.days} unit={rule.days > 1 ? "jours" : "jour"} min={1} invalid={Boolean(errors[`rules.${reason}`])} onChange={(value) => onRule({ days: value })} />;
+  const days = <NumberField label={`${label} : nombre de jours`} value={rule.days} unit={rule.days > 1 ? "jours" : "jour"} min={1} invalid={Boolean(errors[`rules.${reason}`])} className="md:ml-auto md:[&>span]:w-8" onChange={(value) => onRule({ days: value })} />;
+  // The boxes line up from one row to the next: amounts and hours after the first words, days at the end.
+  const lead = "md:w-11";
   const sentence: Record<ReminderReason, ReactNode> = {
     echeance: <>l’échéance est dans{days}</>,
-    impaye: <>il doit<NumberField label="Montant minimum en euros" value={rules.minAmount} unit="€" min={1} step={0.01} invalid={Boolean(errors.minAmount)} onChange={(minAmount) => onChange({ minAmount })} />ou plus depuis{days}</>,
-    heures: <>il reste<NumberField label="Heures restantes" value={rules.maxHours} unit="h" min={0.5} step={0.5} invalid={Boolean(errors.maxHours)} onChange={(maxHours) => onChange({ maxHours })} />ou moins</>,
+    impaye: <><span className={lead}>il doit</span><NumberField label="Montant minimum en euros" value={rules.minAmount} unit="€" min={1} step={0.01} invalid={Boolean(errors.minAmount)} onChange={(minAmount) => onChange({ minAmount })} />ou plus depuis{days}</>,
+    heures: <><span className={lead}>il reste</span><NumberField label="Heures restantes" value={rules.maxHours} unit="h" min={0.5} step={0.5} invalid={Boolean(errors.maxHours)} onChange={(maxHours) => onChange({ maxHours })} />ou moins</>,
     epuise: "il ne reste plus d’heures",
     pieces: <>une pièce manque depuis{days}</>,
     neph: <>il manque depuis{days}</>,
@@ -260,7 +263,7 @@ function RuleRow({ reason, rules, errors, selected, onSelect, onRule, onChange }
         <Tag tone={reminderTones[reason]} strong>{label}</Tag>
       </button>
       <div className="max-md:col-span-3 max-md:row-start-2">
-        {sentence[reason]}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 md:pr-2 lg:max-w-[19.5rem]">{sentence[reason]}</div>
         {problem && <p role="alert" className="mt-1 text-xs font-medium text-danger">{problem}</p>}
       </div>
       <span className={cn("font-semibold max-md:justify-self-end", reason === "evaluation" && "text-[#3d5a80]")}>{reason === "evaluation" ? "Bureau" : "Élève"}</span>
@@ -417,7 +420,7 @@ function SimulationDialog({ simulation, onClose }: { simulation: ReminderSimulat
 
 function MailboxDialog(props: { address: string | null; directSend: boolean; canEdit: boolean; onClose: () => void }) {
   return (
-    <ModuleDialog title="Régler ma messagerie" description="AutoZen ouvre le message dans votre messagerie. Vous l’envoyez, puis vous le confirmez." onClose={props.onClose}>
+    <ModuleDialog title="Régler ma messagerie" description={props.directSend ? "AutoZen envoie le message au nom de l’école. Les réponses arrivent à l’adresse ci-dessous." : "AutoZen ouvre le message dans votre messagerie. Vous l’envoyez, puis vous le confirmez."} onClose={props.onClose}>
       <MailboxForm {...props} />
     </ModuleDialog>
   );

@@ -28,6 +28,7 @@ import {
   categoryOf,
   customisedLines,
   drivingDetail,
+  evaluatedClients,
   evaluationDraft,
   formulaFits,
   freeLine,
@@ -106,7 +107,7 @@ function Fold({ open: initially = false, summary, children }: { open?: boolean; 
 
 function Rows({ rows }: { rows: Array<[string, ReactNode] | false | null | undefined> }) {
   return (
-    <dl className="grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+    <dl className="grid gap-x-3 gap-y-1.5 text-sm wrap-anywhere @[18rem]:grid-cols-2">
       {rows.map(
         (row) =>
           row && (
@@ -435,7 +436,7 @@ function HousingAndReminders({ studentId, value, canEdit, onChange }: { studentI
   const pause = (remindersPaused: boolean) => () => run(() => pauseAction(studentId, remindersPaused, false), () => onChange({ remindersPaused }));
   return (
     <Fold summary={<>Hébergement et relances <span className="font-normal text-ink-muted">· {value.lodged === null ? "logement à préciser" : value.lodged ? "hébergé chez un tiers" : "non hébergé"}, relances {value.remindersPaused ? "suspendues" : "actives"}</span></>}>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 @sm:grid-cols-2">
         {choices("Logement de l'élève", "devis-hebergement", [
           { label: "Non hébergé", checked: value.lodged === false, choose: lodge(false) },
           { label: "Hébergé chez un tiers", checked: value.lodged === true, choose: lodge(true) },
@@ -521,7 +522,7 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
   );
   const fields = (
     <>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="grid gap-2.5 @sm:grid-cols-2">
         {text("name", "devis-nom", "Nom et prénom")}
         <TextField
           id="devis-naissance"
@@ -533,14 +534,14 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
           error={errorOf("devis-naissance")}
           hint={minor === null ? undefined : minor ? "Mineur : le représentant légal signe aussi." : "Majeur."}
         />
-        <Field id="devis-adresse" label="Adresse" error={errorOf("devis-adresse")} className="sm:col-span-2">
+        <Field id="devis-adresse" label="Adresse" error={errorOf("devis-adresse")} className="@sm:col-span-2">
           {({ id, describedBy, invalid }) => (
             <textarea id={id} rows={2} maxLength={300} value={draft.address} onChange={(e) => set({ address: e.target.value })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={cn(inputStyles, "h-auto py-2")} />
           )}
         </Field>
         {text("phone", "devis-telephone", "Téléphone", { type: "tel", inputMode: "tel" })}
         {text("email", "devis-email", "E-mail", { type: "email", inputMode: "email" })}
-        <Field id="devis-permis" label="Permis envisagé" error={errorOf("devis-permis")} className="sm:col-span-2">
+        <Field id="devis-permis" label="Permis envisagé" error={errorOf("devis-permis")} className="@sm:col-span-2">
           {({ id, describedBy, invalid }) => (
             <select id={id} value={draft.licence} onChange={(e) => setTraining({ licence: e.target.value as QuoteDraft["licence"] })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
               <option value="">À choisir…</option>
@@ -567,7 +568,8 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
       ) : (
         <div ref={picker} className="space-y-2">
           <ClientPicker
-            clients={options.clients}
+            clients={evaluatedClients(options.clients)}
+            empty="Aucun élève évalué ne correspond. Un élève apparaît ici dès que son évaluation de départ est enregistrée."
             selected={null}
             onSelect={(choice) => {
               setPicking(false);
@@ -579,7 +581,7 @@ export function StudentSection({ draft, setDraft, reading, options, errorOf, say
               Garder {draft.name}
             </Button>
           ) : (
-            <Hint>Cette personne n&apos;est pas dans la liste ? Remplissez les cases ci-dessous.</Hint>
+            <Hint>Seuls les élèves qui ont passé l&apos;évaluation de départ sont proposés. Une personne pas encore inscrite ? Remplissez les cases ci-dessous.</Hint>
           )}
         </div>
       )}
@@ -991,8 +993,8 @@ export function FundingSection({ draft, setDraft, options, errorOf, canDiscount 
     <TextField id={id} label={label} autoComplete="off" maxLength={300} value={draft.company[name]} onChange={(e) => set({ company: { ...draft.company, [name]: e.target.value } })} error={errorOf(id)} {...extra} />
   );
   return (
-    <div className="grid gap-2.5 sm:grid-cols-2">
-      <Field label="Financement" className={named ? undefined : "sm:col-span-2"}>
+    <div className="grid gap-2.5 @sm:grid-cols-2">
+      <Field label="Financement" className={named ? undefined : "@sm:col-span-2"}>
         {({ id }) => (
           <select id={id} value={draft.funding} onChange={(e) => set({ funding: e.target.value as QuoteDraft["funding"], funder: "", company: NO_COMPANY })} className={inputStyles}>
             {Object.entries(QUOTE_FUNDING_LABELS).map(([value, label]) => (
@@ -1008,17 +1010,17 @@ export function FundingSection({ draft, setDraft, options, errorOf, canDiscount 
         <>
           {companyField("siret", "devis-entreprise-siret", "SIRET", { inputMode: "numeric", maxLength: 20, placeholder: "14 chiffres" })}
           {companyField("contact", "devis-entreprise-representant", "Signataire pour l'entreprise", { maxLength: 120 })}
-          {companyField("address", "devis-entreprise-adresse", "Adresse de l'entreprise", { className: "sm:col-span-2" })}
+          {companyField("address", "devis-entreprise-adresse", "Adresse de l'entreprise", { className: "@sm:col-span-2" })}
         </>
       )}
       {draft.funding !== "sans_tiers" && (
-        <p className="text-sm text-ink-muted sm:col-span-2">
+        <p className="text-sm text-ink-muted @sm:col-span-2">
           {company ? "L'entreprise signe aussi le devis, sur place. L'élève reste le bénéficiaire." : "Le financeur ne signe pas le devis : son accord se suit à part."}
         </p>
       )}
       <TextField id="devis-emission" label="Date d'émission" type="date" max={options.today} value={draft.issuedOn} onChange={(e) => set({ issuedOn: e.target.value })} error={errorOf("devis-emission")} />
       <TextField id="devis-validite" label="Validité (jours)" inputMode="numeric" autoComplete="off" value={draft.validity} onChange={(e) => set({ validity: e.target.value })} error={errorOf("devis-validite")} hint={`${QUOTE_VALIDITY_MIN_DAYS} jours au moins.`} />
-      <Field id="devis-remise" label="Remise" error={errorOf("devis-remise")} hint={canDiscount ? undefined : "Accordée par le gérant."} className="sm:col-span-2">
+      <Field id="devis-remise" label="Remise" error={errorOf("devis-remise")} hint={canDiscount ? undefined : "Accordée par le gérant."} className="@sm:col-span-2">
         {({ id, describedBy, invalid }) => (
           <select id={id} disabled={!canDiscount} value={draft.discount} onChange={(e) => set({ discount: e.target.value as QuoteDraft["discount"] })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={inputStyles}>
             {DISCOUNTS.map(([value, label]) => (
@@ -1029,7 +1031,7 @@ export function FundingSection({ draft, setDraft, options, errorOf, canDiscount 
           </select>
         )}
       </Field>
-      <Field id="devis-note" label="Note imprimée" error={errorOf("devis-note")} className="sm:col-span-2">
+      <Field id="devis-note" label="Note imprimée" error={errorOf("devis-note")} className="@sm:col-span-2">
         {({ id, describedBy, invalid }) => (
           <textarea id={id} rows={3} maxLength={1000} value={draft.note} onChange={(e) => set({ note: e.target.value })} aria-describedby={describedBy} aria-invalid={invalid || undefined} className={cn(inputStyles, "h-auto py-2")} />
         )}

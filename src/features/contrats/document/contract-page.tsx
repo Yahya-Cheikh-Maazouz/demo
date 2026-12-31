@@ -2,6 +2,7 @@
 // shell hidden on paper) and the back link. Server-safe.
 
 import type { ReactNode } from "react";
+import { PrintStyle } from "@/components/ui/print-style";
 import { cn } from "@/lib/cn";
 import { BackLink } from "@/components/ui/back-link";
 import { PrintButton } from "@/components/ui/print-button";
@@ -11,7 +12,7 @@ import { CONTRACT_PRINT_CSS, contractFileName } from "./meta";
 export function ContractPage({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div data-contract-page className={cn("w-full min-w-0 max-w-none", className)}>
-      <style>{CONTRACT_PRINT_CSS}</style>
+      <PrintStyle css={CONTRACT_PRINT_CSS} />
       {children}
     </div>
   );

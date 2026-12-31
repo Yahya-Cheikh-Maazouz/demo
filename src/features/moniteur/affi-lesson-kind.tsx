@@ -79,7 +79,7 @@ export function LessonKindForm({ lessonId, studentFirstName, current, afterAffi,
         <legend id={legendId} className="text-sm text-ink-muted">
           Comment cette leçon apparaît dans « Mes parcours / Mes trajets » de {studentFirstName}.
         </legend>
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 grid gap-2 @3xl:grid-cols-3">
           {OPTIONS.map((kind) => {
             const { label, hint } = optionText(kind, afterAffi);
             const disabled = !choices.includes(kind);
@@ -88,7 +88,7 @@ export function LessonKindForm({ lessonId, studentFirstName, current, afterAffi,
               <label
                 key={kind}
                 className={cn(
-                  "flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 transition-colors",
+                  "flex min-h-14 items-center gap-3 rounded-2xl border px-4 py-3 transition-colors pc:text-sm",
                   disabled ? "cursor-not-allowed border-line bg-subtle/60" : "cursor-pointer",
                   !disabled && (checked ? "border-brand bg-brand-soft" : "border-line-strong bg-surface hover:bg-subtle"),
                   "has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-brand/20",
@@ -135,7 +135,7 @@ export function LessonKindForm({ lessonId, studentFirstName, current, afterAffi,
       <OnlineSubmitButton
         variant="secondary"
         fullWidth
-        className={bigButton}
+        className={cn(bigButton, "@3xl:w-auto")}
         icon={<Save className="size-5" aria-hidden />}
         pendingLabel="Enregistrement…"
       >

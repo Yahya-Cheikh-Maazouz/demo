@@ -179,17 +179,19 @@ export function SessionGoal({ lesson }: { lesson: FieldLesson }) {
   return (
     <section aria-labelledby="objectif-seance" className="rounded-3xl border border-brand/20 bg-brand-soft/60 p-4 shadow-card sm:p-5">
       <h2 id="objectif-seance" className="flex items-center gap-2 text-[0.6875rem] font-bold tracking-[0.14em] text-brand uppercase">
-        <Sparkles className="size-4" aria-hidden />
-        Objectif prioritaire de la séance
-        {lesson.goal && <span className="font-semibold tracking-normal normal-case">· {lesson.goal.source === "preparation" ? "préparé au bureau" : "rappel de la leçon précédente"}</span>}
+        <Sparkles className="size-4 shrink-0" aria-hidden />
+        <span>
+          Objectif prioritaire de la séance
+          {lesson.goal && <span className="font-semibold tracking-normal normal-case"> · {lesson.goal.source === "preparation" ? "préparé au bureau" : "rappel de la leçon précédente"}</span>}
+        </span>
       </h2>
-      <p className={cn("mt-2 text-base leading-relaxed", lesson.goal ? "font-medium text-ink" : "text-ink-muted")}>
+      <p className={cn("mt-2 text-base leading-relaxed pc:text-sm", lesson.goal ? "font-medium text-ink" : "text-ink-muted")}>
         {lesson.goal?.text ?? "Pas d'objectif préparé pour cette séance. Vous pouvez le fixer depuis la vue Bureau ; notez vos observations dans l'onglet 1."}
       </p>
       {lesson.prepNotes && (
         <details className="group mt-3 rounded-2xl bg-surface/80">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-3.5 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
-            <NotebookPen className="size-4 text-brand" aria-hidden />
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden">
+            <NotebookPen className="size-4 shrink-0 text-brand" aria-hidden />
             Mes notes de préparation (privées)
             <span className="ml-auto text-xs font-normal text-ink-subtle group-open:hidden">Afficher</span>
             <span className="ml-auto hidden text-xs font-normal text-ink-subtle group-open:inline">Masquer</span>

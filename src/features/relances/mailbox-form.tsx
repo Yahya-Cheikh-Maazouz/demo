@@ -23,7 +23,7 @@ export function MailboxForm({ address, directSend, canEdit, onClose }: { address
         <MailboxSelect className="mt-1" />
         <span className="mt-1 block text-ink-muted">Retenue sur cet ordinateur dès que vous la choisissez.</span>
       </div>
-      <label className="mt-3 block text-[13px] font-semibold text-ink">Adresse e-mail de l’école <span className="font-normal text-ink-muted">(Gmail s’ouvre sur ce compte)</span>
+      <label className="mt-3 block text-[13px] font-semibold text-ink">Adresse e-mail de l’école <span className="font-normal text-ink-muted">{directSend ? "(les réponses des élèves y arrivent)" : "(Gmail s’ouvre sur ce compte)"}</span>
         <input data-autofocus type="email" autoComplete="email" value={value} disabled={!canEdit} onChange={(e) => setValue(e.target.value)} placeholder="contact@votre-ecole.fr" className={cn(inputStyles, "mt-1 font-normal")} />
       </label>
       {!canEdit && <p className="mt-2 text-[13px] text-ink-muted">Seul le gérant peut modifier cette adresse.</p>}

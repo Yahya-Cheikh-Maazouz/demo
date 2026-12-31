@@ -4,6 +4,7 @@ import { Printer } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { PrintButton } from "@/components/ui/print-button";
 import { BackLink as SharedBackLink } from "@/components/ui/back-link";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RefreshOnReturn } from "@/features/eleves/refresh-on-return";
 import { formatDate } from "@/lib/format";
@@ -64,7 +65,7 @@ export function ClientDocumentScreen({
 }) {
   return (
     <div data-billing-page className="mx-auto w-full max-w-7xl">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
       {typeof backHref === "string" ? (
         <SharedBackLink href={backHref}>{backLabel}</SharedBackLink>
       ) : (

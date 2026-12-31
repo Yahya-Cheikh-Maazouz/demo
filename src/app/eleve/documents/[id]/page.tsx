@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PrintStyle } from "@/components/ui/print-style";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BackLink } from "@/components/ui/back-link";
 import { DOCUMENT_ID_PATTERN } from "@/features/documents/document-meta";
@@ -32,7 +33,7 @@ export default function SchoolDocumentPage({ params }: Props) {
 
   return (
     <div data-school-document className="w-full">
-      <style>{PRINT_CSS}</style>
+      <PrintStyle css={PRINT_CSS} />
 
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <BackLink href="/eleve/documents" className="self-start">Mes documents</BackLink>

@@ -1,3 +1,4 @@
+import { matchesWords } from "@/lib/search";
 import type { BillingDocument, BillingKind, BillingPayment, PaymentMethod, User } from "@/lib/types";
 import { addDays, parisDateTime } from "@/lib/paris-time";
 import { readAllBillingDocuments } from "./administratif";
@@ -68,7 +69,6 @@ export type AccountingSnapshot = {
 const monthKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" }).format(date);
 const cents = (amount: number) => Math.round(Number.isFinite(amount) ? amount : 0);
 const amountLeft = (doc: BillingDocument) => Math.max(0, cents(doc.left ?? (doc.kind === "facture" && doc.status !== "payee" && doc.status !== "annulee" ? doc.totals.totalTtc : 0)));
-const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("fr");
 
 function monthStart(key: string): string {
   return `${key}-01`;
@@ -365,7 +365,6 @@ export function readAccountingRows(
 }
 
 function paginateRows(scope: AccountingScope, rows: AccountingRow[], query: string, status: string, requestedPage: number, dependency: string | null, now: Date, from?: string | null, to?: string | null, sort: AccountingSort = "date-desc") {
-  const needle = normalize(query.trim());
   const validFrom = from && /^\d{4}-\d{2}-\d{2}$/.test(from) ? parisDateTime(from).toISOString() : null;
   const validTo = to && /^\d{4}-\d{2}-\d{2}$/.test(to) ? parisDateTime(addDays(to, 1)).toISOString() : null;
   const normalizedRows = rows.map((row) => {
@@ -378,7 +377,7 @@ function paginateRows(scope: AccountingScope, rows: AccountingRow[], query: stri
     const specialStatus = status === "en_retard" ? row.left > 0 && Boolean(row.dueAt && Date.parse(row.dueAt) < now.getTime())
       : status === "non_echu" ? row.left > 0 && Boolean(row.dueAt && Date.parse(row.dueAt) >= now.getTime())
         : !status || status === "tous" || row.status === status;
-    return specialStatus && (!validFrom || Date.parse(row.date) >= Date.parse(validFrom)) && (!validTo || Date.parse(row.date) < Date.parse(validTo)) && (!needle || normalize(`${row.reference} ${row.client} ${row.beneficiary ?? ""} ${row.title}`).includes(needle));
+    return specialStatus && (!validFrom || Date.parse(row.date) >= Date.parse(validFrom)) && (!validTo || Date.parse(row.date) < Date.parse(validTo)) && matchesWords(`${row.reference} ${row.client} ${row.beneficiary ?? ""} ${row.title}`, query);
   }).sort((a, b) => {
     if (sort === "date-asc") return a.date.localeCompare(b.date) || a.reference.localeCompare(b.reference);
     if (sort === "montant-desc") return b.total - a.total || b.date.localeCompare(a.date);

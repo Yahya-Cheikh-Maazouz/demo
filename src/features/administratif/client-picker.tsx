@@ -1,19 +1,14 @@
 "use client";
 
 import { Search, UserRound, X } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { inputStyles } from "@/components/ui/field";
 import { cn } from "@/lib/cn";
+import { searchIn } from "@/lib/search";
 import type { BillingClientChoice, BillingClientKind } from "@/lib/types";
 
 const GROUP_LABEL: Record<Exclude<BillingClientKind, "manuel">, string> = { eleve: "Élèves", prospect: "Prospects" };
-const MAX_RESULTS = 8;
-
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
+const MAX_RESULTS = 60;
 
 type ClientPickerProps = {
   clients: BillingClientChoice[];
@@ -22,6 +17,8 @@ type ClientPickerProps = {
   error?: string;
   /** Id of the hint explaining that the details are filled in automatically. */
   hintId?: string;
+  /** Shown when nobody matches. */
+  empty?: string;
 };
 
 /**
@@ -29,7 +26,7 @@ type ClientPickerProps = {
  * by kind. Picking one fills the client's details in the form.
  * WAI-ARIA combobox: arrows move, Enter picks, Escape closes.
  */
-export function ClientPicker({ clients, selected, onSelect, error, hintId }: ClientPickerProps) {
+export function ClientPicker({ clients, selected, onSelect, error, hintId, empty = "Personne ne correspond. Saisissez le client à la main ci-dessous." }: ClientPickerProps) {
   const id = useId();
   const listId = `${id}-list`;
   const errorId = `${id}-error`;
@@ -38,11 +35,15 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId }: Cli
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const results = useMemo(() => {
-    const needle = normalize(query.trim());
-    const matching = needle ? clients.filter((c) => normalize(`${c.name} ${c.detail}`).includes(needle)) : clients;
-    return matching.slice(0, MAX_RESULTS);
-  }, [clients, query]);
+  const matching = useMemo(
+    () => (["eleve", "prospect"] as const).flatMap((kind) => searchIn(clients.filter((c) => c.kind === kind), query, (c) => `${c.name} ${c.detail}`)),
+    [clients, query],
+  );
+  const results = matching.slice(0, MAX_RESULTS);
+
+  useEffect(() => {
+    if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [id, open, active]);
 
   function pick(choice: BillingClientChoice) {
     onSelect(choice);
@@ -142,7 +143,7 @@ export function ClientPicker({ clients, selected, onSelect, error, hintId }: Cli
       >
         {results.length === 0 && (
           <li role="presentation" className="px-3 py-3 text-sm text-ink-muted">
-            Personne ne correspond. Saisissez le client à la main ci-dessous.
+            {empty}
           </li>
         )}
         {results.map((client, i) => {

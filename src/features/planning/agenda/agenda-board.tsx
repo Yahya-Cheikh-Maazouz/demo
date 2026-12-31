@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/cn";
 import { dayKey, formatDateLong, formatTime, formatWeekdayShort, initials } from "@/lib/format";
 import { parisDateTime } from "@/lib/paris-time";
+import { matchesWords } from "@/lib/search";
 import type {
   Planning,
   PlanningAlert,
@@ -258,9 +259,8 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
     u.instructorId === selectedInstructor.id ||
     (u.vehicleId !== null && u.vehicleId === selectedInstructor.vehicleId) ||
     u.resource === "agence";
-  const normalizedStudentQuery = studentQuery.trim().toLocaleLowerCase("fr");
-  const matchesStudent = (lesson: PlanningLesson) =>
-    !normalizedStudentQuery || `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery);
+  const wantedStudent = studentQuery.trim();
+  const matchesStudent = (lesson: PlanningLesson) => matchesWords(`${lesson.student.firstName} ${lesson.student.lastName}`, wantedStudent);
   const instructorLessons = lessons.filter((lesson) => (showCancelled || !isCancelled(lesson)) && lessonOfInstructor(lesson) && matchesStudent(lesson));
   const instructorBlocks = unavailabilities.filter(blockOfInstructor);
   const visibleLessons = instructorLessons.filter((l) => lessonMatches(l, motif));
@@ -272,18 +272,18 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
   const blocksOn = (day: string) => blocksByDay.get(day) ?? [];
   const filterEmpty = motif !== null && visibleLessons.length === 0 && visibleBlocks.length === 0;
   const periodEmpty = motif === null && instructorLessons.length === 0 && instructorBlocks.length === 0;
-  const searchEmpty = normalizedStudentQuery.length > 0 && visibleLessons.length === 0;
+  const searchEmpty = wantedStudent.length > 0 && visibleLessons.length === 0;
 
   // A student search is also a navigation aid: when the match is outside the currently visible
   // slice, bring the next upcoming appointment (or the most recent one) into view.
   useEffect(() => {
-    if (!normalizedStudentQuery) return;
+    if (!wantedStudent) return;
     const matches = lessons
       .filter(
         (lesson) =>
           (showCancelled || !isCancelled(lesson)) &&
           (!selectedInstructor || lesson.instructor?.id === selectedInstructor.id) &&
-          `${lesson.student.firstName} ${lesson.student.lastName}`.toLocaleLowerCase("fr").includes(normalizedStudentQuery),
+          matchesWords(`${lesson.student.firstName} ${lesson.student.lastName}`, wantedStudent),
       )
       .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     let cancelled = false;
@@ -310,7 +310,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [normalizedStudentQuery, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, showCancelled, router]);
+  }, [wantedStudent, studentQuery, query.view, query.date, filterId, lessons, now, selectedInstructor, showCancelled, router]);
 
   // Remove the one-shot action from the URL so a refresh never reopens a form.
   useEffect(() => {
@@ -651,7 +651,7 @@ export function AgendaBoard({ query, todayKey, planning, students, permissions }
           </Button>
         </div>
       )}
-      {normalizedStudentQuery && !searchEmpty && (
+      {wantedStudent && !searchEmpty && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
           <Search className="size-5 shrink-0 text-brand" aria-hidden />
           <span className="flex-1">

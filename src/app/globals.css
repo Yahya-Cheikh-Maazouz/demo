@@ -35,6 +35,37 @@
 @media (min-width: 64rem) and (pointer: fine) {
   :root { --button-height: 2.25rem; --button-font: 0.8125rem; --input-height: 2.25rem; }
 }
+/*
+ * A computer reads one size smaller in every space (titles, texts, buttons, cards); texts of 12 px and less stay. Paper is
+ * not concerned (`screen`), and a document read on screen (quote, contract, invoice, bilan) keeps the sizes of its print.
+ */
+@media screen and (min-width: 64rem) and (pointer: fine) {
+  :root {
+    --text-sm: 0.8125rem;
+    --text-base: 0.875rem;
+    --text-lg: 1rem;
+    --text-xl: 1.125rem;
+    --text-2xl: 1.25rem;
+    --text-3xl: 1.375rem;
+    --text-4xl: 1.5rem;
+    --button-height: 2rem;
+    --input-height: 2rem;
+    --card-padding: 0.75rem;
+    --card-gap: 0.625rem;
+  }
+  article[class*="print:p-0"], [data-contract-page] {
+    --text-sm: 0.875rem;
+    --text-base: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.25rem;
+    --text-2xl: 1.5rem;
+    --text-3xl: 1.875rem;
+    --text-4xl: 2.25rem;
+  }
+  @layer base {
+    body, article[class*="print:p-0"], [data-contract-page] { font-size: var(--text-base); }
+  }
+}
 
 /* The only button box of the app: Button, `compact` and the native buttons all use it. */
 @utility az-btn {
@@ -108,11 +139,13 @@ svg.lucide { stroke-width: 2; }
   :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.mt-6, .mt-8, .mt-10) { margin-top: var(--card-gap); }
   :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.gap-4, .gap-5, .gap-6, .sm\:gap-4, .sm\:gap-5, .sm\:gap-6, .lg\:gap-8, .grid.gap-3) { gap: var(--card-gap); }
   :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.space-y-4, .space-y-5, .space-y-6, .sm\:space-y-6) > :not([hidden]) ~ :not([hidden]) { margin-top: var(--card-gap); }
-  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-2xl, .sm\:text-2xl) { font-size: 1.375rem; line-height: 1.75rem; }
-  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-3xl, .sm\:text-3xl) { font-size: 1.5rem; line-height: 2rem; }
-  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-4xl, .sm\:text-4xl) { font-size: 1.625rem; line-height: 2rem; }
+  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-2xl, .sm\:text-2xl) { font-size: 1.25rem; line-height: 1.625rem; }
+  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-3xl, .sm\:text-3xl) { font-size: 1.375rem; line-height: 1.75rem; }
+  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(.text-4xl, .sm\:text-4xl) { font-size: 1.5rem; line-height: 1.875rem; }
   :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) .rounded-3xl { border-radius: var(--card-radius); }
-  :is(.staff-density, [data-dense-pc] main):not(:has(article[class*="print:p-0"], [data-contract-page])) :is(a, button, summary):is(.min-h-12, .min-h-14, .min-h-16) { min-height: var(--button-height); }
+  /* Targets drawn for a finger (buttons, links, choices shown as big labels): the size of the buttons with a mouse. */
+  main :is(a, button, summary, label):is(.min-h-11, .min-h-12, .min-h-14, .min-h-16) { min-height: var(--button-height); }
+  main label:is(.min-h-12, .min-h-14, .min-h-16) { padding-block: 0.25rem; }
   /* Cards follow their own grid (mostly items-start) instead of the shared stretch, so a short card gets no blank band. */
   :is([data-dense], [data-dense-pc]) [data-premium-layout] .grid > .rounded-3xl { align-self: auto; }
 }
@@ -123,7 +156,7 @@ svg.lucide { stroke-width: 2; }
  */
 @media (min-width: 80rem) and (pointer: fine) {
   :is([data-space="staff"], [data-dense], [data-dense-pc]) [data-bar-title] { position: fixed; top: env(safe-area-inset-top); z-index: 41; display: flex; flex-wrap: nowrap; align-items: center; gap: 0.625rem; height: 3.5rem; max-width: calc(100vw - 52rem); margin: 0; }
-  :is([data-space="staff"], [data-dense], [data-dense-pc]) :is(h1[data-bar-title], [data-bar-title] > h1) { font-size: 1.5rem !important; line-height: 1.15 !important; }
+  :is([data-space="staff"], [data-dense], [data-dense-pc]) :is(h1[data-bar-title], [data-bar-title] > h1) { font-size: 1.25rem !important; line-height: 1.15 !important; }
   /*
    * The way back sits there too; beside a title it keeps only its arrow (its name stays for screen readers).
    * Next keeps the previous pages in <main> with an inline « display: none »: they must not count.
