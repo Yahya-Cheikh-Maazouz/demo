@@ -65,21 +65,21 @@ export function StudentFileHeader({ profile, photo, stage, toComplete, rights }:
 export function StudentFileTabs({ studentId, active, counts, late, summary, action }: { studentId: string; active: StudentTab; counts: Partial<Record<StudentTab, number>>; late: boolean; summary: string | null; action?: ReactNode }) {
   return (
     <div className="@container flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
-      <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+      <nav aria-label="Sections de la fiche élève" className="relative flex min-w-0 gap-x-3 overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-sm:flex-wrap">
         {STUDENT_TABS.map(({ key, label, icon: Icon }) => {
           const count = counts[key];
           return (
             <Link
               key={key} href={`/gestion/eleves/${studentId}?onglet=${key}`} scroll={false} aria-current={active === key ? "page" : undefined}
               className={cn(
-                "-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-1 text-sm font-semibold focus-visible:rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
-                active === key ? "border-brand text-brand" : "border-transparent text-ink-muted hover:text-ink",
+                "-mb-px inline-flex min-h-12 shrink-0 items-center gap-2 border-b-3 px-1.5 py-2 text-[1rem] focus-visible:rounded focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand",
+                active === key ? "border-brand font-extrabold text-brand" : "border-transparent font-medium text-ink-muted hover:text-ink",
               )}
             >
-              <Icon className="size-4 xl:@max-[44rem]:hidden" aria-hidden />{label}
+              <Icon className="size-5 max-[24rem]:hidden xl:@max-[44rem]:hidden" aria-hidden />{label}
               {key === "finances" && late && <span className="size-2 rounded-full bg-danger" role="img" aria-label="un paiement est en retard" />}
               {count !== undefined && (key !== "dossier" || count > 0) && (
-                <span className={cn("rounded-full px-1.5 text-xs leading-5 tabular-nums", key === "dossier" ? "bg-warning-soft text-warning" : "bg-subtle text-ink-muted")}>
+                <span className={cn("rounded-full px-2 text-sm leading-6 tabular-nums", active === key ? "bg-brand-soft" : key === "dossier" ? "bg-warning-soft text-warning" : "bg-subtle text-ink-muted")}>
                   {count}{key === "dossier" && <span className="sr-only"> pièces non validées</span>}
                 </span>
               )}

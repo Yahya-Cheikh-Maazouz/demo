@@ -103,7 +103,8 @@
 /* A finger: iOS zooms on a control under 16 px, and a target needs at least 24 px. */
 @media screen and (pointer: coarse) {
   :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { font-size: 1rem; }
-  main :is(a, button, summary) { min-height: 1.5rem; }
+  /* In a layer: the taller targets written in the pages (min-h-11) win. */
+  @layer base { main :is(a, button, summary) { min-height: 1.5rem; } }
 }
 /*
  * A wide table on a phone or a tablet (`az-stack`): each row becomes a card, the name of the column (`data-label`) before its value.
